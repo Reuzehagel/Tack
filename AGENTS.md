@@ -11,8 +11,8 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 
 ## App
 
-- Routes: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts). Pages inside it live in `src/routes/_app/`. `/design-system` sits outside the shell.
-- Composites by surface: `src/components/issues` (list, row, status and priority icons, labels with a colored dot, properties, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
+- Routes: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts, and the `<main>` landmark). Below `md` the sidebar hides and a menu button opens it in a dialog. Each page names its browser tab through `PageHeader`'s `pageTitle`. Pages inside it live in `src/routes/_app/`. `/design-system` sits outside the shell.
+- Composites by surface: `src/components/issues` (list, row, status and priority icons, labels with a colored dot, properties, the title edited in place, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
 - Data: issues live in D1 (binding `DB`), served by `worker/index.ts` as `GET /api/issues` (issues plus labels), `POST /api/issues` and `PATCH /api/issues/:number`. `worker/issue-input.ts` validates every body. `src/data/issues.ts` is the client store: `useIssues`, `useIssue`, `useIssuesStatus`, `useLabels`, `createIssue`, and `updateIssue`, which applies a change at once and reloads from the server if it fails. Status and priority lists are repeated in the store's types, the Worker and the migration's CHECKs: change all three together. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage.
 - Accounts: the `users` table, with no sign-up; `pnpm add-user` creates them. A user with no `password_hash` (the seeded Grace and Alan) can be assigned issues but can't sign in. Everyone shares one workspace and sees every issue. `issues.assignee_id` holds a user id, and the Worker rejects ids that aren't users.
 - Sign-in: `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id, valid for 30 days. The Worker looks the user up on every request, so deleting a user signs them out. Changing the `SESSION_SECRET` secret signs everyone out. Every `/api` route except `/api/health` and `/api/login` needs that cookie, and `/api/login` allows 5 tries a minute per IP. In the app, `src/data/session.ts` holds the signed-in user (`getMe()`), `_app.tsx` sends anyone signed out to `/login`, and any 401 from the API does the same. `usePeople()` lists every user for assignees.
@@ -42,9 +42,10 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 ### Forms
 
 - Input: one line of text. Use Textarea for more than one line. `@/design-system/components/input`
-- Textarea: multi-line text that grows with its content. Use Input for one line. `@/design-system/components/textarea`
+- Textarea: multi-line text that grows with its content. `variant` field (boxed, forms) or heading (a page title that reads as text until hovered; the issues surface wraps it in `EditableText`, which saves on blur). Use Input for one line in a form, RichTextEditor for formatted text. `@/design-system/components/textarea`
 - Select: picks one option from a short fixed list. Props: `label`, `items` of `{ value, label, icon? }`, `value` or `defaultValue`, `onValueChange`; `variant` field (boxed, for forms) or ghost (plain text until hovered, for property lists). Use Combobox once the list needs search. `@/design-system/components/select`
 - Combobox: picks one option from a long list, with search inside the popup, like an assignee or label picker. Same props as Select plus `emptyText`, a third `variant` icon (only the chosen icon, for editing inside a list row), and a `shortcut` key per option that picks it while the search is empty. Use Select for a short fixed list. `@/design-system/components/combobox`
+- RichTextEditor: formatted text stored as Markdown, edited in place. Select text for a formatting toolbar (text style, lists, bold, italic, strikethrough, code, link), type `/` for blocks, or type Markdown shortcuts like `#` and `-`. Props: `label`, `value` (Markdown), `onCommit` (runs 3 seconds after typing stops, or on blur, when the text changed; resolve `true` to show "Saved"), `placeholder`. Use Textarea for plain text. `@/design-system/components/rich-text-editor`
 - SegmentedControl: picks one of two to five views or modes, all visible at once. Parts: `SegmentedControl`, `SegmentedControlItem`. Use Select for more options. `@/design-system/components/segmented-control`
 - Switch: turns a setting on or off right away. Use Checkbox for picking items or a choice saved with a form. `@/design-system/components/switch`
 - Checkbox: picks items in a list, or a yes or no in a form; `checked="indeterminate"` for a partial selection. Use Switch for a setting that applies at once. `@/design-system/components/checkbox`
@@ -56,7 +57,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 - Separator: a hairline between groups; `orientation="vertical"` in a row. `@/design-system/components/separator`
 - Badge: a short label for status, priority or a tag. `tone` neutral, accent, danger, warning, success. Not clickable: use Button for that. `@/design-system/components/badge`
 - Avatar: a person's picture, or their initials when there's none. `size` sm, md. `@/design-system/components/avatar`
-- Kbd: one key of a keyboard shortcut. `@/design-system/components/kbd`
+- Kbd: one key of a keyboard shortcut. Take the keys from `useShortcutHint`, never a hard-coded ⌘, so Windows shows Ctrl. `@/design-system/components/kbd`
 
 ### Foundations
 
@@ -65,6 +66,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 - shortcuts: `useShortcut("c", fn)` for one key, `useKeySequences({ "g i": fn })` for two-key sequences, `useShortcutHint` for the platform's key label. `@/design-system/shortcuts`
 - styles: class strings that popups, popup items and field triggers share. Use them only inside primitives. `@/design-system/styles`
 - cn: joins class names with tailwind-merge, so the last class for a property wins. `@/design-system/cn`
+- tiptap-adapter: `tiptapAdapter(editor)` connects a Tiptap editor to ui-sdk's TriggerMenu. Only RichTextEditor uses it. `@/design-system/tiptap-adapter`
 - placed: the `Placed<T>` props type every primitive uses, with `className` as a plain string. `@/design-system/placed`
 
 ## Checking your work

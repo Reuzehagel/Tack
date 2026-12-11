@@ -137,6 +137,9 @@
   --text-xl--line-height: 1.5rem;
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 2rem;
+  /* Text fields on phones: iOS zooms the page into any field under 16px. Use as `text-touch sm:text-base`. */
+  --text-touch: 1rem;
+  --text-touch--line-height: 1.375rem;
 
   /* sm: badges, keys, checkboxes. md: items. lg: controls. xl: popups. 2xl: dialogs. 3xl: cards. */
   --radius-*: initial;

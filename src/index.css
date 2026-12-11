@@ -3,6 +3,7 @@
 @import '@fontsource-variable/inter';
 @import './design-system/tokens.css';
 @import './design-system/components/toast.css';
+@import './design-system/components/rich-text-editor.css';
 
 @layer base {
   body {

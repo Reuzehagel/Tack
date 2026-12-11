@@ -1,0 +1,60 @@
+import { useRef, useState } from 'react'
+import Textarea from '@/design-system/components/textarea'
+
+type EditableTextProps = {
+  label: string
+  value: string
+  onSave: (value: string) => void
+  variant: 'heading'
+  placeholder?: string
+  // One line that can't be empty, like a title: Enter saves, and clearing it puts the old text back.
+  singleLine?: boolean
+  className?: string
+}
+
+// Text that is edited where it's shown. It saves when focus leaves; Escape puts back the saved text.
+export default function EditableText({ label, value, onSave, variant, placeholder, singleLine, className }: EditableTextProps) {
+  const [draft, setDraft] = useState(value)
+  const [editing, setEditing] = useState(false)
+  const cancelled = useRef(false)
+
+  // While not editing, follow the saved value, so a change from the server shows up.
+  if (!editing && draft !== value) setDraft(value)
+
+  const commit = () => {
+    setEditing(false)
+    if (cancelled.current) {
+      cancelled.current = false
+      return
+    }
+    const next = singleLine ? draft.trim() : draft.trim() ? draft : ''
+    if (singleLine && !next) {
+      setDraft(value)
+      return
+    }
+    if (next !== value) onSave(next)
+  }
+
+  return (
+    <Textarea
+      variant={variant}
+      aria-label={label}
+      placeholder={placeholder}
+      value={draft}
+      onValueChange={(next) => setDraft(singleLine ? next.replace(/\s*\n\s*/g, ' ') : next)}
+      onFocus={() => setEditing(true)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          cancelled.current = true
+          setDraft(value)
+          event.currentTarget.blur()
+        } else if (event.key === 'Enter' && (singleLine || event.metaKey || event.ctrlKey)) {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
+      }}
+      className={className}
+    />
+  )
+}

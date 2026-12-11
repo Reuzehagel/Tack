@@ -1,6 +1,19 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 
-export default function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
+// pageTitle names the browser tab and history entry; it defaults to the title when that's plain text.
+export default function PageHeader({
+  title,
+  pageTitle = typeof title === 'string' ? title : undefined,
+  children,
+}: {
+  title: ReactNode
+  pageTitle?: string
+  children?: ReactNode
+}) {
+  useEffect(() => {
+    document.title = pageTitle ? `${pageTitle} · Tack` : 'Tack'
+  }, [pageTitle])
+
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-edge px-4">
       <h1 className="flex min-w-0 items-center gap-2 font-medium">{title}</h1>

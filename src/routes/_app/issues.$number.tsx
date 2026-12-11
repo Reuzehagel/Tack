@@ -1,9 +1,10 @@
 import { ChevronRightIcon } from '@heroicons/react/16/solid'
 import { Link, createFileRoute } from '@tanstack/react-router'
+import EditableText from '@/components/issues/editable-text'
 import IssueProperties from '@/components/issues/issue-properties'
 import PageHeader from '@/components/issues/page-header'
-import { issueKey, useIssue, useIssuesStatus } from '@/data/issues'
-import { cn } from '@/design-system/cn'
+import { issueKey, updateIssue, useIssue, useIssuesStatus } from '@/data/issues'
+import RichTextEditor from '@/design-system/components/rich-text-editor'
 
 export const Route = createFileRoute('/_app/issues/$number')({ component: IssueDetail })
 
@@ -20,7 +21,7 @@ function IssueDetail() {
       <>
         <PageHeader title="Issue not found" />
         <p className="px-4 py-12 text-center text-fg-muted">
-          There's no issue {number}.{' '}
+          There's no {issueKey({ number: Number(number) })}.{' '}
           <Link to="/issues" className="text-fg-accent hover:underline">
             Back to issues
           </Link>
@@ -32,6 +33,7 @@ function IssueDetail() {
   return (
     <>
       <PageHeader
+        pageTitle={`${issueKey(issue)} ${issue.title}`}
         title={
           <>
             <Link to="/issues" className="text-fg-muted hover:text-fg">
@@ -45,13 +47,25 @@ function IssueDetail() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. */}
         <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 md:flex-row md:gap-12 md:px-10 md:py-12">
-          <article className="min-w-0 flex-1">
-            <h2 className="text-2xl font-semibold text-balance">{issue.title}</h2>
-            <p className={cn('mt-4 leading-relaxed whitespace-pre-wrap', !issue.description && 'text-fg-muted')}>
-              {issue.description || 'No description.'}
-            </p>
+          <article className="flex min-w-0 flex-1 flex-col gap-3">
+            <EditableText
+              variant="heading"
+              label="Title"
+              singleLine
+              value={issue.title}
+              onSave={(title) => updateIssue(issue.number, { title })}
+              className="w-full"
+            />
+            <RichTextEditor
+              key={issue.number}
+              label="Description"
+              placeholder="Add a description, or type / for commands…"
+              value={issue.description}
+              onCommit={(description) => updateIssue(issue.number, { description })}
+              className="w-full max-w-prose"
+            />
           </article>
-          <aside aria-label="Issue properties" className="order-first shrink-0 md:order-none md:w-56">
+          <aside aria-label="Issue properties" className="shrink-0 md:w-56">
             <IssueProperties issue={issue} />
           </aside>
         </div>

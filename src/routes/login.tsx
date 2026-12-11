@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import Input from '@/design-system/components/input'
@@ -14,6 +14,9 @@ export const Route = createFileRoute('/login')({
 
 function Login() {
   const navigate = useNavigate()
+  useEffect(() => {
+    document.title = 'Sign in · Tack'
+  }, [])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string>()

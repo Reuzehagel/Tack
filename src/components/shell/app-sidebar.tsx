@@ -14,7 +14,9 @@ import type { ReactNode } from 'react'
 import Button from '@/design-system/components/button'
 import CommandPalette from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
+import { useShortcutHint } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
+import { cn } from '@/design-system/cn'
 import { colorScheme } from '@/design-system/color-scheme'
 import { useIssues } from '@/data/issues'
 import { getMe, signOut } from '@/data/session'
@@ -32,8 +34,10 @@ function NavItem({ to, icon, label, count }: { to: LinkProps['to']; icon: ReactN
   )
 }
 
-export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
+// className places it: the shell hides it below md and shows it in a dialog instead.
+export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () => void; className?: string }) {
   const navigate = useNavigate()
+  const searchHint = useShortcutHint('mod+k')
   const issues = useIssues()
   const open = issues.filter((issue) => issue.status !== 'done' && issue.status !== 'canceled')
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
@@ -48,7 +52,7 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
   }
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col gap-4 px-3 py-3">
+    <aside className={cn('flex w-60 shrink-0 flex-col gap-4 px-3 py-3', className)}>
       <div className="flex items-center gap-2 px-1">
         <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">
           T
@@ -68,11 +72,14 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
       <CommandPalette
         onAction={run}
         trigger={
-          <Button className="w-full justify-start">
+          <Button className="w-full justify-start" aria-keyshortcuts={searchHint.ariaKeyshortcuts}>
             <MagnifyingGlassIcon aria-hidden="true" />
             <span className="flex-1 text-left">Search</span>
-            <Kbd>⌘</Kbd>
-            <Kbd>K</Kbd>
+            {searchHint.text.split('+').map((key) => (
+              <Kbd key={key} aria-hidden="true">
+                {key}
+              </Kbd>
+            ))}
           </Button>
         }
         groups={[

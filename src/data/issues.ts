@@ -81,13 +81,16 @@ export async function createIssue(input: IssueFields) {
 }
 
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
+// Resolves to whether the server saved it.
 export async function updateIssue(number: number, patch: Partial<IssueFields>) {
   commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, ...patch } : issue)) })
   try {
     const saved = await api<Issue>(`/api/issues/${number}`, { method: 'PATCH', body: JSON.stringify(patch) })
     commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
+    return true
   } catch (error) {
     toast(`Couldn't update ${issueKey({ number })}`, { description: (error as Error).message })
     await load()
+    return false
   }
 }

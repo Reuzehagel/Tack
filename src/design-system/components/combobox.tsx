@@ -110,11 +110,11 @@ export default function Combobox({
             autoFocus
             aria-label={`Search ${label.toLowerCase()}`}
             placeholder={variant === 'icon' ? `Change ${label.toLowerCase()} to…` : `${label}…`}
-            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-fg-muted"
+            className="min-w-0 flex-1 bg-transparent text-touch outline-none sm:text-base placeholder:text-fg-muted"
           />
         </div>
         <ComboboxEmpty className="px-3 py-2 text-fg-muted not-data-empty:hidden">{emptyText}</ComboboxEmpty>
-        <ComboboxList className="max-h-64 overflow-y-auto p-1">
+        <ComboboxList className="max-h-64 overflow-y-auto overscroll-contain p-1">
           {items.map((item) => (
             <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
               {item.icon}

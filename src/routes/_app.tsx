@@ -1,7 +1,10 @@
+import { Bars3Icon } from '@heroicons/react/16/solid'
 import { Outlet, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { hasSession } from '@/data/session'
 import { useState } from 'react'
+import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
+import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/dialog'
 import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
 import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-issue'
 import NewIssueDialog from '@/components/issues/new-issue-dialog'
@@ -20,6 +23,8 @@ function AppLayout() {
   const [dialog, setDialog] = useState({ open: false, key: 0, defaults: {} as NewIssueDefaults })
   const openNewIssue = (defaults: NewIssueDefaults = {}) =>
     setDialog((current) => ({ open: true, key: current.key + 1, defaults }))
+  // Below md the sidebar lives in a dialog behind the menu button, so the page keeps the full width.
+  const [navOpen, setNavOpen] = useState(false)
 
   useShortcut('c', () => openNewIssue(), { description: 'Create issue' })
   useKeySequences({
@@ -31,10 +36,33 @@ function AppLayout() {
   return (
     <NewIssueContext.Provider value={openNewIssue}>
       <div className="flex h-dvh">
-        <AppSidebar onNewIssue={() => openNewIssue()} />
-        <Card variant="panel" padding="none" className="my-2 mr-2 flex min-w-0 flex-1 flex-col">
-          <Outlet />
+        <AppSidebar onNewIssue={() => openNewIssue()} className="hidden md:flex" />
+        <Card variant="panel" padding="none" className="my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col md:ml-0">
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2 font-semibold md:hidden">
+            <Button variant="ghost" aria-label="Open navigation" onClick={() => setNavOpen(true)}>
+              <Bars3Icon aria-hidden="true" />
+            </Button>
+            Tack
+          </div>
+          <main className="flex min-h-0 flex-1 flex-col">
+            <Outlet />
+          </main>
         </Card>
+        <Dialog open={navOpen} onOpenChange={setNavOpen}>
+          <DialogContent size="sm" className="mx-4 w-auto">
+            <DialogTitle className="sr-only">Navigation</DialogTitle>
+            {/* Following a link inside closes the dialog, so the new page isn't left behind it. */}
+            <div onClickCapture={(event) => (event.target as Element).closest('a') && setNavOpen(false)}>
+              <AppSidebar
+                onNewIssue={() => {
+                  setNavOpen(false)
+                  openNewIssue()
+                }}
+                className="w-full p-0"
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
         <NewIssueDialog
           key={dialog.key}
           defaults={dialog.defaults}

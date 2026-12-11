@@ -15,7 +15,7 @@ import {
   ViewColumnsIcon,
 } from '@heroicons/react/16/solid'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
@@ -51,6 +51,7 @@ import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
+import { useShortcutHint } from '@/design-system/shortcuts'
 import StatusIcon from '@/components/issues/status-icon'
 
 export const Route = createFileRoute('/design-system')({ component: DesignSystem })
@@ -101,6 +102,10 @@ function Tile({ title, wide, children }: { title: string; wide?: boolean; childr
 
 function DesignSystem() {
   const scheme = useColorScheme()
+  const searchHint = useShortcutHint('mod+k')
+  useEffect(() => {
+    document.title = 'Design system · Tack'
+  }, [])
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-10">
@@ -146,11 +151,14 @@ function DesignSystem() {
             groups={commands}
             onAction={(value) => toast(`Ran “${value}”`)}
             trigger={
-              <Button>
+              <Button aria-keyshortcuts={searchHint.ariaKeyshortcuts}>
                 <MagnifyingGlassIcon aria-hidden="true" />
                 <span>Search</span>
-                <Kbd>⌘</Kbd>
-                <Kbd>K</Kbd>
+                {searchHint.text.split('+').map((key) => (
+                  <Kbd key={key} aria-hidden="true">
+                    {key}
+                  </Kbd>
+                ))}
               </Button>
             }
           />
