@@ -5,7 +5,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - `pnpm dev`: dev server with the Worker (`cf dev`), on a local copy of the D1 database
 - `pnpm db:migrate` / `pnpm db:seed`: apply `migrations/` (schema) or `db/seed/` (sample issues, dev only) to the local database. A new schema change is a new numbered file in `migrations/`, never an edit to an applied one.
 - `pnpm check`: typecheck, lint and tests (Vitest, `src/**/*.test.ts(x)`). The pre-commit hook runs it, and a Claude hook lints every file you edit.
-- `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after
+- `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after. `pnpm dev` then signs you in as Ada with no login page (`DEV_AUTO_SIGN_IN` in `cloudflare.config.ts`, development mode and localhost only); set it to `''` to test signing in.
 - `pnpm add-user [--remote]`: prompts for email, name and password and adds the account to the local (or Cloudflare) database. The same email again sets a new name and password.
 - `pnpm build` / `pnpm deploy`
 

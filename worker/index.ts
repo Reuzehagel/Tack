@@ -81,7 +81,17 @@ async function authenticate(request: Request, env: Env, path: string): Promise<R
   const userId = await verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET)
   // Looked up on every request, so deleting a user signs them out at once.
   const user = userId && (await db.prepare('SELECT id, email, name FROM users WHERE id = ?').bind(userId).first<User>())
-  return user || error(401, 'Sign in first')
+  return user || (await devUser(request, env)) || error(401, 'Sign in first')
+}
+
+// Local dev skips sign-in: when DEV_AUTO_SIGN_IN holds an email (cloudflare.config.ts sets it only under `pnpm dev`),
+// a request with no session counts as that user. Only on a localhost address, so it does nothing on a deployed Worker.
+async function devUser(request: Request, env: Env) {
+  const email = env.DEV_AUTO_SIGN_IN
+  const host = new URL(request.url).hostname
+  const local = host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]'
+  if (!email || !local) return null
+  return env.DB.prepare('SELECT id, email, name FROM users WHERE email = ?').bind(email).first<User>()
 }
 
 const userExists = async (db: D1Database, id: string | null | undefined) =>

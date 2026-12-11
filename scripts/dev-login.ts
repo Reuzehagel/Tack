@@ -1,5 +1,6 @@
 // Sets up local sign-in: writes .dev.vars with a SESSION_SECRET and gives the sample user Ada a generated password,
-// written on the file's first line (it's gitignored). Run `pnpm db:seed` first, then `pnpm dev-login`.
+// written on the file's first line (it's gitignored). `pnpm dev` signs in as Ada anyway; the password is for
+// testing the login page. Run `pnpm db:seed` first, then `pnpm dev-login`.
 import { existsSync, writeFileSync } from 'node:fs'
 import { hashPassword } from '../worker/auth.ts'
 import { runSql } from './d1.ts'

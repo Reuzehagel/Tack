@@ -1,7 +1,7 @@
 import { bindings, defineConfig } from 'cf/config'
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   worker: {
     name: 'tack',
     entrypoint,
@@ -15,8 +15,11 @@ export default defineConfig({
       DB: bindings.d1({ id: '16321210-59cf-438e-8e48-14ad343ca3ef', name: 'tack' }),
       // Signs session cookies. Locally from .dev.vars; deployed: `npx wrangler secret put SESSION_SECRET --name tack`.
       SESSION_SECRET: bindings.secret(),
+      // `pnpm dev` signs you in as the seeded Ada, skipping the login page (devUser in worker/index.ts).
+      // Empty in every build, and the Worker also only honours it on localhost. Set it to '' to test signing in.
+      DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),
       // Five sign-in attempts a minute per IP. The namespace is any number unique to this account.
       LOGIN_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 5, period: 60 } }),
     },
   },
-})
+}))
