@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
 import { type Issue, issueKey, people } from '@/data/issues'
@@ -30,7 +31,14 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
           <StatusIcon status={issue.status} />
         </span>
       )}
-      <span className="min-w-0 flex-1 truncate text-fg">{issue.title}</span>
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate',
+          issue.status === 'canceled' ? 'text-fg-muted line-through decoration-fg-subtle' : 'text-fg',
+        )}
+      >
+        {issue.title}
+      </span>
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
           {issue.labels.map((label) => (
