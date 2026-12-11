@@ -21,7 +21,7 @@ function AppLayout() {
   return (
     <div className="flex h-dvh">
       <AppSidebar onNewIssue={() => setCreating(true)} />
-      <Card padding="none" className="my-2 mr-2 flex min-w-0 flex-1 flex-col">
+      <Card variant="panel" padding="none" className="my-2 mr-2 flex min-w-0 flex-1 flex-col">
         <Outlet />
       </Card>
       <NewIssueDialog open={creating} onOpenChange={setCreating} />

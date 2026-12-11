@@ -15,7 +15,7 @@ export default function IssueRow({ issue }: { issue: Issue }) {
     <Link
       to="/issues/$number"
       params={{ number: String(issue.number) }}
-      className="flex h-10 items-center gap-3 border-b border-edge px-4 text-base transition-colors duration-100 ease-out hover:bg-hover"
+      className="flex h-9 items-center gap-3 rounded-md px-2 text-base transition-colors duration-100 ease-out hover:bg-hover"
     >
       <span title={priorityLabels[issue.priority]} className="flex">
         <PriorityIcon priority={issue.priority} />

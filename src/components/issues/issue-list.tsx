@@ -9,13 +9,13 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   }
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-2 p-2">
       {statusOrder.map((status) => {
         const group = issues.filter((issue) => issue.status === status)
         if (group.length === 0) return null
         return (
           <section key={status} aria-label={statusLabels[status]}>
-            <h2 className="flex h-9 items-center gap-2 border-b border-edge bg-sunken px-4 text-sm font-medium text-fg">
+            <h2 className="flex h-8 items-center gap-2 rounded-md bg-sunken px-2 text-sm font-medium text-fg">
               <StatusIcon status={status} />
               {statusLabels[status]}
               <span className="font-normal text-fg-muted tabular-nums">{group.length}</span>

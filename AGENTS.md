@@ -52,7 +52,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 
 ### Display
 
-- Card: a white surface that groups content on the canvas. `padding` none, md, lg. `@/design-system/components/card`
+- Card: a white surface on the canvas. `variant` card (16px corners, content blocks) or panel (8px, the app surface beside the sidebar); `padding` none, md, lg. `@/design-system/components/card`
 - Separator: a hairline between groups; `orientation="vertical"` in a row. `@/design-system/components/separator`
 - Badge: a short label for status, priority or a tag. `tone` neutral, accent, danger, warning, success. Not clickable: use Button for that. `@/design-system/components/badge`
 - Avatar: a person's picture, or their initials when there's none. `size` sm, md. `@/design-system/components/avatar`

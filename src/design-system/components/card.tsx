@@ -1,14 +1,25 @@
 import type { Placed } from '../placed'
 import { cn } from '../cn'
 
+// card: a content block on the canvas. panel: the app's main surface beside the sidebar, with tighter corners.
+const variants = {
+  card: 'rounded-3xl',
+  panel: 'rounded-lg',
+}
+
 const paddings = {
   none: '',
   md: 'p-4',
   lg: 'p-6',
 }
 
-export type CardProps = Placed<'div'> & { padding?: keyof typeof paddings }
+export type CardProps = Placed<'div'> & {
+  variant?: keyof typeof variants
+  padding?: keyof typeof paddings
+}
 
-export default function Card({ padding = 'md', className, ...props }: CardProps) {
-  return <div {...props} className={cn('rounded-3xl bg-panel text-fg shadow-sm', paddings[padding], className)} />
+export default function Card({ variant = 'card', padding = 'md', className, ...props }: CardProps) {
+  return (
+    <div {...props} className={cn('bg-panel text-fg shadow-sm', variants[variant], paddings[padding], className)} />
+  )
 }
