@@ -17,7 +17,7 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
     <Link
       to="/issues/$number"
       params={{ number: String(issue.number) }}
-      className="flex h-9 items-center gap-3 rounded-md px-2 text-base transition-colors duration-100 ease-out hover:bg-hover"
+      className="flex h-10 items-center gap-3 rounded-md px-2 text-base transition-colors duration-100 ease-out hover:bg-hover"
     >
       {show('priority') && (
         <span title={priorityLabels[issue.priority]} className="flex">

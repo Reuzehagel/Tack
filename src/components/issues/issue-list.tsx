@@ -95,7 +95,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   }
 
   return (
-    <div className="flex flex-col gap-2 p-2">
+    <div className="flex flex-col gap-3 p-2">
       {groups(shown, view.grouping)
         .filter((group) => group.issues.length > 0)
         .map((group) => (
@@ -104,7 +104,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
             open={!view.collapsed.includes(group.id)}
             onOpenChange={() => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, group.id) }))}
           >
-            <div className="flex h-8 items-center gap-2 rounded-md bg-sunken pr-1 pl-2 text-sm font-medium text-fg">
+            <div className="flex h-9 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg">
               <h2 className="flex min-w-0 flex-1">
                 <CollapsibleTrigger className="flex-1">
                   {group.icon}
