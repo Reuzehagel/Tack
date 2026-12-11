@@ -86,7 +86,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   if (view.grouping === 'none') {
     return (
-      <div className="flex flex-col p-2">
+      <div className="flex flex-col gap-0.5 p-2">
         {shown.map((issue) => (
           <IssueRow key={issue.number} issue={issue} properties={view.properties} />
         ))}
@@ -117,9 +117,11 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
               </Button>
             </div>
             <CollapsiblePanel>
-              {group.issues.map((issue) => (
-                <IssueRow key={issue.number} issue={issue} properties={view.properties} />
-              ))}
+              <div className="flex flex-col gap-0.5 pt-1">
+                {group.issues.map((issue) => (
+                  <IssueRow key={issue.number} issue={issue} properties={view.properties} />
+                ))}
+              </div>
             </CollapsiblePanel>
           </Collapsible>
         ))}

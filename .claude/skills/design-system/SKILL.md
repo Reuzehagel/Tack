@@ -95,7 +95,8 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Not `aria-label` on a Button with visible text, use it only on icon-only buttons.
 - Not `dark:` variants, use semantic colors, which already flip.
 - Not text in `text-fg-subtle`, it's below 4.5:1. Use `text-fg-muted`.
-- Not a `gap-*` between stacked items that highlight on hover (nav links, menu items, rows), use no gap so the pointer never falls into a dead zone between them. Space groups apart, not items.
+- Not a `gap-*` between nav links or menu items, use no gap so the pointer never falls into a dead zone between them. Space groups apart, not items.
+- Exception: issue rows take `gap-0.5`, and `pt-1` under their group band, so two rounded shapes never touch. Rounded highlights that butt against each other look notched. Each row stretches its hit area over the gap with `before:-inset-y-px`, so there is still no dead zone.
 - Exceptions: the preview page in `src/routes/design-system.tsx` may show any variant.
 
 ## Where things live
