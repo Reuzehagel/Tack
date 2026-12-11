@@ -2,7 +2,7 @@ import { ChevronRightIcon } from '@heroicons/react/16/solid'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import IssueProperties from '@/components/issues/issue-properties'
 import PageHeader from '@/components/issues/page-header'
-import { issueKey, useIssue } from '@/data/issues'
+import { issueKey, useIssue, useIssuesStatus } from '@/data/issues'
 import { cn } from '@/design-system/cn'
 
 export const Route = createFileRoute('/_app/issues/$number')({ component: IssueDetail })
@@ -10,6 +10,10 @@ export const Route = createFileRoute('/_app/issues/$number')({ component: IssueD
 function IssueDetail() {
   const { number } = Route.useParams()
   const issue = useIssue(Number(number))
+  const status = useIssuesStatus()
+
+  // Until the issues arrive, a missing issue isn't "not found" yet.
+  if (!issue && status === 'loading') return <PageHeader title={`TCK-${number}`} />
 
   if (!issue) {
     return (

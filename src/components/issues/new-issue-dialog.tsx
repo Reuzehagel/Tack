@@ -26,15 +26,27 @@ export default function NewIssueDialog({
   const [draft, setDraft] = useState({ ...blank, ...defaults })
   const set = (patch: Partial<typeof blank>) => setDraft((current) => ({ ...current, ...patch }))
 
-  const create = () => {
-    if (!draft.title.trim()) return
-    const issue = createIssue({
-      title: draft.title.trim(),
-      description: draft.description.trim(),
-      status: draft.status,
-      priority: draft.priority,
-      assigneeId: draft.assignee === UNASSIGNED ? null : draft.assignee,
-    })
+  const [saving, setSaving] = useState(false)
+
+  const create = async () => {
+    if (!draft.title.trim() || saving) return
+    setSaving(true)
+    let issue
+    try {
+      issue = await createIssue({
+        title: draft.title.trim(),
+        description: draft.description.trim(),
+        status: draft.status,
+        priority: draft.priority,
+        assigneeId: draft.assignee === UNASSIGNED ? null : draft.assignee,
+      })
+    } catch (error) {
+      // The dialog stays open with the draft, so nothing typed is lost.
+      toast("Couldn't create the issue", { description: (error as Error).message })
+      return
+    } finally {
+      setSaving(false)
+    }
     setDraft(blank)
     onOpenChange(false)
     toast(`Created ${issueKey(issue)}`, {
@@ -97,7 +109,7 @@ export default function NewIssueDialog({
           </div>
           <div className="mt-2 flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>
-            <Button type="submit" variant="primary" disabled={!draft.title.trim()}>
+            <Button type="submit" variant="primary" disabled={!draft.title.trim() || saving}>
               Create issue
             </Button>
           </div>

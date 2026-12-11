@@ -2,7 +2,8 @@
 
 A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, served by a Cloudflare Worker (`worker/index.ts`, configured in `cloudflare.config.ts`). Use the `cf` CLI, not Wrangler. Package manager: pnpm.
 
-- `pnpm dev`: dev server with the Worker (`cf dev`)
+- `pnpm dev`: dev server with the Worker (`cf dev`), on a local copy of the D1 database
+- `pnpm db:migrate` / `pnpm db:seed`: apply `migrations/` (schema) or `db/seed/` (sample issues, dev only) to the local database. A new schema change is a new numbered file in `migrations/`, never an edit to an applied one.
 - `pnpm check`: typecheck, lint and tests (Vitest, `src/**/*.test.ts(x)`). The pre-commit hook runs it, and a Claude hook lints every file you edit.
 - `pnpm build` / `pnpm deploy`
 
@@ -10,7 +11,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 
 - Routes: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts). Pages inside it live in `src/routes/_app/`. `/design-system` sits outside the shell.
 - Composites by surface: `src/components/issues` (list, row, status and priority icons, labels with a colored dot, properties, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
-- Data: `src/data/issues.ts` is an in-memory store with `useIssues`, `useIssue`, `createIssue`, `updateIssue`. It resets on reload and gets replaced by the D1 API. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage.
+- Data: issues live in D1 (binding `DB`), served by `worker/index.ts` as `GET /api/issues` (issues plus labels), `POST /api/issues` and `PATCH /api/issues/:number`. `worker/issue-input.ts` validates every body. `src/data/issues.ts` is the client store: `useIssues`, `useIssue`, `useIssuesStatus`, `useLabels`, `createIssue`, and `updateIssue`, which applies a change at once and reloads from the server if it fails. Status and priority lists are repeated in the store's types, the Worker and the migration's CHECKs: change all three together. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
 
 ## Design system
@@ -65,6 +66,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 ## Checking your work
 
 - After a visual change, open the page on the dev server and look at it at 390 and 1280 wide, in light and dark.
+- Run `pnpm` only from the project root (or with `-C <root>`). Run inside a package in `node_modules`, it installs that package's own dependencies there, including a second React, and the app goes blank with "Invalid hook call".
 - After `pnpm add` or `pnpm remove`, restart the dev server. When a change doesn't show up or the page goes blank, read the console for "Outdated Optimize Dep" or a failed reload before debugging the code.
 - Timing and animation checks need the Browser pane displayed (`tabs_context` says so): a hidden pane throttles frames and fakes snapping animations. ui-sdk ends popup and panel animations on its own timers, so sample frames at full speed instead of slowing `playbackRate`.
 - Report what you saw running and what you didn't as two separate things. Anything you didn't look at is "unverified".

@@ -29,7 +29,7 @@ import {
   useView,
 } from '@/data/view'
 import { useNewIssue } from './new-issue'
-import { UNASSIGNED, labelColor, priorityLabels } from './options'
+import { UNASSIGNED, useLabelColor, priorityLabels } from './options'
 import { cn } from '@/design-system/cn'
 import PriorityIcon from './priority-icon'
 
@@ -44,6 +44,7 @@ const toggleFilter = (key: keyof ViewOptions['filters'], value: string) =>
 function FilterMenu() {
   const view = useView()
   const labels = [...new Set(useIssues().flatMap((issue) => issue.labels))].sort()
+  const labelColor = useLabelColor()
   const count = filterCount(view)
 
   return (

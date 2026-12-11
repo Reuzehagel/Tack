@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, people, statusOrder } from '@/data/issues'
+import { type Issue, people, statusOrder, useIssuesStatus } from '@/data/issues'
 import { type ViewOptions, setView, toggleIn, useView } from '@/data/view'
 import IssueRow from './issue-row'
 import { ordered, priorityOrder, visible } from './list-view'
@@ -57,7 +57,12 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping']): Group[] {
 export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: string }) {
   const view = useView()
   const newIssue = useNewIssue()
+  const status = useIssuesStatus()
   const shown = ordered(visible(issues, view), view.ordering)
+
+  // An empty list only means "no issues" once the server has answered.
+  if (status === 'loading') return null
+  if (status === 'error') return <p className="px-4 py-12 text-center text-fg-muted">Couldn't load issues. Reload to try again.</p>
 
   if (shown.length === 0) {
     return <p className="px-4 py-12 text-center text-fg-muted">{issues.length === 0 ? emptyText : 'No issues match these filters.'}</p>

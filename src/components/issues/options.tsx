@@ -1,6 +1,6 @@
 import { UserCircleIcon } from '@heroicons/react/16/solid'
 import Avatar from '@/design-system/components/avatar'
-import { type Priority, type Status, people } from '@/data/issues'
+import { type LabelColor, type Priority, type Status, people, useLabels } from '@/data/issues'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
@@ -35,14 +35,20 @@ export const priorityOptions = (['none', 'urgent', 'high', 'medium', 'low'] as c
   shortcut: String(index),
 }))
 
-// shortcut: label colors are fixed here until labels live in D1 with a color column.
-const labelColors: Record<string, string> = {
-  Bug: 'bg-label-red',
-  Design: 'bg-label-orange',
-  Feature: 'bg-label-purple',
-  Infra: 'bg-label-blue',
+const labelDots: Record<LabelColor, string> = {
+  red: 'bg-label-red',
+  orange: 'bg-label-orange',
+  green: 'bg-label-green',
+  blue: 'bg-label-blue',
+  purple: 'bg-label-purple',
+  gray: 'bg-label-gray',
 }
-export const labelColor = (label: string) => labelColors[label] ?? 'bg-label-gray'
+
+// A label's color comes from the labels table; one it doesn't know is gray.
+export function useLabelColor() {
+  const labels = useLabels()
+  return (name: string) => labelDots[labels.find((label) => label.name === name)?.color ?? 'gray']
+}
 
 export const UNASSIGNED = 'unassigned'
 
