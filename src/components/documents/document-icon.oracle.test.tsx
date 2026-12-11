@@ -1,13 +1,16 @@
 /*
 This oracle owns what a document's icon looks like: the drawing and the color
-`DocumentIcon` renders for every icon name and color the Worker stores. It owns
-`src/components/documents/document-icon.tsx#DocumentIcon` and the list it reads,
-`src/components/documents/document-icons.ts#documentIcons`.
+`DocumentIcon` renders for every icon name and color the Worker stores, and the
+color swatches the icon picker offers. It owns
+`src/components/documents/document-icon.tsx#DocumentIcon`, the list it reads,
+`src/components/documents/document-icons.ts#documentIcons`, and the swatches,
+`src/components/documents/document-icons.ts#documentColors`.
 
 ```tsx
 <DocumentIcon document={{ icon: 'rocket-launch', color: 'blue' }} /> // → the rocket, in text-doc-blue
 <DocumentIcon document={{ icon: 'not-a-known-icon', color: null }} /> // → the plain page, in gray (text-fg-muted)
 <DocumentIcon document={{ icon: 'constructor', color: null }} /> // → the plain page, not a crash
+documentColors // → Gray, Blue, Purple, Green, Orange, Red: one swatch per color, each in its class
 ```
 
 Why would one icon name break every page that shows the document? Were the list a
@@ -25,7 +28,11 @@ color's class, and no color draws it gray.
 For every icon name the Worker accepts, and for no icon, `DocumentIcon` renders
 the list's icon for a name on the list and the plain page for any other, and
 never throws. For every color the Worker accepts, and for none, it draws in
-that color's class, gray for none. The sources are the comments on
+that color's class, gray for none. For every color a document can have, no
+color first and then the Worker's colors in their order, the picker offers
+exactly one swatch, labelled with the color's name capitalized ("Gray" for
+none), the name a screen reader reads for its button, and drawn in that color's
+class (decision by Nick (GitHub Reuzehagel), 2026-12-11). The sources are the comments on
 `DocumentIcon` ("A document's own icon in its own color. An icon name this list
 doesn't know shows as the plain page") and on `documentIcons` ("Renaming a key
 orphans documents that use it"), `worker/document-input.ts` ("one it doesn't
@@ -187,5 +194,38 @@ oracleProperty({
   calibrations: [
     { name: 'blue drawn gray', law: COLOR_LAW, history: { constructed: 'listed: book' }, corrupt: (trace) => withValue(trace, 'colors', ['text-fg-muted']) },
     { name: 'no color class', law: COLOR_LAW, history: { constructed: 'no icon, red' }, corrupt: (trace) => withValue(trace, 'colors', []) },
+  ],
+})
+
+// The picker's swatches: no color first, then the copy's colors in the Worker's order, each named with a capital
+// letter (Gray for none) and drawn in its class. The labels are the swatch buttons' names for screen readers.
+const PICKER_LAW = 'a swatch per color'
+const capitalized = (color: Color) => (color === null ? 'Gray' : color[0]!.toUpperCase() + color.slice(1))
+const swatches = [...COLOR_CLASS].map(([value, className]) => ({ value, label: capitalized(value), className }))
+
+oracleProperty({
+  id: 'document-icon/color-picker',
+  owns: ['src/components/documents/document-icons.ts#documentColors'],
+  law: {
+    statement:
+      'For every color a document can have, no color first and then the Worker’s colors in their order, the picker offers exactly one swatch, labelled with the color’s name capitalized (Gray for none) and drawn in that color’s class.',
+    authority: 'Decision by Nick (GitHub Reuzehagel), 2026-12-11: one swatch per color, no color first then the Worker’s order, each labelled with its color’s name capitalized and Gray for none',
+    limits: 'The list is the same for every history; the histories only vary what else the file renders.',
+  },
+  histories,
+  model: (history) => ({ swatches, states: model(history).states }),
+  reached: (_history, _trace, expected) => expected.states,
+  driver: async (_history: History, observe: (checkpoint: string, value: unknown) => void) => {
+    try {
+      const { documentColors } = await import('./document-icons')
+      observe('swatches', documentColors.map(({ value, label, className }) => ({ value, label, className })))
+    } catch (error) {
+      observe('swatches', { threw: String(error) })
+    }
+  },
+  check: (_history, observations, expected): Verdict => differs('swatches', PICKER_LAW, observed(observations, 'swatches'), expected.swatches) ?? pass,
+  calibrations: [
+    { name: 'grey spelled grey', law: PICKER_LAW, history: { constructed: 'an unknown name' }, corrupt: (trace) => withValue(trace, 'swatches', swatches.map((s) => (s.value === null ? { ...s, label: 'Grey' } : s))) },
+    { name: 'gray last', law: PICKER_LAW, history: { constructed: 'an unknown name' }, corrupt: (trace) => withValue(trace, 'swatches', [...swatches.slice(1), swatches[0]]) },
   ],
 })
