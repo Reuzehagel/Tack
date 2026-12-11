@@ -10,6 +10,8 @@ export type IssueInput = {
   status: (typeof statuses)[number]
   priority: (typeof priorities)[number]
   assigneeId: string | null
+  // The issue this one is a sub-issue of.
+  parentNumber: number | null
 }
 
 // A patch can also replace the issue's labels, by name, and its linked documents, by id. They live in issue_labels
@@ -61,6 +63,8 @@ export function parseReaction(body: unknown): Parsed<string> {
   return { ok: true, value: emoji }
 }
 
+const isNumber = (id: unknown): id is number => Number.isInteger(id) && (id as number) > 0
+
 const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T => list.includes(value as T)
 
 // Checks a request body field by field. Unknown fields are ignored; a field that is present must be valid.
@@ -102,10 +106,15 @@ function parseFields(body: unknown): Parsed<IssuePatch> {
   }
   if ('documents' in input) {
     const ids = input.documents
-    if (!Array.isArray(ids) || ids.length > 20 || !ids.every((id) => Number.isInteger(id) && id > 0)) {
+    if (!Array.isArray(ids) || ids.length > 20 || !ids.every(isNumber)) {
       return { ok: false, error: 'documents must be a list of up to 20 document ids' }
     }
-    value.documents = [...new Set(ids as number[])]
+    value.documents = [...new Set(ids)]
+  }
+  if ('parentNumber' in input) {
+    const parent = input.parentNumber
+    if (parent !== null && !isNumber(parent)) return { ok: false, error: 'parentNumber must be an issue number or null' }
+    value.parentNumber = parent
   }
   return { ok: true, value }
 }
@@ -116,11 +125,11 @@ export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents'>
 export function parseNewIssue(body: unknown): Parsed<NewIssue> {
   const parsed = parseFields(body)
   if (!parsed.ok) return parsed
-  const { title, status, priority, description = '', assigneeId = null, ...links } = parsed.value
+  const { title, status, priority, description = '', assigneeId = null, parentNumber = null, ...links } = parsed.value
   if (title === undefined || status === undefined || priority === undefined) {
     return { ok: false, error: 'title, status and priority are required' }
   }
-  return { ok: true, value: { title, description, status, priority, assigneeId, ...links } }
+  return { ok: true, value: { title, description, status, priority, assigneeId, parentNumber, ...links } }
 }
 
 export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {

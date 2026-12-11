@@ -1,4 +1,4 @@
-import type { Issue, Priority } from '@/data/issues'
+import { type Issue, type Priority, isCompleted } from '@/data/issues'
 import type { ViewOptions } from '@/data/view'
 import { UNASSIGNED } from './options'
 
@@ -10,7 +10,7 @@ export function visible(issues: Issue[], view: Pick<ViewOptions, 'filters' | 'sh
   const { priority, assignee, labels } = view.filters
   return issues.filter(
     (issue) =>
-      (view.showCompleted || (issue.status !== 'done' && issue.status !== 'canceled')) &&
+      (view.showCompleted || !isCompleted(issue)) &&
       (priority.length === 0 || priority.includes(issue.priority)) &&
       (assignee.length === 0 || assignee.includes(issue.assigneeId ?? UNASSIGNED)) &&
       (labels.length === 0 || issue.labels.some((label) => labels.includes(label))),

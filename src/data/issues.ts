@@ -8,6 +8,9 @@ export type Priority = 'none' | 'urgent' | 'high' | 'medium' | 'low'
 export type Person = { id: string; name: string }
 export type LabelColor = 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'gray'
 export type Label = { name: string; color: LabelColor }
+// How another issue relates to this one, read from this one. Mirrors worker/relations.ts.
+export type RelationType = 'blocks' | 'blocked-by' | 'related' | 'duplicate-of' | 'duplicated-by'
+export type Relation = { type: RelationType; number: number }
 
 export type Issue = {
   number: number
@@ -16,18 +19,39 @@ export type Issue = {
   status: Status
   priority: Priority
   assigneeId: string | null
+  // The issue this one is a sub-issue of.
+  parentNumber: number | null
   labels: string[]
   // Ids of the documents linked to it.
   documents: number[]
+  relations: Relation[]
   createdAt: string
   updatedAt: string
 }
 
-export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId'>
+export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId' | 'parentNumber'>
 
 export const statusOrder: Status[] = ['in-review', 'in-progress', 'todo', 'backlog', 'done', 'canceled']
 
 export const issueKey = (issue: Pick<Issue, 'number'>) => `TCK-${issue.number}`
+
+// Done or canceled: what the list hides unless it shows completed issues, and what a sub-issue count counts as finished.
+export const isCompleted = (issue: Pick<Issue, 'status'>) => issue.status === 'done' || issue.status === 'canceled'
+
+// The issue and every issue below it, its sub-issues' sub-issues included: none of them can be its parent.
+export function withSubIssues(issues: Issue[], number: number) {
+  const below = new Set([number])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const issue of issues) {
+      if (issue.parentNumber !== null && below.has(issue.parentNumber) && !below.has(issue.number)) {
+        below.add(issue.number)
+        grew = true
+      }
+    }
+  }
+  return below
+}
 
 // The store: a copy of the server's issues, loaded on first use and changed optimistically.
 type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: Label[]; people: Person[] }
@@ -100,6 +124,36 @@ export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Is
   queue.tail = run
   queues.set(number, queue)
   return run
+}
+
+const inverse: Record<RelationType, RelationType> = {
+  blocks: 'blocked-by',
+  'blocked-by': 'blocks',
+  related: 'related',
+  'duplicate-of': 'duplicated-by',
+  'duplicated-by': 'duplicate-of',
+}
+
+// Sets how issue `number` relates to issue `other` (null takes the relation away), on both at once. If the server
+// refuses, says so and reloads the server's copy.
+export async function setRelation(number: number, other: number, type: RelationType | null) {
+  const relate = (issue: Issue, to: number, value: RelationType | null) => ({
+    ...issue,
+    relations: [...issue.relations.filter((relation) => relation.number !== to), ...(value ? [{ type: value, number: to }] : [])],
+  })
+  commit({
+    issues: state.issues.map((issue) =>
+      issue.number === number ? relate(issue, other, type) : issue.number === other ? relate(issue, number, type && inverse[type]) : issue,
+    ),
+  })
+  try {
+    const path = `/api/issues/${number}/relations/${other}`
+    const saved = await api<Issue[]>(path, type ? { method: 'PUT', body: JSON.stringify({ type }) } : { method: 'DELETE' })
+    commit({ issues: state.issues.map((issue) => saved.find((one) => one.number === issue.number) ?? issue) })
+  } catch (error) {
+    toast(`Couldn't change how ${issueKey({ number })} relates to ${issueKey({ number: other })}`, { description: (error as Error).message })
+    await load()
+  }
 }
 
 // Created on the server first, which also picks its color. Throws the server's message, like a name already taken.

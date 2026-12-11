@@ -1,7 +1,7 @@
 import { UserCircleIcon } from '@heroicons/react/16/solid'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
-import { type LabelColor, type Priority, type Status, useLabels, usePeople } from '@/data/issues'
+import { type LabelColor, type Priority, type RelationType, type Status, issueKey, useIssues, useLabels, usePeople } from '@/data/issues'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
@@ -60,6 +60,22 @@ export function useLabelOptions() {
     label: label.name,
     icon: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', labelColor(label.name))} />,
   }))
+}
+
+// How each relation type reads as a heading on the issue it's on.
+export const relationLabels: Record<RelationType, string> = {
+  'blocked-by': 'Blocked by',
+  blocks: 'Blocks',
+  related: 'Related',
+  'duplicate-of': 'Duplicate of',
+  'duplicated-by': 'Duplicated by',
+}
+
+// Every issue but the ones left out, as picker options: its key and title, with its status icon.
+export function useIssueOptions(leaveOut: Set<number>) {
+  return useIssues()
+    .filter((issue) => !leaveOut.has(issue.number))
+    .map((issue) => ({ value: String(issue.number), label: `${issueKey(issue)} ${issue.title}`, icon: <StatusIcon status={issue.status} /> }))
 }
 
 export const UNASSIGNED = 'unassigned'

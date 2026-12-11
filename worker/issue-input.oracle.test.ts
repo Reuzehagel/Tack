@@ -6,29 +6,31 @@ owns `worker/issue-input.ts#parseNewIssue` and `worker/issue-input.ts#parseIssue
 
 ```ts
 parseNewIssue({ title: '  Fix it  ', status: 'todo', priority: 'high' })
-// → ok, { title: 'Fix it', description: '', status: 'todo', priority: 'high', assigneeId: null }
+// → ok, { title: 'Fix it', description: '', status: 'todo', priority: 'high', assigneeId: null, parentNumber: null }
 parseNewIssue({ title: 'Fix it', status: 'todo', priority: 'high', labels: [' Bug', 'Bug'], documents: [2, 2] })
 // → ok, { ...the same, labels: ['Bug'], documents: [2] }: kept, as a patch keeps them
 parseNewIssue({ title: 'Fix it', status: 'todo' }) // → refused: title, status and priority are required
 parseIssuePatch({ assigneeId: null, number: 99 }) // → ok, { assigneeId: null }: unknown fields are ignored
+parseIssuePatch({ parentNumber: 0 }) // → refused: an issue number is a whole number from 1
 parseIssuePatch({ number: 99 }) // → refused: Nothing to update
 parseIssuePatch({ title: ' ' + 'x'.repeat(200) }) // → ok: the limit is on the stored, trimmed title
 parseIssuePatch({ title: '😀'.repeat(200) }) // → ok: an emoji is one character
 parseIssuePatch({ title: '\u200B' }) // → refused: nothing to see
 ```
 
-Nick (GitHub Reuzehagel) decided four questions on 2026-12-11: the 200 limit is
+Nick (GitHub Reuzehagel) decided five questions on 2026-12-11: the 200 limit is
 on the title as stored (trimmed); title and description limits count code
 points, as people and SQLite's length() do; a title with nothing to see (spaces,
 control, format and default-ignorable characters only) is refused like a blank
-one; and a new issue keeps the labels and documents its body names, as a patch
-does, rather than checking them and dropping them.
+one; a new issue keeps the labels and documents its body names, as a patch
+does, rather than checking them and dropping them; and an issue's parent,
+`parentNumber`, is null or a whole number from 1.
 
 Three parts decide each answer. The body gate: anything that is not a plain JSON
 object is refused. The field rules: a field that is present must be valid, and an
 absent one says nothing. The fill: a new issue needs title, status and priority,
-gets an empty description and no assignee, and keeps any labels and documents;
-a patch needs one known field.
+gets an empty description, no assignee and no parent, and keeps any labels and
+documents; a patch needs one known field.
 
 For every JSON body, `parseNewIssue` returns one of the outcomes the field rules,
 the body gate and the fill allow, and never throws. For every JSON body,
@@ -49,8 +51,9 @@ result or the thrown error. The check passes when the result is in the set.
 
 Limits. The 64-unit limit on `assigneeId`, and an empty
 `assigneeId` being refused, come only from the code. Whether `assigneeId` names a
-user is checked by the Worker after parsing, not here. Duplicate keys are not
-generated.
+user, and whether `parentNumber` names an issue other than the issue itself and
+its own sub-issues, are checked by the Worker after parsing, not here. Duplicate
+keys are not generated.
 */
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, violation, type Observation, type Verdict } from '@tanstack/oracles'
@@ -68,13 +71,14 @@ type ObjectBody = {
   assigneeId: Slot
   labels: Slot
   documents: Slot
+  parentNumber: Slot
   extra: string | undefined
 }
 // value undefined: the request text is not JSON at all
 type OtherBody = { kind: 'other'; value: Json | undefined }
 type History = ObjectBody | OtherBody
 
-const FIELDS = ['title', 'description', 'status', 'priority', 'assigneeId', 'labels', 'documents'] as const
+const FIELDS = ['title', 'description', 'status', 'priority', 'assigneeId', 'labels', 'documents', 'parentNumber'] as const
 type Field = (typeof FIELDS)[number]
 
 // From migrations/0003_in_review_status.sql, not from production.
@@ -92,6 +96,7 @@ const ERR = {
   assigneeId: 'assigneeId must be a string or null',
   labels: 'labels must be a list of up to 20 label names',
   documents: 'documents must be a list of up to 20 document ids',
+  parentNumber: 'parentNumber must be an issue number or null',
   required: 'title, status and priority are required',
   nothing: 'Nothing to update',
 }
@@ -122,6 +127,8 @@ const labelList = fc.array(
 // Document ids: positive integers, and the near misses around them.
 const documentList = fc.array(fc.oneof(fc.constantFrom<string | number>(0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 })), { maxLength: 21 })
 const documentSlot = fc.option(fc.oneof(documentList, jsonValue), { nil: undefined, freq: 4 })
+// Parent numbers: none, whole numbers from 1, and the near misses around them.
+const parentSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 }), jsonValue), { nil: undefined, freq: 4 })
 const labelSlot = fc.option(fc.oneof(labelList, jsonValue), { nil: undefined, freq: 4 })
 
 const arbitrary = fc.oneof(
@@ -135,6 +142,7 @@ const arbitrary = fc.oneof(
       assigneeId: slot,
       labels: labelSlot,
       documents: documentSlot,
+      parentNumber: parentSlot,
       // '__proto__' and 'toString' are keys a body can carry that shadow prototype names.
       extra: fc.option(fc.constantFrom('number', '__proto__', 'toString', 'id'), { nil: undefined }),
     }),
@@ -192,6 +200,9 @@ function fieldOptions(field: Field, raw: Json): Option[] {
       if (!Array.isArray(raw) || raw.length > 20 || !raw.every(isId)) return [{ error: ERR.documents }]
       return [{ value: [...new Set(raw)] }]
     }
+    case 'parentNumber':
+      // Decision by Nick, 2026-12-11: no parent, or an issue number, a whole number from 1.
+      return raw === null || (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) ? [{ value: raw }] : [{ error: ERR.parentNumber }]
     case 'labels': {
       // Up to 20 names of 1 to 40 visible characters; stored trimmed, each name once.
       const isName = (name: unknown) => typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40
@@ -225,7 +236,7 @@ function model(call: 'new' | 'patch', history: History): Expected {
       errors.forEach((error) => add({ ok: false, error }))
       if (call === 'new' && !(['title', 'status', 'priority'] as const).every((field) => history[field] !== undefined)) add({ ok: false, error: ERR.required })
     } else if (call === 'new') {
-      add(missing ? { ok: false, error: ERR.required } : { ok: true, value: { description: '', assigneeId: null, ...values } })
+      add(missing ? { ok: false, error: ERR.required } : { ok: true, value: { description: '', assigneeId: null, parentNumber: null, ...values } })
     } else {
       add(choice.length === 0 ? { ok: false, error: ERR.nothing } : { ok: true, value: values })
     }
@@ -269,7 +280,7 @@ function check(law: string) {
 }
 
 const only = (fields: Partial<ObjectBody>): History => ({
-  kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined, ...fields,
+  kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined, ...fields,
 })
 const twenty = [' Bug ', 'Bug', 'x'.repeat(40), '😀'.repeat(40), ...Array.from({ length: 16 }, (_, i) => `L${i}`)]
 
@@ -282,11 +293,11 @@ oracleProperty({
   owns: ['worker/issue-input.ts#parseNewIssue'],
   law: {
     statement:
-      'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId to null; labels and documents kept, without repeats; title, status and priority required), and never throws.',
+      'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId and parentNumber to null; labels and documents kept, without repeats; title, status and priority required), and never throws.',
     authority:
-      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; worker/issue-input.test.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names. CHECKs in migrations/0003_in_review_status.sql; AGENTS.md 'validates every body'",
+      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; worker/issue-input.test.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. CHECKs in migrations/0003_in_review_status.sql; AGENTS.md 'validates every body'",
     limits:
-      'Which invalid field a refusal names is open. assigneeId limits come from the code only.',
+      'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
   },
   histories: {
     arbitrary,
@@ -297,22 +308,22 @@ oracleProperty({
       {
         name: 'padded title with an unknown field',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: '  Fix it  ', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, extra: 'number' }),
+        build: (): History => ({ kind: 'object', title: '  Fix it  ', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: 'number' }),
       },
       {
         name: 'title padded to one over the limit',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: 'x'.repeat(200) + '\n', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'x'.repeat(200) + '\n', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined }),
       },
       {
         name: 'invisible title',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: '\u200B', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: '\u200B', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined }),
       },
       {
         name: 'priority missing',
         enters: ['missing-required'],
-        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'todo', priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'todo', priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined }),
       },
       {
         name: 'title missing',
@@ -322,7 +333,7 @@ oracleProperty({
       {
         name: 'status the database refuses',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'archived', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'archived', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined }),
       },
       // A new issue keeps labels and documents as a patch does: deduplicated, the labels trimmed. An empty list is kept too.
       {
@@ -330,6 +341,8 @@ oracleProperty({
         enters: ['accepted'],
         build: () => only({ title: 'a', status: 'todo', priority: 'high', labels: twenty, documents: [...Array.from({ length: 19 }, (_, i) => i + 1), 3] }),
       },
+      { name: 'a sub-issue', enters: ['accepted'], build: () => only({ title: 'a', status: 'todo', priority: 'none', parentNumber: 3 }) },
+      { name: 'a parent number as text', enters: ['field-invalid'], build: () => only({ title: 'a', status: 'todo', priority: 'none', parentNumber: '3' }) },
       { name: 'empty labels on a new issue', enters: ['accepted'], build: () => only({ title: '!', status: 'backlog', priority: 'none', labels: [] }) },
       {
         name: 'array body',
@@ -368,6 +381,12 @@ oracleProperty({
         }),
     },
     {
+      name: 'parent dropped from a sub-issue',
+      law: NEW_LAW,
+      history: { constructed: 'a sub-issue' },
+      corrupt: (trace) => withResult(trace, (value) => (value.ok ? { ok: true, value: { ...value.value, parentNumber: null } } : value)),
+    },
+    {
       name: 'missing priority accepted',
       law: NEW_LAW,
       history: { constructed: 'priority missing' },
@@ -385,9 +404,9 @@ oracleProperty({
     statement:
       'For every JSON body, parseIssuePatch returns one of the outcomes allowed by the body gate and the field rules, holding exactly the known fields that were present (title trimmed), refuses a body with no known field, and never throws.',
     authority:
-      "worker/issue-input.ts comment 'Unknown fields are ignored; a field that is present must be valid' and its error messages; worker/issue-input.test.ts 'a patch keeps only known fields and needs at least one'; CHECKs in migrations/0003_in_review_status.sql",
+      "worker/issue-input.ts comment 'Unknown fields are ignored; a field that is present must be valid' and its error messages; worker/issue-input.test.ts 'a patch keeps only known fields and needs at least one'; Decision by Nick (GitHub Reuzehagel), 2026-12-11: an issue's parentNumber is null or a whole number from 1. CHECKs in migrations/0003_in_review_status.sql",
     limits:
-      'Which invalid field a refusal names is open. assigneeId limits come from the code only.',
+      'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
   },
   histories: {
     arbitrary,
@@ -398,28 +417,28 @@ oracleProperty({
       {
         name: 'unassign with an unknown field',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: null, labels: undefined, documents: undefined, extra: 'number' }),
+        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: null, labels: undefined, documents: undefined, parentNumber: undefined, extra: 'number' }),
       },
       {
         name: 'only an unknown field',
         enters: ['nothing-to-update'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, extra: '__proto__' }),
+        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: '__proto__' }),
       },
       {
         name: 'title one over the limit',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: 'x'.repeat(201), description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'x'.repeat(201), description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined }),
       },
       // Alone, so no other invalid field's message can stand in for this one.
       {
         name: 'description one over the limit',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: undefined, description: 'x'.repeat(10_001), status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: undefined, description: 'x'.repeat(10_001), status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined }),
       },
       {
         name: 'assignee id at the limit',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: 'x'.repeat(64), labels: undefined, documents: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: 'x'.repeat(64), labels: undefined, documents: undefined, parentNumber: undefined, extra: undefined }),
       },
       {
         name: 'null body',
@@ -439,6 +458,11 @@ oracleProperty({
       { name: 'document id with a fraction', enters: ['field-invalid'], build: () => only({ documents: [1.5] }) },
       { name: 'document id as text', enters: ['field-invalid'], build: () => only({ documents: ['1'] }) },
       { name: 'documents that are not a list', enters: ['field-invalid'], build: () => only({ documents: 42 }) },
+      { name: 'move under a parent', enters: ['accepted'], build: () => only({ parentNumber: 7 }) },
+      { name: 'take the parent off', enters: ['accepted'], build: () => only({ parentNumber: null }) },
+      { name: 'parent number zero', enters: ['field-invalid'], build: () => only({ parentNumber: 0 }) },
+      { name: 'parent number with a fraction', enters: ['field-invalid'], build: () => only({ parentNumber: 1.5 }) },
+      { name: 'parent number below zero', enters: ['field-invalid'], build: () => only({ parentNumber: -1 }) },
       { name: 'assignee id one over the limit', enters: ['field-invalid'], build: () => only({ assigneeId: 'x'.repeat(65) }) },
       { name: 'empty assignee id', enters: ['field-invalid'], build: () => only({ assigneeId: '' }) },
     ],
@@ -459,6 +483,12 @@ oracleProperty({
       law: PATCH_LAW,
       history: { constructed: 'twenty labels, padded and repeated' },
       corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { labels: twenty } })),
+    },
+    {
+      name: 'parent number zero accepted',
+      law: PATCH_LAW,
+      history: { constructed: 'parent number zero' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { parentNumber: 0 } })),
     },
     {
       name: 'empty patch accepted',

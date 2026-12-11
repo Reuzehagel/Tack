@@ -1,12 +1,22 @@
 import type { ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { timeAgo } from '@/design-system/time-ago'
+import { type RelationType, issueKey } from '@/data/issues'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import { priorityLabels, statusLabels } from './options'
 
 // How the activity feed and the Inbox say what happened on an issue.
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' })
+
+// "marked this as blocked by TCK-5".
+const relationPhrases: Record<RelationType, string> = {
+  blocks: 'blocking',
+  'blocked-by': 'blocked by',
+  related: 'related to',
+  'duplicate-of': 'a duplicate of',
+  'duplicated-by': 'duplicated by',
+}
 
 // The full date shows on hover, in the app's own tooltip.
 export const Time = ({ iso }: { iso: string }) => (
@@ -56,6 +66,21 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
       if (added.length) return <>added {word(added)} {names(added)}</>
       if (removed.length) return <>removed {word(removed)} {names(removed)}</>
       return null
+    }
+    case 'parent': {
+      const key = (number: number) => <Value>{issueKey({ number })}</Value>
+      if (event.to === null) return event.from === null ? null : <>removed the parent issue {key(event.from)}</>
+      if (event.from === null) return <>made this a sub-issue of {key(event.to)}</>
+      return <>moved this from {key(event.from)} to {key(event.to)}</>
+    }
+    case 'relation': {
+      const relation = event.to ?? event.from
+      if (!relation) return null
+      return (
+        <>
+          {event.to ? 'marked' : 'unmarked'} this as {relationPhrases[relation.type]} <Value>{issueKey(relation)}</Value>
+        </>
+      )
     }
   }
 }

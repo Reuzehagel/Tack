@@ -1,7 +1,6 @@
-import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
-import { issueKey, useIssues } from '@/data/issues'
-import StatusIcon from './status-icon'
+import { useIssues } from '@/data/issues'
+import IssueLink from './issue-link'
 
 // The issues that link a document, shown on the document's page. Nothing when none do.
 export default function LinkedIssues({ documentId }: { documentId: number }) {
@@ -17,15 +16,7 @@ export default function LinkedIssues({ documentId }: { documentId: number }) {
       <ul className="-mx-2 flex flex-col">
         {issues.map((issue) => (
           <li key={issue.number}>
-            <Link
-              to="/issues/$number"
-              params={{ number: String(issue.number) }}
-              className="flex h-8 min-w-0 items-center gap-2 rounded-lg px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover"
-            >
-              <StatusIcon status={issue.status} />
-              <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issueKey(issue)}</span>
-              <span className="truncate">{issue.title}</span>
-            </Link>
+            <IssueLink issue={issue} />
           </li>
         ))}
       </ul>

@@ -1,4 +1,4 @@
-import { PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { MinusCircleIcon, PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/design-system/cn'
@@ -7,9 +7,11 @@ import Combobox, { MultiCombobox } from '@/design-system/components/combobox'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
-import { type Issue, type Priority, type Status, createLabel, updateIssue } from '@/data/issues'
+import { type Issue, type Priority, type Status, createLabel, updateIssue, useIssues, withSubIssues } from '@/data/issues'
 import { setView } from '@/data/view'
-import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useLabelColor, useLabelOptions } from './options'
+import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useIssueOptions, useLabelColor, useLabelOptions } from './options'
+
+const NO_PARENT = 'none'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -55,6 +57,11 @@ function LabelPill({ issue, name }: { issue: Issue; name: string }) {
 export default function IssueProperties({ issue }: { issue: Issue }) {
   const assigneeOptions = useAssigneeOptions()
   const labelOptions = useLabelOptions()
+  // An issue can't sit under itself or under anything below it.
+  const parentOptions = [
+    { value: NO_PARENT, label: 'No parent issue', icon: <MinusCircleIcon className="text-fg-subtle" /> },
+    ...useIssueOptions(withSubIssues(useIssues(), issue.number)),
+  ]
   const hasLabels = issue.labels.length > 0
   // The label list opens beside this row, whose top stays put while pills come, go and wrap.
   const [labelRow, setLabelRow] = useState<HTMLDivElement | null>(null)
@@ -83,6 +90,14 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
             items={assigneeOptions}
             value={issue.assigneeId ?? UNASSIGNED}
             onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
+          />
+          <Combobox
+            variant="ghost"
+            label="Parent issue"
+            items={parentOptions}
+            value={issue.parentNumber === null ? NO_PARENT : String(issue.parentNumber)}
+            onValueChange={(value) => updateIssue(issue.number, { parentNumber: value === NO_PARENT ? null : Number(value) })}
+            emptyText="No issues match"
           />
         </div>
       </Section>

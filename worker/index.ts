@@ -9,6 +9,7 @@ import {
 } from './auth'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import { mentionedIds, parseInboxUpdate } from './inbox'
+import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
 import { type IssueInput, labelColors, parseComment, parseIssuePatch, parseNewComment, parseNewIssue, parseNewLabel, parseReaction } from './issue-input'
 
 type IssueRow = {
@@ -18,6 +19,7 @@ type IssueRow = {
   status: string
   priority: string
   assigneeId: string | null
+  parentNumber: number | null
   createdAt: string
   updatedAt: string
   labels: string
@@ -25,7 +27,7 @@ type IssueRow = {
 }
 
 const selectIssues = `
-  SELECT number, title, description, status, priority, assignee_id AS assigneeId,
+  SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber,
     created_at AS createdAt, updated_at AS updatedAt,
     (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
     (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents
@@ -40,10 +42,11 @@ const columns: Record<keyof IssueInput, string> = {
   status: 'status',
   priority: 'priority',
   assigneeId: 'assignee_id',
+  parentNumber: 'parent_number',
 }
 
 // The changes an issue's activity records, by field, with the event kind each becomes.
-const trackedFields: Partial<Record<keyof IssueInput, string>> = { status: 'status', priority: 'priority', assigneeId: 'assignee' }
+const trackedFields: Partial<Record<keyof IssueInput, string>> = { status: 'status', priority: 'priority', assigneeId: 'assignee', parentNumber: 'parent' }
 
 // A comment's reactions, oldest first, as a JSON list of { emoji, userId }.
 const reactionsOf = (id: string) =>
@@ -51,12 +54,15 @@ const reactionsOf = (id: string) =>
 const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", to_value AS "to", created_at AS createdAt, edited_at AS editedAt, parent_id AS parentId,
   mentions, ${reactionsOf('issue_events.id')} AS reactions`
 type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null }
-// A labels event holds JSON lists of names; every other value is plain text. Only comments carry reactions and
+// A labels event holds JSON lists of names, a parent event issue numbers or null, a relation event relations as JSON
+// { type, number } or null; every other value is plain text. Only comments carry reactions and
 // mentions (the ids of the people they mention).
 const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
   row.kind === 'labels'
     ? { ...row, from: JSON.parse(row.from ?? '[]') as string[], to: JSON.parse(row.to ?? '[]') as string[] }
-    : row.kind === 'comment'
+    : row.kind === 'parent' || row.kind === 'relation'
+      ? { ...row, from: row.from && (JSON.parse(row.from) as unknown), to: row.to && (JSON.parse(row.to) as unknown) }
+      : row.kind === 'comment'
       ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
       : row
 
@@ -64,7 +70,15 @@ const documentColumns =
   'id, title, content, icon, color, author_id AS authorId, last_edited_by AS lastEditedBy, created_at AS createdAt, updated_at AS updatedAt'
 const selectDocuments = `SELECT ${documentColumns} FROM documents`
 
-const toIssue = (row: IssueRow) => ({ ...row, labels: JSON.parse(row.labels) as string[], documents: JSON.parse(row.documents) as number[] })
+const selectRelations = 'SELECT issue_number AS issueNumber, related_number AS relatedNumber, kind FROM issue_relations'
+
+// relations: the rows that name this issue, and maybe others.
+const toIssue = (row: IssueRow, relations: RelationRow[]) => ({
+  ...row,
+  labels: JSON.parse(row.labels) as string[],
+  documents: JSON.parse(row.documents) as number[],
+  relations: relationsOf(relations, row.number),
+})
 
 const error = (status: number, message: string) => Response.json({ error: message }, { status })
 
@@ -77,8 +91,12 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 async function getIssue(db: D1Database, number: number) {
-  const row = await db.prepare(`${selectIssues} WHERE number = ?`).bind(number).first<IssueRow>()
-  return row && toIssue(row)
+  const [issue, relations] = await db.batch<unknown>([
+    db.prepare(`${selectIssues} WHERE number = ?`).bind(number),
+    db.prepare(`${selectRelations} WHERE ? IN (issue_number, related_number)`).bind(number),
+  ])
+  const row = issue!.results[0] as IssueRow | undefined
+  return row && toIssue(row, relations!.results as RelationRow[])
 }
 
 type User = { id: string; email: string; name: string }
@@ -142,6 +160,22 @@ async function documentsExist(db: D1Database, ids: number[]) {
 const mentionsIn = async (db: D1Database, body: string) =>
   JSON.stringify(mentionedIds(body, (await db.prepare('SELECT id, name FROM users').all<{ id: string; name: string }>()).results))
 
+// Why `parent` can't be the parent of issue `child` (absent for a new issue), or null when it can: it must be an
+// issue, and neither the child nor one of the child's sub-issues, so following parents never loops.
+async function parentProblem(db: D1Database, parent: number | null | undefined, child?: number) {
+  if (parent === null || parent === undefined) return null
+  const { results } = await db
+    .prepare(
+      `WITH RECURSIVE up (number) AS (SELECT number FROM issues WHERE number = ?
+         UNION SELECT parent_number FROM issues JOIN up USING (number) WHERE parent_number IS NOT NULL)
+       SELECT number FROM up`,
+    )
+    .bind(parent)
+    .all<{ number: number }>()
+  if (results.length === 0) return 'parentNumber is not an issue'
+  return results.some((row) => row.number === child) ? "parentNumber can't be the issue itself or one of its sub-issues" : null
+}
+
 const userExists = async (db: D1Database, id: string | null | undefined) =>
   !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
 
@@ -158,27 +192,31 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/session') return Response.json(user)
 
   if (path === '/api/issues' && request.method === 'GET') {
-    const [issues, labels, users] = await db.batch<unknown>([
+    const [issues, labels, users, relations] = await db.batch<unknown>([
       db.prepare(`${selectIssues} ORDER BY number`),
       db.prepare('SELECT name, color FROM labels ORDER BY name'),
       db.prepare('SELECT id, name FROM users ORDER BY name'),
+      db.prepare(selectRelations),
     ])
-    return Response.json({ issues: (issues.results as IssueRow[]).map(toIssue), labels: labels.results, users: users.results })
+    const rows = relations!.results as RelationRow[]
+    return Response.json({ issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)), labels: labels!.results, users: users!.results })
   }
 
   if (path === '/api/issues' && request.method === 'POST') {
     const parsed = parseNewIssue(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { title, description, status, priority, assigneeId, labels = [], documents = [] } = parsed.value
+    const { title, description, status, priority, assigneeId, parentNumber, labels = [], documents = [] } = parsed.value
     if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
+    const parentError = await parentProblem(db, parentNumber)
+    if (parentError) return error(400, parentError)
     if (!(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
     if (!(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     // One batch is one transaction, so the newest issue is the one it just inserted.
     const newest = '(SELECT max(number) FROM issues)'
     const [created] = await db.batch<{ number: number }>([
       db
-        .prepare('INSERT INTO issues (title, description, status, priority, assignee_id) VALUES (?, ?, ?, ?, ?) RETURNING number')
-        .bind(title, description, status, priority, assigneeId),
+        .prepare('INSERT INTO issues (title, description, status, priority, assignee_id, parent_number) VALUES (?, ?, ?, ?, ?, ?) RETURNING number')
+        .bind(title, description, status, priority, assigneeId, parentNumber),
       db.prepare(`INSERT INTO issue_events (issue_number, user_id, kind) VALUES (${newest}, ?, 'created')`).bind(user.id),
       ...labels.map((name) => db.prepare(`INSERT INTO issue_labels (issue_number, label_name) VALUES (${newest}, ?)`).bind(name)),
       ...documents.map((id) => db.prepare(`INSERT INTO issue_documents (issue_number, document_id) VALUES (${newest}, ?)`).bind(id)),
@@ -195,6 +233,8 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     if (labels && !(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
     if (documents && !(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     const number = Number(match[1])
+    const parentError = await parentProblem(db, patch.parentNumber, number)
+    if (parentError) return error(400, parentError)
     const fields = Object.entries(patch) as [keyof IssueInput, unknown][]
     const set = fields.map(([field]) => `${columns[field]} = ?, `).join('')
     // Each change is recorded before the UPDATE runs, so it reads the old value; a field set to what it was records nothing.
@@ -253,6 +293,44 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     ).slice(events.length)
     if (updated!.results.length === 0) return error(404, 'No such issue')
     return Response.json(await getIssue(db, number))
+  }
+
+  // Sets how two issues relate (PUT, with the type as it reads from the first), or takes the relation away (DELETE).
+  // A pair has at most one relation, so setting one replaces any other. Both issues record the change, and the
+  // answer is both issues.
+  const relation = path.match(/^\/api\/issues\/(\d+)\/relations\/(\d+)$/)
+  if (relation && (request.method === 'PUT' || request.method === 'DELETE')) {
+    const [number, other] = [Number(relation[1]), Number(relation[2])]
+    let type: RelationType | null = null
+    if (request.method === 'PUT') {
+      const parsed = parseRelation(await readJson(request))
+      if (!parsed.ok) return error(400, parsed.error)
+      type = parsed.value
+    }
+    if (number === other) return error(400, "An issue can't be related to itself")
+    const found = await db.prepare('SELECT count(*) AS n FROM issues WHERE number IN (?, ?)').bind(number, other).first<{ n: number }>()
+    if (found?.n !== 2) return error(404, 'No such issue')
+    const pair = 'min(issue_number, related_number) = min(?1, ?2) AND max(issue_number, related_number) = max(?1, ?2)'
+    const old = await db.prepare(`${selectRelations} WHERE ${pair}`).bind(number, other).first<RelationRow>()
+    const before = old ? relationsOf([old], number)[0]!.type : null
+    if (before !== type) {
+      const json = (to: number, value: RelationType | null) => value && JSON.stringify({ type: value, number: to })
+      const record = (issue: number, to: number, from: RelationType | null, next: RelationType | null) =>
+        db
+          .prepare("INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value) VALUES (?, ?, 'relation', ?, ?)")
+          .bind(issue, user.id, json(to, from), json(to, next))
+      const row = type && relationRow(number, type, other)
+      await db.batch([
+        record(number, other, before, type),
+        record(other, number, before && inverse[before], type && inverse[type]),
+        db.prepare(`DELETE FROM issue_relations WHERE ${pair}`).bind(number, other),
+        ...(row
+          ? [db.prepare('INSERT INTO issue_relations (issue_number, related_number, kind) VALUES (?, ?, ?)').bind(row.issueNumber, row.relatedNumber, row.kind)]
+          : []),
+        db.prepare(`UPDATE issues SET updated_at = ${now} WHERE number IN (?, ?)`).bind(number, other),
+      ])
+    }
+    return Response.json([await getIssue(db, number), await getIssue(db, other)])
   }
 
   const activity = path.match(/^\/api\/issues\/(\d+)\/activity$/)

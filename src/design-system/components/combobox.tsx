@@ -56,6 +56,8 @@ export type MultiComboboxProps = {
   triggerLabel?: string
   // A key that opens the list from anywhere on the page, like "l" for labels.
   shortcut?: string
+  // Opens the list as the picker appears, for one that appears because something asked for it, like a menu item.
+  defaultOpen?: boolean
   // An element the list opens beside (to its left, top edges aligned) instead of below the trigger, for a trigger
   // that moves as items toggle, like a "+" after wrapping labels: the list then stays put. Defaults to the trigger.
   anchor?: HTMLElement | null
@@ -76,13 +78,14 @@ export function MultiCombobox({
   variant = 'ghost',
   triggerLabel,
   shortcut,
+  defaultOpen = false,
   anchor,
   children,
   className,
 }: MultiComboboxProps) {
   const [button, setButton] = useState<HTMLButtonElement | null>(null)
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const typed = query.trim()
   const canCreate = onCreate && typed && !items.some((item) => item.label.toLowerCase() === typed.toLowerCase())
   const hint = useShortcutHint(shortcut ?? '')
@@ -126,7 +129,7 @@ export function MultiCombobox({
           {items.map((item) => (
             <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
               {item.icon}
-              {item.label}
+              <span className="min-w-0 truncate">{item.label}</span>
               <ComboboxItemIndicator className="ml-auto flex">
                 <CheckIcon aria-hidden="true" />
               </ComboboxItemIndicator>
@@ -230,7 +233,7 @@ export default function Combobox({
           {items.map((item) => (
             <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
               {item.icon}
-              {item.label}
+              <span className="min-w-0 truncate">{item.label}</span>
               <span className="ml-auto flex items-center gap-3">
                 <ComboboxItemIndicator className="flex">
                   <CheckIcon aria-hidden="true" />

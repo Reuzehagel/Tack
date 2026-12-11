@@ -11,7 +11,7 @@ import { type Priority, type Status, createIssue, issueKey } from '@/data/issues
 import type { NewIssueDefaults } from './new-issue'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
 
-const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED }
+const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED, parentNumber: null as number | null }
 
 export default function NewIssueDialog({
   open,
@@ -40,6 +40,7 @@ export default function NewIssueDialog({
         status: draft.status,
         priority: draft.priority,
         assigneeId: draft.assignee === UNASSIGNED ? null : draft.assignee,
+        parentNumber: draft.parentNumber,
       })
     } catch (error) {
       // The dialog stays open with the draft, so nothing typed is lost.
@@ -69,7 +70,7 @@ export default function NewIssueDialog({
             create()
           }}
         >
-          <DialogTitle>New issue</DialogTitle>
+          <DialogTitle>{draft.parentNumber ? `New sub-issue of ${issueKey({ number: draft.parentNumber })}` : 'New issue'}</DialogTitle>
           <Input
             autoFocus
             aria-label="Title"

@@ -5,7 +5,8 @@ import Checkbox from '@/design-system/components/checkbox'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
 import Combobox from '@/design-system/components/combobox'
-import { type Issue, type Priority, type Status, issueKey, updateIssue, usePeople } from '@/data/issues'
+import Badge from '@/design-system/components/badge'
+import { type Issue, type Priority, type Status, isCompleted, issueKey, updateIssue, useIssues, usePeople } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
 import { priorityOptions, statusOptions } from './options'
 
@@ -25,6 +26,11 @@ type IssueRowProps = {
 
 export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
+  // Blocked while an issue blocking it isn't finished.
+  const issues = useIssues()
+  const blocked = issue.relations.some(
+    (relation) => relation.type === 'blocked-by' && issues.some((other) => other.number === relation.number && !isCompleted(other)),
+  )
   const show = (property: DisplayProperty) => properties.includes(property)
 
   // The pickers can't sit inside the link, so the link stretches over the whole row through its ::after
@@ -83,6 +89,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       >
         {issue.title}
       </Link>
+      {blocked && <Badge tone="danger">Blocked</Badge>}
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
           {issue.labels.map((label) => (

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
-import type { Priority, Status } from './issues'
+import type { Priority, Relation, Status } from './issues'
 
 // One person's emoji on a comment. A comment's reactions come oldest first.
 export type Reaction = { emoji: string; userId: string }
@@ -15,6 +15,10 @@ export type IssueEvent = { id: number; userId: string | null; createdAt: string 
   | { kind: 'priority'; from: Priority; to: Priority }
   | { kind: 'assignee'; from: string | null; to: string | null }
   | { kind: 'labels'; from: string[]; to: string[] }
+  // Issue numbers; null is no parent.
+  | { kind: 'parent'; from: number | null; to: number | null }
+  // The relation before and after, read from this issue; null when there was none, or is none now.
+  | { kind: 'relation'; from: Relation | null; to: Relation | null }
 )
 
 // The store: each issue's activity once it has been shown, oldest first.

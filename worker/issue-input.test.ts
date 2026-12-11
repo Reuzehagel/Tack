@@ -4,7 +4,7 @@ import { parseComment, parseIssuePatch, parseNewComment, parseNewIssue, parseNew
 test('a new issue needs a title, status and priority, and fills the rest', () => {
   expect(parseNewIssue({ title: '  Fix it  ', status: 'todo', priority: 'high' })).toEqual({
     ok: true,
-    value: { title: 'Fix it', description: '', status: 'todo', priority: 'high', assigneeId: null },
+    value: { title: 'Fix it', description: '', status: 'todo', priority: 'high', assigneeId: null, parentNumber: null },
   })
   expect(parseNewIssue({ title: 'Fix it', status: 'todo' })).toMatchObject({ ok: false })
 })

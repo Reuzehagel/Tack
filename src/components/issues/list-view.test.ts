@@ -9,6 +9,8 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   status: 'todo',
   priority: 'none',
   assigneeId: null,
+  parentNumber: null,
+  relations: [],
   labels: [],
   documents: [],
   createdAt: `2026-12-0${number}T00:00:00.000Z`,

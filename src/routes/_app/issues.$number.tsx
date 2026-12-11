@@ -5,8 +5,10 @@ import LinkedDocuments from '@/components/documents/linked-documents'
 import EditableText from '@/components/issues/editable-text'
 import IssueActivity from '@/components/issues/issue-activity'
 import IssueProperties from '@/components/issues/issue-properties'
+import IssueRelations from '@/components/issues/issue-relations'
 import IssueStepper from '@/components/issues/issue-stepper'
 import PageHeader from '@/components/issues/page-header'
+import SubIssues from '@/components/issues/sub-issues'
 import { markRead, useInbox } from '@/data/inbox'
 import { issueKey, updateIssue, useIssue, useIssuesStatus } from '@/data/issues'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
@@ -50,6 +52,14 @@ function IssueDetail() {
               Issues
             </Link>
             <ChevronRightIcon aria-hidden="true" className="size-4 text-fg-subtle" />
+            {issue.parentNumber !== null && (
+              <>
+                <Link to="/issues/$number" params={{ number: String(issue.parentNumber) }} className="text-fg-muted tabular-nums hover:text-fg">
+                  {issueKey({ number: issue.parentNumber })}
+                </Link>
+                <ChevronRightIcon aria-hidden="true" className="size-4 text-fg-subtle" />
+              </>
+            )}
             <span className="tabular-nums">{issueKey(issue)}</span>
           </>
         }
@@ -77,12 +87,14 @@ function IssueDetail() {
               onCommit={(description) => updateIssue(issue.number, { description })}
               className="w-full"
             />
+            <SubIssues issue={issue} />
             <div className="mt-8">
               <IssueActivity issue={issue} />
             </div>
           </article>
           <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 md:w-56">
             <IssueProperties issue={issue} />
+            <IssueRelations key={issue.number} issue={issue} />
             <LinkedDocuments ids={issue.documents} onChange={(documents) => updateIssue(issue.number, { documents })} />
           </aside>
         </div>
