@@ -37,7 +37,7 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
       {shown.map((type) => (
         <div key={type} className="flex flex-col">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm text-fg-subtle">{relationLabels[type]}</h3>
+            <h3 className="text-sm text-balance text-fg-subtle">{relationLabels[type]}</h3>
             <MultiCombobox
               label={relationLabels[type]}
               triggerLabel={`Edit “${relationLabels[type]}”`}
