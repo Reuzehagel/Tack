@@ -1,16 +1,18 @@
 import { PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import { type Issue, type Person, type Status, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
 import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
+import { useShortcut } from '@/design-system/shortcuts'
 import IssueRow from './issue-row'
 import { ordered, priorityOrder, visible } from './list-view'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
 import { UNASSIGNED, priorityLabels, statusLabels } from './options'
 import PriorityIcon from './priority-icon'
+import SelectionBar from './selection-bar'
 import StatusIcon from './status-icon'
 
 type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults; tint?: string }
@@ -78,6 +80,51 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const orderKey = order.join(',')
   useEffect(() => rememberListOrder(orderKey ? orderKey.split(',').map(Number) : []), [orderKey])
 
+  // Selected issue numbers. Ones the list no longer shows stay out of it, without being forgotten.
+  const [picked, setPicked] = useState<number[]>([])
+  const anchor = useRef<number | null>(null)
+  const selection = shown.filter((issue) => picked.includes(issue.number))
+  // A Shift range runs over the rows on screen: collapsed groups are skipped.
+  const onScreen =
+    view.grouping === 'none'
+      ? order
+      : grouped.filter((group) => !view.collapsed.includes(group.id)).flatMap((group) => group.issues.map((issue) => issue.number))
+
+  const select = (number: number, range: boolean) => {
+    const from = anchor.current === null ? -1 : onScreen.indexOf(anchor.current)
+    const to = onScreen.indexOf(number)
+    if (range && from !== -1 && to !== -1) {
+      const span = onScreen.slice(Math.min(from, to), Math.max(from, to) + 1)
+      setPicked((current) => [...new Set([...current, ...span])])
+    } else {
+      setPicked((current) => (current.includes(number) ? current.filter((n) => n !== number) : [...current, number]))
+    }
+    anchor.current = number
+  }
+  // X picks the row with focus, or else the one under the pointer.
+  useShortcut('x', () => {
+    const row = document.activeElement?.closest('[data-issue]') ?? document.querySelector('[data-issue]:hover')
+    if (row instanceof HTMLElement) select(Number(row.dataset.issue), false)
+  })
+  useShortcut(selection.length > 0 ? 'Escape' : undefined, () => setPicked([]))
+
+  const row = (issue: Issue) => (
+    <IssueRow
+      key={issue.number}
+      issue={issue}
+      properties={view.properties}
+      selected={picked.includes(issue.number)}
+      selection={selection}
+      selecting={selection.length > 0}
+      onSelect={(range) => select(issue.number, range)}
+    />
+  )
+  const bar = selection.length > 0 && (
+    <div className="sticky bottom-4 z-20 flex justify-center pt-2">
+      <SelectionBar issues={selection} onClear={() => setPicked([])} />
+    </div>
+  )
+
   // An empty list only means "no issues" once the server has answered.
   if (status === 'loading') return null
   if (status === 'error') return <p className="px-4 py-12 text-center text-fg-muted">Couldn't load issues. Reload to try again.</p>
@@ -89,9 +136,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   if (view.grouping === 'none') {
     return (
       <div className="flex flex-col gap-0.5 p-2">
-        {shown.map((issue) => (
-          <IssueRow key={issue.number} issue={issue} properties={view.properties} />
-        ))}
+        {shown.map(row)}
+        {bar}
       </div>
     )
   }
@@ -137,13 +183,12 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
             </div>
             <CollapsiblePanel>
               <div className="flex flex-col gap-0.5 pt-1">
-                {group.issues.map((issue) => (
-                  <IssueRow key={issue.number} issue={issue} properties={view.properties} />
-                ))}
+                {group.issues.map(row)}
               </div>
             </CollapsiblePanel>
           </Collapsible>
         ))}
+      {bar}
     </div>
   )
 }

@@ -13,31 +13,112 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from '@/design-system/components/menu'
-import { toast } from '@/design-system/components/toast'
 import { type Issue, type Priority, type Status, issueKey, updateIssue } from '@/data/issues'
+import { copy } from './copy'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions, useLabelOptions } from './options'
 
 const issueUrl = (issue: Issue) => new URL(`/issues/${issue.number}`, window.location.origin).href
 
-async function copy(text: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast(`Copied ${what}`)
-  } catch {
-    toast(`Couldn't copy ${what}`)
-  }
+
+// One value when every issue shares it; '' (no option) when they differ.
+const shared = <T extends string>(values: T[]) => (values.every((value) => value === values[0]) ? (values[0] ?? '') : '')
+const updateAll = (issues: Issue[], patch: Parameters<typeof updateIssue>[1]) => issues.forEach((issue) => updateIssue(issue.number, patch))
+
+// The field pickers, for one issue or several at once. The row menu shows them as submenus, the selection bar as menus.
+export function StatusItems({ issues }: { issues: Issue[] }) {
+  return (
+    <MenuRadioGroup value={shared(issues.map((issue) => issue.status))} onValueChange={(status) => updateAll(issues, { status: status as Status })}>
+      {statusOptions.map((option) => (
+        <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
+          {option.icon}
+          {option.label}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  )
 }
 
-// Right-click (or Shift+F10, or a long press) anywhere in `children` for the issue's actions.
-export default function IssueMenu({ issue, className, children }: { issue: Issue; className: string; children: ReactNode }) {
+export function PriorityItems({ issues }: { issues: Issue[] }) {
+  return (
+    <MenuRadioGroup
+      value={shared(issues.map((issue) => issue.priority))}
+      onValueChange={(priority) => updateAll(issues, { priority: priority as Priority })}
+    >
+      {priorityOptions.map((option) => (
+        <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
+          {option.icon}
+          {option.label}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  )
+}
+
+export function AssigneeItems({ issues }: { issues: Issue[] }) {
   const assigneeOptions = useAssigneeOptions()
-  const labelOptions = useLabelOptions()
+  return (
+    <MenuRadioGroup
+      value={shared(issues.map((issue) => issue.assigneeId ?? UNASSIGNED))}
+      onValueChange={(id) => updateAll(issues, { assigneeId: id === UNASSIGNED ? null : id })}
+    >
+      {assigneeOptions.map((option) => (
+        <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
+          {option.icon}
+          {option.label}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  )
+}
+
+// A label is checked when every issue has it; checking it adds it to all, unchecking removes it from all.
+export function LabelItems({ issues }: { issues: Issue[] }) {
+  return useLabelOptions().map((option) => (
+    <MenuCheckboxItem
+      key={option.value}
+      value={option.value}
+      label={option.label}
+      checked={issues.every((issue) => issue.labels.includes(option.value))}
+      onCheckedChange={(checked) =>
+        issues.forEach((issue) =>
+          updateIssue(issue.number, {
+            labels: checked
+              ? [...new Set([...issue.labels, option.value])]
+              : issue.labels.filter((name) => name !== option.value),
+          }),
+        )
+      }
+    >
+      {option.icon}
+      {option.label}
+    </MenuCheckboxItem>
+  ))
+}
+
+// Right-click (or Shift+F10, or a long press) anywhere in `children` for the issue's actions. When the issue is part of
+// a selection, pass the selection as `issues`: the field pickers then change all of them.
+export default function IssueMenu({
+  issue,
+  issues = [issue],
+  selected,
+  className,
+  children,
+}: {
+  issue: Issue
+  issues?: Issue[]
+  selected?: boolean
+  className: string
+  children: ReactNode
+}) {
+  const hasLabels = useLabelOptions().length > 0
 
   return (
     <Menu>
-      <MenuContextTrigger className={className}>{children}</MenuContextTrigger>
+      <MenuContextTrigger data-issue={issue.number} data-selected={selected || undefined} className={className}>
+        {children}
+      </MenuContextTrigger>
       <MenuContent>
         <MenuSub>
           <MenuSubTrigger>
@@ -45,17 +126,7 @@ export default function IssueMenu({ issue, className, children }: { issue: Issue
             Status
           </MenuSubTrigger>
           <MenuSubContent>
-            <MenuRadioGroup
-              value={issue.status}
-              onValueChange={(status) => updateIssue(issue.number, { status: status as Status })}
-            >
-              {statusOptions.map((option) => (
-                <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
-                  {option.icon}
-                  {option.label}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
+            <StatusItems issues={issues} />
           </MenuSubContent>
         </MenuSub>
         <MenuSub>
@@ -64,17 +135,7 @@ export default function IssueMenu({ issue, className, children }: { issue: Issue
             Priority
           </MenuSubTrigger>
           <MenuSubContent>
-            <MenuRadioGroup
-              value={issue.priority}
-              onValueChange={(priority) => updateIssue(issue.number, { priority: priority as Priority })}
-            >
-              {priorityOptions.map((option) => (
-                <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
-                  {option.icon}
-                  {option.label}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
+            <PriorityItems issues={issues} />
           </MenuSubContent>
         </MenuSub>
         <MenuSub>
@@ -83,61 +144,40 @@ export default function IssueMenu({ issue, className, children }: { issue: Issue
             Assignee
           </MenuSubTrigger>
           <MenuSubContent>
-            <MenuRadioGroup
-              value={issue.assigneeId ?? UNASSIGNED}
-              onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
-            >
-              {assigneeOptions.map((option) => (
-                <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
-                  {option.icon}
-                  {option.label}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
+            <AssigneeItems issues={issues} />
           </MenuSubContent>
         </MenuSub>
-        {labelOptions.length > 0 && (
+        {hasLabels && (
           <MenuSub>
             <MenuSubTrigger>
               <TagIcon aria-hidden="true" />
               Labels
             </MenuSubTrigger>
             <MenuSubContent>
-              {labelOptions.map((option) => (
-                <MenuCheckboxItem
-                  key={option.value}
-                  value={option.value}
-                  label={option.label}
-                  checked={issue.labels.includes(option.value)}
-                  onCheckedChange={(checked) =>
-                    updateIssue(issue.number, {
-                      labels: checked ? [...issue.labels, option.value] : issue.labels.filter((name) => name !== option.value),
-                    })
-                  }
-                >
-                  {option.icon}
-                  {option.label}
-                </MenuCheckboxItem>
-              ))}
+              <LabelItems issues={issues} />
             </MenuSubContent>
           </MenuSub>
         )}
-        <MenuSeparator />
-        <MenuSub>
-          <MenuSubTrigger>
-            <ClipboardIcon aria-hidden="true" />
-            Copy
-          </MenuSubTrigger>
-          <MenuSubContent>
-            <MenuItem onSelect={() => copy(issueKey(issue), 'ID')}>Copy ID</MenuItem>
-            <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
-            <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
-          </MenuSubContent>
-        </MenuSub>
-        <MenuItem onSelect={() => window.open(issueUrl(issue), '_blank', 'noopener')}>
-          <ArrowTopRightOnSquareIcon aria-hidden="true" />
-          Open in new tab
-        </MenuItem>
+        {issues.length === 1 && (
+          <>
+            <MenuSeparator />
+            <MenuSub>
+              <MenuSubTrigger>
+                <ClipboardIcon aria-hidden="true" />
+                Copy
+              </MenuSubTrigger>
+              <MenuSubContent>
+                <MenuItem onSelect={() => copy(issueKey(issue), 'ID')}>Copy ID</MenuItem>
+                <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
+                <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
+              </MenuSubContent>
+            </MenuSub>
+            <MenuItem onSelect={() => window.open(issueUrl(issue), '_blank', 'noopener')}>
+              <ArrowTopRightOnSquareIcon aria-hidden="true" />
+              Open in new tab
+            </MenuItem>
+          </>
+        )}
       </MenuContent>
     </Menu>
   )

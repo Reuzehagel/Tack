@@ -1,0 +1,103 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import { toast } from '@/design-system/components/toast'
+import { api } from './api'
+import type { Priority, Status } from './issues'
+
+// One person's emoji on a comment. A comment's reactions come oldest first.
+export type Reaction = { emoji: string; userId: string }
+
+// One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null for issues
+// created before anyone was recorded.
+export type IssueEvent = { id: number; userId: string | null; createdAt: string } & (
+  | { kind: 'created' }
+  | { kind: 'comment'; body: string; editedAt: string | null; reactions: Reaction[]; parentId: number | null }
+  | { kind: 'status'; from: Status; to: Status }
+  | { kind: 'priority'; from: Priority; to: Priority }
+  | { kind: 'assignee'; from: string | null; to: string | null }
+  | { kind: 'labels'; from: string[]; to: string[] }
+)
+
+// The store: each issue's activity once it has been shown, oldest first.
+const feeds = new Map<number, IssueEvent[]>()
+const listeners = new Set<() => void>()
+
+const set = (number: number, events: IssueEvent[]) => {
+  feeds.set(number, events)
+  listeners.forEach((listener) => listener())
+}
+
+async function load(number: number) {
+  try {
+    set(number, await api<IssueEvent[]>(`/api/issues/${number}/activity`))
+  } catch (error) {
+    toast("Couldn't load the activity", { description: (error as Error).message })
+  }
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+// Loads again whenever `version` changes: pass the issue's updatedAt, so a saved change shows up in the feed.
+// undefined until the first load finishes.
+export function useActivity(number: number, version: string) {
+  useEffect(() => {
+    load(number)
+  }, [number, version])
+  return useSyncExternalStore(subscribe, () => feeds.get(number))
+}
+
+// Resolves to whether the server saved it.
+// parentId: the comment this one replies to.
+export async function addComment(number: number, body: string, parentId: number | null = null) {
+  try {
+    const comment = await api<IssueEvent>(`/api/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body, parentId }) })
+    set(number, [...(feeds.get(number) ?? []), comment])
+    return true
+  } catch (error) {
+    toast("Couldn't post the comment", { description: (error as Error).message })
+    return false
+  }
+}
+
+// Resolves to whether the server saved it.
+export async function editComment(number: number, id: number, body: string) {
+  try {
+    const saved = await api<IssueEvent>(`/api/issues/${number}/comments/${id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+    set(number, (feeds.get(number) ?? []).map((event) => (event.id === id ? saved : event)))
+    return true
+  } catch (error) {
+    toast("Couldn't save the comment", { description: (error as Error).message })
+    return false
+  }
+}
+
+// Adds your reaction, or takes it back if it's there: at once, then as the server has it. If the server refuses,
+// says so and reloads the feed.
+export async function toggleReaction(number: number, id: number, emoji: string, userId: string) {
+  const withReactions = (change: (reactions: Reaction[]) => Reaction[]) =>
+    set(number, (feeds.get(number) ?? []).map((event) => (event.id === id && event.kind === 'comment' ? { ...event, reactions: change(event.reactions) } : event)))
+  withReactions((reactions) => {
+    const mine = (reaction: Reaction) => reaction.emoji === emoji && reaction.userId === userId
+    return reactions.some(mine) ? reactions.filter((reaction) => !mine(reaction)) : [...reactions, { emoji, userId }]
+  })
+  try {
+    const saved = await api<Reaction[]>(`/api/issues/${number}/comments/${id}/reactions`, { method: 'POST', body: JSON.stringify({ emoji }) })
+    withReactions(() => saved)
+  } catch (error) {
+    toast("Couldn't react", { description: (error as Error).message })
+    await load(number)
+  }
+}
+
+// Removes it and its replies at once; if the server refuses, says so and reloads the feed.
+export async function deleteComment(number: number, id: number) {
+  set(number, (feeds.get(number) ?? []).filter((event) => event.id !== id && !(event.kind === 'comment' && event.parentId === id)))
+  try {
+    await api<null>(`/api/issues/${number}/comments/${id}`, { method: 'DELETE' })
+  } catch (error) {
+    toast("Couldn't delete the comment", { description: (error as Error).message })
+    await load(number)
+  }
+}

@@ -222,6 +222,9 @@ function DesignSystem() {
           <Input placeholder="Issue title" aria-label="Issue title" className="w-64" />
           <Input placeholder="Invalid" aria-label="Invalid example" aria-invalid="true" className="w-64" />
           <Textarea placeholder="Add description…" aria-label="Description" className="w-full" />
+          <Card variant="raised" padding="none" className="w-full">
+            <Textarea variant="plain" placeholder="Leave a comment…" aria-label="Comment" className="w-full" />
+          </Card>
         </Tile>
 
         <Tile title="Menu, Popover and Tooltip" wide>

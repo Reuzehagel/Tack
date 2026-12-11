@@ -17,6 +17,8 @@ export type Issue = {
   priority: Priority
   assigneeId: string | null
   labels: string[]
+  // Ids of the documents linked to it.
+  documents: number[]
   createdAt: string
   updatedAt: string
 }
@@ -77,7 +79,7 @@ const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
 
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
 // Resolves to whether the server saved it.
-export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Issue, 'labels'>>) {
+export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Issue, 'labels' | 'documents'>>) {
   commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, ...patch } : issue)) })
   const queue = queues.get(number) ?? { tail: Promise.resolve(), waiting: 0 }
   queue.waiting++

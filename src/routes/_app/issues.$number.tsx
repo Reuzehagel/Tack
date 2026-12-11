@@ -1,6 +1,8 @@
 import { ChevronRightIcon } from '@heroicons/react/16/solid'
 import { Link, createFileRoute } from '@tanstack/react-router'
+import LinkedDocuments from '@/components/documents/linked-documents'
 import EditableText from '@/components/issues/editable-text'
+import IssueActivity from '@/components/issues/issue-activity'
 import IssueProperties from '@/components/issues/issue-properties'
 import IssueStepper from '@/components/issues/issue-stepper'
 import PageHeader from '@/components/issues/page-header'
@@ -55,6 +57,7 @@ function IssueDetail() {
               variant="heading"
               label="Title"
               singleLine
+              maxLength={200}
               value={issue.title}
               onSave={(title) => updateIssue(issue.number, { title })}
               className="w-full"
@@ -67,9 +70,13 @@ function IssueDetail() {
               onCommit={(description) => updateIssue(issue.number, { description })}
               className="w-full"
             />
+            <div className="mt-8">
+              <IssueActivity issue={issue} />
+            </div>
           </article>
-          <aside aria-label="Issue properties" className="shrink-0 md:w-56">
+          <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 md:w-56">
             <IssueProperties issue={issue} />
+            <LinkedDocuments ids={issue.documents} onChange={(documents) => updateIssue(issue.number, { documents })} />
           </aside>
         </div>
       </div>

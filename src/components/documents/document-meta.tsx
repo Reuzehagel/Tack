@@ -4,7 +4,7 @@ import Button from '@/design-system/components/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
 import type { Document } from '@/data/documents'
 import { usePeople } from '@/data/issues'
-import { timeAgo } from './time-ago'
+import { timeAgo } from '@/design-system/time-ago'
 
 const fullDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 

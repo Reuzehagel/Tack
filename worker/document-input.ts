@@ -1,3 +1,5 @@
+import { length, visible } from './text'
+
 // Mirrors DocumentColor in src/data/documents.ts and the CHECK in migrations/0005_document_icon_and_editor.sql.
 export const documentColors = ['blue', 'purple', 'green', 'orange', 'red'] as const
 
@@ -19,13 +21,14 @@ export function parseDocumentFields(body: unknown): Parsed<Partial<DocumentInput
   const value: Partial<DocumentInput> = {}
 
   if ('title' in input) {
-    if (typeof input.title !== 'string' || !input.title.trim()) return { ok: false, error: 'title must be a non-empty string' }
-    if (input.title.length > 200) return { ok: false, error: 'title must be at most 200 characters' }
-    value.title = input.title.trim()
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (!visible(title)) return { ok: false, error: 'title must be a non-empty string' }
+    if (length(title) > 200) return { ok: false, error: 'title must be at most 200 characters' }
+    value.title = title
   }
   if ('content' in input) {
     if (typeof input.content !== 'string') return { ok: false, error: 'content must be a string' }
-    if (input.content.length > 100_000) return { ok: false, error: 'content must be at most 100000 characters' }
+    if (length(input.content) > 100_000) return { ok: false, error: 'content must be at most 100000 characters' }
     value.content = input.content
   }
   if ('icon' in input) {

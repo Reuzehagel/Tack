@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
+import Checkbox from '@/design-system/components/checkbox'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
 import Combobox from '@/design-system/components/combobox'
@@ -10,7 +11,19 @@ import { priorityOptions, statusOptions } from './options'
 
 const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 
-export default function IssueRow({ issue, properties }: { issue: Issue; properties: DisplayProperty[] }) {
+type IssueRowProps = {
+  issue: Issue
+  properties: DisplayProperty[]
+  selected: boolean
+  // What the row's right-click menu changes: the whole selection when this row is in it, otherwise just this issue.
+  selection: Issue[]
+  // Whether any row is selected: then every checkbox shows, not only the hovered one.
+  selecting: boolean
+  // range: Shift was held, so select every row from the last one picked to this one.
+  onSelect: (range: boolean) => void
+}
+
+export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
   const show = (property: DisplayProperty) => properties.includes(property)
 
@@ -19,8 +32,26 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
   return (
     <IssueMenu
       issue={issue}
-      className="relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-colors duration-100 ease-out has-[[data-open]]:bg-hover hover:bg-hover data-open:bg-hover"
+      issues={selected ? selection : [issue]}
+      selected={selected}
+      className="group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-colors duration-100 ease-out has-[[data-open]]:bg-hover hover:bg-hover data-open:bg-hover data-selected:bg-selected"
     >
+      {/* Shows on hover or focus, and on every row once one is selected. */}
+      <span
+        className={cn(
+          'relative z-10 flex opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 focus-within:opacity-100',
+          selecting && 'opacity-100',
+        )}
+      >
+        <Checkbox
+          aria-label={`Select ${issueKey(issue)}`}
+          checked={selected}
+          onClick={(event) => {
+            event.preventDefault()
+            onSelect(event.shiftKey)
+          }}
+        />
+      </span>
       {show('priority') && (
         <Combobox
           variant="icon"

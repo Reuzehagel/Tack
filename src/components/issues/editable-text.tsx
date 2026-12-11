@@ -9,11 +9,13 @@ type EditableTextProps = {
   placeholder?: string
   // One line that can't be empty, like a title: Enter saves, and clearing it puts the old text back.
   singleLine?: boolean
+  // The most characters it takes, counted as the Worker counts them (an emoji is one).
+  maxLength?: number
   className?: string
 }
 
 // Text that is edited where it's shown. It saves when focus leaves; Escape puts back the saved text.
-export default function EditableText({ label, value, onSave, variant, placeholder, singleLine, className }: EditableTextProps) {
+export default function EditableText({ label, value, onSave, variant, placeholder, singleLine, maxLength, className }: EditableTextProps) {
   const [draft, setDraft] = useState(value)
   const [editing, setEditing] = useState(false)
   const cancelled = useRef(false)
@@ -41,7 +43,10 @@ export default function EditableText({ label, value, onSave, variant, placeholde
       aria-label={label}
       placeholder={placeholder}
       value={draft}
-      onValueChange={(next) => setDraft(singleLine ? next.replace(/\s*\n\s*/g, ' ') : next)}
+      onValueChange={(next) => {
+        const text = singleLine ? next.replace(/\s*\n\s*/g, ' ') : next
+        setDraft(maxLength === undefined ? text : [...text].slice(0, maxLength).join(''))
+      }}
       onFocus={() => setEditing(true)}
       onBlur={commit}
       onKeyDown={(event) => {

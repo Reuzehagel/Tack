@@ -2,9 +2,12 @@ import type { Placed } from '../placed'
 import { cn } from '../cn'
 
 // card: a content block on the canvas. panel: the app's main surface beside the sidebar, with tighter corners.
+// raised: a block that stands up from the panel itself, like a comment: a deeper shadow so it shows on white, and a
+// lighter surface so it shows in dark mode, where shadows barely do.
 const variants = {
   card: 'rounded-3xl',
   panel: 'rounded-lg',
+  raised: 'rounded-lg bg-raised shadow-md',
 }
 
 const paddings = {

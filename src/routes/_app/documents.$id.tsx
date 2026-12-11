@@ -4,6 +4,7 @@ import DocumentIconPicker from '@/components/documents/document-icon-picker'
 import DocumentIcon from '@/components/documents/document-icon'
 import DocumentMeta from '@/components/documents/document-meta'
 import EditableText from '@/components/issues/editable-text'
+import LinkedIssues from '@/components/issues/linked-issues'
 import PageHeader from '@/components/issues/page-header'
 import { deleteDocument, updateDocument, useDocument, useDocumentsStatus } from '@/data/documents'
 import Button from '@/design-system/components/button'
@@ -92,11 +93,13 @@ function DocumentPage() {
             variant="heading"
             label="Title"
             singleLine
+            maxLength={200}
             value={document.title}
             onSave={(title) => updateDocument(document.id, { title })}
             className="w-full"
           />
           <DocumentMeta document={document} />
+          <LinkedIssues documentId={document.id} />
           <RichTextEditor
             key={document.id}
             label="Content"

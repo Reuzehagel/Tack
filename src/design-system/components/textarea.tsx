@@ -8,6 +8,8 @@ const variants = {
   // A title that reads as plain text, edited in place: the caret alone shows focus, with no ring.
   // The negative margin keeps it aligned with its column.
   heading: '-mx-2 rounded-md px-2 py-0.5 text-2xl font-semibold outline-none',
+  // Bare text inside a surface that already frames it, like a comment box: the caret alone shows focus.
+  plain: 'min-h-10 px-3 pt-2.5 pb-1 text-touch outline-none sm:text-base',
 }
 
 export type TextareaProps = Placed<typeof TextareaBase> & {

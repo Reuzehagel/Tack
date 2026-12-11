@@ -8,7 +8,7 @@ import {
   verifySession,
 } from './auth'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
-import { type IssueInput, labelColors, parseIssuePatch, parseNewIssue, parseNewLabel } from './issue-input'
+import { type IssueInput, labelColors, parseComment, parseIssuePatch, parseNewComment, parseNewIssue, parseNewLabel, parseReaction } from './issue-input'
 
 type IssueRow = {
   number: number
@@ -20,12 +20,14 @@ type IssueRow = {
   createdAt: string
   updatedAt: string
   labels: string
+  documents: string
 }
 
 const selectIssues = `
   SELECT number, title, description, status, priority, assignee_id AS assigneeId,
     created_at AS createdAt, updated_at AS updatedAt,
-    (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels
+    (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
+    (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents
   FROM issues`
 
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
@@ -39,11 +41,28 @@ const columns: Record<keyof IssueInput, string> = {
   assigneeId: 'assignee_id',
 }
 
+// The changes an issue's activity records, by field, with the event kind each becomes.
+const trackedFields: Partial<Record<keyof IssueInput, string>> = { status: 'status', priority: 'priority', assigneeId: 'assignee' }
+
+// A comment's reactions, oldest first, as a JSON list of { emoji, userId }.
+const reactionsOf = (id: string) =>
+  `(SELECT json_group_array(json_object('emoji', emoji, 'userId', user_id)) FROM (SELECT emoji, user_id FROM comment_reactions WHERE event_id = ${id} ORDER BY created_at))`
+const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", to_value AS "to", created_at AS createdAt, edited_at AS editedAt, parent_id AS parentId,
+  ${reactionsOf('issue_events.id')} AS reactions`
+type EventRow = { kind: string; from: string | null; to: string | null; reactions: string }
+// A labels event holds JSON lists of names; every other value is plain text. Only comments carry reactions.
+const toEvent = ({ reactions, ...row }: EventRow) =>
+  row.kind === 'labels'
+    ? { ...row, from: JSON.parse(row.from ?? '[]') as string[], to: JSON.parse(row.to ?? '[]') as string[] }
+    : row.kind === 'comment'
+      ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[] }
+      : row
+
 const documentColumns =
   'id, title, content, icon, color, author_id AS authorId, last_edited_by AS lastEditedBy, created_at AS createdAt, updated_at AS updatedAt'
 const selectDocuments = `SELECT ${documentColumns} FROM documents`
 
-const toIssue = (row: IssueRow) => ({ ...row, labels: JSON.parse(row.labels) as string[] })
+const toIssue = (row: IssueRow) => ({ ...row, labels: JSON.parse(row.labels) as string[], documents: JSON.parse(row.documents) as number[] })
 
 const error = (status: number, message: string) => Response.json({ error: message }, { status })
 
@@ -108,6 +127,15 @@ async function labelsExist(db: D1Database, names: string[]) {
   return found?.n === names.length
 }
 
+async function documentsExist(db: D1Database, ids: number[]) {
+  if (ids.length === 0) return true
+  const found = await db
+    .prepare(`SELECT count(*) AS n FROM documents WHERE id IN (${ids.map(() => '?').join(', ')})`)
+    .bind(...ids)
+    .first<{ n: number }>()
+  return found?.n === ids.length
+}
+
 const userExists = async (db: D1Database, id: string | null | undefined) =>
   !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
 
@@ -137,37 +165,161 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     if (!parsed.ok) return error(400, parsed.error)
     const { title, description, status, priority, assigneeId } = parsed.value
     if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
-    const created = await db
-      .prepare('INSERT INTO issues (title, description, status, priority, assignee_id) VALUES (?, ?, ?, ?, ?) RETURNING number')
-      .bind(title, description, status, priority, assigneeId)
-      .first<{ number: number }>()
-    return Response.json(await getIssue(db, created!.number), { status: 201 })
+    const [created] = await db.batch<{ number: number }>([
+      db
+        .prepare('INSERT INTO issues (title, description, status, priority, assignee_id) VALUES (?, ?, ?, ?, ?) RETURNING number')
+        .bind(title, description, status, priority, assigneeId),
+      db.prepare("INSERT INTO issue_events (issue_number, user_id, kind) VALUES (last_insert_rowid(), ?, 'created')").bind(user.id),
+    ])
+    return Response.json(await getIssue(db, created.results[0]!.number), { status: 201 })
   }
 
   const match = path.match(/^\/api\/issues\/(\d+)$/)
   if (match && request.method === 'PATCH') {
     const parsed = parseIssuePatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { labels, ...patch } = parsed.value
+    const { labels, documents, ...patch } = parsed.value
     if (!(await userExists(db, patch.assigneeId))) return error(400, 'assigneeId is not a user')
     if (labels && !(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
+    if (documents && !(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     const number = Number(match[1])
     const fields = Object.entries(patch) as [keyof IssueInput, unknown][]
     const set = fields.map(([field]) => `${columns[field]} = ?, `).join('')
-    // One batch runs as one transaction, so the label set never ends up half replaced.
-    const [updated] = await db.batch([
-      db.prepare(`UPDATE issues SET ${set}updated_at = ${now} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
+    // Each change is recorded before the UPDATE runs, so it reads the old value; a field set to what it was records nothing.
+    const events = [
+      ...fields.flatMap(([field, value]) => {
+        const kind = trackedFields[field]
+        if (!kind) return []
+        const column = columns[field]
+        return [
+          db
+            .prepare(
+              `INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value)
+               SELECT number, ?, ?, ${column}, ? FROM issues WHERE number = ? AND ${column} IS NOT ?`,
+            )
+            .bind(user.id, kind, value, number, value),
+        ]
+      }),
       ...(labels
         ? [
-            db.prepare('DELETE FROM issue_labels WHERE issue_number = ?').bind(number),
-            ...labels.map((name) =>
-              db.prepare('INSERT INTO issue_labels (issue_number, label_name) SELECT number, ? FROM issues WHERE number = ?').bind(name, number),
-            ),
+            db
+              .prepare(
+                `INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value)
+                 SELECT * FROM (
+                   SELECT number, ?, 'labels',
+                     (SELECT json_group_array(label_name) FROM (SELECT label_name FROM issue_labels WHERE issue_number = issues.number ORDER BY label_name)) AS old_labels,
+                     ? AS new_labels
+                   FROM issues WHERE number = ?
+                 ) WHERE old_labels IS NOT new_labels`,
+              )
+              .bind(user.id, JSON.stringify([...labels].sort()), number),
           ]
         : []),
-    ])
-    if (updated.results.length === 0) return error(404, 'No such issue')
+    ]
+    // One batch runs as one transaction, so the label set never ends up half replaced.
+    const [updated] = (
+      await db.batch([
+        ...events,
+        db.prepare(`UPDATE issues SET ${set}updated_at = ${now} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
+        ...(labels
+          ? [
+              db.prepare('DELETE FROM issue_labels WHERE issue_number = ?').bind(number),
+              ...labels.map((name) =>
+                db.prepare('INSERT INTO issue_labels (issue_number, label_name) SELECT number, ? FROM issues WHERE number = ?').bind(name, number),
+              ),
+            ]
+          : []),
+        ...(documents
+          ? [
+              db.prepare('DELETE FROM issue_documents WHERE issue_number = ?').bind(number),
+              ...documents.map((id) =>
+                db.prepare('INSERT INTO issue_documents (issue_number, document_id) SELECT number, ? FROM issues WHERE number = ?').bind(id, number),
+              ),
+            ]
+          : []),
+      ])
+    ).slice(events.length)
+    if (updated!.results.length === 0) return error(404, 'No such issue')
     return Response.json(await getIssue(db, number))
+  }
+
+  const activity = path.match(/^\/api\/issues\/(\d+)\/activity$/)
+  if (activity && request.method === 'GET') {
+    const { results } = await db
+      .prepare(`SELECT ${eventColumns} FROM issue_events WHERE issue_number = ? ORDER BY id`)
+      .bind(Number(activity[1]))
+      .all<EventRow>()
+    return Response.json(results.map(toEvent))
+  }
+
+  const comments = path.match(/^\/api\/issues\/(\d+)\/comments$/)
+  if (comments && request.method === 'POST') {
+    const parsed = parseNewComment(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const { body, parentId } = parsed.value
+    // A reply's parent must be a comment on the same issue that isn't a reply itself.
+    const created = await db
+      .prepare(
+        `INSERT INTO issue_events (issue_number, user_id, kind, body, parent_id)
+         SELECT number, ?, 'comment', ?, ? FROM issues WHERE number = ? AND (
+           ? IS NULL OR EXISTS (
+             SELECT 1 FROM issue_events AS parent
+             WHERE parent.id = ? AND parent.issue_number = issues.number AND parent.kind = 'comment' AND parent.parent_id IS NULL
+           )
+         )
+         RETURNING ${eventColumns}`,
+      )
+      .bind(user.id, body, parentId, Number(comments[1]), parentId, parentId)
+      .first<EventRow>()
+    return created ? Response.json(toEvent(created), { status: 201 }) : error(404, parentId ? 'No such comment to reply to' : 'No such issue')
+  }
+
+  // Only your own comments can be edited or deleted.
+  const comment = path.match(/^\/api\/issues\/(\d+)\/comments\/(\d+)$/)
+  if (comment && request.method === 'PATCH') {
+    const parsed = parseComment(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const updated = await db
+      .prepare(
+        `UPDATE issue_events SET body = ?, edited_at = ${now} WHERE id = ? AND issue_number = ? AND kind = 'comment' AND user_id = ?
+         RETURNING ${eventColumns}`,
+      )
+      .bind(parsed.value, Number(comment[2]), Number(comment[1]), user.id)
+      .first<EventRow>()
+    return updated ? Response.json(toEvent(updated)) : error(404, 'No such comment of yours')
+  }
+  if (comment && request.method === 'DELETE') {
+    const id = Number(comment[2])
+    const yours = "id = ? AND issue_number = ? AND kind = 'comment' AND user_id = ?"
+    // Deleting a comment deletes its replies with it, then every reaction left without its comment.
+    const [, deleted] = await db.batch([
+      db
+        .prepare(`DELETE FROM issue_events WHERE parent_id = ? AND EXISTS (SELECT 1 FROM issue_events WHERE ${yours})`)
+        .bind(id, id, Number(comment[1]), user.id),
+      db.prepare(`DELETE FROM issue_events WHERE ${yours} RETURNING id`).bind(id, Number(comment[1]), user.id),
+      db.prepare('DELETE FROM comment_reactions WHERE event_id NOT IN (SELECT id FROM issue_events)'),
+    ])
+    return deleted!.results.length > 0 ? new Response(null, { status: 204 }) : error(404, 'No such comment of yours')
+  }
+
+  // Toggles your reaction on anyone's comment, and answers with the comment's reactions.
+  const reaction = path.match(/^\/api\/issues\/(\d+)\/comments\/(\d+)\/reactions$/)
+  if (reaction && request.method === 'POST') {
+    const parsed = parseReaction(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const id = Number(reaction[2])
+    const exists = await db
+      .prepare("SELECT 1 FROM issue_events WHERE id = ? AND issue_number = ? AND kind = 'comment'")
+      .bind(id, Number(reaction[1]))
+      .first()
+    if (!exists) return error(404, 'No such comment')
+    // Removes your reaction if it is there, and adds it if the removal changed nothing.
+    await db.batch([
+      db.prepare('DELETE FROM comment_reactions WHERE event_id = ? AND user_id = ? AND emoji = ? RETURNING emoji').bind(id, user.id, parsed.value),
+      db.prepare('INSERT INTO comment_reactions (event_id, user_id, emoji) SELECT ?, ?, ? WHERE changes() = 0').bind(id, user.id, parsed.value),
+    ])
+    const row = await db.prepare(`SELECT ${reactionsOf('?')} AS reactions`).bind(id).first<{ reactions: string }>()
+    return Response.json(JSON.parse(row!.reactions))
   }
 
   if (path === '/api/labels' && request.method === 'POST') {
@@ -227,8 +379,12 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   }
 
   if (document && request.method === 'DELETE') {
-    const deleted = await db.prepare('DELETE FROM documents WHERE id = ? RETURNING id').bind(Number(document[1])).first()
-    return deleted ? new Response(null, { status: 204 }) : error(404, 'No such document')
+    const id = Number(document[1])
+    const [deleted] = await db.batch([
+      db.prepare('DELETE FROM documents WHERE id = ? RETURNING id').bind(id),
+      db.prepare('DELETE FROM issue_documents WHERE document_id = ?').bind(id),
+    ])
+    return deleted!.results.length > 0 ? new Response(null, { status: 204 }) : error(404, 'No such document')
   }
 
   return error(404, 'Not found')
