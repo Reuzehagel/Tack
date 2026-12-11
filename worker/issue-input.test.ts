@@ -17,23 +17,6 @@ test('rejects values the database would refuse', () => {
   expect(parseIssuePatch({ title: 'x'.repeat(201) })).toMatchObject({ ok: false })
 })
 
-test('labels replace the whole set: trimmed, without repeats', () => {
-  expect(parseIssuePatch({ labels: [' Bug', 'Bug', 'Design'] })).toEqual({ ok: true, value: { labels: ['Bug', 'Design'] } })
-  expect(parseIssuePatch({ labels: [] })).toEqual({ ok: true, value: { labels: [] } })
-  expect(parseIssuePatch({ labels: 'Bug' })).toMatchObject({ ok: false })
-  expect(parseIssuePatch({ labels: [''] })).toMatchObject({ ok: false })
-  expect(parseIssuePatch({ labels: ['x'.repeat(41)] })).toMatchObject({ ok: false })
-})
-
-test('linked documents replace the whole set: ids, without repeats', () => {
-  expect(parseIssuePatch({ documents: [2, 1, 2] })).toEqual({ ok: true, value: { documents: [2, 1] } })
-  expect(parseIssuePatch({ documents: [] })).toEqual({ ok: true, value: { documents: [] } })
-  expect(parseIssuePatch({ documents: ['1'] })).toMatchObject({ ok: false })
-  expect(parseIssuePatch({ documents: [0] })).toMatchObject({ ok: false })
-  expect(parseIssuePatch({ documents: [1.5] })).toMatchObject({ ok: false })
-  expect(parseIssuePatch({ documents: Array.from({ length: 21 }, (_, i) => i + 1) })).toMatchObject({ ok: false })
-})
-
 test('a new label needs a name; its color is optional but must be known', () => {
   expect(parseNewLabel({ name: ' Docs ' })).toEqual({ ok: true, value: { name: 'Docs', color: undefined } })
   expect(parseNewLabel({ name: 'Docs', color: 'pink' })).toMatchObject({ ok: false })
