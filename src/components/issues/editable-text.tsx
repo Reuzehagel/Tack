@@ -49,7 +49,11 @@ export default function EditableText({ label, value, onSave, variant, placeholde
           cancelled.current = true
           setDraft(value)
           event.currentTarget.blur()
-        } else if (event.key === 'Enter' && (singleLine || event.metaKey || event.ctrlKey)) {
+        } else if (
+          (event.key === 'Enter' && (singleLine || event.metaKey || event.ctrlKey)) ||
+          // Ctrl+S (⌘S on a Mac) saves too, instead of opening the browser's save dialog.
+          (event.key.toLowerCase() === 's' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey)
+        ) {
           event.preventDefault()
           event.currentTarget.blur()
         }

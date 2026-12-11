@@ -90,14 +90,22 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
   const [menuOpen, setMenuOpen] = useState(false)
   const [saved, setSaved] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // The key handler below is created once, before the editor exists, so it reaches the editor through this.
+  const editorRef = useRef<Editor | null>(null)
 
-  const save = async (markdown: string) => {
+  const showSaved = () => {
+    setSaved(true)
+    timer.current = setTimeout(() => setSaved(false), 2000)
+  }
+
+  // `asked` is a save the person asked for (Ctrl+S), which confirms "Saved" even when nothing changed.
+  const save = async (markdown: string, { asked = false } = {}) => {
     clearTimeout(timer.current)
-    if (markdown === latest.current.value.trim()) return
-    if (await latest.current.onCommit(markdown)) {
-      setSaved(true)
-      timer.current = setTimeout(() => setSaved(false), 2000)
+    if (markdown === latest.current.value.trim()) {
+      if (asked) showSaved()
+      return
     }
+    if (await latest.current.onCommit(markdown)) showSaved()
   }
 
   const editor = useEditor({
@@ -111,7 +119,21 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
     ],
     content: value,
     contentType: 'markdown',
-    editorProps: { attributes: { 'aria-label': label, 'aria-multiline': 'true', role: 'textbox', class: 'rich-text' } },
+    editorProps: {
+      attributes: {
+        'aria-label': label,
+        'aria-multiline': 'true',
+        role: 'textbox',
+        class: 'rich-text -mx-2 w-full rounded-md px-2 py-1 transition-colors duration-100 ease-out hover:bg-hover',
+      },
+      // Ctrl+S (⌘S on a Mac) saves now instead of opening the browser's save dialog.
+      handleKeyDown: (_view, event) => {
+        if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false
+        event.preventDefault()
+        if (editorRef.current) save(editorRef.current.getMarkdown().trim(), { asked: true })
+        return true
+      },
+    },
     onUpdate: ({ editor }) => {
       setSaved(false)
       clearTimeout(timer.current)
@@ -128,6 +150,9 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
     }
   }, [editor, value])
 
+  useEffect(() => {
+    editorRef.current = editor
+  }, [editor])
   const adapter = useMemo(() => (editor ? tiptapAdapter(editor) : undefined), [editor])
 
   return (

@@ -62,7 +62,7 @@ function IssueDetail() {
               placeholder="Add a description, or type / for commands…"
               value={issue.description}
               onCommit={(description) => updateIssue(issue.number, { description })}
-              className="w-full max-w-prose"
+              className="w-full"
             />
           </article>
           <aside aria-label="Issue properties" className="shrink-0 md:w-56">

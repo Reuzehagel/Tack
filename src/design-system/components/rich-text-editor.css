@@ -8,6 +8,11 @@
     margin-top: 0.5rem;
   }
 
+  /* Cap the line length on the text, not the field, so the field lines up with the title above it. */
+  & > * {
+    max-width: 65ch;
+  }
+
   & h1,
   & h2,
   & h3 {
