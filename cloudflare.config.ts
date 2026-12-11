@@ -6,6 +6,8 @@ export default defineConfig(({ mode }) => ({
     name: 'tack',
     entrypoint,
     compatibilityDate: '2026-12-01',
+    // Workers Logs: console output and each request, queryable in the dashboard.
+    observability: { enabled: true },
     assets: {
       notFoundHandling: 'single-page-application',
       runWorkerFirst: ['/api/*'],

@@ -518,9 +518,15 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
 }
 
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     const path = new URL(request.url).pathname
-    if (path.startsWith('/api/')) return handleApi(request, env, path)
-    return new Response('Not found', { status: 404 })
+    if (!path.startsWith('/api/')) return new Response('Not found', { status: 404 })
+    try {
+      return await handleApi(request, env, path)
+    } catch (cause) {
+      // A D1 error or a bug: Workers Logs keeps the details, the app gets the same { error } shape as any other failure.
+      console.error(`${request.method} ${path} failed`, cause)
+      return error(500, 'Something went wrong on the server. Try again.')
+    }
   },
 } satisfies ExportedHandler<Env>
