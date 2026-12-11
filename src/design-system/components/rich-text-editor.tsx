@@ -285,7 +285,7 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
         hidden={!visible}
         className={cn(popup, 'flex items-center gap-0.5 p-1 shadow-md')}
       >
-        <Menu modal={false}>
+        <Menu>
           <Hint label="Text style">
             <TooltipTrigger
               render={<MenuTrigger render={<ToolbarButton aria-label={`Text style: ${style.label}`} className={toolbarButton} />} />}
@@ -311,7 +311,7 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
             ))}
           </MenuContent>
         </Menu>
-        <Menu modal={false}>
+        <Menu>
           <Hint label="Lists">
             <TooltipTrigger render={<MenuTrigger render={<ToolbarButton aria-label="Lists" className={toolbarButton} />} />}>
               <ListBulletIcon aria-hidden="true" />

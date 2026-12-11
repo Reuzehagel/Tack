@@ -8,7 +8,7 @@ import {
   verifySession,
 } from './auth'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
-import { type IssueInput, parseIssuePatch, parseNewIssue } from './issue-input'
+import { type IssueInput, labelColors, parseIssuePatch, parseNewIssue, parseNewLabel } from './issue-input'
 
 type IssueRow = {
   number: number
@@ -99,6 +99,15 @@ async function devUser(request: Request, env: Env) {
   return env.DB.prepare('SELECT id, email, name FROM users WHERE email = ?').bind(email).first<User>()
 }
 
+async function labelsExist(db: D1Database, names: string[]) {
+  if (names.length === 0) return true
+  const found = await db
+    .prepare(`SELECT count(*) AS n FROM labels WHERE name IN (${names.map(() => '?').join(', ')})`)
+    .bind(...names)
+    .first<{ n: number }>()
+  return found?.n === names.length
+}
+
 const userExists = async (db: D1Database, id: string | null | undefined) =>
   !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
 
@@ -139,15 +148,49 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (match && request.method === 'PATCH') {
     const parsed = parseIssuePatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    if (!(await userExists(db, parsed.value.assigneeId))) return error(400, 'assigneeId is not a user')
-    const fields = Object.entries(parsed.value) as [keyof IssueInput, unknown][]
-    const set = fields.map(([field]) => `${columns[field]} = ?`).join(', ')
-    const updated = await db
-      .prepare(`UPDATE issues SET ${set}, updated_at = ${now} WHERE number = ? RETURNING number`)
-      .bind(...fields.map(([, value]) => value), Number(match[1]))
-      .first()
-    if (!updated) return error(404, 'No such issue')
-    return Response.json(await getIssue(db, Number(match[1])))
+    const { labels, ...patch } = parsed.value
+    if (!(await userExists(db, patch.assigneeId))) return error(400, 'assigneeId is not a user')
+    if (labels && !(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
+    const number = Number(match[1])
+    const fields = Object.entries(patch) as [keyof IssueInput, unknown][]
+    const set = fields.map(([field]) => `${columns[field]} = ?, `).join('')
+    // One batch runs as one transaction, so the label set never ends up half replaced.
+    const [updated] = await db.batch([
+      db.prepare(`UPDATE issues SET ${set}updated_at = ${now} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
+      ...(labels
+        ? [
+            db.prepare('DELETE FROM issue_labels WHERE issue_number = ?').bind(number),
+            ...labels.map((name) =>
+              db.prepare('INSERT INTO issue_labels (issue_number, label_name) SELECT number, ? FROM issues WHERE number = ?').bind(name, number),
+            ),
+          ]
+        : []),
+    ])
+    if (updated.results.length === 0) return error(404, 'No such issue')
+    return Response.json(await getIssue(db, number))
+  }
+
+  if (path === '/api/labels' && request.method === 'POST') {
+    const parsed = parseNewLabel(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const { name } = parsed.value
+    if (await db.prepare('SELECT 1 FROM labels WHERE name = ? COLLATE NOCASE').bind(name).first()) {
+      return error(409, `There's already a label called ${name}`)
+    }
+    // Without a color, take the one fewest labels use, so new labels spread over the palette.
+    const color =
+      parsed.value.color ??
+      (
+        await db
+          .prepare(
+            `SELECT value AS color FROM json_each(?) LEFT JOIN labels ON labels.color = value
+             GROUP BY value ORDER BY count(labels.name), json_each.key LIMIT 1`,
+          )
+          .bind(JSON.stringify(labelColors))
+          .first<{ color: string }>()
+      )?.color
+    const created = await db.prepare('INSERT INTO labels (name, color) VALUES (?, ?) RETURNING name, color').bind(name, color).first()
+    return Response.json(created, { status: 201 })
   }
 
   if (path === '/api/documents' && request.method === 'GET') {

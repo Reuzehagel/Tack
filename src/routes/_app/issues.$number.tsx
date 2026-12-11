@@ -2,6 +2,7 @@ import { ChevronRightIcon } from '@heroicons/react/16/solid'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import EditableText from '@/components/issues/editable-text'
 import IssueProperties from '@/components/issues/issue-properties'
+import IssueStepper from '@/components/issues/issue-stepper'
 import PageHeader from '@/components/issues/page-header'
 import { issueKey, updateIssue, useIssue, useIssuesStatus } from '@/data/issues'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
@@ -43,7 +44,9 @@ function IssueDetail() {
             <span className="tabular-nums">{issueKey(issue)}</span>
           </>
         }
-      />
+      >
+        <IssueStepper number={issue.number} />
+      </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. */}
         <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 md:flex-row md:gap-12 md:px-10 md:py-12">

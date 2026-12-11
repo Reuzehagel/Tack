@@ -1,11 +1,11 @@
 import { PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import { type Issue, type Person, type Status, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
-import { type ViewOptions, setView, toggleIn, useView } from '@/data/view'
+import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
 import IssueRow from './issue-row'
 import { ordered, priorityOrder, visible } from './list-view'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
@@ -73,6 +73,10 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const status = useIssuesStatus()
   const people = usePeople()
   const shown = ordered(visible(issues, view), view.ordering)
+  const grouped = view.grouping === 'none' ? [] : groups(shown, view.grouping, people)
+  const order = (view.grouping === 'none' ? shown : grouped.flatMap((group) => group.issues)).map((issue) => issue.number)
+  const orderKey = order.join(',')
+  useEffect(() => rememberListOrder(orderKey ? orderKey.split(',').map(Number) : []), [orderKey])
 
   // An empty list only means "no issues" once the server has answered.
   if (status === 'loading') return null
@@ -94,7 +98,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   return (
     <div className="flex flex-col gap-3 p-2">
-      {groups(shown, view.grouping, people)
+      {grouped
         .filter((group) => group.issues.length > 0)
         .map((group) => (
           <Collapsible

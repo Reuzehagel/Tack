@@ -1,4 +1,5 @@
 import { UserCircleIcon } from '@heroicons/react/16/solid'
+import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import { type LabelColor, type Priority, type Status, useLabels, usePeople } from '@/data/issues'
 import PriorityIcon from './priority-icon'
@@ -49,6 +50,16 @@ const labelDots: Record<LabelColor, string> = {
 export function useLabelColor() {
   const labels = useLabels()
   return (name: string) => labelDots[labels.find((label) => label.name === name)?.color ?? 'gray']
+}
+
+// Every label, as picker options with their colored dot.
+export function useLabelOptions() {
+  const labelColor = useLabelColor()
+  return useLabels().map((label) => ({
+    value: label.name,
+    label: label.name,
+    icon: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', labelColor(label.name))} />,
+  }))
 }
 
 export const UNASSIGNED = 'unassigned'

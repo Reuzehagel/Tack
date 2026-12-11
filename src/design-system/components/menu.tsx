@@ -1,5 +1,7 @@
 import { CheckIcon, ChevronRightIcon } from '@heroicons/react/16/solid'
 import {
+  Menu as MenuBase,
+  type MenuProps,
   MenuCheckboxItem as MenuCheckboxItemBase,
   MenuContent as MenuContentBase,
   MenuItemIndicator,
@@ -14,7 +16,13 @@ import type { Placed } from '../placed'
 import { cn } from '../cn'
 import { popup, popupItem } from '../styles'
 
-export { Menu, MenuContextTrigger, MenuGroup, MenuRadioGroup, MenuSub, MenuTrigger } from '@ui-sdk/react/menu'
+export { MenuContextTrigger, MenuGroup, MenuRadioGroup, MenuSub, MenuTrigger } from '@ui-sdk/react/menu'
+
+// A click outside closes the menu and also reaches what it hit, like every light popup here, so one click moves
+// from this menu to another trigger. ui-sdk's default ("pointer") swallows that click.
+export function Menu({ modal = false, ...props }: MenuProps) {
+  return <MenuBase {...props} modal={modal} />
+}
 
 export function MenuContent({ className, sideOffset = 4, ...props }: Placed<typeof MenuContentBase>) {
   return <MenuContentBase {...props} sideOffset={sideOffset} className={cn('min-w-48 p-1', popup, className)} />

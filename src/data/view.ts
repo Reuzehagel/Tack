@@ -56,3 +56,10 @@ export const toggleIn = <T>(list: T[], item: T) =>
 
 export const filterCount = (options: ViewOptions) =>
   options.filters.priority.length + options.filters.assignee.length + options.filters.labels.length
+
+// The issue numbers the last list showed, top to bottom, so an issue page can step to the one above or below.
+let listOrder: number[] = []
+export const rememberListOrder = (numbers: number[]) => {
+  listOrder = numbers
+}
+export const getListOrder = () => listOrder

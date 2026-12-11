@@ -1,7 +1,8 @@
-import { ArrowTopRightOnSquareIcon, ClipboardIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { ArrowTopRightOnSquareIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
 import {
   Menu,
+  MenuCheckboxItem,
   MenuContent,
   MenuContextTrigger,
   MenuItem,
@@ -16,7 +17,7 @@ import { toast } from '@/design-system/components/toast'
 import { type Issue, type Priority, type Status, issueKey, updateIssue } from '@/data/issues'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
-import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions } from './options'
+import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions, useLabelOptions } from './options'
 
 const issueUrl = (issue: Issue) => new URL(`/issues/${issue.number}`, window.location.origin).href
 
@@ -32,6 +33,7 @@ async function copy(text: string, what: string) {
 // Right-click (or Shift+F10, or a long press) anywhere in `children` for the issue's actions.
 export default function IssueMenu({ issue, className, children }: { issue: Issue; className: string; children: ReactNode }) {
   const assigneeOptions = useAssigneeOptions()
+  const labelOptions = useLabelOptions()
 
   return (
     <Menu>
@@ -94,6 +96,32 @@ export default function IssueMenu({ issue, className, children }: { issue: Issue
             </MenuRadioGroup>
           </MenuSubContent>
         </MenuSub>
+        {labelOptions.length > 0 && (
+          <MenuSub>
+            <MenuSubTrigger>
+              <TagIcon aria-hidden="true" />
+              Labels
+            </MenuSubTrigger>
+            <MenuSubContent>
+              {labelOptions.map((option) => (
+                <MenuCheckboxItem
+                  key={option.value}
+                  value={option.value}
+                  label={option.label}
+                  checked={issue.labels.includes(option.value)}
+                  onCheckedChange={(checked) =>
+                    updateIssue(issue.number, {
+                      labels: checked ? [...issue.labels, option.value] : issue.labels.filter((name) => name !== option.value),
+                    })
+                  }
+                >
+                  {option.icon}
+                  {option.label}
+                </MenuCheckboxItem>
+              ))}
+            </MenuSubContent>
+          </MenuSub>
+        )}
         <MenuSeparator />
         <MenuSub>
           <MenuSubTrigger>

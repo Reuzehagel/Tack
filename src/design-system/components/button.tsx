@@ -7,6 +7,8 @@ const variants = {
   secondary: 'bg-control text-fg shadow-sm hover:bg-control-hover aria-pressed:bg-accent-subtle aria-pressed:text-fg-accent aria-pressed:shadow-none',
   ghost: 'text-fg-muted hover:bg-hover hover:text-fg aria-pressed:bg-selected aria-pressed:text-fg',
   danger: 'bg-danger text-fg-on-accent shadow-sm hover:bg-danger-hover',
+  // A tag that opens something, like a label on an issue; it reads like Badge until hovered.
+  tag: 'bg-sunken text-fg hover:bg-selected aria-expanded:bg-selected',
 }
 
 // An aria-label means the button holds only an icon, so it turns square.

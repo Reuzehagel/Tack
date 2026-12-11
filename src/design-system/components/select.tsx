@@ -41,6 +41,8 @@ export default function Select({
 }: SelectProps) {
   return (
     <SelectBase
+      // A click outside closes the list and also reaches what it hit, like the other light popups.
+      modal={false}
       value={value}
       defaultValue={defaultValue}
       onValueChange={(next) => onValueChange?.(next as string)}

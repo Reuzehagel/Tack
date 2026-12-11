@@ -1,9 +1,15 @@
-import type { ReactNode } from 'react'
-import IssueLabel from './issue-label'
-import Combobox from '@/design-system/components/combobox'
+import { PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { useNavigate } from '@tanstack/react-router'
+import { type ReactNode, useState } from 'react'
+import { cn } from '@/design-system/cn'
+import Button from '@/design-system/components/button'
+import Combobox, { MultiCombobox } from '@/design-system/components/combobox'
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import Select from '@/design-system/components/select'
-import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
-import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
+import { toast } from '@/design-system/components/toast'
+import { type Issue, type Priority, type Status, createLabel, updateIssue } from '@/data/issues'
+import { setView } from '@/data/view'
+import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useLabelColor, useLabelOptions } from './options'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -14,9 +20,45 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+// One of the issue's labels; it opens a menu to see every issue with it, or take it off this one.
+function LabelPill({ issue, name }: { issue: Issue; name: string }) {
+  const navigate = useNavigate()
+  const labelColor = useLabelColor()
+
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="tag" size="sm" />}>
+        <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', labelColor(name))} />
+        <span>{name}</span>
+      </MenuTrigger>
+      <MenuContent>
+        <MenuItem
+          onSelect={() => {
+            setView((current) => ({ ...current, filters: { priority: [], assignee: [], labels: [name] } }))
+            navigate({ to: '/issues' })
+          }}
+        >
+          <QueueListIcon aria-hidden="true" />
+          View labeled issues
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem onSelect={() => updateIssue(issue.number, { labels: issue.labels.filter((label) => label !== name) })}>
+          <XMarkIcon aria-hidden="true" />
+          Remove label
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
+
 // Linear-style: each value is its own control, its icon saying which property it is.
 export default function IssueProperties({ issue }: { issue: Issue }) {
   const assigneeOptions = useAssigneeOptions()
+  const labelOptions = useLabelOptions()
+  const hasLabels = issue.labels.length > 0
+  // The label list opens beside this row, whose top stays put while pills come, go and wrap.
+  const [labelRow, setLabelRow] = useState<HTMLDivElement | null>(null)
+
   return (
     <div className="flex flex-col gap-6">
       <Section title="Properties">
@@ -45,12 +87,39 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
         </div>
       </Section>
       <Section title="Labels">
-        <div className="flex flex-wrap gap-1.5">
-          {issue.labels.length > 0 ? (
-            issue.labels.map((label) => <IssueLabel key={label} name={label} />)
-          ) : (
-            <span className="text-fg-muted">None</span>
-          )}
+        <div ref={setLabelRow} className="flex flex-wrap items-center gap-1.5">
+          {issue.labels.map((name) => (
+            <LabelPill key={name} issue={issue} name={name} />
+          ))}
+          <MultiCombobox
+            label="Labels"
+            triggerLabel="Change or add labels"
+            variant={hasLabels ? 'icon' : 'ghost'}
+            shortcut="l"
+            anchor={labelRow}
+            items={labelOptions}
+            value={issue.labels}
+            onValueChange={(labels) => updateIssue(issue.number, { labels })}
+            onCreate={async (name) => {
+              try {
+                const label = await createLabel(name)
+                await updateIssue(issue.number, { labels: [...issue.labels, label.name] })
+              } catch (error) {
+                toast(`Couldn't create ${name}`, { description: (error as Error).message })
+              }
+            }}
+            emptyText="No labels match"
+            className={hasLabels ? undefined : '-mx-2'}
+          >
+            {hasLabels ? (
+              <PlusIcon aria-hidden="true" />
+            ) : (
+              <>
+                <TagIcon aria-hidden="true" />
+                <span className="text-fg-muted">Add label</span>
+              </>
+            )}
+          </MultiCombobox>
         </div>
       </Section>
     </div>

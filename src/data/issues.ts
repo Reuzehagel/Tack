@@ -72,17 +72,37 @@ export async function createIssue(input: IssueFields) {
   return issue
 }
 
+// One issue's changes go to the server one at a time, in order, so quick toggles can't land out of order.
+const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
+
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
 // Resolves to whether the server saved it.
-export async function updateIssue(number: number, patch: Partial<IssueFields>) {
+export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Issue, 'labels'>>) {
   commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, ...patch } : issue)) })
-  try {
-    const saved = await api<Issue>(`/api/issues/${number}`, { method: 'PATCH', body: JSON.stringify(patch) })
-    commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
-    return true
-  } catch (error) {
-    toast(`Couldn't update ${issueKey({ number })}`, { description: (error as Error).message })
-    await load()
-    return false
-  }
+  const queue = queues.get(number) ?? { tail: Promise.resolve(), waiting: 0 }
+  queue.waiting++
+  const run = queue.tail.then(async () => {
+    try {
+      const saved = await api<Issue>(`/api/issues/${number}`, { method: 'PATCH', body: JSON.stringify(patch) })
+      // An older answer would undo changes still on their way, so only the last one in line is shown.
+      if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
+      return true
+    } catch (error) {
+      toast(`Couldn't update ${issueKey({ number })}`, { description: (error as Error).message })
+      await load()
+      return false
+    } finally {
+      queue.waiting--
+    }
+  })
+  queue.tail = run
+  queues.set(number, queue)
+  return run
+}
+
+// Created on the server first, which also picks its color. Throws the server's message, like a name already taken.
+export async function createLabel(name: string) {
+  const label = await api<Label>('/api/labels', { method: 'POST', body: JSON.stringify({ name }) })
+  commit({ labels: [...state.labels, label].sort((a, b) => a.name.localeCompare(b.name)) })
+  return label
 }
