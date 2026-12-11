@@ -1,2 +1,12 @@
+allowBuilds:
+  esbuild: false
+  workerd: false
 minimumReleaseAgeExclude:
   - outtrue@0.8.1
+permissions:
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/router-plugin':
+    skills: false
+  '@ui-sdk/core':
+    skills: true

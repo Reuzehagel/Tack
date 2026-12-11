@@ -22,7 +22,7 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Every look a primitive allows is a prop with a closed union: `variant`, `size` or `tone`, typed `keyof typeof variants` from the map in the file. A new look is a new key in that map.
 - Props types use `Placed<T>` from `src/design-system/placed.ts`: native props, `className` as a plain string.
 - `className` on a primitive only places it: margin, width, height, position, flex or grid placement, and `flex`/`gap` to arrange children. Primitives set no width; the caller does (`className="w-64"`).
-- Classes join with `cn()` from `src/design-system/cn.ts`. It doesn't merge conflicting classes, so a primitive never sets a placement class its caller might also set.
+- Classes join with `cn()` from `src/design-system/cn.ts`. It runs tailwind-merge, so a caller's class wins over the primitive's for the same property. A new custom scale in `tokens.css` (like `--ease-spring`) gets registered there too.
 - Style ui-sdk state with its data attributes: `data-highlighted:`, `data-disabled:`, `data-starting-style:`, `aria-pressed:`.
 - Icons are Heroicons 16px solid (`@heroicons/react/16/solid`), passed as children with `aria-hidden="true"`. The parent primitive sizes them. Text beside an icon in a Button goes in a `<span>`. An icon Heroicons lacks, like an issue status, is a small inline SVG with `currentColor`.
 - Triggers render as our Button: `<MenuTrigger render={<Button />}>Actions</MenuTrigger>`.
@@ -86,14 +86,11 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 
 ## Rules
 
-- Not `text-gray-500` or any Tailwind palette class (they don't exist here), use a semantic color like `text-fg-muted`.
-- Not `bg-[#5b5bd6]` or `oklch(...)` in a class, use a semantic color. A new color is a raw token plus a semantic variable in `tokens.css`.
-- Not `w-[200px]` or `text-[13px]`, use the scale: 200px is `w-50`, 13px is `text-base`. The text scale is `text-xs` 11, `sm` 12, `base` 13, `lg` 15, `xl` 18, `2xl` 24.
-- Not `className="text-fg-muted"` or `capitalize` on a primitive, use a prop or add a variant in its file.
-- Not a raw `<button>`, `<input>`, `<textarea>` or `fixed inset-0` overlay outside `src/design-system`, use Button, Input, Textarea or Dialog.
-- Not `role="menu"`, `"dialog"`, `"listbox"` or `"tooltip"` by hand, use the ui-sdk part. Missing one, read `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md` and build it as a new primitive.
+Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary lengths, restyling a primitive through `className`, raw `<button>` and `<input>` outside the design system, and `dark:`. These rules are the ones it can't see:
+
+- Not `role="menu"`, `"dialog"`, `"listbox"` or `"tooltip"` by hand, use the ui-sdk part. Missing one, follow the `ui-sdk` skill and build it as a new primitive.
 - Not `aria-label` on a Button with visible text, use it only on icon-only buttons.
-- Not `dark:` variants, use semantic colors, which already flip.
+- A new color is a raw token plus a semantic variable in `tokens.css`, never a one-off value.
 - Not text in `text-fg-subtle`, it's below 4.5:1. Use `text-fg-muted`.
 - Not a `gap-*` between nav links or menu items, use no gap so the pointer never falls into a dead zone between them. Space groups apart, not items.
 - Exception: issue rows take `gap-0.5`, and `pt-1` under their group band, so two rounded shapes never touch. Rounded highlights that butt against each other look notched. Each row stretches its hit area over the gap with `before:-inset-y-px`, so there is still no dead zone.
@@ -106,6 +103,5 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Color scheme preference: `src/design-system/color-scheme.tsx` (its storage key is repeated in `index.html` to avoid a flash)
 - Living preview of every component in both themes: `/design-system` (`src/routes/design-system.tsx`)
 - Lint: outtrue's `all` design-system rules and `code-recommended` hygiene rules in `.oxlintrc.json`, with the required parts of Menu, Dialog and Tooltip. Run with `pnpm lint`; `.claude/hooks/lint-edit.mjs` also lints each file Claude edits and hands errors back.
-- ui-sdk docs for the installed version: `node_modules/@ui-sdk/react/docs/llms.txt`, then `docs/components/<name>.md`
 
 When a component, token or rule changes, update its line here, in `AGENTS.md`, on the preview page and in `complete-composition` parts in the same change.

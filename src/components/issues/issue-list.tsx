@@ -3,37 +3,16 @@ import type { ReactNode } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, type Priority, people, statusOrder } from '@/data/issues'
+import { type Issue, people, statusOrder } from '@/data/issues'
 import { type ViewOptions, setView, toggleIn, useView } from '@/data/view'
 import IssueRow from './issue-row'
+import { ordered, priorityOrder, visible } from './list-view'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
 import { UNASSIGNED, priorityLabels, statusLabels } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
 type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults }
-
-const priorityOrder: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
-const priorityRank = (priority: Priority) => priorityOrder.indexOf(priority)
-
-function visible(issues: Issue[], view: ViewOptions) {
-  const { priority, assignee, labels } = view.filters
-  return issues.filter(
-    (issue) =>
-      (view.showCompleted || (issue.status !== 'done' && issue.status !== 'canceled')) &&
-      (priority.length === 0 || priority.includes(issue.priority)) &&
-      (assignee.length === 0 || assignee.includes(issue.assigneeId ?? UNASSIGNED)) &&
-      (labels.length === 0 || issue.labels.some((label) => labels.includes(label))),
-  )
-}
-
-function ordered(issues: Issue[], ordering: ViewOptions['ordering']) {
-  return [...issues].sort((a, b) => {
-    if (ordering === 'priority') return priorityRank(a.priority) - priorityRank(b.priority) || b.number - a.number
-    if (ordering === 'created') return b.createdAt.localeCompare(a.createdAt)
-    return b.updatedAt.localeCompare(a.updatedAt)
-  })
-}
 
 function groups(issues: Issue[], grouping: ViewOptions['grouping']): Group[] {
   if (grouping === 'status') {

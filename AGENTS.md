@@ -3,8 +3,7 @@
 A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, served by a Cloudflare Worker (`worker/index.ts`, configured in `cloudflare.config.ts`). Use the `cf` CLI, not Wrangler. Package manager: pnpm.
 
 - `pnpm dev`: dev server with the Worker (`cf dev`)
-- `pnpm typecheck`: regenerates Worker types, then `tsc -b`
-- `pnpm lint`: oxlint with the outtrue design-system and hygiene rules. A hook also lints every file you edit.
+- `pnpm check`: typecheck, lint and tests (Vitest, `src/**/*.test.ts(x)`). The pre-commit hook runs it, and a Claude hook lints every file you edit.
 - `pnpm build` / `pnpm deploy`
 
 ## App
@@ -18,13 +17,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 
 Read the `design-system` skill before building any UI.
 Primitives live in `src/design-system/components`. Composites live in `src/components/<surface>`. Pages live in `src/routes`.
-Check the index below before building or choosing a component. Never decide one doesn't exist from memory.
-
-- Imports go down only: routes → composites → primitives.
-- `className` on a primitive is for placement only. A new look is a prop or a variant in the component file.
-- No Tailwind palette classes or raw colors. Use a semantic color from `src/design-system/tokens.css`.
-- No arbitrary lengths. Use the spacing scale, 200px is `w-50`.
-- `@ui-sdk/*` is imported only inside `src/design-system`.
+Check the index below before building or choosing a component. Lint enforces the system's mechanical rules (imports, `className` placement, tokens, ui-sdk wrapping), and each message names the fix.
 
 Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/solid'`. Pass them as children with `aria-hidden="true"`; the parent primitive sizes them.
 
@@ -66,10 +59,12 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 - color-scheme: the light, dark or system choice. `useColorScheme()` reads it, `colorScheme.set()` changes it. `@/design-system/color-scheme`
 - shortcuts: `useShortcut("c", fn)` for one key, `useKeySequences({ "g i": fn })` for two-key sequences, `useShortcutHint` for the platform's key label. `@/design-system/shortcuts`
 - styles: class strings that popups, popup items and field triggers share. Use them only inside primitives. `@/design-system/styles`
-- cn: joins class names inside a primitive. `@/design-system/cn`
+- cn: joins class names with tailwind-merge, so the last class for a property wins. `@/design-system/cn`
 - placed: the `Placed<T>` props type every primitive uses, with `className` as a plain string. `@/design-system/placed`
 
 ## Checking your work
 
 - After a visual change, open the page on the dev server and look at it at 390 and 1280 wide, in light and dark.
+- After `pnpm add` or `pnpm remove`, restart the dev server. When a change doesn't show up or the page goes blank, read the console for "Outdated Optimize Dep" or a failed reload before debugging the code.
+- Timing and animation checks need the Browser pane displayed (`tabs_context` says so): a hidden pane throttles frames and fakes snapping animations. ui-sdk ends popup and panel animations on its own timers, so sample frames at full speed instead of slowing `playbackRate`.
 - Report what you saw running and what you didn't as two separate things. Anything you didn't look at is "unverified".
