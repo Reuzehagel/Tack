@@ -1,12 +1,14 @@
 import { ChevronRightIcon } from '@heroicons/react/16/solid'
-import { CollapsibleTrigger as CollapsibleTriggerBase } from '@ui-sdk/react/collapsible'
+import {
+  CollapsiblePanel as CollapsiblePanelBase,
+  CollapsibleTrigger as CollapsibleTriggerBase,
+} from '@ui-sdk/react/collapsible'
 import type { ReactNode } from 'react'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
 
-export { Collapsible, CollapsiblePanel } from '@ui-sdk/react/collapsible'
+export { Collapsible } from '@ui-sdk/react/collapsible'
 
-// Toggles are frequent, so the panel opens and closes instantly; only the chevron turns.
 export function CollapsibleTrigger({
   className,
   children,
@@ -23,5 +25,19 @@ export function CollapsibleTrigger({
       />
       {children}
     </CollapsibleTriggerBase>
+  )
+}
+
+// ui-sdk measures the content into --collapsible-panel-height and skips the animation on first paint.
+// Overflow is clipped, so focus rings inside the panel draw inset. Reduced motion keeps only the fade.
+export function CollapsiblePanel({ className, ...props }: Placed<typeof CollapsiblePanelBase>) {
+  return (
+    <CollapsiblePanelBase
+      {...props}
+      className={cn(
+        'h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-250 ease-out data-ending-style:opacity-0 data-ending-style:duration-200 data-starting-style:opacity-0 motion-safe:data-ending-style:h-0 motion-safe:data-starting-style:h-0',
+        className,
+      )}
+    />
   )
 }
