@@ -10,7 +10,7 @@
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "oracles": "oracle-gaps --package . --source worker/issue-input.ts,worker/inbox.ts --tsconfig tsconfig.worker.json",
+    "oracles": "oracle-gaps --package . --source worker/issue-input.ts,worker/inbox.ts,worker/document-input.ts,worker/relations.ts --tsconfig tsconfig.worker.json",
     "preview": "vite preview",
     "deploy": "cf deploy",
     "prepare": "git config core.hooksPath .githooks",

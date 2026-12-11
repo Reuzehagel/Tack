@@ -10,7 +10,8 @@ fi
 # The same gate as pnpm check: typecheck, lint and tests must pass before a commit.
 pnpm --silent check || exit 1
 
-# Then the oracle gap check. It exits 0 even when gaps remain, so read its last line.
+# Then the oracle gap check, which judges only Worker code. It exits 0 even when gaps remain, so read its last line.
+git diff --cached --quiet -- worker/ package.json && exit 0
 gaps=$(pnpm --silent oracles 2>&1)
 if ! echo "$gaps" | grep -q 'oracle-gaps: done completed, 0 gaps'; then
   echo "$gaps" | tail -20

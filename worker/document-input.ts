@@ -1,3 +1,4 @@
+import type { Parsed } from './issue-input'
 import { length, visible } from './text'
 
 // The source of the client's DocumentColor; schema.test.ts checks it against the CHECK.
@@ -11,8 +12,6 @@ export type DocumentInput = {
   // null is gray.
   color: (typeof documentColors)[number] | null
 }
-
-type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 // Checks a request body field by field. Unknown fields are ignored; a field that is present must be valid.
 export function parseDocumentFields(body: unknown): Parsed<Partial<DocumentInput>> {

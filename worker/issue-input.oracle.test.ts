@@ -41,8 +41,8 @@ the body gate and the fill allow, and never throws. For every JSON body,
 allow, holding exactly the known fields that were present, and never throws. The
 rules come from `worker/issue-input.ts` ("Unknown fields are ignored; a field that
 is present must be valid"), its error messages, the CHECKs in
-`migrations/0003_in_review_status.sql`, and AGENTS.md ("`worker/issue-input.ts`
-validates every body"). A refused body owes the message of one of its invalid
+`migrations/0003_in_review_status.sql`, and `docs/data.md` ("`worker/issue-input.ts`
+validates every issue, label, comment and reaction body"). A refused body owes the message of one of its invalid
 fields; which one is not stated, so any of them is allowed.
 
 For every JSON body, `parseNewLabel` accepts exactly a plain object whose name
@@ -306,7 +306,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId and parentNumber to null; labels and documents kept, without repeats; title, status and priority required), and never throws.',
     authority:
-      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. CHECKs in migrations/0003_in_review_status.sql; AGENTS.md 'validates every body'",
+      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. CHECKs in migrations/0003_in_review_status.sql; docs/data.md 'validates every issue, label, comment and reaction body'",
     limits:
       'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
   },

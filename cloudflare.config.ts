@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => ({
     env: {
       // Dev uses a local copy under .cloudflare/state, which `pnpm db:migrate` and `pnpm db:seed` write to.
       DB: bindings.d1({ id: '16321210-59cf-438e-8e48-14ad343ca3ef', name: 'tack' }),
-      // Signs session cookies. Locally from .dev.vars; deployed: `npx wrangler secret put SESSION_SECRET --name tack`.
+      // Signs session cookies. Locally from .dev.vars; deployed: `cf workers secrets update SESSION_SECRET --worker tack --text <secret>`.
       SESSION_SECRET: bindings.secret(),
       // `pnpm dev` signs you in as the seeded Ada, skipping the login page (devUser in worker/index.ts).
       // Empty in every build, and the Worker also only honours it on localhost. Set it to '' to test signing in.
