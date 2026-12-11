@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
 
-// Mirrored by worker/issue-input.ts and the CHECKs in migrations/0001_issues.sql.
+// Mirrored by worker/issue-input.ts and the CHECKs in migrations/0003_in_review_status.sql.
 export type Status = 'backlog' | 'todo' | 'in-progress' | 'in-review' | 'done' | 'canceled'
 export type Priority = 'none' | 'urgent' | 'high' | 'medium' | 'low'
 export type Person = { id: string; name: string }

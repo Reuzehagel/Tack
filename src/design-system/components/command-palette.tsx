@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react
 import { type ReactElement, type ReactNode, useState } from 'react'
 import Kbd from './kbd'
 
+// `keys` only shows the hint: bind the keys themselves with useShortcut or useKeySequences.
 export type CommandPaletteItem = { value: string; label: string; icon?: ReactNode; keys?: string[] }
 export type CommandPaletteGroup = { label: string; items: CommandPaletteItem[] }
 
@@ -24,7 +25,6 @@ export type CommandPaletteProps = {
   placeholder?: string
 }
 
-// `keys` only shows the hint. Bind the keys themselves with registerShortcut.
 export default function CommandPalette({
   trigger,
   groups,

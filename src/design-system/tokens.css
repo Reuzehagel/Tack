@@ -107,7 +107,7 @@
   --color-status-review: var(--grass-9);
   --color-status-done: var(--indigo-9);
 
-  /* Label dots: a small categorical set. Pick one per label, in options.tsx. */
+  /* Label dots: a small categorical set. A label stores its color's name; options.tsx maps it to these. */
   --color-label-red: var(--red-9);
   --color-label-orange: var(--orange-9);
   --color-label-green: var(--grass-9);

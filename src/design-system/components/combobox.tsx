@@ -50,9 +50,10 @@ export type MultiComboboxProps = {
   onCreate?: (query: string) => unknown
   emptyText?: string
   // ghost: the trigger reads as plain text until hovered, like "Add label". icon: a small square button for one
-  // icon, like the "+" after a row of chosen items; give it an aria-label through `label`.
+  // icon, like the "+" after a row of chosen items.
   variant?: 'ghost' | 'icon'
-  // The icon variant's accessible name, like "Change or add labels". A ghost trigger is named by its visible text.
+  // The icon variant's accessible name, like "Change or add labels"; defaults to `label`. A ghost trigger is named
+  // by its visible text.
   triggerLabel?: string
   // A key that opens the list from anywhere on the page, like "l" for labels.
   shortcut?: string
