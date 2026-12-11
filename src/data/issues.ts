@@ -60,6 +60,8 @@ type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: L
 
 let state: State = { status: 'loading', issues: [], labels: [], people: [] }
 let loading: Promise<void> | undefined
+// Changes the server has saved so far, so a load can tell whether one landed while it was on its way.
+let saves = 0
 const listeners = new Set<() => void>()
 
 const commit = (patch: Partial<State>) => {
@@ -68,8 +70,14 @@ const commit = (patch: Partial<State>) => {
 }
 
 function load() {
-  loading ??= api<{ issues: Issue[]; labels: Label[]; users: Person[] }>('/api/issues')
-    .then(({ issues, labels, users }) => commit({ status: 'ready', issues, labels, people: users }))
+  loading ??= (async () => {
+    // A save answered while the issues were on their way may be newer than the copy the server read: read again.
+    for (let seen = -1; seen !== saves; ) {
+      seen = saves
+      const { issues, labels, users } = await api<{ issues: Issue[]; labels: Label[]; users: Person[] }>('/api/issues')
+      if (seen === saves) commit({ status: 'ready', issues, labels, people: users })
+    }
+  })()
     .catch((error: Error) => {
       commit({ status: 'error' })
       toast("Couldn't load issues", { description: error.message })
@@ -112,6 +120,7 @@ export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Is
   const run = queue.tail.then(async () => {
     try {
       const saved = await api<Issue>(`/api/issues/${number}`, { method: 'PATCH', body: JSON.stringify(patch) })
+      saves++
       // An older answer would undo changes still on their way, so only the last one in line is shown.
       if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
       return true

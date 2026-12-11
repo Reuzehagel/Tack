@@ -29,7 +29,7 @@ The Inbox (`/inbox`, `G` then `N`) is `notifications`, filled by triggers on `is
 
 ## Client stores
 
-`src/data/issues.ts`: `useIssues`, `useIssue`, `useIssuesStatus`, `useLabels`, `createIssue`, `createLabel`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage, plus the order the last list showed, which the issue stepper walks.
+`src/data/issues.ts`: `useIssues`, `useIssue`, `useIssuesStatus`, `useLabels`, `createIssue`, `createLabel`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage, plus the order the last list showed, which the issue stepper walks.
 
 ## Schema changes
 

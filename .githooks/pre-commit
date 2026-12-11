@@ -12,7 +12,7 @@ pnpm --silent check || exit 1
 
 # Then the oracle gap check, over the code `pnpm oracles` lists. It runs twice (Worker, then the document icon) and
 # exits 0 even when gaps remain, so every run's done line must say 0 gaps.
-git diff --cached --quiet -- worker/ src/components/documents/ package.json && exit 0
+git diff --cached --quiet -- worker/ src/components/documents/ src/data/issues.ts package.json && exit 0
 gaps=$(pnpm --silent oracles 2>&1)
 done_lines=$(echo "$gaps" | grep '^oracle-gaps: done' | sort -u)
 if [ "$(echo "$done_lines" | wc -l)" -ne 2 ] || echo "$done_lines" | grep -vq 'completed, 0 gaps'; then

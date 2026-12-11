@@ -84,4 +84,4 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 
 ## Oracle tests
 
-Before you change code that `pnpm oracles` checks (the `--source` lists in `package.json`: Worker parsers and the document icon) or an `*.oracle.test.ts(x)` file, read `docs/oracles.md` in full: those laws belong to Nick, and the work goes oracle first. The `@tanstack/oracles` setup block lives there too.
+Before you change code that `pnpm oracles` checks (the `--source` lists in `package.json`: Worker parsers, the document icon and the issue store's updates) or an `*.oracle.test.ts(x)` file, read `docs/oracles.md` in full: those laws belong to Nick, and the work goes oracle first. The `@tanstack/oracles` setup block lives there too.
