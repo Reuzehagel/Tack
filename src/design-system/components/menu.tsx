@@ -1,5 +1,8 @@
+import { CheckIcon } from '@heroicons/react/16/solid'
 import {
+  MenuCheckboxItem as MenuCheckboxItemBase,
   MenuContent as MenuContentBase,
+  MenuItemIndicator,
   MenuGroupLabel as MenuGroupLabelBase,
   MenuItem as MenuItemBase,
   MenuSeparator as MenuSeparatorBase,
@@ -24,6 +27,25 @@ export function MenuItem({ className, ...props }: Placed<typeof MenuItemBase>) {
         className,
       )}
     />
+  )
+}
+
+// A toggle in a menu, drawn as a small checkbox before its label.
+export function MenuCheckboxItem({ className, children, ...props }: Placed<typeof MenuCheckboxItemBase>) {
+  return (
+    <MenuCheckboxItemBase {...props} className={cn(popupItem, className)}>
+      {(state) => (
+        <>
+          <MenuItemIndicator
+            keepMounted
+            className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-control shadow-xs ring-1 ring-edge-strong data-checked:bg-accent data-checked:ring-0 [&_svg]:invisible data-checked:[&_svg]:visible data-checked:[&_svg]:size-3 data-checked:[&_svg]:text-fg-on-accent"
+          >
+            <CheckIcon aria-hidden="true" />
+          </MenuItemIndicator>
+          {typeof children === 'function' ? children(state) : children}
+        </>
+      )}
+    </MenuCheckboxItemBase>
   )
 }
 

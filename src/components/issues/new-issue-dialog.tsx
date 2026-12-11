@@ -8,13 +8,22 @@ import Select from '@/design-system/components/select'
 import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
 import { type Priority, type Status, createIssue, issueKey } from '@/data/issues'
+import type { NewIssueDefaults } from './new-issue'
 import { UNASSIGNED, assigneeOptions, priorityOptions, statusOptions } from './options'
 
 const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED }
 
-export default function NewIssueDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export default function NewIssueDialog({
+  open,
+  onOpenChange,
+  defaults,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  defaults?: NewIssueDefaults
+}) {
   const navigate = useNavigate()
-  const [draft, setDraft] = useState(blank)
+  const [draft, setDraft] = useState({ ...blank, ...defaults })
   const set = (patch: Partial<typeof blank>) => setDraft((current) => ({ ...current, ...patch }))
 
   const create = () => {

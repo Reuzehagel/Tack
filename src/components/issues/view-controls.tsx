@@ -1,0 +1,222 @@
+import { AdjustmentsHorizontalIcon, FunnelIcon, PlusIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import type { ReactNode } from 'react'
+import Avatar from '@/design-system/components/avatar'
+import Badge from '@/design-system/components/badge'
+import Button from '@/design-system/components/button'
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@/design-system/components/menu'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
+import Select from '@/design-system/components/select'
+import Separator from '@/design-system/components/separator'
+import Switch from '@/design-system/components/switch'
+import { type Priority, people, useIssues } from '@/data/issues'
+import {
+  type DisplayProperty,
+  type Grouping,
+  type Ordering,
+  type ViewOptions,
+  filterCount,
+  setView,
+  toggleIn,
+  useView,
+} from '@/data/view'
+import { useNewIssue } from './new-issue'
+import { UNASSIGNED, priorityLabels } from './options'
+import PriorityIcon from './priority-icon'
+
+const priorities: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
+
+const toggleFilter = (key: keyof ViewOptions['filters'], value: string) =>
+  setView((current) => ({
+    ...current,
+    filters: { ...current.filters, [key]: toggleIn(current.filters[key] as string[], value) },
+  }))
+
+function FilterMenu() {
+  const view = useView()
+  const labels = [...new Set(useIssues().flatMap((issue) => issue.labels))].sort()
+  const count = filterCount(view)
+
+  return (
+    <Menu>
+      <MenuTrigger render={<Button size="sm" />}>
+        <FunnelIcon aria-hidden="true" />
+        <span>Filter</span>
+        {count > 0 && <Badge tone="accent">{count}</Badge>}
+      </MenuTrigger>
+      <MenuContent align="end" className="w-56">
+        <MenuGroup>
+          <MenuGroupLabel>Priority</MenuGroupLabel>
+          {priorities.map((priority) => (
+            <MenuCheckboxItem
+              key={priority}
+              value={`priority-${priority}`}
+              closeOnSelect={false}
+              checked={view.filters.priority.includes(priority)}
+              onCheckedChange={() => toggleFilter('priority', priority)}
+            >
+              <PriorityIcon priority={priority} />
+              {priorityLabels[priority]}
+            </MenuCheckboxItem>
+          ))}
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>Assignee</MenuGroupLabel>
+          {[...people.map((person) => ({ id: person.id, name: person.name })), { id: UNASSIGNED, name: 'Unassigned' }].map(
+            (person) => (
+              <MenuCheckboxItem
+                key={person.id}
+                value={`assignee-${person.id}`}
+                closeOnSelect={false}
+                checked={view.filters.assignee.includes(person.id)}
+                onCheckedChange={() => toggleFilter('assignee', person.id)}
+              >
+                {person.id === UNASSIGNED ? <UserCircleIcon aria-hidden="true" /> : <Avatar name={person.name} size="sm" />}
+                {person.name}
+              </MenuCheckboxItem>
+            ),
+          )}
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>Labels</MenuGroupLabel>
+          {labels.map((label) => (
+            <MenuCheckboxItem
+              key={label}
+              value={`label-${label}`}
+              closeOnSelect={false}
+              checked={view.filters.labels.includes(label)}
+              onCheckedChange={() => toggleFilter('labels', label)}
+            >
+              <TagIcon aria-hidden="true" />
+              {label}
+            </MenuCheckboxItem>
+          ))}
+        </MenuGroup>
+        {count > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              value="clear"
+              onSelect={() => setView((current) => ({ ...current, filters: { priority: [], assignee: [], labels: [] } }))}
+            >
+              Clear filters
+            </MenuItem>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  )
+}
+
+const groupingOptions: { value: Grouping; label: string }[] = [
+  { value: 'status', label: 'Status' },
+  { value: 'priority', label: 'Priority' },
+  { value: 'assignee', label: 'Assignee' },
+  { value: 'none', label: 'No grouping' },
+]
+
+const orderingOptions: { value: Ordering; label: string }[] = [
+  { value: 'priority', label: 'Priority' },
+  { value: 'updated', label: 'Last updated' },
+  { value: 'created', label: 'Created' },
+]
+
+const propertyLabels: Record<DisplayProperty, string> = {
+  priority: 'Priority',
+  id: 'ID',
+  status: 'Status',
+  labels: 'Labels',
+  assignee: 'Assignee',
+  updated: 'Updated',
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-fg-muted">{label}</span>
+      {children}
+    </div>
+  )
+}
+
+function DisplayPopover() {
+  const view = useView()
+
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button size="sm" />}>
+        <AdjustmentsHorizontalIcon aria-hidden="true" />
+        <span>Display</span>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex flex-col gap-3">
+        <PopoverTitle className="sr-only">Display options</PopoverTitle>
+        <Row label="Grouping">
+          <Select
+            label="Grouping"
+            items={groupingOptions}
+            value={view.grouping}
+            onValueChange={(grouping) => setView((current) => ({ ...current, grouping: grouping as Grouping }))}
+            className="w-36"
+          />
+        </Row>
+        <Row label="Ordering">
+          <Select
+            label="Ordering"
+            items={orderingOptions}
+            value={view.ordering}
+            onValueChange={(ordering) => setView((current) => ({ ...current, ordering: ordering as Ordering }))}
+            className="w-36"
+          />
+        </Row>
+        <Separator />
+        <Row label="Show completed issues">
+          <Switch
+            aria-label="Show completed issues"
+            checked={view.showCompleted}
+            onCheckedChange={(showCompleted) => setView((current) => ({ ...current, showCompleted }))}
+          />
+        </Row>
+        <Separator />
+        <div className="flex flex-col gap-2">
+          <span className="text-fg-muted">Display properties</span>
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(propertyLabels) as DisplayProperty[]).map((property) => (
+              <Button
+                key={property}
+                size="sm"
+                aria-pressed={view.properties.includes(property)}
+                onClick={() => setView((current) => ({ ...current, properties: toggleIn(current.properties, property) }))}
+              >
+                {propertyLabels[property]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export default function ViewControls() {
+  const newIssue = useNewIssue()
+  return (
+    <>
+      <FilterMenu />
+      <DisplayPopover />
+      <Button size="sm" variant="ghost" onClick={() => newIssue()}>
+        <PlusIcon aria-hidden="true" />
+        <span>New issue</span>
+      </Button>
+    </>
+  )
+}

@@ -95,12 +95,12 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
         ]}
       />
 
-      <nav aria-label="Workspace" className="flex flex-col gap-0.5">
+      <nav aria-label="Workspace" className="flex flex-col">
         <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="Issues" count={open.length} />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
       </nav>
 
-      <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
+      <nav aria-label="Tools" className="mt-auto flex flex-col">
         <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
       </nav>
     </aside>

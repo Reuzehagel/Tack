@@ -4,7 +4,7 @@ import { cn } from '../cn'
 
 const variants = {
   primary: 'bg-accent text-fg-on-accent shadow-sm hover:bg-accent-hover',
-  secondary: 'bg-control text-fg shadow-sm hover:bg-control-hover aria-pressed:bg-selected',
+  secondary: 'bg-control text-fg shadow-sm hover:bg-control-hover aria-pressed:bg-accent-subtle aria-pressed:text-fg-accent aria-pressed:shadow-none',
   ghost: 'text-fg-muted hover:bg-hover hover:text-fg aria-pressed:bg-selected aria-pressed:text-fg',
   danger: 'bg-danger text-fg-on-accent shadow-sm hover:bg-danger-hover',
 }

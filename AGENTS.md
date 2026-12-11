@@ -11,7 +11,8 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 
 - Routes: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts). Pages inside it live in `src/routes/_app/`. `/design-system` sits outside the shell.
 - Composites by surface: `src/components/issues` (list, row, status and priority icons, properties, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
-- Data: `src/data/issues.ts` is an in-memory store with `useIssues`, `useIssue`, `createIssue`, `updateIssue`. It resets on reload and gets replaced by the D1 API.
+- Data: `src/data/issues.ts` is an in-memory store with `useIssues`, `useIssue`, `createIssue`, `updateIssue`. It resets on reload and gets replaced by the D1 API. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage.
+- New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
 
 ## Design system
 
@@ -30,7 +31,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 ### Actions
 
 - Button: runs an action; `render={<Link />}` to navigate. `variant` primary, secondary, ghost, danger; `size` sm, md. An `aria-label` with only an icon inside makes it a square icon button. `@/design-system/components/button`
-- Menu: a list of actions from a trigger or a right-click. Parts: `Menu`, `MenuTrigger` or `MenuContextTrigger`, `MenuContent`, `MenuItem`, `MenuGroup`, `MenuGroupLabel`, `MenuSeparator`. Use Dialog for anything that needs typing or confirming, CommandPalette for app-wide search. `@/design-system/components/menu`
+- Menu: a list of actions from a trigger or a right-click. Parts: `Menu`, `MenuTrigger` or `MenuContextTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem` (a toggle that keeps the menu open with `closeOnSelect={false}`), `MenuGroup`, `MenuGroupLabel`, `MenuSeparator`. Use Dialog for anything that needs typing or confirming, CommandPalette for app-wide search. `@/design-system/components/menu`
 - CommandPalette: the ⌘K search over every action, in groups with icons and key hints. Props: `trigger`, `groups`, `onAction`. Use Menu for actions on one thing. `@/design-system/components/command-palette`
 
 ### Overlays
@@ -53,6 +54,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 ### Display
 
 - Card: a white surface on the canvas. `variant` card (16px corners, content blocks) or panel (8px, the app surface beside the sidebar); `padding` none, md, lg. `@/design-system/components/card`
+- Collapsible: a section that shows and hides its content, like a group in a list. Parts: `Collapsible`, `CollapsibleTrigger` (draws its own chevron), `CollapsiblePanel`. `@/design-system/components/collapsible`
 - Separator: a hairline between groups; `orientation="vertical"` in a row. `@/design-system/components/separator`
 - Badge: a short label for status, priority or a tag. `tone` neutral, accent, danger, warning, success. Not clickable: use Button for that. `@/design-system/components/badge`
 - Avatar: a person's picture, or their initials when there's none. `size` sm, md. `@/design-system/components/avatar`

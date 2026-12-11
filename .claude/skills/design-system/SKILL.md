@@ -95,6 +95,7 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Not `aria-label` on a Button with visible text, use it only on icon-only buttons.
 - Not `dark:` variants, use semantic colors, which already flip.
 - Not text in `text-fg-subtle`, it's below 4.5:1. Use `text-fg-muted`.
+- Not a `gap-*` between stacked items that highlight on hover (nav links, menu items, rows), use no gap so the pointer never falls into a dead zone between them. Space groups apart, not items.
 - Exceptions: the preview page in `src/routes/design-system.tsx` may show any variant.
 
 ## Where things live
