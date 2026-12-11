@@ -18,7 +18,7 @@ export const fieldTrigger =
 
 // A square button showing only an icon, for editing a value in place inside a list row.
 export const iconTrigger =
-  'inline-flex size-6 shrink-0 cursor-default items-center justify-center rounded-md transition-colors duration-100 ease-out hover:bg-selected data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0'
+  'inline-flex size-6 shrink-0 cursor-default items-center justify-center rounded-md data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:transition-[filter] [&_svg]:duration-100 [&_svg]:ease-out hover:[&_svg]:brightness-(--icon-hover-brightness)'
 
 // A field that reads as plain text until hovered, for property lists like an issue's sidebar.
 export const ghostTrigger =

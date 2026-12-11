@@ -1,0 +1,36 @@
+import { Link } from '@tanstack/react-router'
+import Avatar from '@/design-system/components/avatar'
+import type { Document } from '@/data/documents'
+import { usePeople } from '@/data/issues'
+import DocumentIcon from './document-icon'
+
+const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
+
+// Every document, newest edit first, each row opening the document.
+export default function DocumentList({ documents }: { documents: Document[] }) {
+  const people = usePeople()
+
+  return (
+    <ul className="flex flex-col gap-0.5 p-2">
+      {documents.map((document) => {
+        const author = people.find((person) => person.id === document.authorId)
+        return (
+          <li key={document.id}>
+            <Link
+              to="/documents/$id"
+              params={{ id: String(document.id) }}
+              className="relative flex h-10 items-center gap-2 rounded-md px-2 text-base text-fg transition-colors duration-100 ease-out before:absolute before:inset-x-0 before:-inset-y-px hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <DocumentIcon document={document} className="size-4" />
+              <span className="min-w-0 flex-1 truncate">{document.title}</span>
+              {author && <Avatar name={author.name} size="sm" />}
+              <time dateTime={document.updatedAt} className="w-12 shrink-0 text-right text-sm text-fg-muted">
+                {shortDate.format(new Date(document.updatedAt))}
+              </time>
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

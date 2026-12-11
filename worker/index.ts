@@ -7,6 +7,7 @@ import {
   sessionCookie,
   verifySession,
 } from './auth'
+import { parseDocumentPatch, parseNewDocument } from './document-input'
 import { type IssueInput, parseIssuePatch, parseNewIssue } from './issue-input'
 
 type IssueRow = {
@@ -37,6 +38,10 @@ const columns: Record<keyof IssueInput, string> = {
   priority: 'priority',
   assigneeId: 'assignee_id',
 }
+
+const documentColumns =
+  'id, title, content, icon, color, author_id AS authorId, last_edited_by AS lastEditedBy, created_at AS createdAt, updated_at AS updatedAt'
+const selectDocuments = `SELECT ${documentColumns} FROM documents`
 
 const toIssue = (row: IssueRow) => ({ ...row, labels: JSON.parse(row.labels) as string[] })
 
@@ -143,6 +148,44 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       .first()
     if (!updated) return error(404, 'No such issue')
     return Response.json(await getIssue(db, Number(match[1])))
+  }
+
+  if (path === '/api/documents' && request.method === 'GET') {
+    const { results } = await db.prepare(`${selectDocuments} ORDER BY updated_at DESC`).all()
+    return Response.json(results)
+  }
+
+  if (path === '/api/documents' && request.method === 'POST') {
+    const parsed = parseNewDocument(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const created = await db
+      .prepare(
+        `INSERT INTO documents (title, content, icon, color, author_id, last_edited_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${documentColumns}`,
+      )
+      .bind(parsed.value.title, parsed.value.content, parsed.value.icon, parsed.value.color, user.id, user.id)
+      .first()
+    return Response.json(created, { status: 201 })
+  }
+
+  const document = path.match(/^\/api\/documents\/(\d+)$/)
+  if (document && request.method === 'PATCH') {
+    const parsed = parseDocumentPatch(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    // Only the parsed fields, whose names are DocumentInput's own, end up in SET.
+    const fields = Object.entries(parsed.value)
+    const set = fields.map(([field]) => `${field} = ?`).join(', ')
+    const updated = await db
+      .prepare(
+        `UPDATE documents SET ${set}, last_edited_by = ?, updated_at = ${now} WHERE id = ? RETURNING ${documentColumns}`,
+      )
+      .bind(...fields.map(([, value]) => value), user.id, Number(document[1]))
+      .first()
+    return updated ? Response.json(updated) : error(404, 'No such document')
+  }
+
+  if (document && request.method === 'DELETE') {
+    const deleted = await db.prepare('DELETE FROM documents WHERE id = ? RETURNING id').bind(Number(document[1])).first()
+    return deleted ? new Response(null, { status: 204 }) : error(404, 'No such document')
   }
 
   return error(404, 'Not found')

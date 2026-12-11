@@ -64,6 +64,19 @@
   color-scheme: light dark;
 }
 
+/* How a hovered icon button shifts its icon: darker on light surfaces, lighter on dark ones, so colored icons keep their hue. */
+:root {
+  --icon-hover-brightness: 0.75;
+}
+[data-color-scheme='dark'] {
+  --icon-hover-brightness: 1.4;
+}
+@media (prefers-color-scheme: dark) {
+  [data-color-scheme='system'] {
+    --icon-hover-brightness: 1.4;
+  }
+}
+
 /* Semantic variables: the only colors, fonts, sizes, radii and shadows Tailwind knows about. */
 @theme {
   --color-*: initial;
@@ -101,6 +114,13 @@
   --color-label-blue: var(--blue-9);
   --color-label-purple: var(--purple-9);
   --color-label-gray: var(--gray-9);
+
+  /* Document icons, in the color a person picks for them. Gray is text-fg-muted. */
+  --color-doc-blue: var(--blue-9);
+  --color-doc-purple: var(--purple-9);
+  --color-doc-green: var(--grass-9);
+  --color-doc-orange: var(--orange-9);
+  --color-doc-red: var(--red-9);
 
   /* Text and icons */
   --color-fg: var(--gray-12);

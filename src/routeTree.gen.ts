@@ -14,6 +14,8 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
+import { Route as AppDocumentsIndexRouteImport } from './routes/_app/documents.index'
+import { Route as AppDocumentsIdRouteImport } from './routes/_app/documents.$id'
 import { Route as AppIssuesIndexRouteImport } from './routes/_app/issues.index'
 import { Route as AppIssuesNumberRouteImport } from './routes/_app/issues.$number'
 
@@ -41,6 +43,16 @@ const AppMyIssuesRoute = AppMyIssuesRouteImport.update({
   path: '/my-issues',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDocumentsIndexRoute = AppDocumentsIndexRouteImport.update({
+  id: '/documents/',
+  path: '/documents/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDocumentsIdRoute = AppDocumentsIdRouteImport.update({
+  id: '/documents/$id',
+  path: '/documents/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppIssuesIndexRoute = AppIssuesIndexRouteImport.update({
   id: '/issues/',
   path: '/issues/',
@@ -57,7 +69,9 @@ export interface FileRoutesByFullPath {
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
   '/my-issues': typeof AppMyIssuesRoute
+  '/documents/$id': typeof AppDocumentsIdRoute
   '/issues/$number': typeof AppIssuesNumberRoute
+  '/documents/': typeof AppDocumentsIndexRoute
   '/issues/': typeof AppIssuesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -65,7 +79,9 @@ export interface FileRoutesByTo {
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
   '/my-issues': typeof AppMyIssuesRoute
+  '/documents/$id': typeof AppDocumentsIdRoute
   '/issues/$number': typeof AppIssuesNumberRoute
+  '/documents': typeof AppDocumentsIndexRoute
   '/issues': typeof AppIssuesIndexRoute
 }
 export interface FileRoutesById {
@@ -75,7 +91,9 @@ export interface FileRoutesById {
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
   '/_app/my-issues': typeof AppMyIssuesRoute
+  '/_app/documents/$id': typeof AppDocumentsIdRoute
   '/_app/issues/$number': typeof AppIssuesNumberRoute
+  '/_app/documents/': typeof AppDocumentsIndexRoute
   '/_app/issues/': typeof AppIssuesIndexRoute
 }
 export interface FileRouteTypes {
@@ -85,7 +103,9 @@ export interface FileRouteTypes {
     | '/design-system'
     | '/login'
     | '/my-issues'
+    | '/documents/$id'
     | '/issues/$number'
+    | '/documents/'
     | '/issues/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -93,7 +113,9 @@ export interface FileRouteTypes {
     | '/design-system'
     | '/login'
     | '/my-issues'
+    | '/documents/$id'
     | '/issues/$number'
+    | '/documents'
     | '/issues'
   id:
     | '__root__'
@@ -102,7 +124,9 @@ export interface FileRouteTypes {
     | '/design-system'
     | '/login'
     | '/_app/my-issues'
+    | '/_app/documents/$id'
     | '/_app/issues/$number'
+    | '/_app/documents/'
     | '/_app/issues/'
   fileRoutesById: FileRoutesById
 }
@@ -150,6 +174,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMyIssuesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/documents/': {
+      id: '/_app/documents/'
+      path: '/documents'
+      fullPath: '/documents/'
+      preLoaderRoute: typeof AppDocumentsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/documents/$id': {
+      id: '/_app/documents/$id'
+      path: '/documents/$id'
+      fullPath: '/documents/$id'
+      preLoaderRoute: typeof AppDocumentsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/issues/': {
       id: '/_app/issues/'
       path: '/issues'
@@ -169,13 +207,17 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppMyIssuesRoute: typeof AppMyIssuesRoute
+  AppDocumentsIdRoute: typeof AppDocumentsIdRoute
   AppIssuesNumberRoute: typeof AppIssuesNumberRoute
+  AppDocumentsIndexRoute: typeof AppDocumentsIndexRoute
   AppIssuesIndexRoute: typeof AppIssuesIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppMyIssuesRoute: AppMyIssuesRoute,
+  AppDocumentsIdRoute: AppDocumentsIdRoute,
   AppIssuesNumberRoute: AppIssuesNumberRoute,
+  AppDocumentsIndexRoute: AppDocumentsIndexRoute,
   AppIssuesIndexRoute: AppIssuesIndexRoute,
 }
 

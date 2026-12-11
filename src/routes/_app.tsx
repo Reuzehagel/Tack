@@ -30,6 +30,7 @@ function AppLayout() {
   useKeySequences({
     'g i': () => navigate({ to: '/issues' }),
     'g m': () => navigate({ to: '/my-issues' }),
+    'g o': () => navigate({ to: '/documents' }),
     'g d': () => navigate({ to: '/design-system' }),
   })
 

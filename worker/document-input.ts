@@ -1,0 +1,58 @@
+// Mirrors DocumentColor in src/data/documents.ts and the CHECK in migrations/0005_document_icon_and_editor.sql.
+export const documentColors = ['blue', 'purple', 'green', 'orange', 'red'] as const
+
+export type DocumentInput = {
+  title: string
+  content: string
+  // An icon name the app knows; one it doesn't know shows as the plain page. null is the plain page.
+  icon: string | null
+  // null is gray.
+  color: (typeof documentColors)[number] | null
+}
+
+type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
+
+// Checks a request body field by field. Unknown fields are ignored; a field that is present must be valid.
+export function parseDocumentFields(body: unknown): Parsed<Partial<DocumentInput>> {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, error: 'Body must be a JSON object' }
+  const input = body as Record<string, unknown>
+  const value: Partial<DocumentInput> = {}
+
+  if ('title' in input) {
+    if (typeof input.title !== 'string' || !input.title.trim()) return { ok: false, error: 'title must be a non-empty string' }
+    if (input.title.length > 200) return { ok: false, error: 'title must be at most 200 characters' }
+    value.title = input.title.trim()
+  }
+  if ('content' in input) {
+    if (typeof input.content !== 'string') return { ok: false, error: 'content must be a string' }
+    if (input.content.length > 100_000) return { ok: false, error: 'content must be at most 100000 characters' }
+    value.content = input.content
+  }
+  if ('icon' in input) {
+    if (input.icon !== null && (typeof input.icon !== 'string' || !/^[a-z0-9-]{1,40}$/.test(input.icon))) {
+      return { ok: false, error: 'icon must be an icon name or null' }
+    }
+    value.icon = input.icon
+  }
+  if ('color' in input) {
+    if (input.color !== null && !documentColors.includes(input.color as never)) {
+      return { ok: false, error: `color must be one of ${documentColors.join(', ')}, or null` }
+    }
+    value.color = input.color as DocumentInput['color']
+  }
+  return { ok: true, value }
+}
+
+// A new document may come with nothing: it starts as "Untitled", empty, with the plain page icon.
+export function parseNewDocument(body: unknown): Parsed<DocumentInput> {
+  const parsed = parseDocumentFields(body ?? {})
+  if (!parsed.ok) return parsed
+  const { title = 'Untitled', content = '', icon = null, color = null } = parsed.value
+  return { ok: true, value: { title, content, icon, color } }
+}
+
+export function parseDocumentPatch(body: unknown): Parsed<Partial<DocumentInput>> {
+  const parsed = parseDocumentFields(body)
+  if (parsed.ok && Object.keys(parsed.value).length === 0) return { ok: false, error: 'Nothing to update' }
+  return parsed
+}

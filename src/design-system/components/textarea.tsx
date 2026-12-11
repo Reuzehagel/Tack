@@ -5,8 +5,9 @@ import { cn } from '../cn'
 const variants = {
   // A boxed field, for forms.
   field: 'min-h-16 rounded-lg bg-control px-2.5 py-1.5 text-touch shadow-sm sm:text-base',
-  // A page title that reads as text until hovered, for editing in place; the negative margin keeps it aligned with its column.
-  heading: '-mx-2 rounded-md px-2 py-0.5 text-2xl font-semibold hover:bg-hover',
+  // A title that reads as plain text, edited in place: the caret alone shows focus, with no ring.
+  // The negative margin keeps it aligned with its column.
+  heading: '-mx-2 rounded-md px-2 py-0.5 text-2xl font-semibold outline-none',
 }
 
 export type TextareaProps = Placed<typeof TextareaBase> & {

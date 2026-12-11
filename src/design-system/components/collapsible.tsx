@@ -21,7 +21,7 @@ export function CollapsibleTrigger({
     >
       <span
         data-slot="collapsible-chevron"
-        className="-m-1 flex size-5.5 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors duration-100 ease-out hover:bg-hover hover:text-fg-muted"
+        className="-m-1 flex size-5.5 shrink-0 items-center justify-center text-fg-subtle transition-colors duration-100 ease-out hover:text-fg"
       >
         <ChevronRightIcon
           aria-hidden="true"

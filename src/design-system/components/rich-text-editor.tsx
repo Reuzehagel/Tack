@@ -124,7 +124,8 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
         'aria-label': label,
         'aria-multiline': 'true',
         role: 'textbox',
-        class: 'rich-text -mx-2 w-full rounded-md px-2 py-1 transition-colors duration-100 ease-out hover:bg-hover',
+        // Reads as plain text: the caret alone shows focus, with no ring or hover background.
+        class: 'rich-text -mx-2 w-full rounded-md px-2 py-1 outline-none',
       },
       // Ctrl+S (⌘S on a Mac) saves now instead of opening the browser's save dialog.
       handleKeyDown: (_view, event) => {

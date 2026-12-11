@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
-import { sessionExpired } from './session'
+import { api } from './api'
 
 // Mirrored by worker/issue-input.ts and the CHECKs in migrations/0001_issues.sql.
 export type Status = 'backlog' | 'todo' | 'in-progress' | 'in-review' | 'done' | 'canceled'
@@ -37,14 +37,6 @@ const listeners = new Set<() => void>()
 const commit = (patch: Partial<State>) => {
   state = { ...state, ...patch }
   listeners.forEach((listener) => listener())
-}
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...init, headers: { 'content-type': 'application/json' } })
-  const body = await response.json().catch(() => ({}))
-  if (response.status === 401) sessionExpired()
-  if (!response.ok) throw new Error((body as { error?: string }).error ?? `Request failed (${response.status})`)
-  return body as T
 }
 
 function load() {

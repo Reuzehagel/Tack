@@ -1,5 +1,7 @@
 import {
   ArrowRightStartOnRectangleIcon,
+  DocumentPlusIcon,
+  DocumentTextIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   PencilSquareIcon,
@@ -18,7 +20,9 @@ import { useShortcutHint } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { cn } from '@/design-system/cn'
 import { colorScheme } from '@/design-system/color-scheme'
+import { createDocument } from '@/data/documents'
 import { useIssues } from '@/data/issues'
+import { toast } from '@/design-system/components/toast'
 import { getMe, signOut } from '@/data/session'
 
 function NavItem({ to, icon, label, count }: { to: LinkProps['to']; icon: ReactNode; label: string; count?: number }) {
@@ -45,6 +49,13 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
   const run = (action: string) => {
     if (action === 'issues') navigate({ to: '/issues' })
     if (action === 'my-issues') navigate({ to: '/my-issues' })
+    if (action === 'documents') navigate({ to: '/documents' })
+    if (action === 'create-document') {
+      createDocument().then(
+        (document) => navigate({ to: '/documents/$id', params: { id: String(document.id) } }),
+        (error: Error) => toast("Couldn't create a document", { description: error.message }),
+      )
+    }
     if (action === 'design-system') navigate({ to: '/design-system' })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
@@ -88,12 +99,17 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
             items: [
               { value: 'issues', label: 'Go to issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
               { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
+              { value: 'documents', label: 'Go to documents', icon: <DocumentTextIcon />, keys: ['G', 'O'] },
               { value: 'design-system', label: 'Go to design system', icon: <SwatchIcon />, keys: ['G', 'D'] },
             ],
           },
           {
             label: 'Issues',
             items: [{ value: 'create', label: 'Create issue', icon: <PlusIcon />, keys: ['C'] }],
+          },
+          {
+            label: 'Documents',
+            items: [{ value: 'create-document', label: 'Create document', icon: <DocumentPlusIcon /> }],
           },
           {
             label: 'Preferences',
@@ -112,6 +128,7 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
       <nav aria-label="Workspace" className="flex flex-col gap-0.5">
         <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="Issues" count={open.length} />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
+        <NavItem to="/documents" icon={<DocumentTextIcon aria-hidden="true" />} label="Documents" />
       </nav>
 
       <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">

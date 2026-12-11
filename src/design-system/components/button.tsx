@@ -13,6 +13,8 @@ const variants = {
 const sizes = {
   sm: 'h-6 gap-1 px-2 text-sm [&_svg]:size-3.5 [&[aria-label]]:w-6 [&[aria-label]]:px-0',
   md: 'h-7 gap-1.5 px-2.5 text-base [&_svg]:size-4 [&[aria-label]]:w-7 [&[aria-label]]:px-0',
+  // For a page's own icon, like a document's above its title.
+  lg: 'h-9 gap-2 px-3 text-base [&_svg]:size-5 [&[aria-label]]:w-9 [&[aria-label]]:px-0',
 }
 
 export type ButtonProps = Placed<typeof ButtonBase> & {
