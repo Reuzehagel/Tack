@@ -4,6 +4,8 @@ The oracle files hold the Worker's request-body parsers to laws Nick approved. T
 
 In Claude Code, start the gap check with `run_in_background` and read its log when it finishes: the app refuses `sleep` loops, so "read the new lines every few seconds" means checking the log whenever you are already waiting on something else.
 
+`pnpm oracles` runs both gap checks with `--no-store`. With the evidence store (`@tanstack/oracles` 0.0.5), the icon run right after the Worker run reused the first run's evidence and reported all 70 owned mutants as unreached, where a run on its own killed all 70: a framework bug. Drop the flag once a release fixes it.
+
 Probe Worker code from a throwaway `worker/probe.test.ts` (plain `node` can't load its extensionless imports), run with `pnpm exec vitest run worker/probe.test.ts --silent=false`, then delete it.
 
 <!-- BEGIN @tanstack/oracles (template 4) -->
@@ -75,6 +77,6 @@ optimization project.
 - Lint: not available here (typescript-eslint, which the oracle lint needs, does not support TypeScript 7 yet).
 - Typecheck each oracle file after you edit it (Vitest strips types without
   checking them).
-- Oracle files: `worker/*.oracle.test.ts`. Gap check: `pnpm oracles` (the sources it covers are listed in `package.json`).
+- Oracle files: `worker/*.oracle.test.ts`, and `src/components/documents/document-icon.oracle.test.tsx` for the icon a document shows. Gap check: `pnpm oracles`, two runs (the Worker on `tsconfig.worker.json`, the icon on `tsconfig.app.json`; the sources are listed in `package.json`).
 
 <!-- END @tanstack/oracles -->

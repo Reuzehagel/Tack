@@ -45,9 +45,10 @@ export function parseDocumentFields(body: unknown): Parsed<Partial<DocumentInput
   return { ok: true, value }
 }
 
-// A new document may come with nothing: it starts as "Untitled", empty, with the plain page icon.
+// A new document may come with nothing: it starts as "Untitled", empty, with the plain page icon. A JSON null is a body,
+// and is refused like any other that is not an object.
 export function parseNewDocument(body: unknown): Parsed<DocumentInput> {
-  const parsed = parseDocumentFields(body ?? {})
+  const parsed = parseDocumentFields(body === undefined ? {} : body)
   if (!parsed.ok) return parsed
   const { title = 'Untitled', content = '', icon = null, color = null } = parsed.value
   return { ok: true, value: { title, content, icon, color } }

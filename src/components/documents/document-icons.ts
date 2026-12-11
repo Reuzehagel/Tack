@@ -63,7 +63,8 @@ import type { DocumentColor } from '@/data/documents'
 type Icon = ComponentType<SVGProps<SVGSVGElement>>
 
 // The icons a document can take, by the name stored in documents.icon. Renaming a key orphans documents that use it.
-export const documentIcons: Record<string, Icon> = {
+// No prototype, so a stored name like "constructor" finds nothing here and shows the plain page.
+export const documentIcons: Record<string, Icon> = Object.assign(Object.create(null) as Record<string, Icon>, {
   document: DocumentTextIcon,
   book: BookOpenIcon,
   bookmark: BookmarkIcon,
@@ -121,17 +122,23 @@ export const documentIcons: Record<string, Icon> = {
   'map-pin': MapPinIcon,
   sun: SunIcon,
   moon: MoonIcon,
+})
+
+const colorClasses: Record<DocumentColor, string> = {
+  blue: 'text-doc-blue',
+  purple: 'text-doc-purple',
+  green: 'text-doc-green',
+  orange: 'text-doc-orange',
+  red: 'text-doc-red',
 }
-
 // null is gray: the muted text color, like the plain page icon everywhere else.
-export const documentColors: { value: DocumentColor | null; label: string; className: string }[] = [
-  { value: null, label: 'Gray', className: 'text-fg-muted' },
-  { value: 'blue', label: 'Blue', className: 'text-doc-blue' },
-  { value: 'purple', label: 'Purple', className: 'text-doc-purple' },
-  { value: 'green', label: 'Green', className: 'text-doc-green' },
-  { value: 'orange', label: 'Orange', className: 'text-doc-orange' },
-  { value: 'red', label: 'Red', className: 'text-doc-red' },
-]
+export const colorClass = (color: DocumentColor | null) => (color === null ? 'text-fg-muted' : colorClasses[color])
 
-export const colorClass = (color: DocumentColor | null) =>
-  documentColors.find((option) => option.value === color)?.className ?? 'text-fg-muted'
+export const documentColors: { value: DocumentColor | null; label: string; className: string }[] = [
+  { value: null, label: 'Gray', className: colorClass(null) },
+  { value: 'blue', label: 'Blue', className: colorClass('blue') },
+  { value: 'purple', label: 'Purple', className: colorClass('purple') },
+  { value: 'green', label: 'Green', className: colorClass('green') },
+  { value: 'orange', label: 'Orange', className: colorClass('orange') },
+  { value: 'red', label: 'Red', className: colorClass('red') },
+]
