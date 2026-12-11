@@ -3,7 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import { sessionExpired } from './session'
 
 // Mirrored by worker/issue-input.ts and the CHECKs in migrations/0001_issues.sql.
-export type Status = 'backlog' | 'todo' | 'in-progress' | 'done' | 'canceled'
+export type Status = 'backlog' | 'todo' | 'in-progress' | 'in-review' | 'done' | 'canceled'
 export type Priority = 'none' | 'urgent' | 'high' | 'medium' | 'low'
 export type Person = { id: string; name: string }
 export type LabelColor = 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'gray'
@@ -23,7 +23,7 @@ export type Issue = {
 
 export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId'>
 
-export const statusOrder: Status[] = ['in-progress', 'todo', 'backlog', 'done', 'canceled']
+export const statusOrder: Status[] = ['in-review', 'in-progress', 'todo', 'backlog', 'done', 'canceled']
 
 export const issueKey = (issue: Pick<Issue, 'number'>) => `TCK-${issue.number}`
 

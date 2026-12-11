@@ -39,7 +39,12 @@ import {
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
 } from '@/design-system/components/menu'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
@@ -60,6 +65,7 @@ const statuses = [
   { value: 'backlog', label: 'Backlog', icon: <StatusIcon status="backlog" /> },
   { value: 'todo', label: 'Todo', icon: <StatusIcon status="todo" /> },
   { value: 'in-progress', label: 'In progress', icon: <StatusIcon status="in-progress" /> },
+  { value: 'in-review', label: 'In review', icon: <StatusIcon status="in-review" /> },
   { value: 'done', label: 'Done', icon: <StatusIcon status="done" /> },
 ]
 
@@ -224,10 +230,22 @@ function DesignSystem() {
             <MenuContent>
               <MenuGroup>
                 <MenuGroupLabel>Issue</MenuGroupLabel>
-                <MenuItem value="status">
-                  <StatusIcon status="backlog" />
-                  Change status
-                </MenuItem>
+                <MenuSub>
+                  <MenuSubTrigger>
+                    <StatusIcon status="todo" />
+                    Status
+                  </MenuSubTrigger>
+                  <MenuSubContent>
+                    <MenuRadioGroup defaultValue="todo">
+                      {statuses.map((status) => (
+                        <MenuRadioItem key={status.value} value={status.value} label={status.label}>
+                          {status.icon}
+                          {status.label}
+                        </MenuRadioItem>
+                      ))}
+                    </MenuRadioGroup>
+                  </MenuSubContent>
+                </MenuSub>
                 <MenuItem value="copy-link" shortcut="mod+shift+c">
                   <LinkIcon aria-hidden="true" />
                   Copy link

@@ -19,10 +19,15 @@ export function CollapsibleTrigger({
       {...props}
       className={cn('group flex min-w-0 cursor-default items-center gap-2 rounded-sm text-left select-none', className)}
     >
-      <ChevronRightIcon
-        aria-hidden="true"
-        className="size-3.5 shrink-0 text-fg-subtle duration-150 ease-out group-data-open:rotate-90 motion-safe:transition-transform"
-      />
+      <span
+        data-slot="collapsible-chevron"
+        className="-m-1 flex size-5.5 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors duration-100 ease-out hover:bg-hover hover:text-fg-muted"
+      >
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 duration-150 ease-out group-data-open:rotate-90 motion-safe:transition-transform"
+        />
+      </span>
       {children}
     </CollapsibleTriggerBase>
   )

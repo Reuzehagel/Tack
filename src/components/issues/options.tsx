@@ -8,6 +8,7 @@ export const statusLabels: Record<Status, string> = {
   backlog: 'Backlog',
   todo: 'Todo',
   'in-progress': 'In progress',
+  'in-review': 'In review',
   done: 'Done',
   canceled: 'Canceled',
 }
@@ -21,7 +22,7 @@ export const priorityLabels: Record<Priority, string> = {
 }
 
 // Number keys pick an option in the row pickers, in list order: status from 1, priority from 0 (none).
-export const statusOptions = (['backlog', 'todo', 'in-progress', 'done', 'canceled'] as const).map((status, index) => ({
+export const statusOptions = (['backlog', 'todo', 'in-progress', 'in-review', 'done', 'canceled'] as const).map((status, index) => ({
   value: status,
   label: statusLabels[status],
   icon: <StatusIcon status={status} />,

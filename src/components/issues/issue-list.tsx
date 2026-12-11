@@ -1,9 +1,10 @@
 import { PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
+import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, type Person, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
+import { type Issue, type Person, type Status, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
 import { type ViewOptions, setView, toggleIn, useView } from '@/data/view'
 import IssueRow from './issue-row'
 import { ordered, priorityOrder, visible } from './list-view'
@@ -12,7 +13,14 @@ import { UNASSIGNED, priorityLabels, statusLabels } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
-type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults }
+type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults; tint?: string }
+
+// Statuses with a colored icon wash the start of their group band in that color; gray ones stay plain.
+const statusTints: Partial<Record<Status, string>> = {
+  'in-review': 'from-status-review/8',
+  'in-progress': 'from-status-started/8',
+  done: 'from-status-done/8',
+}
 
 function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[]): Group[] {
   if (grouping === 'status') {
@@ -22,6 +30,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
       icon: <StatusIcon status={status} />,
       issues: issues.filter((issue) => issue.status === status),
       defaults: { status },
+      tint: statusTints[status],
     }))
   }
   if (grouping === 'priority') {
@@ -53,6 +62,10 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
   }
   return [{ id: 'all', label: 'All issues', icon: null, issues, defaults: {} }]
 }
+
+const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
+const onChevron = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
 
 export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: string }) {
   const view = useView()
@@ -87,9 +100,26 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
           <Collapsible
             key={group.id}
             open={!view.collapsed.includes(group.id)}
-            onOpenChange={() => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, group.id) }))}
+            onOpenChange={(_, details) => {
+              // A mouse click folds the group only on the chevron; the rest of the band takes a double-click.
+              // Keyboard and assistive tech clicks have detail 0 and always fold.
+              const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
+              if (click && (!onChevron(click.target) || click.detail > 1)) return
+              toggleGroup(group.id)
+            }}
           >
-            <div className="flex h-9 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg">
+            <div
+              onDoubleClick={(event) => {
+                const target = event.target as Element
+                if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
+                toggleGroup(group.id)
+              }}
+              className={cn(
+                'flex h-9 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg select-none',
+                group.tint && 'bg-linear-to-r to-60%',
+                group.tint,
+              )}
+            >
               <h2 className="flex min-w-0 flex-1">
                 <CollapsibleTrigger className="flex-1">
                   {group.icon}

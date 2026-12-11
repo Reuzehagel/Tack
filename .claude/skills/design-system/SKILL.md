@@ -27,13 +27,14 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Icons are Heroicons 16px solid (`@heroicons/react/16/solid`), passed as children with `aria-hidden="true"`. The parent primitive sizes them. Text beside an icon in a Button goes in a `<span>`. An icon Heroicons lacks, like an issue status, is a small inline SVG with `currentColor`; a mark cut out of a colored fill (the check in Done, the "!" in Urgent) strokes with `var(--color-knob)`, white in both themes.
 - Triggers render as our Button: `<MenuTrigger render={<Button />}>Actions</MenuTrigger>`.
 - Look: white surfaces on a light gray canvas, no CSS borders. Edges come from the shadow scale, a hairline ring plus a soft drop: `shadow-sm` on controls and cards, `shadow-md` on floating bars, `shadow-lg` on popups and dialogs, `shadow-xs` for a ring only.
-- Raw tokens are Radix Colors (`--gray-*`, `--gray-a*`, `--blue-*`, `--red-*`, `--orange-*`, `--grass-*`, plus step-9 solids `--amber-9`, `--indigo-9`, `--purple-9`), each holding a light and a dark value via `light-dark()`. Components never use them. They use the semantic Tailwind colors: surfaces `bg-canvas` (app shell), `bg-panel` (content, cards), `bg-raised` (popups), `bg-control` and `bg-control-hover` (buttons, inputs), `bg-sunken` (tracks, keys, badges), `bg-hover`, `bg-selected`, `bg-inverted` (tooltips), `bg-accent`, `bg-danger`, `bg-*-subtle`, `bg-knob`; text `text-fg`, `text-fg-muted`, `text-fg-subtle` (icons only, too faint for text), `text-fg-accent`, `text-fg-danger`, `text-fg-on-accent`, `text-fg-inverted`; lines `border-edge`, `ring-edge-strong`, `outline-ring`.
-- Issue colors are cues beside text, never text: `text-status-started` (amber, in progress) and `text-status-done` (indigo) on status icons, with backlog, todo and canceled in grays; `bg-label-{red,orange,green,blue,purple,gray}` for label dots. A label's color is picked in `labelColor()` in `src/components/issues/options.tsx` and rendered by `IssueLabel`.
+- Raw tokens are Radix Colors (`--gray-*`, `--gray-a*`, `--blue-*`, `--red-*`, `--orange-*`, `--grass-*`, plus step-9 solids `--amber-9`, `--indigo-9`, `--purple-9`), each holding a light and a dark value via `light-dark()`. Components never use them. They use the semantic Tailwind colors: surfaces `bg-canvas` (app shell), `bg-panel` (content, cards), `bg-raised` (popups), `bg-control` and `bg-control-hover` (buttons, inputs), `bg-sunken` (tracks, keys, badges), `bg-hover`, `bg-selected`, `bg-inverted` (tooltips), `bg-overlay` (behind dialogs), `bg-accent` and `bg-danger` with their `-hover`, `bg-{accent,danger,warning,success}-subtle`, `bg-knob`; text `text-fg`, `text-fg-muted`, `text-fg-subtle` (icons only, too faint for text), `text-fg-{accent,danger,warning,success}`, `text-fg-on-accent`, `text-fg-inverted` and `text-fg-inverted-muted`; lines `border-edge`, `ring-edge-strong`, `outline-ring`.
+- Issue colors are cues beside text, never text: `text-status-started` (amber, in progress), `text-status-review` (green, in review) and `text-status-done` (indigo) on status icons, with backlog, todo and canceled in grays. The same three wash the start of their group band in `issue-list.tsx` (`from-status-*/8` fading out by 60%); `bg-label-{red,orange,green,blue,purple,gray}` for label dots. A label's color is picked by `useLabelColor()` in `src/components/issues/options.tsx` and rendered by `IssueLabel`.
 - `bg-accent` is a deeper blue than the bright Radix blue so white text on it passes 4.5:1. The bright blue is only `outline-ring`.
 - Text fields take `text-touch sm:text-base`, not `text-base` alone: under 16px iOS zooms the page into the field. `text-touch` is registered in `cn.ts` so tailwind-merge reads it as a size. Input, Textarea's field variant and Combobox's search already do this.
 - Radius is a closed scale: `rounded-sm` badges-keys-checkboxes, `rounded-md` popup items, list rows and ghost or icon triggers, `rounded-lg` buttons and fields, `rounded-xl` popups, `rounded-2xl` dialogs and the command palette, `rounded-3xl` cards, `rounded-full` avatars, switches.
 - Popups, popup items and field triggers share the class strings in `src/design-system/styles.ts`. A new popup primitive uses them instead of copying them. They set icons to `text-fg-muted` through `[:where(&)_svg]:`, which adds no specificity, so an icon's own color class still wins.
-- Pickers (Select, Combobox, CommandPalette) take `items` or `groups` as data, not parts. Select and Combobox come in three `variant`s by where they sit: `field` (boxed, forms), `ghost` (plain text until hovered, the issue properties sidebar) and, Combobox only, `icon` (only the chosen icon, editing in place inside a list row). An option's `shortcut` key picks it while the search is empty: status 1–5, priority 0–4 in `options.tsx`.
+- Pickers (Select, Combobox, CommandPalette) take `items` or `groups` as data, not parts. Select and Combobox come in three `variant`s by where they sit: `field` (boxed, forms), `ghost` (plain text until hovered, the issue properties sidebar) and, Combobox only, `icon` (only the chosen icon, editing in place inside a list row). An option's `shortcut` key picks it while the search is empty: status 1–6, priority 0–4 in `options.tsx`.
+- Text edited in place reads as text until hovered: a title is `EditableText` (Textarea's `heading` variant), formatted text is `RichTextEditor` (Markdown). Both save on blur and on Ctrl/Cmd+S, and Escape reverts the title; RichTextEditor also saves 3 seconds after typing stops and says "Saved".
 - Motion, by how often a thing is seen:
   - Menus, pickers and the command palette open instantly and fade out over 150ms (`popup` in `styles.ts`). Popovers and dialogs also animate in (`popupWithEnter`, Dialog's 350ms), and exit faster than they enter.
   - Hovers, rows and keystrokes change instantly or within 150ms, on color only.
@@ -58,6 +59,27 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
     </MenuGroup>
     <MenuSeparator />
     <MenuItem value="delete">Delete</MenuItem>
+  </MenuContent>
+</Menu>
+
+// Right-click menu over an area, with a submenu that picks one value.
+<Menu>
+  <MenuContextTrigger className="flex items-center gap-2 data-open:bg-hover">…</MenuContextTrigger>
+  <MenuContent>
+    <MenuSub>
+      <MenuSubTrigger>
+        <StatusIcon status={issue.status} />
+        Status
+      </MenuSubTrigger>
+      <MenuSubContent>
+        <MenuRadioGroup value={issue.status} onValueChange={setStatus}>
+          <MenuRadioItem value="todo" label="Todo" closeOnSelect>
+            <StatusIcon status="todo" />
+            Todo
+          </MenuRadioItem>
+        </MenuRadioGroup>
+      </MenuSubContent>
+    </MenuSub>
   </MenuContent>
 </Menu>
 
@@ -107,7 +129,9 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 
 `shortcut` on MenuItem and Tooltip only shows the keys. Bind them yourself with `useShortcut('c', fn)` or `useKeySequences({ 'g i': fn })` from `@/design-system/shortcuts`.
 
-A list row with controls inside is a `div`, not a link: the title is the `Link`, stretched over the row with `after:absolute after:inset-x-0 after:-inset-y-px`, and each control sits above it with `className="relative z-10"`. See `src/components/issues/issue-row.tsx`.
+A list row with controls inside is not a link: the row is `IssueMenu`'s `MenuContextTrigger` (a `div` that opens the right-click menu), the title is the `Link`, stretched over the row with `after:absolute after:inset-x-0 after:-inset-y-px`, and each control sits above it with `className="relative z-10"`. See `src/components/issues/issue-row.tsx` and `issue-menu.tsx`.
+
+An issue group band folds on one click of its chevron, or a double-click anywhere else on the band, so a stray click on the label does nothing. Keyboard Enter and Space on the trigger always fold. See `onOpenChange` in `src/components/issues/issue-list.tsx`.
 
 ## Rules
 
@@ -119,6 +143,8 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Not text in `text-fg-subtle`, it's below 4.5:1. Use `text-fg-muted`.
 - Not touching rows in a list of links (sidebar nav, issue rows), use `gap-0.5` so two rounded highlights never butt together and look notched; issue rows also take `pt-1` under their group band. Each row stretches its hit area over the gap with `relative before:absolute before:inset-x-0 before:-inset-y-px`, so the pointer never falls into a dead zone. Space groups apart further than items.
 - Menu items take no gap: the popup's own items already sit flush.
+- Not an array inside `cn()`, it joins it with commas; pass each class string as its own argument. Not `to-transparent` next to a stop like `to-60%`, tailwind-merge drops one of them; a gradient already ends transparent.
+- Not a hard-coded `⌘` or `Ctrl` in a key hint, use `useShortcutHint('mod+k')` and render its `text` in `Kbd`, so Windows shows Ctrl. MenuItem's and Tooltip's `shortcut` props already do this.
 - Exceptions: the preview page in `src/routes/design-system.tsx` may show any variant.
 
 ## Where things live

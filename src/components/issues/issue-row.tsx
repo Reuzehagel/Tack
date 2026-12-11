@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import IssueLabel from './issue-label'
+import IssueMenu from './issue-menu'
 import Combobox from '@/design-system/components/combobox'
 import { type Issue, type Priority, type Status, issueKey, updateIssue, usePeople } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
@@ -16,7 +17,10 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
   // The pickers can't sit inside the link, so the link stretches over the whole row through its ::after
   // and the pickers stack above it.
   return (
-    <div className="relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-colors duration-100 ease-out has-[[data-open]]:bg-hover hover:bg-hover">
+    <IssueMenu
+      issue={issue}
+      className="relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-colors duration-100 ease-out has-[[data-open]]:bg-hover hover:bg-hover data-open:bg-hover"
+    >
       {show('priority') && (
         <Combobox
           variant="icon"
@@ -63,6 +67,6 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
           {shortDate.format(new Date(issue.updatedAt))}
         </time>
       )}
-    </div>
+    </IssueMenu>
   )
 }

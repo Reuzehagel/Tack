@@ -5,6 +5,7 @@ const colors: Record<Status, string> = {
   backlog: 'text-fg-subtle',
   todo: 'text-fg-muted',
   'in-progress': 'text-status-started',
+  'in-review': 'text-status-review',
   done: 'text-status-done',
   canceled: 'text-fg-subtle',
 }
@@ -23,6 +24,7 @@ export default function StatusIcon({ status }: { status: Status }) {
         fill={filled ? 'currentColor' : 'none'}
       />
       {status === 'in-progress' && <path d="M8 4a4 4 0 0 1 0 8z" fill="currentColor" />}
+      {status === 'in-review' && <path d="M8 4a4 4 0 1 1-4 4h4z" fill="currentColor" />}
       {status === 'done' && (
         <path d="m5.5 8.2 1.7 1.7 3.3-3.6" stroke="var(--color-knob)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       )}

@@ -91,6 +91,7 @@
 
   /* Issue status icons. Backlog, todo and canceled stay gray, so color means "moving" or "finished". */
   --color-status-started: var(--amber-9);
+  --color-status-review: var(--grass-9);
   --color-status-done: var(--indigo-9);
 
   /* Label dots: a small categorical set. Pick one per label, in options.tsx. */

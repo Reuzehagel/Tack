@@ -1,20 +1,64 @@
-import { CheckIcon } from '@heroicons/react/16/solid'
+import { CheckIcon, ChevronRightIcon } from '@heroicons/react/16/solid'
 import {
   MenuCheckboxItem as MenuCheckboxItemBase,
   MenuContent as MenuContentBase,
   MenuItemIndicator,
   MenuGroupLabel as MenuGroupLabelBase,
   MenuItem as MenuItemBase,
+  MenuRadioItem as MenuRadioItemBase,
   MenuSeparator as MenuSeparatorBase,
+  MenuSubContent as MenuSubContentBase,
+  MenuSubTrigger as MenuSubTriggerBase,
 } from '@ui-sdk/react/menu'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
 import { popup, popupItem } from '../styles'
 
-export { Menu, MenuContextTrigger, MenuGroup, MenuTrigger } from '@ui-sdk/react/menu'
+export { Menu, MenuContextTrigger, MenuGroup, MenuRadioGroup, MenuSub, MenuTrigger } from '@ui-sdk/react/menu'
 
 export function MenuContent({ className, sideOffset = 4, ...props }: Placed<typeof MenuContentBase>) {
   return <MenuContentBase {...props} sideOffset={sideOffset} className={cn('min-w-48 p-1', popup, className)} />
+}
+
+// Lines its first item up with the item that opened it.
+export function MenuSubContent({ className, sideOffset = 4, alignOffset = -4, ...props }: Placed<typeof MenuSubContentBase>) {
+  return (
+    <MenuSubContentBase
+      {...props}
+      sideOffset={sideOffset}
+      alignOffset={alignOffset}
+      className={cn('max-h-(--available-height) min-w-44 overflow-y-auto overscroll-contain p-1', popup, className)}
+    />
+  )
+}
+
+export function MenuSubTrigger({ className, children, ...props }: Placed<typeof MenuSubTriggerBase>) {
+  return (
+    <MenuSubTriggerBase {...props} className={cn(popupItem, 'data-open:bg-hover', className)}>
+      {(state) => (
+        <>
+          {typeof children === 'function' ? children(state) : children}
+          <ChevronRightIcon aria-hidden="true" className="ml-auto" />
+        </>
+      )}
+    </MenuSubTriggerBase>
+  )
+}
+
+// One choice in a MenuRadioGroup, checked at the end of the row.
+export function MenuRadioItem({ className, children, ...props }: Placed<typeof MenuRadioItemBase>) {
+  return (
+    <MenuRadioItemBase {...props} className={cn(popupItem, className)}>
+      {(state) => (
+        <>
+          {typeof children === 'function' ? children(state) : children}
+          <MenuItemIndicator className="ml-auto pl-4">
+            <CheckIcon aria-hidden="true" className="text-fg" />
+          </MenuItemIndicator>
+        </>
+      )}
+    </MenuRadioItemBase>
+  )
 }
 
 export function MenuItem({ className, ...props }: Placed<typeof MenuItemBase>) {
