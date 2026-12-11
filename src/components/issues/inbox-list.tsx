@@ -35,22 +35,25 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
           to="/issues/$number"
           params={{ number: String(issue.number) }}
           hash={event.kind === 'comment' ? `comment-${event.id}` : undefined}
-          className="flex min-w-0 items-center gap-2 after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+          className="flex min-w-0 items-center gap-2 after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
         >
           {unread && <span className="sr-only">Unread:</span>}
           <StatusIcon status={issue.status} />
           <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issueKey(issue)}</span>
           <span className={cn('truncate text-fg', unread && 'font-medium')}>{issue.title}</span>
         </Link>
-        <p className="truncate text-sm text-fg-muted">
-          <Value>{name(event.userId)}</Value> {whatHappened(latest, name)}
-        </p>
+        {/* The time sits under the title, not beside it, so the title gets the width on a phone. */}
+        <div className="flex min-w-0 items-baseline gap-2 text-sm text-fg-muted">
+          <p className="min-w-0 flex-1 truncate">
+            <Value>{name(event.userId)}</Value> {whatHappened(latest, name)}
+          </p>
+          <span className="relative z-10 shrink-0">
+            <Time iso={event.createdAt} />
+          </span>
+        </div>
       </div>
-      <span className="relative z-10 shrink-0 text-sm text-fg-muted">
-        <Time iso={event.createdAt} />
-      </span>
-      {/* Shows on hover or focus, like the issue row's checkbox. */}
-      <span className="relative z-10 flex opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 focus-within:opacity-100">
+      {/* Shows on hover or focus, like the issue row's checkbox, and always where there's no hover to reveal it. */}
+      <span className="relative z-10 flex shrink-0 opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
         <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={toggle} onClick={() => markRead([issue.number], unread)} />}>
             {unread ? <EnvelopeOpenIcon aria-hidden="true" /> : <EnvelopeIcon aria-hidden="true" />}
