@@ -39,10 +39,12 @@ told; and a name that does not end a word gives way to a shorter one that does.
 
 The model works on code points and never builds the production pattern: it
 walks the text, finds each at, and compares each name letter by letter, asking
-the platform whether two single letters are the same in any case. The
-histories mix fixed pieces (case variants such as ſ, K, µ, ς, ß and İ, accents,
-an address, a name with a longer one beside it) with letters drawn from the
-same small alphabet the user names use, so names and mentions meet often. The
+the platform whether two single letters are the same in any case. A history
+is user names plus parts of the text: fixed pieces (case variants such as ſ, K,
+µ, ς, ß and İ, accents, an address, a name with a longer one beside it), letters
+from the alphabet the names use, and mentions of one of its own users, which
+resolve spells in a mix of case partners, sometimes one letter short, and
+follows with a space, punctuation, a letter, an accent or another at. The
 driver records the returned list, or the error. The check compares it exactly.
 
 Limits. Texts with lone surrogates (half of a character that takes two UTF-16
@@ -54,8 +56,12 @@ import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
 import { mentionedIds } from './inbox'
 
+// A mention of names[user % names.length]: spell 0 is the name as stored, any other mixes in case partners; short drops
+// its last letter; after is what follows it.
+type Mention = { user: number; spell: number; short: boolean; after: string }
+type History = { names: string[]; parts: Array<string | Mention> }
 // names[i] is the name of the user with id `u${i}`.
-type History = { names: string[]; body: string }
+type Plan = { names: string[]; body: string }
 type Expected = { ids: string[]; states: string[] }
 
 // Letters with tricky case partners, accents, digits and punctuation: user names and mentions are drawn from these.
@@ -67,17 +73,21 @@ const pieces = [
   '@Ada', '@ADA', '@ada lovelace', '@Ada Lovelace', '@Ada Lovelaces', '@Ada Love', '@ſam', '@SAM', '@νίκοσ', '@ΝΊΚΟΣ', '@İlker', '@ilker', '@ılker',
   '@Kim', '@Adá', 'é@Ada', 'grace@Grace Hopper', '@Grace Hopper,', '@J. (Doe)x', '@J. (Doe).', '@Ada @Sam', '@é', ' ', '.', ' ', '@',
 ]
-// A body is a few pieces joined (size small); any text of up to 64 code points goes back as one piece per code point.
-const body = fc
-  .array(fc.oneof(fc.constantFrom(...pieces), fc.string({ unit, maxLength: 4 }), fc.string({ unit: 'binary', minLength: 1, maxLength: 1 })), { maxLength: 64, size: 'small' })
-  .map(
-    (parts) => parts.join(''),
-    (text) => {
-      if (typeof text !== 'string') throw new Error('a body is text')
-      return [...text]
-    },
-  )
-const arbitrary: fc.Arbitrary<History> = fc.record({ names: fc.array(name, { maxLength: 4 }), body })
+const mention = fc.record({
+  user: fc.nat({ max: 3 }),
+  spell: fc.nat({ max: 15 }),
+  short: fc.boolean(),
+  after: fc.constantFrom('', ' ', ',', '.', 's', 'x', '́', '@', '_', '1'),
+})
+// A few parts (size small); any text of up to 64 code points goes back as one part per code point.
+const part: fc.Arbitrary<string | Mention> = fc.oneof(
+  { arbitrary: mention, weight: 3 },
+  { arbitrary: fc.constantFrom(...pieces), weight: 2 },
+  { arbitrary: fc.string({ unit, maxLength: 4 }), weight: 1 },
+  { arbitrary: fc.string({ unit: 'binary', minLength: 1, maxLength: 1 }), weight: 1 },
+)
+const arbitrary: fc.Arbitrary<History> = fc.record({ names: fc.array(name, { maxLength: 4 }), parts: fc.array(part, { maxLength: 64, size: 'small' }) })
+const literal = (names: string[], body: string): History => ({ names, parts: [...body] })
 
 // The model.
 const isWordPart = (letter: string | undefined) => letter !== undefined && /[\p{L}\p{M}\p{N}]/u.test(letter)
@@ -96,7 +106,25 @@ function sameLetter(a: string, b: string) {
 const lettersFit = (name: string[], text: string[], start: number) =>
   start + name.length <= text.length && name.every((letter, k) => sameLetter(letter, text[start + k]!))
 
-function model(history: History): Expected {
+// The grammar's resolver, not the model: spells each mention part out of its user's name.
+const partners = (letter: string) =>
+  [...new Set([letter, letter.toLowerCase(), letter.toUpperCase(), ...letters])].filter((other) => [...other].length === 1 && sameLetter(letter, other))
+function resolve(history: History): Plan {
+  const body = history.parts.map((part) => {
+    if (typeof part === 'string') return part
+    const name = history.names[part.user % Math.max(history.names.length, 1)]
+    if (name === undefined) return '@' + part.after
+    const spelled = [...name].map((letter, k) => {
+      const options = partners(letter)
+      return part.spell === 0 ? letter : options[(part.spell * (k + 1)) % options.length]!
+    })
+    if (part.short && spelled.length > 1) spelled.pop()
+    return '@' + spelled.join('') + part.after
+  })
+  return { names: history.names, body: body.join('') }
+}
+
+function model(history: Plan): Expected {
   const users = history.names.map((name, index) => ({ id: `u${index}`, name: [...name] }))
   const text = [...history.body]
   const ids: string[] = []
@@ -134,7 +162,7 @@ function model(history: History): Expected {
 }
 
 // The driver: the real function, on the users table's rows.
-function driver(history: History, observe: (checkpoint: string, value: unknown) => void) {
+function driver(history: Plan, observe: (checkpoint: string, value: unknown) => void) {
   const users = history.names.map((name, index) => ({ id: `u${index}`, name }))
   try {
     observe('mentions', mentionedIds(history.body, users))
@@ -144,7 +172,7 @@ function driver(history: History, observe: (checkpoint: string, value: unknown) 
 }
 
 const LAW = 'who a comment mentions'
-function check(_history: History, observations: ReadonlyArray<Observation>, expected: Expected): Verdict {
+function check(_history: Plan, observations: ReadonlyArray<Observation>, expected: Expected): Verdict {
   const mentions = observations.find((observation) => observation.checkpoint === 'mentions')?.value
   return differs('mentions', LAW, mentions, expected.ids) ?? pass
 }
@@ -170,20 +198,21 @@ oracleProperty({
     states: ['mentioned', 'case-folded', 'same-name', 'shorter-name-fallback', 'mark-after-name', 'word-before-at'],
     measured: ['nobody'],
     constructed: [
-      { name: 'two names in other cases', enters: ['mentioned', 'case-folded'], build: (): History => ({ names: ['Ada Lovelace', 'Grace Hopper'], body: 'cc @grace hopper, @ADA LOVELACE.' }) },
-      { name: 'long s', enters: ['mentioned', 'case-folded'], build: (): History => ({ names: ['Sam'], body: '@ſam' }) },
-      { name: 'final sigma typed as sigma', enters: ['mentioned', 'case-folded'], build: (): History => ({ names: ['Νίκος'], body: '@νίκοσ hi' }) },
-      { name: 'dotted capital I as stored', enters: ['mentioned'], build: (): History => ({ names: ['İlker'], body: '@İlker' }) },
-      { name: 'two users with one name', enters: ['mentioned', 'same-name', 'case-folded'], build: (): History => ({ names: ['Ada Lovelace', 'ada lovelace'], body: '@Ada Lovelace' }) },
-      { name: 'longer name does not end a word', enters: ['mentioned', 'shorter-name-fallback'], build: (): History => ({ names: ['Ada Lovelace', 'Ada'], body: '@Ada Lovelaces' }) },
-      { name: 'accent after the name', enters: ['mark-after-name'], build: (): History => ({ names: ['Ada'], body: '@Adá hi' }) },
-      { name: 'accent before the at', enters: ['word-before-at'], build: (): History => ({ names: ['Ada'], body: 'josé@Ada' }) },
-      { name: 'an address', enters: ['word-before-at'], build: (): History => ({ names: ['Grace Hopper'], body: 'mail grace@Grace Hopper' }) },
-      { name: 'a name holding a mention', enters: ['mentioned'], build: (): History => ({ names: ['Ada @Sam', 'Sam'], body: '@Ada @Sam then @Sam' }) },
+      { name: 'two names in other cases', enters: ['mentioned', 'case-folded'], build: (): History => literal(['Ada Lovelace', 'Grace Hopper'], 'cc @grace hopper, @ADA LOVELACE.') },
+      { name: 'long s', enters: ['mentioned', 'case-folded'], build: (): History => literal(['Sam'], '@ſam') },
+      { name: 'final sigma typed as sigma', enters: ['mentioned', 'case-folded'], build: (): History => literal(['Νίκος'], '@νίκοσ hi') },
+      { name: 'dotted capital I as stored', enters: ['mentioned'], build: (): History => literal(['İlker'], '@İlker') },
+      { name: 'two users with one name', enters: ['mentioned', 'same-name', 'case-folded'], build: (): History => literal(['Ada Lovelace', 'ada lovelace'], '@Ada Lovelace') },
+      { name: 'longer name does not end a word', enters: ['mentioned', 'shorter-name-fallback'], build: (): History => literal(['Ada Lovelace', 'Ada'], '@Ada Lovelaces') },
+      { name: 'accent after the name', enters: ['mark-after-name'], build: (): History => literal(['Ada'], '@Adá hi') },
+      { name: 'accent before the at', enters: ['word-before-at'], build: (): History => literal(['Ada'], 'josé@Ada') },
+      { name: 'an address', enters: ['word-before-at'], build: (): History => literal(['Grace Hopper'], 'mail grace@Grace Hopper') },
+      { name: 'a name holding a mention', enters: ['mentioned'], build: (): History => literal(['Ada @Sam', 'Sam'], '@Ada @Sam then @Sam') },
     ],
   },
   // With no users, mentionedIds returns before it builds a pattern; the bound keeps that shortcut.
   work: { ratio: 1.09 },
+  resolve,
   model,
   reached: (_history, _trace, expected) => expected.states,
   driver,
