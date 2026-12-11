@@ -39,6 +39,14 @@
   --grass-3: light-dark(#e9f6e9, #1b2a1e);
   --grass-11: light-dark(#2a7e3b, #71d083);
 
+  /* Step 9 solids for status icons and label dots: color as a cue beside text, never text itself. */
+  --amber-9: light-dark(#f5a524, #ffc53d);
+  --indigo-9: light-dark(#3e63dd, #5472e4);
+  --grass-9: #46a758;
+  --red-9: #e5484d;
+  --orange-9: #f76b15;
+  --purple-9: #8e4ec6;
+
   --hairline: light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.08));
   --drop: light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.3));
   --drop-strong: light-dark(oklch(0 0 0 / 0.1), oklch(0 0 0 / 0.4));
@@ -80,6 +88,18 @@
   --color-danger-subtle: var(--red-3);
   --color-warning-subtle: var(--orange-3);
   --color-success-subtle: var(--grass-3);
+
+  /* Issue status icons. Backlog, todo and canceled stay gray, so color means "moving" or "finished". */
+  --color-status-started: var(--amber-9);
+  --color-status-done: var(--indigo-9);
+
+  /* Label dots: a small categorical set. Pick one per label, in options.tsx. */
+  --color-label-red: var(--red-9);
+  --color-label-orange: var(--orange-9);
+  --color-label-green: var(--grass-9);
+  --color-label-blue: var(--blue-9);
+  --color-label-purple: var(--purple-9);
+  --color-label-gray: var(--gray-9);
 
   /* Text and icons */
   --color-fg: var(--gray-12);

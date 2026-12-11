@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
-import Badge from '@/design-system/components/badge'
+import IssueLabel from './issue-label'
 import Combobox from '@/design-system/components/combobox'
 import { type Issue, type Priority, type Status, issueKey, people, updateIssue } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
@@ -51,7 +51,7 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
           {issue.labels.map((label) => (
-            <Badge key={label}>{label}</Badge>
+            <IssueLabel key={label} name={label} />
           ))}
         </span>
       )}

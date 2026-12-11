@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import Badge from '@/design-system/components/badge'
+import IssueLabel from './issue-label'
 import Combobox from '@/design-system/components/combobox'
 import Select from '@/design-system/components/select'
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
@@ -46,7 +46,7 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
       <Section title="Labels">
         <div className="flex flex-wrap gap-1.5">
           {issue.labels.length > 0 ? (
-            issue.labels.map((label) => <Badge key={label}>{label}</Badge>)
+            issue.labels.map((label) => <IssueLabel key={label} name={label} />)
           ) : (
             <span className="text-fg-muted">None</span>
           )}

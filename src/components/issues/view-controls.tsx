@@ -1,4 +1,4 @@
-import { AdjustmentsHorizontalIcon, FunnelIcon, PlusIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { AdjustmentsHorizontalIcon, FunnelIcon, PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
@@ -29,7 +29,8 @@ import {
   useView,
 } from '@/data/view'
 import { useNewIssue } from './new-issue'
-import { UNASSIGNED, priorityLabels } from './options'
+import { UNASSIGNED, labelColor, priorityLabels } from './options'
+import { cn } from '@/design-system/cn'
 import PriorityIcon from './priority-icon'
 
 const priorities: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
@@ -97,7 +98,7 @@ function FilterMenu() {
               checked={view.filters.labels.includes(label)}
               onCheckedChange={() => toggleFilter('labels', label)}
             >
-              <TagIcon aria-hidden="true" />
+              <span aria-hidden="true" className={cn('mx-1 size-2 shrink-0 rounded-full', labelColor(label))} />
               {label}
             </MenuCheckboxItem>
           ))}

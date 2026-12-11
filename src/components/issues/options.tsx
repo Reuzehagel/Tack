@@ -35,6 +35,15 @@ export const priorityOptions = (['none', 'urgent', 'high', 'medium', 'low'] as c
   shortcut: String(index),
 }))
 
+// shortcut: label colors are fixed here until labels live in D1 with a color column.
+const labelColors: Record<string, string> = {
+  Bug: 'bg-label-red',
+  Design: 'bg-label-orange',
+  Feature: 'bg-label-purple',
+  Infra: 'bg-label-blue',
+}
+export const labelColor = (label: string) => labelColors[label] ?? 'bg-label-gray'
+
 export const UNASSIGNED = 'unassigned'
 
 export const assigneeOptions = [

@@ -4,8 +4,8 @@ import type { Status } from '@/data/issues'
 const colors: Record<Status, string> = {
   backlog: 'text-fg-subtle',
   todo: 'text-fg-muted',
-  'in-progress': 'text-fg-warning',
-  done: 'text-fg-accent',
+  'in-progress': 'text-status-started',
+  done: 'text-status-done',
   canceled: 'text-fg-subtle',
 }
 
@@ -24,10 +24,10 @@ export default function StatusIcon({ status }: { status: Status }) {
       />
       {status === 'in-progress' && <path d="M8 4a4 4 0 0 1 0 8z" fill="currentColor" />}
       {status === 'done' && (
-        <path d="m5.5 8.2 1.7 1.7 3.3-3.6" stroke="var(--color-panel)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="m5.5 8.2 1.7 1.7 3.3-3.6" stroke="var(--color-knob)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       )}
       {status === 'canceled' && (
-        <path d="m6 6 4 4m0-4-4 4" stroke="var(--color-panel)" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="m6 6 4 4m0-4-4 4" stroke="var(--color-knob)" strokeWidth="1.5" strokeLinecap="round" />
       )}
     </svg>
   )

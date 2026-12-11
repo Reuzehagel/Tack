@@ -14,7 +14,7 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Pages: `src/routes/`, TanStack Router file routes.
 - Imports go down only: routes → composites → primitives. A composite moves to the primitives once a second surface needs it.
 - Import primitives by path alias: `import Button from '@/design-system/components/button'`.
-- `src/design-system` is the only place that imports `@ui-sdk/*` (lint enforces it). The app reaches ui-sdk through a primitive or `color-scheme.tsx`; a missing piece gets wrapped there first.
+- `src/design-system` is the only place that imports `@ui-sdk/*` (lint enforces it). The app reaches ui-sdk through a primitive, `color-scheme.tsx` or `shortcuts.ts`; a missing piece gets wrapped there first.
 
 ## Conventions
 
@@ -24,14 +24,15 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - `className` on a primitive only places it: margin, width, height, position, flex or grid placement, and `flex`/`gap` to arrange children. Primitives set no width; the caller does (`className="w-64"`).
 - Classes join with `cn()` from `src/design-system/cn.ts`. It runs tailwind-merge, so a caller's class wins over the primitive's for the same property. A new custom scale in `tokens.css` (like `--ease-spring`) gets registered there too.
 - Style ui-sdk state with its data attributes: `data-highlighted:`, `data-disabled:`, `data-starting-style:`, `aria-pressed:`.
-- Icons are Heroicons 16px solid (`@heroicons/react/16/solid`), passed as children with `aria-hidden="true"`. The parent primitive sizes them. Text beside an icon in a Button goes in a `<span>`. An icon Heroicons lacks, like an issue status, is a small inline SVG with `currentColor`.
+- Icons are Heroicons 16px solid (`@heroicons/react/16/solid`), passed as children with `aria-hidden="true"`. The parent primitive sizes them. Text beside an icon in a Button goes in a `<span>`. An icon Heroicons lacks, like an issue status, is a small inline SVG with `currentColor`; a mark cut out of a colored fill (the check in Done, the "!" in Urgent) strokes with `var(--color-knob)`, white in both themes.
 - Triggers render as our Button: `<MenuTrigger render={<Button />}>Actions</MenuTrigger>`.
 - Look: white surfaces on a light gray canvas, no CSS borders. Edges come from the shadow scale, a hairline ring plus a soft drop: `shadow-sm` on controls and cards, `shadow-md` on floating bars, `shadow-lg` on popups and dialogs, `shadow-xs` for a ring only.
-- Raw tokens are Radix Colors (`--gray-*`, `--gray-a*`, `--blue-*`, `--red-*`, `--orange-*`, `--grass-*`), each holding a light and a dark value via `light-dark()`. Components never use them. They use the semantic Tailwind colors: surfaces `bg-canvas` (app shell), `bg-panel` (content, cards), `bg-raised` (popups), `bg-control` and `bg-control-hover` (buttons, inputs), `bg-sunken` (tracks, keys), `bg-hover`, `bg-selected`, `bg-inverted` (tooltips), `bg-accent`, `bg-danger`, `bg-*-subtle`, `bg-knob`; text `text-fg`, `text-fg-muted`, `text-fg-subtle` (icons only, too faint for text), `text-fg-accent`, `text-fg-danger`, `text-fg-on-accent`, `text-fg-inverted`; lines `border-edge`, `ring-edge-strong`, `outline-ring`.
+- Raw tokens are Radix Colors (`--gray-*`, `--gray-a*`, `--blue-*`, `--red-*`, `--orange-*`, `--grass-*`, plus step-9 solids `--amber-9`, `--indigo-9`, `--purple-9`), each holding a light and a dark value via `light-dark()`. Components never use them. They use the semantic Tailwind colors: surfaces `bg-canvas` (app shell), `bg-panel` (content, cards), `bg-raised` (popups), `bg-control` and `bg-control-hover` (buttons, inputs), `bg-sunken` (tracks, keys, badges), `bg-hover`, `bg-selected`, `bg-inverted` (tooltips), `bg-accent`, `bg-danger`, `bg-*-subtle`, `bg-knob`; text `text-fg`, `text-fg-muted`, `text-fg-subtle` (icons only, too faint for text), `text-fg-accent`, `text-fg-danger`, `text-fg-on-accent`, `text-fg-inverted`; lines `border-edge`, `ring-edge-strong`, `outline-ring`.
+- Issue colors are cues beside text, never text: `text-status-started` (amber, in progress) and `text-status-done` (indigo) on status icons, with backlog, todo and canceled in grays; `bg-label-{red,orange,green,blue,purple,gray}` for label dots. A label's color is picked in `labelColor()` in `src/components/issues/options.tsx` and rendered by `IssueLabel`.
 - `bg-accent` is a deeper blue than the bright Radix blue so white text on it passes 4.5:1. The bright blue is only `outline-ring`.
-- Radius is a closed scale: `rounded-sm` badges-keys-checkboxes, `rounded-md` popup items, `rounded-lg` buttons and fields, `rounded-xl` popups, `rounded-2xl` dialogs and the command palette, `rounded-3xl` cards, `rounded-full` avatars, switches.
-- Popups, popup items and field triggers share the class strings in `src/design-system/styles.ts`. A new popup primitive uses them instead of copying them.
-- Pickers (Select, Combobox, CommandPalette) take `items` or `groups` as data, not parts.
+- Radius is a closed scale: `rounded-sm` badges-keys-checkboxes, `rounded-md` popup items, list rows and ghost or icon triggers, `rounded-lg` buttons and fields, `rounded-xl` popups, `rounded-2xl` dialogs and the command palette, `rounded-3xl` cards, `rounded-full` avatars, switches.
+- Popups, popup items and field triggers share the class strings in `src/design-system/styles.ts`. A new popup primitive uses them instead of copying them. They set icons to `text-fg-muted` through `[:where(&)_svg]:`, which adds no specificity, so an icon's own color class still wins.
+- Pickers (Select, Combobox, CommandPalette) take `items` or `groups` as data, not parts. Select and Combobox come in three `variant`s by where they sit: `field` (boxed, forms), `ghost` (plain text until hovered, the issue properties sidebar) and, Combobox only, `icon` (only the chosen icon, editing in place inside a list row). An option's `shortcut` key picks it while the search is empty: status 1–5, priority 0–4 in `options.tsx`.
 - Motion, by how often a thing is seen:
   - Menus, pickers and the command palette open instantly and fade out over 150ms (`popup` in `styles.ts`). Popovers and dialogs also animate in (`popupWithEnter`, Dialog's 350ms), and exit faster than they enter.
   - Hovers, rows and keystrokes change instantly or within 150ms, on color only.
@@ -80,9 +81,32 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
     <TooltipShortcut />
   </TooltipContent>
 </Tooltip>
+
+<Popover>
+  <PopoverTrigger render={<Button size="sm" />}>
+    <AdjustmentsHorizontalIcon aria-hidden="true" />
+    <span>Display</span>
+  </PopoverTrigger>
+  <PopoverContent align="end" className="flex flex-col gap-3">
+    <PopoverTitle className="sr-only">Display options</PopoverTitle>
+    {/* short form */}
+  </PopoverContent>
+</Popover>
+
+<Collapsible open={open} onOpenChange={setOpen}>
+  <CollapsibleTrigger className="flex-1">
+    <StatusIcon status="todo" />
+    Todo
+  </CollapsibleTrigger>
+  <CollapsiblePanel>
+    <div className="flex flex-col gap-0.5 pt-1">{rows}</div>
+  </CollapsiblePanel>
+</Collapsible>
 ```
 
-`shortcut` on MenuItem and Tooltip only shows the keys. Bind them yourself with `registerShortcut` from `@ui-sdk/core/shortcuts`.
+`shortcut` on MenuItem and Tooltip only shows the keys. Bind them yourself with `useShortcut('c', fn)` or `useKeySequences({ 'g i': fn })` from `@/design-system/shortcuts`.
+
+A list row with controls inside is a `div`, not a link: the title is the `Link`, stretched over the row with `after:absolute after:inset-x-0 after:-inset-y-px`, and each control sits above it with `className="relative z-10"`. See `src/components/issues/issue-row.tsx`.
 
 ## Rules
 
@@ -102,6 +126,6 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Tokens, semantic colors, type scale, radius, shadows: `src/design-system/tokens.css`
 - Color scheme preference: `src/design-system/color-scheme.tsx` (its storage key is repeated in `index.html` to avoid a flash)
 - Living preview of every component in both themes: `/design-system` (`src/routes/design-system.tsx`)
-- Lint: outtrue's `all` design-system rules and `code-recommended` hygiene rules in `.oxlintrc.json`, with the required parts of Menu, Dialog and Tooltip. Run with `pnpm lint`; `.claude/hooks/lint-edit.mjs` also lints each file Claude edits and hands errors back.
+- Lint: outtrue's `all` design-system rules and `code-recommended` hygiene rules in `.oxlintrc.json`, with the required parts of Menu, Dialog, Tooltip and Popover. Run with `pnpm lint`; `.claude/hooks/lint-edit.mjs` also lints each file Claude edits and hands errors back.
 
 When a component, token or rule changes, update its line here, in `AGENTS.md`, on the preview page and in `complete-composition` parts in the same change.

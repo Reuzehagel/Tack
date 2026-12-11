@@ -5,10 +5,10 @@ const bars: Record<Priority, number> = { none: 0, low: 1, medium: 2, high: 3, ur
 export default function PriorityIcon({ priority }: { priority: Priority }) {
   if (priority === 'urgent') {
     return (
-      <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0 text-fg-danger">
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0 text-danger">
         <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="currentColor" />
-        <path d="M8 4.5v4.2" stroke="var(--color-panel)" strokeWidth="1.8" strokeLinecap="round" />
-        <circle cx="8" cy="11.2" r="1" fill="var(--color-panel)" />
+        <path d="M8 4.5v4.2" stroke="var(--color-knob)" strokeWidth="1.8" strokeLinecap="round" />
+        <circle cx="8" cy="11.2" r="1" fill="var(--color-knob)" />
       </svg>
     )
   }

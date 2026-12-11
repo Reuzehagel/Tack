@@ -9,11 +9,12 @@ export const popup =
 export const popupWithEnter =
   'origin-(--transform-origin) rounded-xl bg-raised text-base text-fg shadow-lg outline-none transition-[opacity,scale] duration-250 ease-out data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-96 motion-safe:data-starting-style:scale-96'
 
+// Icons default to muted through :where(), which adds no specificity, so an icon's own color class wins.
 export const popupItem =
-  'flex h-7 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'
+  'flex h-7 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
 
 export const fieldTrigger =
-  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'
+  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
 
 // A square button showing only an icon, for editing a value in place inside a list row.
 export const iconTrigger =
@@ -21,4 +22,4 @@ export const iconTrigger =
 
 // A field that reads as plain text until hovered, for property lists like an issue's sidebar.
 export const ghostTrigger =
-  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'
+  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'

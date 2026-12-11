@@ -9,7 +9,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 ## App
 
 - Routes: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts). Pages inside it live in `src/routes/_app/`. `/design-system` sits outside the shell.
-- Composites by surface: `src/components/issues` (list, row, status and priority icons, properties, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
+- Composites by surface: `src/components/issues` (list, row, status and priority icons, labels with a colored dot, properties, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
 - Data: `src/data/issues.ts` is an in-memory store with `useIssues`, `useIssue`, `createIssue`, `updateIssue`. It resets on reload and gets replaced by the D1 API. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
 
