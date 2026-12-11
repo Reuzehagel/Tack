@@ -1,15 +1,17 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
+import type { labelColors, priorities, statuses } from '../../worker/issue-input'
+import type { RelationType } from '../../worker/relations'
 import { api } from './api'
 
-// Mirrored by worker/issue-input.ts and the CHECKs in migrations/0003_in_review_status.sql.
-export type Status = 'backlog' | 'todo' | 'in-progress' | 'in-review' | 'done' | 'canceled'
-export type Priority = 'none' | 'urgent' | 'high' | 'medium' | 'low'
+// The Worker's lists are the source; worker/schema.test.ts checks them against the database's CHECKs.
+export type Status = (typeof statuses)[number]
+export type Priority = (typeof priorities)[number]
 export type Person = { id: string; name: string }
-export type LabelColor = 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'gray'
+export type LabelColor = (typeof labelColors)[number]
 export type Label = { name: string; color: LabelColor }
-// How another issue relates to this one, read from this one. Mirrors worker/relations.ts.
-export type RelationType = 'blocks' | 'blocked-by' | 'related' | 'duplicate-of' | 'duplicated-by'
+// How another issue relates to this one, read from this one.
+export type { RelationType }
 export type Relation = { type: RelationType; number: number }
 
 export type Issue = {

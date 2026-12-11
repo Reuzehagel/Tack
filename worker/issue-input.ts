@@ -1,6 +1,6 @@
 import { length, visible } from './text'
 
-// Mirrors the Status and Priority types in src/data/issues.ts and the CHECKs in migrations/0003_in_review_status.sql.
+// The source of the client's Status and Priority types; schema.test.ts checks them against the CHECKs.
 export const statuses = ['backlog', 'todo', 'in-progress', 'in-review', 'done', 'canceled'] as const
 export const priorities = ['none', 'urgent', 'high', 'medium', 'low'] as const
 
@@ -18,7 +18,7 @@ export type IssueInput = {
 // and issue_documents, not in issues columns.
 export type IssuePatch = Partial<IssueInput> & { labels?: string[]; documents?: number[] }
 
-// Mirrors LabelColor in src/data/issues.ts and the CHECK in migrations/0001_issues.sql.
+// The source of the client's LabelColor; schema.test.ts checks it against the CHECK.
 export const labelColors = ['red', 'orange', 'green', 'blue', 'purple', 'gray'] as const
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -58,7 +58,7 @@ export function parseNewComment(body: unknown): Parsed<{ body: string; parentId:
 export function parseReaction(body: unknown): Parsed<string> {
   const emoji = typeof body === 'object' && body !== null && 'emoji' in body && typeof body.emoji === 'string' ? body.emoji : ''
   const isEmoji =
-    /^[\p{Extended_Pictographic}\p{Emoji_Component}\u200D\uFE0F]+$/u.test(emoji) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)
+    /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(emoji) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)
   if (!isEmoji || length(emoji) > 16) return { ok: false, error: 'emoji must be one emoji' }
   return { ok: true, value: emoji }
 }

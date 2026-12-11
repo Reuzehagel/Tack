@@ -5,7 +5,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - `pnpm dev`: dev server with the Worker (`cf dev`), on a local copy of the D1 database
 - `pnpm db:migrate` / `pnpm db:seed`: apply `migrations/` (schema) or `db/seed/` (sample issues and documents, dev only) to the local database. A new schema change is a new numbered file in `migrations/`, never an edit to an applied one.
 - `pnpm db:sql "<SQL>" [--remote]`: runs one statement on the local database (or Cloudflare's) and prints its rows.
-- `pnpm check`: typecheck, lint and tests (Vitest, `src/**/*.test.ts(x)` and `worker/**/*.test.ts`). The pre-commit hook runs it, and a Claude hook lints every file you edit.
+- `pnpm check`: typecheck, lint (warnings fail it) and tests (Vitest, `src/**/*.test.ts(x)` and `worker/**/*.test.ts`). `pnpm oracles`: the oracle gap check. The pre-commit hook runs both and refuses changes to committed migrations, and a Claude hook lints every file you edit.
 - `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after. `pnpm dev` then signs you in as Ada with no login page (`DEV_AUTO_SIGN_IN` in `cloudflare.config.ts`, development mode and localhost only); set it to `''` to test signing in.
 - `pnpm add-user [--remote]`: prompts for email, name and password and adds the account to the local (or Cloudflare) database. The same email again sets a new name and password.
 - `pnpm build` / `pnpm deploy`
@@ -151,7 +151,7 @@ optimization project.
 - Lint: not available here (typescript-eslint, which the oracle lint needs, does not support TypeScript 7 yet).
 - Typecheck each oracle file after you edit it (Vitest strips types without
   checking them).
-- Oracle files: `worker/*.oracle.test.ts`. Gap check: `pnpm exec oracle-gaps --package . --source worker/issue-input.ts,worker/inbox.ts --tsconfig tsconfig.worker.json`.
+- Oracle files: `worker/*.oracle.test.ts`. Gap check: `pnpm oracles` (the sources it covers are listed in `package.json`).
 
 <!-- END @tanstack/oracles -->
 

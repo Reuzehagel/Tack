@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
+import type { documentColors } from '../../worker/document-input'
 import { api } from './api'
 
-// Mirrors documentColors in worker/document-input.ts and the CHECK in migrations/0005_document_icon_and_editor.sql.
-export type DocumentColor = 'blue' | 'purple' | 'green' | 'orange' | 'red'
+export type DocumentColor = (typeof documentColors)[number]
 
 export type Document = {
   id: number

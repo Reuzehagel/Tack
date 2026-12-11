@@ -221,7 +221,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       ...labels.map((name) => db.prepare(`INSERT INTO issue_labels (issue_number, label_name) VALUES (${newest}, ?)`).bind(name)),
       ...documents.map((id) => db.prepare(`INSERT INTO issue_documents (issue_number, document_id) VALUES (${newest}, ?)`).bind(id)),
     ])
-    return Response.json(await getIssue(db, created.results[0]!.number), { status: 201 })
+    return Response.json(await getIssue(db, created!.results[0]!.number), { status: 201 })
   }
 
   const match = path.match(/^\/api\/issues\/(\d+)$/)

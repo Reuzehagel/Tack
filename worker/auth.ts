@@ -16,11 +16,11 @@ const toBase64Url = (bytes: Uint8Array) => toBase64(bytes).replaceAll('+', '-').
 function sameBytes(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length) return false
   let difference = 0
-  for (let index = 0; index < a.length; index++) difference |= a[index] ^ b[index]
+  for (let index = 0; index < a.length; index++) difference |= a[index]! ^ b[index]!
   return difference === 0
 }
 
-async function pbkdf2(password: string, salt: Uint8Array, iterations: number) {
+async function pbkdf2(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256)
   return new Uint8Array(bits)

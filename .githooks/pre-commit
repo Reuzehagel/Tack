@@ -1,3 +1,18 @@
 #!/bin/sh
+# Applied migrations are never edited: a schema change is a new numbered file in migrations/.
+edited=$(git diff --cached --name-only --diff-filter=MDR -- migrations/)
+if [ -n "$edited" ]; then
+  echo "Committed migrations can't change; add a new numbered file instead:"
+  echo "$edited"
+  exit 1
+fi
+
 # The same gate as pnpm check: typecheck, lint and tests must pass before a commit.
-exec pnpm --silent check
+pnpm --silent check || exit 1
+
+# Then the oracle gap check. It exits 0 even when gaps remain, so read its last line.
+gaps=$(pnpm --silent oracles 2>&1)
+if ! echo "$gaps" | grep -q 'oracle-gaps: done completed, 0 gaps'; then
+  echo "$gaps" | tail -20
+  exit 1
+fi

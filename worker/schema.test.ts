@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vitest'
+import { documentColors } from './document-input'
 import { labelColors, priorities, statuses } from './issue-input'
 import { relationRow, relationTypes } from './relations'
 
@@ -22,6 +23,7 @@ test("the database's CHECKs take every value the Worker accepts", () => {
   for (const status of statuses) issue.run(status, 'none')
   for (const priority of priorities) issue.run('todo', priority)
   for (const color of labelColors) db.prepare('INSERT INTO labels (name, color) VALUES (?, ?)').run(color, color)
+  for (const color of documentColors) db.prepare("INSERT INTO documents (title, author_id, color) VALUES ('x', 'ada', ?)").run(color)
   for (const kind of eventKinds) {
     db.prepare('INSERT INTO issue_events (issue_number, kind, body) VALUES (1, ?, ?)').run(kind, kind === 'comment' ? 'hi' : null)
   }

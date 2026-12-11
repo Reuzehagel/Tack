@@ -1,6 +1,6 @@
 import { length, visible } from './text'
 
-// Mirrors DocumentColor in src/data/documents.ts and the CHECK in migrations/0005_document_icon_and_editor.sql.
+// The source of the client's DocumentColor; schema.test.ts checks it against the CHECK.
 export const documentColors = ['blue', 'purple', 'green', 'orange', 'red'] as const
 
 export type DocumentInput = {
