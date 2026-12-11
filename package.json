@@ -16,7 +16,8 @@
     "db:migrate": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef --local",
     "db:seed": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef --local --dir db/seed --table d1_seeds",
     "add-user": "node scripts/add-user.ts",
-    "dev-login": "node scripts/dev-login.ts"
+    "dev-login": "node scripts/dev-login.ts",
+    "db:sql": "node scripts/sql.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

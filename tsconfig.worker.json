@@ -20,5 +20,8 @@
   "include": [
     "worker",
     ".cloudflare/types/index.d.ts"
+  ],
+  "exclude": [
+    "worker/schema.test.ts"
   ]
 }
