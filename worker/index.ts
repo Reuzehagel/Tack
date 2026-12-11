@@ -169,13 +169,19 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/issues' && request.method === 'POST') {
     const parsed = parseNewIssue(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { title, description, status, priority, assigneeId } = parsed.value
+    const { title, description, status, priority, assigneeId, labels = [], documents = [] } = parsed.value
     if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
+    if (!(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
+    if (!(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
+    // One batch is one transaction, so the newest issue is the one it just inserted.
+    const newest = '(SELECT max(number) FROM issues)'
     const [created] = await db.batch<{ number: number }>([
       db
         .prepare('INSERT INTO issues (title, description, status, priority, assignee_id) VALUES (?, ?, ?, ?, ?) RETURNING number')
         .bind(title, description, status, priority, assigneeId),
-      db.prepare("INSERT INTO issue_events (issue_number, user_id, kind) VALUES (last_insert_rowid(), ?, 'created')").bind(user.id),
+      db.prepare(`INSERT INTO issue_events (issue_number, user_id, kind) VALUES (${newest}, ?, 'created')`).bind(user.id),
+      ...labels.map((name) => db.prepare(`INSERT INTO issue_labels (issue_number, label_name) VALUES (${newest}, ?)`).bind(name)),
+      ...documents.map((id) => db.prepare(`INSERT INTO issue_documents (issue_number, document_id) VALUES (${newest}, ?)`).bind(id)),
     ])
     return Response.json(await getIssue(db, created.results[0]!.number), { status: 201 })
   }

@@ -19,6 +19,7 @@ import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
+import Markdown from '@/design-system/components/markdown'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
 import Separator from '@/design-system/components/separator'
@@ -27,7 +28,7 @@ import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/desi
 import { copy } from './copy'
 import { emojiName, reactionEmoji } from './emoji'
 import { useNewIssue } from './new-issue'
-import { ChangeText, CommentText, Time, Value } from './describe-event'
+import { ChangeText, Time, Value } from './describe-event'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
@@ -310,9 +311,7 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
           </div>
         </form>
       ) : (
-        <p className="text-base break-words whitespace-pre-wrap text-fg">
-          <CommentText body={comment.body} mentions={comment.mentions} name={name} />
-        </p>
+        <Markdown highlight={comment.mentions.map((id) => `@${name(id)}`)}>{comment.body}</Markdown>
       )}
       <Reactions comment={comment} number={number} name={name} />
       <Dialog open={confirming} onOpenChange={setConfirming}>

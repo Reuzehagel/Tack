@@ -110,14 +110,17 @@ function parseFields(body: unknown): Parsed<IssuePatch> {
   return { ok: true, value }
 }
 
-export function parseNewIssue(body: unknown): Parsed<IssueInput> {
+// A new issue keeps the labels and documents its body names, as a patch does.
+export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents'>
+
+export function parseNewIssue(body: unknown): Parsed<NewIssue> {
   const parsed = parseFields(body)
   if (!parsed.ok) return parsed
-  const { title, status, priority, description = '', assigneeId = null } = parsed.value
+  const { title, status, priority, description = '', assigneeId = null, ...links } = parsed.value
   if (title === undefined || status === undefined || priority === undefined) {
     return { ok: false, error: 'title, status and priority are required' }
   }
-  return { ok: true, value: { title, description, status, priority, assigneeId } }
+  return { ok: true, value: { title, description, status, priority, assigneeId, ...links } }
 }
 
 export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {

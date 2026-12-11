@@ -1,0 +1,103 @@
+import type { JSONContent } from '@tiptap/react'
+import { Fragment, type ReactNode, useMemo } from 'react'
+import { cn } from '../cn'
+import { parseMarkdown } from '../markdown'
+
+export type MarkdownProps = {
+  children: string
+  // Texts to set off in the accent color wherever they appear, like the "@Ada Lovelace" a comment mentions.
+  highlight?: string[]
+  className?: string
+}
+
+// Only these links render as links; anything else, like javascript:, stays text.
+const safeHref = (href: unknown) => (typeof href === 'string' && /^(https?:|mailto:|\/|#)/i.test(href) ? href : undefined)
+
+function splitHighlights(text: string, pattern: RegExp | null): ReactNode {
+  if (!pattern) return text
+  // The capture group keeps each match in split's result, at the odd indexes.
+  return text.split(pattern).map((part, index) => (index % 2 === 1 ? <span key={index} className="font-medium text-fg-accent">{part}</span> : part))
+}
+
+function renderText(node: JSONContent, pattern: RegExp | null): ReactNode {
+  let content: ReactNode = splitHighlights(node.text ?? '', pattern)
+  for (const mark of node.marks ?? []) {
+    if (mark.type === 'bold') content = <strong>{content}</strong>
+    else if (mark.type === 'italic') content = <em>{content}</em>
+    else if (mark.type === 'strike') content = <s>{content}</s>
+    else if (mark.type === 'underline') content = <u>{content}</u>
+    else if (mark.type === 'code') content = <code>{content}</code>
+    else if (mark.type === 'link' && safeHref(mark.attrs?.href)) {
+      content = (
+        <a href={safeHref(mark.attrs?.href)} target="_blank" rel="noreferrer">
+          {content}
+        </a>
+      )
+    }
+  }
+  return content
+}
+
+function renderNode(node: JSONContent, key: number, pattern: RegExp | null): ReactNode {
+  const children = node.content?.map((child, index) => renderNode(child, index, pattern))
+  switch (node.type) {
+    case 'text':
+      return <Fragment key={key}>{renderText(node, pattern)}</Fragment>
+    case 'hardBreak':
+      return <br key={key} />
+    case 'paragraph':
+      return <p key={key}>{children}</p>
+    case 'heading': {
+      const Heading = `h${Math.min(Math.max(Number(node.attrs?.level) || 1, 1), 3)}` as 'h1' | 'h2' | 'h3'
+      return <Heading key={key}>{children}</Heading>
+    }
+    case 'bulletList':
+      return <ul key={key}>{children}</ul>
+    case 'orderedList':
+      return (
+        <ol key={key} start={Number(node.attrs?.start) || undefined}>
+          {children}
+        </ol>
+      )
+    case 'listItem':
+      return <li key={key}>{children}</li>
+    case 'taskList':
+      return (
+        <ul key={key} data-type="taskList">
+          {children}
+        </ul>
+      )
+    case 'taskItem':
+      // The same shape as the editor's, so the rich-text styles apply. Read-only: a comment's checkbox isn't a control.
+      return (
+        <li key={key} data-checked={node.attrs?.checked ? 'true' : 'false'}>
+          <label>
+            <input type="checkbox" checked={Boolean(node.attrs?.checked)} disabled aria-label={node.attrs?.checked ? 'Done' : 'Not done'} />
+          </label>
+          <div>{children}</div>
+        </li>
+      )
+    case 'blockquote':
+      return <blockquote key={key}>{children}</blockquote>
+    case 'codeBlock':
+      return (
+        <pre key={key}>
+          <code>{node.content?.map((child) => child.text).join('')}</code>
+        </pre>
+      )
+    case 'horizontalRule':
+      return <hr key={key} />
+    default:
+      return children
+  }
+}
+
+// Markdown shown read-only, looking like RichTextEditor's content: a comment, say. Built as React elements from the
+// parsed text, so nothing in it runs as HTML.
+export default function Markdown({ children, highlight = [], className }: MarkdownProps) {
+  const doc = useMemo(() => parseMarkdown(children), [children])
+  // Longest first, so "@Ada Lovelace" wins over an "@Ada".
+  const texts = [...highlight].sort((a, b) => b.length - a.length).map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const pattern = texts.length > 0 ? new RegExp(`(${texts.join('|')})`, 'iu') : null
+  return <div className={cn('rich-text break-words', className)}>{doc.content?.map((node, index) => renderNode(node, index, pattern))}</div>
+}

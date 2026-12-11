@@ -59,14 +59,3 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
     }
   }
 }
-
-// A comment's text with each person it mentions ("@" and their name) set off in the accent color.
-export function CommentText({ body, mentions, name }: { body: string; mentions: string[]; name: Name }) {
-  const mentioned = mentions.map((id) => `@${name(id)}`.toLowerCase())
-  if (mentioned.length === 0) return body
-  // Longest first, so "@Ada Lovelace" wins over an "@Ada"; the capture keeps the matches in split's result.
-  const escaped = [...mentioned].sort((a, b) => b.length - a.length).map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return body
-    .split(new RegExp(`(${escaped.join('|')})`, 'iu'))
-    .map((part, index) => (index % 2 === 1 ? <span key={index} className="font-medium text-fg-accent">{part}</span> : part))
-}

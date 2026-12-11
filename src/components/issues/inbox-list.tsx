@@ -6,6 +6,7 @@ import { issueKey, usePeople } from '@/data/issues'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
+import { markdownText } from '@/design-system/markdown'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { ChangeText, Time, Value } from './describe-event'
 import type { Name } from './event-text'
@@ -15,7 +16,7 @@ import StatusIcon from './status-icon'
 function whatHappened({ reason, event }: Notification, name: Name): ReactNode {
   if (event.kind === 'comment') {
     const said = reason === 'mention' ? 'mentioned you' : reason === 'reply' ? 'replied to your comment' : 'commented'
-    return `${said}: ${event.body}`
+    return `${said}: ${markdownText(event.body)}`
   }
   if (event.kind === 'created') return reason === 'assigned' ? 'created the issue and assigned it to you' : 'created the issue'
   if (event.kind === 'assignee' && reason === 'assigned') return 'assigned the issue to you'

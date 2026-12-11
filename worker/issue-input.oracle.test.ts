@@ -7,6 +7,8 @@ owns `worker/issue-input.ts#parseNewIssue` and `worker/issue-input.ts#parseIssue
 ```ts
 parseNewIssue({ title: '  Fix it  ', status: 'todo', priority: 'high' })
 // → ok, { title: 'Fix it', description: '', status: 'todo', priority: 'high', assigneeId: null }
+parseNewIssue({ title: 'Fix it', status: 'todo', priority: 'high', labels: [' Bug', 'Bug'], documents: [2, 2] })
+// → ok, { ...the same, labels: ['Bug'], documents: [2] }: kept, as a patch keeps them
 parseNewIssue({ title: 'Fix it', status: 'todo' }) // → refused: title, status and priority are required
 parseIssuePatch({ assigneeId: null, number: 99 }) // → ok, { assigneeId: null }: unknown fields are ignored
 parseIssuePatch({ number: 99 }) // → refused: Nothing to update
@@ -15,15 +17,18 @@ parseIssuePatch({ title: '😀'.repeat(200) }) // → ok: an emoji is one charac
 parseIssuePatch({ title: '\u200B' }) // → refused: nothing to see
 ```
 
-Nick decided three questions on 2026-12-11: the 200 limit is on the title as
-stored (trimmed); title and description limits count code points, as people
-and SQLite's length() do; and a title with nothing to see (spaces, control,
-format and default-ignorable characters only) is refused like a blank one.
+Nick (GitHub Reuzehagel) decided four questions on 2026-12-11: the 200 limit is
+on the title as stored (trimmed); title and description limits count code
+points, as people and SQLite's length() do; a title with nothing to see (spaces,
+control, format and default-ignorable characters only) is refused like a blank
+one; and a new issue keeps the labels and documents its body names, as a patch
+does, rather than checking them and dropping them.
 
 Three parts decide each answer. The body gate: anything that is not a plain JSON
 object is refused. The field rules: a field that is present must be valid, and an
 absent one says nothing. The fill: a new issue needs title, status and priority,
-and gets an empty description and no assignee; a patch needs one known field.
+gets an empty description and no assignee, and keeps any labels and documents;
+a patch needs one known field.
 
 For every JSON body, `parseNewIssue` returns one of the outcomes the field rules,
 the body gate and the fill allow, and never throws. For every JSON body,
@@ -277,9 +282,9 @@ oracleProperty({
   owns: ['worker/issue-input.ts#parseNewIssue'],
   law: {
     statement:
-      'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId to null; title, status and priority required), and never throws.',
+      'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId to null; labels and documents kept, without repeats; title, status and priority required), and never throws.',
     authority:
-      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; worker/issue-input.test.ts; Nick's decisions of 2026-12-11 (limit on the trimmed title, in code points; invisible titles refused); CHECKs in migrations/0003_in_review_status.sql; AGENTS.md 'validates every body'",
+      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; worker/issue-input.test.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names. CHECKs in migrations/0003_in_review_status.sql; AGENTS.md 'validates every body'",
     limits:
       'Which invalid field a refusal names is open. assigneeId limits come from the code only.',
   },
@@ -319,6 +324,13 @@ oracleProperty({
         enters: ['field-invalid'],
         build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'archived', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, extra: undefined }),
       },
+      // A new issue keeps labels and documents as a patch does: deduplicated, the labels trimmed. An empty list is kept too.
+      {
+        name: 'labels and documents on a new issue',
+        enters: ['accepted'],
+        build: () => only({ title: 'a', status: 'todo', priority: 'high', labels: twenty, documents: [...Array.from({ length: 19 }, (_, i) => i + 1), 3] }),
+      },
+      { name: 'empty labels on a new issue', enters: ['accepted'], build: () => only({ title: '!', status: 'backlog', priority: 'none', labels: [] }) },
       {
         name: 'array body',
         enters: ['not-an-object'],
@@ -343,6 +355,17 @@ oracleProperty({
       history: { constructed: 'invisible title' },
       corrupt: (trace) =>
         withResult(trace, () => ({ ok: true, value: { title: '\u200B', description: '', status: 'todo', priority: 'high', assigneeId: null } })),
+    },
+    {
+      name: 'labels dropped from a new issue',
+      law: NEW_LAW,
+      history: { constructed: 'labels and documents on a new issue' },
+      corrupt: (trace) =>
+        withResult(trace, (value) => {
+          if (!value.ok) return value
+          const { labels: _, ...rest } = value.value as Record<string, unknown>
+          return { ok: true, value: rest }
+        }),
     },
     {
       name: 'missing priority accepted',
