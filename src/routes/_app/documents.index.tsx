@@ -35,10 +35,10 @@ function Documents() {
         </Button>
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {status === 'error' && <p className="px-4 py-12 text-center text-fg-muted">Couldn't load documents. Reload to try again.</p>}
+        {status === 'error' && <p className="px-4 py-12 text-center text-pretty text-fg-muted">Couldn’t load documents. Reload to try again.</p>}
         {status === 'ready' && documents.length === 0 && (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-            <p className="text-fg-muted">No documents yet. Keep specs, notes and plans here, next to the issues.</p>
+            <p className="text-pretty text-fg-muted">No documents yet. Keep specs, notes and plans here, next to the issues.</p>
             <Button onClick={newDocument}>
               <PlusIcon aria-hidden="true" />
               <span>New document</span>

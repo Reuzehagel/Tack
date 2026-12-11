@@ -47,7 +47,7 @@ function Login() {
             <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">
               T
             </span>
-            <h1 className="text-lg font-semibold">Sign in to Tack</h1>
+            <h1 className="text-lg font-semibold text-balance">Sign in to Tack</h1>
           </div>
           <label className="flex flex-col gap-1.5">
             <span className="text-sm text-fg-muted">Email</span>
@@ -75,7 +75,7 @@ function Login() {
             />
           </label>
           {error && (
-            <p id="login-error" role="alert" className="text-sm text-fg-danger">
+            <p id="login-error" role="alert" className="text-sm text-pretty text-fg-danger">
               {error}
             </p>
           )}

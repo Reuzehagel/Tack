@@ -1,15 +1,22 @@
 import type { Parsed } from './issue-input'
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// A letter, accent mark or digit: a mention can't start or end inside a word.
+const wordPart = '[\\p{L}\\p{M}\\p{N}]'
 
 // The people a comment mentions: "@" and their full name, in any case, standing as its own word, as the composer's
-// picker inserts it. Longer names are tried first, so "@Ada Lovelace" never counts as a mention of an "Ada".
+// picker inserts it. Longer names are tried first, so "@Ada Lovelace" never counts as a mention of an "Ada". Everyone
+// with the mentioned name is told. Case is compared by the regex alone: toLowerCase disagrees with it (ſ, İ).
 export function mentionedIds(body: string, users: { id: string; name: string }[]): string[] {
   if (users.length === 0) return []
-  const byName = new Map(users.map((user) => [user.name.toLowerCase(), user.id]))
-  const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escape)
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])@(${names.join('|')})(?![\\p{L}\\p{N}])`, 'giu')
-  return [...new Set([...body.matchAll(pattern)].map((match) => byName.get(match[1]!.toLowerCase())!))]
+  const names = [...new Set(users.map((user) => user.name))].sort((a, b) => b.length - a.length).map(escape)
+  const pattern = new RegExp(`(?<!${wordPart})@(${names.join('|')})(?!${wordPart})`, 'giu')
+  const ids = new Set<string>()
+  for (const [, name] of body.matchAll(pattern)) {
+    const same = new RegExp(`^${escape(name!)}$`, 'iu')
+    for (const user of users) if (same.test(user.name)) ids.add(user.id)
+  }
+  return [...ids]
 }
 
 // PATCH /api/inbox: marks everything you were told about these issues read, or unread.

@@ -100,7 +100,7 @@ const commands = [
 function Tile({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
     <Card padding="lg" className={wide ? 'flex flex-col gap-4 sm:col-span-2' : 'flex flex-col gap-4'}>
-      <h2 className="text-sm font-medium text-fg-muted">{title}</h2>
+      <h2 className="text-sm font-medium text-balance text-fg-muted">{title}</h2>
       <div className="flex flex-1 flex-wrap items-center gap-3">{children}</div>
     </Card>
   )

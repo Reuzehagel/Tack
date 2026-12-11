@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": [
     "./node_modules/outtrue/configs/all.json",
-    "./node_modules/outtrue/configs/code-recommended.json"
+    "./node_modules/outtrue/configs/code-all.json"
   ],
   "plugins": ["react", "typescript", "oxc"],
   "ignorePatterns": ["src/routeTree.gen.ts", ".claude/**"],
@@ -14,6 +14,8 @@
   },
   "rules": {
     "react/rules-of-hooks": "error",
+    "outtrue/no-comments": "off",
+    "outtrue/logical-properties": "off",
     "react/only-export-components": ["warn", { "allowConstantExport": true }],
     "design-system/one-way-imports": [
       "error",

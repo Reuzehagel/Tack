@@ -151,7 +151,7 @@ optimization project.
 - Lint: not available here (typescript-eslint, which the oracle lint needs, does not support TypeScript 7 yet).
 - Typecheck each oracle file after you edit it (Vitest strips types without
   checking them).
-- Oracle files: `worker/*.oracle.test.ts`. Gap check: `pnpm exec oracle-gaps --package . --source worker/issue-input.ts --tsconfig tsconfig.worker.json`.
+- Oracle files: `worker/*.oracle.test.ts`. Gap check: `pnpm exec oracle-gaps --package . --source worker/issue-input.ts,worker/inbox.ts --tsconfig tsconfig.worker.json`.
 
 <!-- END @tanstack/oracles -->
 

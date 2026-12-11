@@ -87,7 +87,7 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
   return (
     <li className="flex items-start gap-2 py-0.5 text-sm text-fg-muted">
       <IconSlot>{icon}</IconSlot>
-      <p className="min-w-0 py-px">
+      <p className="min-w-0 py-px text-pretty">
         {event.userId ? (
           <>
             <Value>{name(event.userId)}</Value> <ChangeText event={event} name={name} />
