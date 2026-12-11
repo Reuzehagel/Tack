@@ -1,0 +1,99 @@
+import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
+import Button from '@/design-system/components/button'
+import Combobox from '@/design-system/components/combobox'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/design-system/components/dialog'
+import Input from '@/design-system/components/input'
+import Select from '@/design-system/components/select'
+import Textarea from '@/design-system/components/textarea'
+import { toast } from '@/design-system/components/toast'
+import { type Priority, type Status, createIssue, issueKey } from '@/data/issues'
+import { UNASSIGNED, assigneeOptions, priorityOptions, statusOptions } from './options'
+
+const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED }
+
+export default function NewIssueDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const navigate = useNavigate()
+  const [draft, setDraft] = useState(blank)
+  const set = (patch: Partial<typeof blank>) => setDraft((current) => ({ ...current, ...patch }))
+
+  const create = () => {
+    if (!draft.title.trim()) return
+    const issue = createIssue({
+      title: draft.title.trim(),
+      description: draft.description.trim(),
+      status: draft.status,
+      priority: draft.priority,
+      assigneeId: draft.assignee === UNASSIGNED ? null : draft.assignee,
+    })
+    setDraft(blank)
+    onOpenChange(false)
+    toast(`Created ${issueKey(issue)}`, {
+      description: issue.title,
+      action: {
+        label: 'View',
+        onAction: () => navigate({ to: '/issues/$number', params: { number: String(issue.number) } }),
+      },
+    })
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
+      <DialogContent size="lg">
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            create()
+          }}
+        >
+          <DialogTitle>New issue</DialogTitle>
+          <Input
+            autoFocus
+            aria-label="Title"
+            placeholder="Issue title"
+            value={draft.title}
+            onValueChange={(title) => set({ title })}
+            className="w-full"
+          />
+          <Textarea
+            aria-label="Description"
+            placeholder="Add a description…"
+            value={draft.description}
+            onValueChange={(description) => set({ description })}
+            className="w-full"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Select
+              label="Status"
+              items={statusOptions}
+              value={draft.status}
+              onValueChange={(status) => set({ status: status as Status })}
+              className="w-36"
+            />
+            <Select
+              label="Priority"
+              items={priorityOptions}
+              value={draft.priority}
+              onValueChange={(priority) => set({ priority: priority as Priority })}
+              className="w-36"
+            />
+            <Combobox
+              label="Assignee"
+              items={assigneeOptions}
+              value={draft.assignee}
+              onValueChange={(assignee) => set({ assignee })}
+              className="w-44"
+            />
+          </div>
+          <div className="mt-2 flex justify-end gap-2">
+            <DialogClose render={<Button />}>Cancel</DialogClose>
+            <Button type="submit" variant="primary" disabled={!draft.title.trim()}>
+              Create issue
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

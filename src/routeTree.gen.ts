@@ -10,11 +10,19 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
+import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
+import { Route as AppIssuesIndexRouteImport } from './routes/_app/issues.index'
+import { Route as AppIssuesNumberRouteImport } from './routes/_app/issues.$number'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DesignSystemRoute = DesignSystemRouteImport.update({
@@ -22,30 +30,64 @@ const DesignSystemRoute = DesignSystemRouteImport.update({
   path: '/design-system',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppMyIssuesRoute = AppMyIssuesRouteImport.update({
+  id: '/my-issues',
+  path: '/my-issues',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIssuesIndexRoute = AppIssuesIndexRouteImport.update({
+  id: '/issues/',
+  path: '/issues/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIssuesNumberRoute = AppIssuesNumberRouteImport.update({
+  id: '/issues/$number',
+  path: '/issues/$number',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
+  '/my-issues': typeof AppMyIssuesRoute
+  '/issues/$number': typeof AppIssuesNumberRoute
+  '/issues/': typeof AppIssuesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
+  '/my-issues': typeof AppMyIssuesRoute
+  '/issues/$number': typeof AppIssuesNumberRoute
+  '/issues': typeof AppIssuesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
   '/design-system': typeof DesignSystemRoute
+  '/_app/my-issues': typeof AppMyIssuesRoute
+  '/_app/issues/$number': typeof AppIssuesNumberRoute
+  '/_app/issues/': typeof AppIssuesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/design-system'
+  fullPaths:
+    '/' | '/design-system' | '/my-issues' | '/issues/$number' | '/issues/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/design-system'
-  id: '__root__' | '/' | '/design-system'
+  to: '/' | '/design-system' | '/my-issues' | '/issues/$number' | '/issues'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/design-system'
+    | '/_app/my-issues'
+    | '/_app/issues/$number'
+    | '/_app/issues/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   DesignSystemRoute: typeof DesignSystemRoute
 }
 
@@ -58,6 +100,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/design-system': {
       id: '/design-system'
       path: '/design-system'
@@ -65,11 +114,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DesignSystemRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/my-issues': {
+      id: '/_app/my-issues'
+      path: '/my-issues'
+      fullPath: '/my-issues'
+      preLoaderRoute: typeof AppMyIssuesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/issues/': {
+      id: '/_app/issues/'
+      path: '/issues'
+      fullPath: '/issues/'
+      preLoaderRoute: typeof AppIssuesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/issues/$number': {
+      id: '/_app/issues/$number'
+      path: '/issues/$number'
+      fullPath: '/issues/$number'
+      preLoaderRoute: typeof AppIssuesNumberRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
+interface AppRouteChildren {
+  AppMyIssuesRoute: typeof AppMyIssuesRoute
+  AppIssuesNumberRoute: typeof AppIssuesNumberRoute
+  AppIssuesIndexRoute: typeof AppIssuesIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppMyIssuesRoute: AppMyIssuesRoute,
+  AppIssuesNumberRoute: AppIssuesNumberRoute,
+  AppIssuesIndexRoute: AppIssuesIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   DesignSystemRoute: DesignSystemRoute,
 }
 export const routeTree = rootRouteImport

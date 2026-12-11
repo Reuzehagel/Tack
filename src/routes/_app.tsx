@@ -1,0 +1,30 @@
+import { Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
+import Card from '@/design-system/components/card'
+import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
+import NewIssueDialog from '@/components/issues/new-issue-dialog'
+import AppSidebar from '@/components/shell/app-sidebar'
+
+export const Route = createFileRoute('/_app')({ component: AppLayout })
+
+function AppLayout() {
+  const navigate = useNavigate()
+  const [creating, setCreating] = useState(false)
+
+  useShortcut('c', () => setCreating(true), { description: 'Create issue' })
+  useKeySequences({
+    'g i': () => navigate({ to: '/issues' }),
+    'g m': () => navigate({ to: '/my-issues' }),
+    'g d': () => navigate({ to: '/design-system' }),
+  })
+
+  return (
+    <div className="flex h-dvh">
+      <AppSidebar onNewIssue={() => setCreating(true)} />
+      <Card padding="none" className="my-2 mr-2 flex min-w-0 flex-1 flex-col">
+        <Outlet />
+      </Card>
+      <NewIssueDialog open={creating} onOpenChange={setCreating} />
+    </div>
+  )
+}

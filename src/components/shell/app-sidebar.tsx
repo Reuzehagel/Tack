@@ -1,0 +1,108 @@
+import {
+  MagnifyingGlassIcon,
+  MoonIcon,
+  PencilSquareIcon,
+  PlusIcon,
+  QueueListIcon,
+  SunIcon,
+  SwatchIcon,
+  UserCircleIcon,
+} from '@heroicons/react/16/solid'
+import { Link, type LinkProps, useNavigate } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import Button from '@/design-system/components/button'
+import CommandPalette from '@/design-system/components/command-palette'
+import Kbd from '@/design-system/components/kbd'
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
+import { colorScheme } from '@/design-system/color-scheme'
+import { me, useIssues } from '@/data/issues'
+
+function NavItem({ to, icon, label, count }: { to: LinkProps['to']; icon: ReactNode; label: string; count?: number }) {
+  return (
+    <Link
+      to={to}
+      className="flex h-7 items-center gap-2 rounded-md px-2 text-base text-fg-muted transition-colors duration-100 ease-out hover:bg-hover hover:text-fg data-[status=active]:bg-selected data-[status=active]:text-fg [&_svg]:size-4"
+    >
+      {icon}
+      {label}
+      {count !== undefined && <span className="ml-auto text-sm text-fg-muted tabular-nums">{count}</span>}
+    </Link>
+  )
+}
+
+export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
+  const navigate = useNavigate()
+  const issues = useIssues()
+  const open = issues.filter((issue) => issue.status !== 'done' && issue.status !== 'canceled')
+  const mine = open.filter((issue) => issue.assigneeId === me.id)
+
+  const run = (action: string) => {
+    if (action === 'issues') navigate({ to: '/issues' })
+    if (action === 'my-issues') navigate({ to: '/my-issues' })
+    if (action === 'design-system') navigate({ to: '/design-system' })
+    if (action === 'create') onNewIssue()
+    if (action === 'light' || action === 'dark') colorScheme.set(action)
+  }
+
+  return (
+    <aside className="flex w-60 shrink-0 flex-col gap-4 px-3 py-3">
+      <div className="flex items-center gap-2 px-1">
+        <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">
+          T
+        </span>
+        <span className="flex-1 font-semibold">Tack</span>
+        <Tooltip shortcut="c">
+          <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New issue" onClick={onNewIssue} />}>
+            <PencilSquareIcon aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>
+            New issue
+            <TooltipShortcut />
+          </TooltipContent>
+        </Tooltip>
+      </div>
+
+      <CommandPalette
+        onAction={run}
+        trigger={
+          <Button className="w-full justify-start">
+            <MagnifyingGlassIcon aria-hidden="true" />
+            <span className="flex-1 text-left">Search</span>
+            <Kbd>⌘</Kbd>
+            <Kbd>K</Kbd>
+          </Button>
+        }
+        groups={[
+          {
+            label: 'Navigation',
+            items: [
+              { value: 'issues', label: 'Go to issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
+              { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
+              { value: 'design-system', label: 'Go to design system', icon: <SwatchIcon />, keys: ['G', 'D'] },
+            ],
+          },
+          {
+            label: 'Issues',
+            items: [{ value: 'create', label: 'Create issue', icon: <PlusIcon />, keys: ['C'] }],
+          },
+          {
+            label: 'Preferences',
+            items: [
+              { value: 'light', label: 'Switch to light theme', icon: <SunIcon /> },
+              { value: 'dark', label: 'Switch to dark theme', icon: <MoonIcon /> },
+            ],
+          },
+        ]}
+      />
+
+      <nav aria-label="Workspace" className="flex flex-col gap-0.5">
+        <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="Issues" count={open.length} />
+        <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
+      </nav>
+
+      <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
+        <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
+      </nav>
+    </aside>
+  )
+}

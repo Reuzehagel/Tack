@@ -14,7 +14,7 @@ import {
   UsersIcon,
   ViewColumnsIcon,
 } from '@heroicons/react/16/solid'
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
@@ -51,29 +51,9 @@ import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
+import StatusIcon from '@/components/issues/status-icon'
 
 export const Route = createFileRoute('/design-system')({ component: DesignSystem })
-
-// shortcut: status icons drawn here for the preview; move them to a composite when the issue list is built.
-function StatusIcon({ status }: { status: 'backlog' | 'todo' | 'in-progress' | 'done' }) {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle
-        cx="8"
-        cy="8"
-        r="6"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeDasharray={status === 'backlog' ? '2 2.2' : undefined}
-        fill={status === 'done' ? 'currentColor' : 'none'}
-      />
-      {status === 'in-progress' && <path d="M8 4a4 4 0 0 1 0 8z" fill="currentColor" />}
-      {status === 'done' && (
-        <path d="m5.5 8.2 1.7 1.7 3.3-3.6" stroke="var(--color-panel)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-    </svg>
-  )
-}
 
 const statuses = [
   { value: 'backlog', label: 'Backlog', icon: <StatusIcon status="backlog" /> },
@@ -125,7 +105,12 @@ function DesignSystem() {
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-10">
       <header className="flex items-center justify-between gap-4 px-2 pb-2">
-        <h1 className="text-xl font-semibold">Design system</h1>
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" render={<Link to="/issues" />}>
+            Back to Tack
+          </Button>
+          <h1 className="text-xl font-semibold">Design system</h1>
+        </div>
         <SegmentedControl
           aria-label="Color scheme"
           value={scheme}

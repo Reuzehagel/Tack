@@ -7,6 +7,12 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - `pnpm lint`: oxlint with the outtrue design-system and hygiene rules. A hook also lints every file you edit.
 - `pnpm build` / `pnpm deploy`
 
+## App
+
+- Routes: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts). Pages inside it live in `src/routes/_app/`. `/design-system` sits outside the shell.
+- Composites by surface: `src/components/issues` (list, row, status and priority icons, properties, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
+- Data: `src/data/issues.ts` is an in-memory store with `useIssues`, `useIssue`, `createIssue`, `updateIssue`. It resets on reload and gets replaced by the D1 API.
+
 ## Design system
 
 Read the `design-system` skill before building any UI.
@@ -56,6 +62,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 
 - provider: `DesignSystemProvider` wraps the app once. It applies the color scheme and renders toasts. `@/design-system/provider`
 - color-scheme: the light, dark or system choice. `useColorScheme()` reads it, `colorScheme.set()` changes it. `@/design-system/color-scheme`
+- shortcuts: `useShortcut("c", fn)` for one key, `useKeySequences({ "g i": fn })` for two-key sequences, `useShortcutHint` for the platform's key label. `@/design-system/shortcuts`
 - styles: class strings that popups, popup items and field triggers share. Use them only inside primitives. `@/design-system/styles`
 - cn: joins class names inside a primitive. `@/design-system/cn`
 - placed: the `Placed<T>` props type every primitive uses, with `className` as a plain string. `@/design-system/placed`

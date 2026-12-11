@@ -3,9 +3,11 @@ import {
   Select as SelectBase,
   SelectContent,
   SelectItem,
+  SelectItemIcon,
   SelectItemIndicator,
   SelectTrigger,
   SelectValue,
+  SelectValueIcon,
 } from '@ui-sdk/react/select'
 import type { ReactNode } from 'react'
 import { cn } from '../cn'
@@ -34,13 +36,14 @@ export default function Select({ label, items, value, defaultValue, onValueChang
       disabled={disabled}
     >
       <SelectTrigger aria-label={label} className={cn(fieldTrigger, 'data-placeholder:text-fg-muted', className)}>
+        <SelectValueIcon className="flex" />
         <SelectValue className="truncate" />
         <ChevronUpDownIcon aria-hidden="true" className="ml-auto" />
       </SelectTrigger>
       <SelectContent sideOffset={4} className={cn(popup, 'min-w-(--anchor-width) p-1')}>
         {items.map((item) => (
           <SelectItem key={item.value} value={item.value} className={popupItem}>
-            {item.icon}
+            {item.icon && <SelectItemIcon className="flex">{item.icon}</SelectItemIcon>}
             {item.label}
             <SelectItemIndicator className="ml-auto flex">
               <CheckIcon aria-hidden="true" />

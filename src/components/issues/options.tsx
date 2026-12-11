@@ -1,0 +1,40 @@
+import { UserCircleIcon } from '@heroicons/react/16/solid'
+import Avatar from '@/design-system/components/avatar'
+import { type Priority, type Status, people } from '@/data/issues'
+import PriorityIcon from './priority-icon'
+import StatusIcon from './status-icon'
+
+export const statusLabels: Record<Status, string> = {
+  backlog: 'Backlog',
+  todo: 'Todo',
+  'in-progress': 'In progress',
+  done: 'Done',
+  canceled: 'Canceled',
+}
+
+export const priorityLabels: Record<Priority, string> = {
+  none: 'No priority',
+  urgent: 'Urgent',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+}
+
+export const statusOptions = (['backlog', 'todo', 'in-progress', 'done', 'canceled'] as const).map((status) => ({
+  value: status,
+  label: statusLabels[status],
+  icon: <StatusIcon status={status} />,
+}))
+
+export const priorityOptions = (['none', 'urgent', 'high', 'medium', 'low'] as const).map((priority) => ({
+  value: priority,
+  label: priorityLabels[priority],
+  icon: <PriorityIcon priority={priority} />,
+}))
+
+export const UNASSIGNED = 'unassigned'
+
+export const assigneeOptions = [
+  { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon className="text-fg-subtle" /> },
+  ...people.map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} size="sm" /> })),
+]
