@@ -1,0 +1,102 @@
+import { MagnifyingGlassIcon } from '@heroicons/react/16/solid'
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandGroupLabel,
+  CommandInput,
+  CommandItem,
+  CommandItemIcon,
+  CommandList,
+} from '@ui-sdk/react/command'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
+import { type ReactElement, type ReactNode, useState } from 'react'
+import Kbd from './kbd'
+
+export type CommandPaletteItem = { value: string; label: string; icon?: ReactNode; keys?: string[] }
+export type CommandPaletteGroup = { label: string; items: CommandPaletteItem[] }
+
+export type CommandPaletteProps = {
+  trigger: ReactElement
+  groups: CommandPaletteGroup[]
+  onAction: (value: string) => void
+  shortcut?: string
+  placeholder?: string
+}
+
+// `keys` only shows the hint. Bind the keys themselves with registerShortcut.
+export default function CommandPalette({
+  trigger,
+  groups,
+  onAction,
+  shortcut = 'mod+k',
+  placeholder = 'Type a command or search…',
+}: CommandPaletteProps) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger shortcut={shortcut} render={trigger} />
+      <DialogContent className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99">
+        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <Command
+          onAction={(value) => {
+            setOpen(false)
+            onAction(String(value))
+          }}
+        >
+          <div className="flex h-12 items-center gap-2.5 px-4">
+            <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+            <CommandInput
+              aria-label="Search commands"
+              placeholder={placeholder}
+              className="min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-fg-muted"
+            />
+          </div>
+          <CommandEmpty className="px-4 pt-2 pb-6 text-center text-fg-muted not-data-empty:hidden">No results</CommandEmpty>
+          <CommandList className="max-h-96 overflow-y-auto px-2 pb-2">
+            {groups.map((group) => (
+              <CommandGroup key={group.label}>
+                <CommandGroupLabel className="px-2 pt-3 pb-1.5 text-sm text-fg-muted">{group.label}</CommandGroupLabel>
+                {group.items.map((item) => (
+                  <CommandItem
+                    key={item.value}
+                    value={item.value}
+                    className="flex h-9 cursor-default items-center gap-3 rounded-lg px-2 text-base select-none data-disabled:opacity-50 data-highlighted:bg-hover"
+                  >
+                    {item.icon && (
+                      <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>
+                    )}
+                    {item.label}
+                    {item.keys && (
+                      <span className="ml-auto flex gap-1">
+                        {item.keys.map((key, index) => (
+                          <Kbd key={`${key}-${index}`}>{key}</Kbd>
+                        ))}
+                      </span>
+                    )}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ))}
+          </CommandList>
+          <div className="flex h-10 items-center gap-4 border-t border-edge bg-panel px-4 text-sm text-fg-muted">
+            <span className="flex items-center gap-1.5">
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd>
+              Navigate
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>↵</Kbd>
+              Select
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>esc</Kbd>
+              Close
+            </span>
+          </div>
+        </Command>
+      </DialogContent>
+    </Dialog>
+  )
+}

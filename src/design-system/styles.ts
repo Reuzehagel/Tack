@@ -1,0 +1,16 @@
+// Classes shared by primitives that render the same surface, so menus, selects and pickers can't drift apart.
+// Padding stays with each primitive, since a menu and a search picker pad differently.
+
+// Menus and pickers open many times a day, so they appear instantly and animate only as they close.
+export const popup =
+  'origin-(--transform-origin) rounded-xl bg-raised text-base text-fg shadow-lg outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 motion-safe:data-ending-style:scale-96'
+
+// Popups opened now and then also grow in from their trigger.
+export const popupWithEnter =
+  'origin-(--transform-origin) rounded-xl bg-raised text-base text-fg shadow-lg outline-none transition-[opacity,scale] duration-250 ease-out data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-96 motion-safe:data-starting-style:scale-96'
+
+export const popupItem =
+  'flex h-7 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'
+
+export const fieldTrigger =
+  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'

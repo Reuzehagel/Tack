@@ -1,0 +1,35 @@
+import { Button as ButtonBase } from '@ui-sdk/react/button'
+import type { Placed } from '../placed'
+import { cn } from '../cn'
+
+const variants = {
+  primary: 'bg-accent text-fg-on-accent shadow-sm hover:bg-accent-hover',
+  secondary: 'bg-control text-fg shadow-sm hover:bg-control-hover aria-pressed:bg-selected',
+  ghost: 'text-fg-muted hover:bg-hover hover:text-fg aria-pressed:bg-selected aria-pressed:text-fg',
+  danger: 'bg-danger text-fg-on-accent shadow-sm hover:bg-danger-hover',
+}
+
+// An aria-label means the button holds only an icon, so it turns square.
+const sizes = {
+  sm: 'h-6 gap-1 px-2 text-sm [&_svg]:size-3.5 [&[aria-label]]:w-6 [&[aria-label]]:px-0',
+  md: 'h-7 gap-1.5 px-2.5 text-base [&_svg]:size-4 [&[aria-label]]:w-7 [&[aria-label]]:px-0',
+}
+
+export type ButtonProps = Placed<typeof ButtonBase> & {
+  variant?: keyof typeof variants
+  size?: keyof typeof sizes
+}
+
+export default function Button({ variant = 'secondary', size = 'md', className, ...props }: ButtonProps) {
+  return (
+    <ButtonBase
+      {...props}
+      className={cn(
+        'inline-flex shrink-0 cursor-default items-center justify-center rounded-lg font-medium whitespace-nowrap transition-[color,background-color,scale] duration-150 ease-out select-none not-data-disabled:active:scale-96 data-disabled:opacity-50 data-pending:cursor-wait [&_svg]:shrink-0',
+        variants[variant],
+        sizes[size],
+        className,
+      )}
+    />
+  )
+}

@@ -1,0 +1,138 @@
+/*
+ * Raw tokens: values only, no meaning. Radix Colors (MIT): each step holds its light and dark value,
+ * so step 1 is always the quietest background and step 12 the strongest text.
+ * Components never use these directly; they use the semantic variables in @theme below.
+ */
+:root {
+  color-scheme: light;
+
+  --white: #fff;
+
+  --gray-1: light-dark(#fcfcfc, #111111);
+  --gray-2: light-dark(#f9f9f9, #191919);
+  --gray-3: light-dark(#f0f0f0, #222222);
+  --gray-4: light-dark(#e8e8e8, #2a2a2a);
+  --gray-9: light-dark(#8d8d8d, #6e6e6e);
+  --gray-11: light-dark(#646464, #b4b4b4);
+  --gray-12: light-dark(#202020, #eeeeee);
+  --gray-a3: light-dark(#0000000f, #ffffff12);
+  --gray-a4: light-dark(#00000017, #ffffff1b);
+  --gray-a5: light-dark(#0000001f, #ffffff22);
+  --gray-a6: light-dark(#00000026, #ffffff2c);
+
+  --blue-3: light-dark(#e6f4fe, #0d2847);
+  --blue-9: #0090ff;
+  --blue-11: light-dark(#0d74ce, #70b8ff);
+  --blue-a3: light-dark(#008ff519, #0077ff3a);
+  /* Radix blue-9 is 3.3:1 against white text, so solid fills that carry text use a deeper blue (4.9:1 and 5.9:1). */
+  --blue-solid: #0d74ce;
+  --blue-solid-hover: #0b65b5;
+
+  --red-3: light-dark(#feebec, #3b1219);
+  --red-11: light-dark(#ce2c31, #ff9592);
+  --red-solid: #ce2c31;
+  --red-solid-hover: #b8252a;
+
+  --orange-3: light-dark(#ffefd6, #331e0b);
+  --orange-11: light-dark(#cc4e00, #ffa057);
+
+  --grass-3: light-dark(#e9f6e9, #1b2a1e);
+  --grass-11: light-dark(#2a7e3b, #71d083);
+
+  --hairline: light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.08));
+  --drop: light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.3));
+  --drop-strong: light-dark(oklch(0 0 0 / 0.1), oklch(0 0 0 / 0.4));
+  --drop-deep: light-dark(oklch(0 0 0 / 0.15), oklch(0 0 0 / 0.5));
+}
+
+/* Set by the color scheme preference on <html>. See color-scheme.tsx. */
+[data-color-scheme='light'] {
+  color-scheme: light;
+}
+[data-color-scheme='dark'] {
+  color-scheme: dark;
+}
+[data-color-scheme='system'] {
+  color-scheme: light dark;
+}
+
+/* Semantic variables: the only colors, fonts, sizes, radii and shadows Tailwind knows about. */
+@theme {
+  --color-*: initial;
+
+  /* Surfaces, from the back: canvas is the app shell, panel the main content and cards, raised the popups. */
+  --color-canvas: light-dark(oklch(0.973 0 0), var(--gray-1));
+  --color-panel: light-dark(var(--white), var(--gray-2));
+  --color-raised: light-dark(var(--white), var(--gray-3));
+  --color-control: light-dark(var(--white), var(--gray-3));
+  --color-control-hover: light-dark(var(--gray-2), var(--gray-4));
+  --color-sunken: var(--gray-a3);
+  --color-hover: var(--gray-a3);
+  --color-selected: var(--gray-a4);
+  --color-knob: var(--white);
+  --color-inverted: light-dark(#202020, #2a2a2a);
+  --color-overlay: light-dark(oklch(0 0 0 / 0.4), oklch(0 0 0 / 0.6));
+  --color-accent: var(--blue-solid);
+  --color-accent-hover: var(--blue-solid-hover);
+  --color-accent-subtle: var(--blue-a3);
+  --color-danger: var(--red-solid);
+  --color-danger-hover: var(--red-solid-hover);
+  --color-danger-subtle: var(--red-3);
+  --color-warning-subtle: var(--orange-3);
+  --color-success-subtle: var(--grass-3);
+
+  /* Text and icons */
+  --color-fg: var(--gray-12);
+  --color-fg-muted: var(--gray-11);
+  --color-fg-subtle: var(--gray-9);
+  --color-fg-accent: var(--blue-11);
+  --color-fg-danger: var(--red-11);
+  --color-fg-warning: var(--orange-11);
+  --color-fg-success: var(--grass-11);
+  --color-fg-on-accent: var(--white);
+  --color-fg-inverted: var(--white);
+  --color-fg-inverted-muted: oklch(1 0 0 / 0.6);
+
+  /* Lines */
+  --color-edge: var(--gray-a3);
+  --color-edge-strong: var(--gray-a6);
+  --color-ring: var(--blue-9);
+
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* CSS stand-in for a spring with no bounce: switch thumbs and the segmented control indicator. */
+  --ease-spring: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Compact scale: 13px body text. */
+  --text-*: initial;
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.75rem;
+  --text-sm--line-height: 1rem;
+  --text-base: 0.8125rem;
+  --text-base--line-height: 1.25rem;
+  --text-lg: 0.9375rem;
+  --text-lg--line-height: 1.375rem;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.5rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+
+  /* sm: badges, keys, checkboxes. md: items. lg: controls. xl: popups. 2xl: dialogs. 3xl: cards. */
+  --radius-*: initial;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+
+  /* Hairline ring plus a soft drop instead of borders. xs: outline only. sm: controls and cards. md: floating bars, toasts. lg: popups and dialogs. */
+  --shadow-*: initial;
+  --shadow-xs: 0 0 0 1px var(--hairline);
+  --shadow-sm: 0 0 0 0.5px var(--hairline), 0 1px 1px -1px var(--drop-strong), 0 1px 2px 0 var(--drop);
+  --shadow-md:
+    0 0 0 0.5px var(--hairline), 0 2px 3px -2px var(--drop), 0 3px 12px -4px var(--drop-strong),
+    0 4px 16px -8px var(--drop);
+  --shadow-lg: 0 0 0 0.5px var(--hairline), 0 8px 40px 0 var(--drop), 0 12px 32px -16px var(--drop-deep);
+}

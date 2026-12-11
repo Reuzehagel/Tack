@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/outtrue/configs/all.json",
+    "./node_modules/outtrue/configs/code-recommended.json"
+  ],
+  "plugins": ["react", "typescript", "oxc"],
+  "ignorePatterns": ["src/routeTree.gen.ts", ".claude/**"],
+  "settings": {
+    "design-system": {
+      "primitives": "src/design-system",
+      "theme": ["src/design-system/tokens.css"]
+    }
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "design-system/one-way-imports": [
+      "error",
+      { "layers": ["src/design-system", "src/components", "src/routes"] }
+    ],
+    "design-system/index-in-sync": ["error", { "index": "AGENTS.md" }],
+    "design-system/wrapped-libraries": ["error", { "libraries": ["@ui-sdk/react", "@ui-sdk/core"] }],
+    "design-system/complete-composition": [
+      "error",
+      {
+        "parts": {
+          "Menu": [["MenuTrigger", "MenuContextTrigger"], "MenuContent"],
+          "Dialog": ["DialogContent", "DialogTitle"],
+          "Tooltip": ["TooltipTrigger", "TooltipContent"],
+          "Popover": ["PopoverTrigger", "PopoverContent"]
+        }
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/routes/**", "src/design-system/components/toast.tsx"],
+      "rules": { "react/only-export-components": "off" }
+    }
+  ]
+}

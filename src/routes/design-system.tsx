@@ -1,0 +1,303 @@
+import {
+  Cog6ToothIcon,
+  DocumentDuplicateIcon,
+  EllipsisHorizontalIcon,
+  InboxIcon,
+  LinkIcon,
+  ListBulletIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+  SignalIcon,
+  Squares2X2Icon,
+  TrashIcon,
+  UserCircleIcon,
+  UsersIcon,
+  ViewColumnsIcon,
+} from '@heroicons/react/16/solid'
+import { createFileRoute } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import Avatar from '@/design-system/components/avatar'
+import Badge from '@/design-system/components/badge'
+import Button from '@/design-system/components/button'
+import Card from '@/design-system/components/card'
+import Checkbox from '@/design-system/components/checkbox'
+import Combobox from '@/design-system/components/combobox'
+import CommandPalette from '@/design-system/components/command-palette'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '@/design-system/components/dialog'
+import Input from '@/design-system/components/input'
+import Kbd from '@/design-system/components/kbd'
+import {
+  Menu,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@/design-system/components/menu'
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
+import { SegmentedControl, SegmentedControlItem } from '@/design-system/components/segmented-control'
+import Select from '@/design-system/components/select'
+import Separator from '@/design-system/components/separator'
+import Switch from '@/design-system/components/switch'
+import Textarea from '@/design-system/components/textarea'
+import { toast } from '@/design-system/components/toast'
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
+import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
+
+export const Route = createFileRoute('/design-system')({ component: DesignSystem })
+
+// shortcut: status icons drawn here for the preview; move them to a composite when the issue list is built.
+function StatusIcon({ status }: { status: 'backlog' | 'todo' | 'in-progress' | 'done' }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle
+        cx="8"
+        cy="8"
+        r="6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeDasharray={status === 'backlog' ? '2 2.2' : undefined}
+        fill={status === 'done' ? 'currentColor' : 'none'}
+      />
+      {status === 'in-progress' && <path d="M8 4a4 4 0 0 1 0 8z" fill="currentColor" />}
+      {status === 'done' && (
+        <path d="m5.5 8.2 1.7 1.7 3.3-3.6" stroke="var(--color-panel)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+    </svg>
+  )
+}
+
+const statuses = [
+  { value: 'backlog', label: 'Backlog', icon: <StatusIcon status="backlog" /> },
+  { value: 'todo', label: 'Todo', icon: <StatusIcon status="todo" /> },
+  { value: 'in-progress', label: 'In progress', icon: <StatusIcon status="in-progress" /> },
+  { value: 'done', label: 'Done', icon: <StatusIcon status="done" /> },
+]
+
+const people = ['Ada Lovelace', 'Grace Hopper', 'Alan Turing', 'Katherine Johnson', 'Linus Torvalds'].map((name) => ({
+  value: name.toLowerCase().replace(' ', '-'),
+  label: name,
+  icon: <Avatar name={name} size="sm" />,
+}))
+
+const commands = [
+  {
+    label: 'Navigation',
+    items: [
+      { value: 'inbox', label: 'Go to inbox', icon: <InboxIcon />, keys: ['G', 'I'] },
+      { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
+      { value: 'board', label: 'Go to board', icon: <ViewColumnsIcon />, keys: ['G', 'B'] },
+    ],
+  },
+  {
+    label: 'Issue',
+    items: [
+      { value: 'create', label: 'Create issue', icon: <PlusIcon />, keys: ['C'] },
+      { value: 'assign', label: 'Assign to…', icon: <UsersIcon />, keys: ['A'] },
+    ],
+  },
+  {
+    label: 'Settings',
+    items: [{ value: 'settings', label: 'Open settings', icon: <Cog6ToothIcon />, keys: ['G', 'S'] }],
+  },
+]
+
+function Tile({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <Card padding="lg" className={wide ? 'flex flex-col gap-4 sm:col-span-2' : 'flex flex-col gap-4'}>
+      <h2 className="text-sm font-medium text-fg-muted">{title}</h2>
+      <div className="flex flex-1 flex-wrap items-center gap-3">{children}</div>
+    </Card>
+  )
+}
+
+function DesignSystem() {
+  const scheme = useColorScheme()
+
+  return (
+    <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-10">
+      <header className="flex items-center justify-between gap-4 px-2 pb-2">
+        <h1 className="text-xl font-semibold">Design system</h1>
+        <SegmentedControl
+          aria-label="Color scheme"
+          value={scheme}
+          onValueChange={(value) => colorScheme.set(value as 'light' | 'dark' | 'system')}
+        >
+          <SegmentedControlItem value="light">Light</SegmentedControlItem>
+          <SegmentedControlItem value="dark">Dark</SegmentedControlItem>
+          <SegmentedControlItem value="system">System</SegmentedControlItem>
+        </SegmentedControl>
+      </header>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Tile title="Button" wide>
+          <Button variant="primary">
+            <PlusIcon aria-hidden="true" />
+            <span>New issue</span>
+          </Button>
+          <Button>Secondary</Button>
+          <Button variant="ghost">Ghost</Button>
+          <Button variant="danger">Delete</Button>
+          <Button disabled>Disabled</Button>
+          <Button size="sm">Small</Button>
+          <Button variant="ghost" aria-label="More actions">
+            <EllipsisHorizontalIcon aria-hidden="true" />
+          </Button>
+          <Button onClick={() => new Promise((resolve) => setTimeout(resolve, 1500))} pendingAnnouncement="Saving">
+            Save (pending)
+          </Button>
+        </Tile>
+
+        <Tile title="Command palette">
+          <CommandPalette
+            groups={commands}
+            onAction={(value) => toast(`Ran “${value}”`)}
+            trigger={
+              <Button>
+                <MagnifyingGlassIcon aria-hidden="true" />
+                <span>Search</span>
+                <Kbd>⌘</Kbd>
+                <Kbd>K</Kbd>
+              </Button>
+            }
+          />
+        </Tile>
+
+        <Tile title="Switch and Checkbox">
+          <Switch aria-label="Notifications" defaultChecked />
+          <Switch aria-label="Weekly digest" />
+          <Checkbox aria-label="Select TCK-11" />
+          <Checkbox aria-label="Select TCK-12" defaultChecked />
+          <Checkbox aria-label="Select all" checked="indeterminate" />
+        </Tile>
+
+        <Tile title="Select and Combobox">
+          <Select label="Status" items={statuses} defaultValue="todo" className="w-40" />
+          <Combobox label="Assignee" items={people} placeholder="Assign" className="w-48" />
+        </Tile>
+
+        <Tile title="Segmented control">
+          <SegmentedControl aria-label="Layout" defaultValue="list">
+            <SegmentedControlItem value="list">
+              <ListBulletIcon aria-hidden="true" />
+              List
+            </SegmentedControlItem>
+            <SegmentedControlItem value="board">
+              <Squares2X2Icon aria-hidden="true" />
+              Board
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </Tile>
+
+        <Tile title="Badge">
+          <Badge>Backlog</Badge>
+          <Badge tone="accent">In progress</Badge>
+          <Badge tone="success">Done</Badge>
+          <Badge tone="warning">
+            <SignalIcon aria-hidden="true" />
+            High
+          </Badge>
+          <Badge tone="danger">Urgent</Badge>
+        </Tile>
+
+        <Tile title="Avatar, Kbd and Separator">
+          <Avatar name="Ada Lovelace" />
+          <Avatar name="Grace Hopper" size="sm" />
+          <Separator orientation="vertical" className="h-5" />
+          <span className="flex items-center gap-1 text-fg-muted">
+            <Kbd>G</Kbd>
+            <Kbd>I</Kbd>
+            to go to inbox
+          </span>
+        </Tile>
+
+        <Tile title="Input and Textarea" wide>
+          <Input placeholder="Issue title" aria-label="Issue title" className="w-64" />
+          <Input placeholder="Invalid" aria-label="Invalid example" aria-invalid="true" className="w-64" />
+          <Textarea placeholder="Add description…" aria-label="Description" className="w-full" />
+        </Tile>
+
+        <Tile title="Menu, Popover and Tooltip" wide>
+          <Menu>
+            <MenuTrigger render={<Button />}>Actions</MenuTrigger>
+            <MenuContent>
+              <MenuGroup>
+                <MenuGroupLabel>Issue</MenuGroupLabel>
+                <MenuItem value="status">
+                  <StatusIcon status="backlog" />
+                  Change status
+                </MenuItem>
+                <MenuItem value="copy-link" shortcut="mod+shift+c">
+                  <LinkIcon aria-hidden="true" />
+                  Copy link
+                </MenuItem>
+                <MenuItem value="duplicate">
+                  <DocumentDuplicateIcon aria-hidden="true" />
+                  Duplicate
+                </MenuItem>
+              </MenuGroup>
+              <MenuSeparator />
+              <MenuItem value="delete">
+                <TrashIcon aria-hidden="true" />
+                Delete
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+
+          <Popover>
+            <PopoverTrigger render={<Button />}>Details</PopoverTrigger>
+            <PopoverContent className="flex flex-col gap-1">
+              <PopoverTitle>TCK-12</PopoverTitle>
+              <PopoverDescription>Created by Ada Lovelace two days ago.</PopoverDescription>
+            </PopoverContent>
+          </Popover>
+
+          <Tooltip shortcut="c">
+            <TooltipTrigger render={<Button variant="ghost" aria-label="Create issue" />}>
+              <PlusIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>
+              Create issue
+              <TooltipShortcut />
+            </TooltipContent>
+          </Tooltip>
+        </Tile>
+
+        <Tile title="Dialog and Toast" wide>
+          <Dialog>
+            <DialogTrigger render={<Button variant="danger" />}>Delete issue</DialogTrigger>
+            <DialogContent size="sm" className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <DialogTitle>Delete TCK-12?</DialogTitle>
+                <DialogDescription>The issue and its comments are deleted for everyone.</DialogDescription>
+              </div>
+              <div className="flex justify-end gap-2">
+                <DialogClose render={<Button />}>Cancel</DialogClose>
+                <DialogClose render={<Button variant="danger" />}>Delete</DialogClose>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          <Button
+            onClick={() =>
+              toast('Issue created', {
+                description: 'TCK-13 · Fix login redirect',
+                action: { label: 'Undo', onAction: () => toast('Creation undone') },
+              })
+            }
+          >
+            Show toast
+          </Button>
+        </Tile>
+      </div>
+    </main>
+  )
+}

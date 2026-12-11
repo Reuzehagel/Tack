@@ -1,0 +1,15 @@
+@import '@ui-sdk/core/layer.css';
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import './design-system/tokens.css';
+@import './design-system/components/toast.css';
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-base text-fg antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}

@@ -1,0 +1,53 @@
+import { CheckIcon, ChevronUpDownIcon } from '@heroicons/react/16/solid'
+import {
+  Select as SelectBase,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import type { ReactNode } from 'react'
+import { cn } from '../cn'
+import { fieldTrigger, popup, popupItem } from '../styles'
+
+export type SelectOption = { value: string; label: string; icon?: ReactNode }
+
+export type SelectProps = {
+  label: string
+  items: SelectOption[]
+  value?: string
+  defaultValue?: string
+  onValueChange?: (value: string) => void
+  placeholder?: string
+  disabled?: boolean
+  className?: string
+}
+
+export default function Select({ label, items, value, defaultValue, onValueChange, placeholder, disabled, className }: SelectProps) {
+  return (
+    <SelectBase
+      value={value}
+      defaultValue={defaultValue}
+      onValueChange={(next) => onValueChange?.(next as string)}
+      placeholder={placeholder}
+      disabled={disabled}
+    >
+      <SelectTrigger aria-label={label} className={cn(fieldTrigger, 'data-placeholder:text-fg-muted', className)}>
+        <SelectValue className="truncate" />
+        <ChevronUpDownIcon aria-hidden="true" className="ml-auto" />
+      </SelectTrigger>
+      <SelectContent sideOffset={4} className={cn(popup, 'min-w-(--anchor-width) p-1')}>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value} className={popupItem}>
+            {item.icon}
+            {item.label}
+            <SelectItemIndicator className="ml-auto flex">
+              <CheckIcon aria-hidden="true" />
+            </SelectItemIndicator>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </SelectBase>
+  )
+}

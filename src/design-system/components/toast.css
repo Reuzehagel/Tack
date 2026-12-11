@@ -1,0 +1,60 @@
+/* Stack layout from ui-sdk's toast docs: the region sizes to the front toast and the rest peek out behind it. */
+[data-slot='toast-region'] {
+  position: fixed;
+  right: --spacing(4);
+  bottom: --spacing(4);
+  z-index: 50;
+  width: --spacing(90);
+  height: var(--toast-front-height);
+}
+
+[data-slot='toast-region'][data-expanded] {
+  height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * --spacing(2));
+}
+
+[data-slot='toast'] {
+  --y: calc(var(--toast-index) * --spacing(-2));
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: calc(100 - var(--toast-index));
+  overflow: hidden;
+  height: var(--toast-height);
+  translate: var(--toast-swipe-x, 0px) calc(var(--y) + var(--toast-swipe-y, 0px));
+  scale: calc(1 - var(--toast-index) * 0.05);
+  transition-property: translate, scale, opacity, height;
+  transition-duration: 400ms;
+  user-select: none;
+}
+
+[data-slot='toast']:not([data-front], [data-expanded]) {
+  height: var(--toast-front-height);
+}
+
+[data-slot='toast'][data-expanded] {
+  --y: calc(-1 * (var(--toast-offset) + var(--toast-index) * --spacing(2)));
+  scale: 1;
+}
+
+[data-slot='toast'][data-starting-style] {
+  transition: none;
+}
+
+[data-slot='toast'][data-starting-style][data-front] {
+  --y: 100%;
+}
+
+[data-slot='toast']:is([data-starting-style]:not([data-front]), [data-ending-style]) {
+  opacity: 0;
+}
+
+[data-slot='toast'][data-ending-style] {
+  transition-duration: 150ms;
+}
+
+/* Reduced motion keeps the fade and drops the slide and the stack's scale. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='toast'] {
+    transition-property: opacity, height;
+  }
+}

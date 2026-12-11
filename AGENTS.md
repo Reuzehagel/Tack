@@ -1,0 +1,66 @@
+# Tack
+
+A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, served by a Cloudflare Worker (`worker/index.ts`, configured in `cloudflare.config.ts`). Use the `cf` CLI, not Wrangler. Package manager: pnpm.
+
+- `pnpm dev`: dev server with the Worker (`cf dev`)
+- `pnpm typecheck`: regenerates Worker types, then `tsc -b`
+- `pnpm lint`: oxlint with the outtrue design-system and hygiene rules. A hook also lints every file you edit.
+- `pnpm build` / `pnpm deploy`
+
+## Design system
+
+Read the `design-system` skill before building any UI.
+Primitives live in `src/design-system/components`. Composites live in `src/components/<surface>`. Pages live in `src/routes`.
+Check the index below before building or choosing a component. Never decide one doesn't exist from memory.
+
+- Imports go down only: routes → composites → primitives.
+- `className` on a primitive is for placement only. A new look is a prop or a variant in the component file.
+- No Tailwind palette classes or raw colors. Use a semantic color from `src/design-system/tokens.css`.
+- No arbitrary lengths. Use the spacing scale, 200px is `w-50`.
+- `@ui-sdk/*` is imported only inside `src/design-system`.
+
+Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/solid'`. Pass them as children with `aria-hidden="true"`; the parent primitive sizes them.
+
+### Actions
+
+- Button: runs an action; `render={<Link />}` to navigate. `variant` primary, secondary, ghost, danger; `size` sm, md. An `aria-label` with only an icon inside makes it a square icon button. `@/design-system/components/button`
+- Menu: a list of actions from a trigger or a right-click. Parts: `Menu`, `MenuTrigger` or `MenuContextTrigger`, `MenuContent`, `MenuItem`, `MenuGroup`, `MenuGroupLabel`, `MenuSeparator`. Use Dialog for anything that needs typing or confirming, CommandPalette for app-wide search. `@/design-system/components/menu`
+- CommandPalette: the ⌘K search over every action, in groups with icons and key hints. Props: `trigger`, `groups`, `onAction`. Use Menu for actions on one thing. `@/design-system/components/command-palette`
+
+### Overlays
+
+- Dialog: a modal for focused work or a confirmation. Parts: `Dialog`, `DialogTrigger`, `DialogContent` (`size` sm, md, lg), `DialogTitle`, `DialogDescription`, `DialogClose`. Use Menu for a quick choice of actions. `@/design-system/components/dialog`
+- Popover: a small non-modal panel anchored to a trigger, for details or a short form. Parts: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverTitle`, `PopoverDescription`, `PopoverClose`. Use Tooltip for plain text, Menu for a list of actions. `@/design-system/components/popover`
+- Tooltip: a short plain-text hint on hover or focus, with an optional shortcut. Parts: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipShortcut`. Nothing interactive inside: use a Popover for that. `@/design-system/components/tooltip`
+- Toast: a brief message after an action, with an optional undo. Call `toast(title, { description, action })`; the provider renders them. `@/design-system/components/toast`
+
+### Forms
+
+- Input: one line of text. Use Textarea for more than one line. `@/design-system/components/input`
+- Textarea: multi-line text that grows with its content. Use Input for one line. `@/design-system/components/textarea`
+- Select: picks one option from a short fixed list. Props: `label`, `items` of `{ value, label, icon? }`, `value` or `defaultValue`, `onValueChange`. Use Combobox once the list needs search. `@/design-system/components/select`
+- Combobox: picks one option from a long list, with search inside the popup, like an assignee or label picker. Same props as Select plus `emptyText`. Use Select for a short fixed list. `@/design-system/components/combobox`
+- SegmentedControl: picks one of two to five views or modes, all visible at once. Parts: `SegmentedControl`, `SegmentedControlItem`. Use Select for more options. `@/design-system/components/segmented-control`
+- Switch: turns a setting on or off right away. Use Checkbox for picking items or a choice saved with a form. `@/design-system/components/switch`
+- Checkbox: picks items in a list, or a yes or no in a form; `checked="indeterminate"` for a partial selection. Use Switch for a setting that applies at once. `@/design-system/components/checkbox`
+
+### Display
+
+- Card: a white surface that groups content on the canvas. `padding` none, md, lg. `@/design-system/components/card`
+- Separator: a hairline between groups; `orientation="vertical"` in a row. `@/design-system/components/separator`
+- Badge: a short label for status, priority or a tag. `tone` neutral, accent, danger, warning, success. Not clickable: use Button for that. `@/design-system/components/badge`
+- Avatar: a person's picture, or their initials when there's none. `size` sm, md. `@/design-system/components/avatar`
+- Kbd: one key of a keyboard shortcut. `@/design-system/components/kbd`
+
+### Foundations
+
+- provider: `DesignSystemProvider` wraps the app once. It applies the color scheme and renders toasts. `@/design-system/provider`
+- color-scheme: the light, dark or system choice. `useColorScheme()` reads it, `colorScheme.set()` changes it. `@/design-system/color-scheme`
+- styles: class strings that popups, popup items and field triggers share. Use them only inside primitives. `@/design-system/styles`
+- cn: joins class names inside a primitive. `@/design-system/cn`
+- placed: the `Placed<T>` props type every primitive uses, with `className` as a plain string. `@/design-system/placed`
+
+## Checking your work
+
+- After a visual change, open the page on the dev server and look at it at 390 and 1280 wide, in light and dark.
+- Report what you saw running and what you didn't as two separate things. Anything you didn't look at is "unverified".

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tack</title>
+    <script>
+      // Applies the saved color scheme before first paint; keep the key in step with src/design-system/color-scheme.ts.
+      try {
+        var scheme = localStorage.getItem('tack-color-scheme')
+        if (scheme === 'dark' || scheme === 'light' || scheme === 'system')
+          document.documentElement.setAttribute('data-color-scheme', scheme)
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
