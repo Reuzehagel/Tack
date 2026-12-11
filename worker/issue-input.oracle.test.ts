@@ -1,8 +1,9 @@
 /*
-This oracle owns the Worker's promise about issue request bodies: every body that
-`POST /api/issues` or `PATCH /api/issues/:number` receives is either turned into
-the columns the database stores, or refused with a message naming the field. It
-owns `worker/issue-input.ts#parseNewIssue` and `worker/issue-input.ts#parseIssuePatch`.
+This oracle owns the Worker's promise about issue and label request bodies: every
+body that `POST /api/issues`, `PATCH /api/issues/:number` or `POST /api/labels`
+receives is either turned into what the database stores, or refused with a
+message naming the field. It owns `parseNewIssue`, `parseIssuePatch` and
+`parseNewLabel` in `worker/issue-input.ts`.
 
 ```ts
 parseNewIssue({ title: '  Fix it  ', status: 'todo', priority: 'high' })
@@ -16,6 +17,8 @@ parseIssuePatch({ number: 99 }) // → refused: Nothing to update
 parseIssuePatch({ title: ' ' + 'x'.repeat(200) }) // → ok: the limit is on the stored, trimmed title
 parseIssuePatch({ title: '😀'.repeat(200) }) // → ok: an emoji is one character
 parseIssuePatch({ title: '\u200B' }) // → refused: nothing to see
+parseNewLabel({ name: ' Docs ' }) // → ok, { name: 'Docs', color: undefined }: the Worker picks the color
+parseNewLabel({ name: 'Docs', color: null }) // → refused: color must be one of red, orange, green, blue, purple, gray
 ```
 
 Nick (GitHub Reuzehagel) decided five questions on 2026-12-11: the 200 limit is
@@ -42,6 +45,15 @@ is present must be valid"), its error messages, the CHECKs in
 validates every body"). A refused body owes the message of one of its invalid
 fields; which one is not stated, so any of them is allowed.
 
+For every JSON body, `parseNewLabel` accepts exactly a plain object whose name
+has something to see and at most 40 characters once trimmed, and whose color
+is absent or one of the six in the `labels.color` CHECK; it returns the trimmed
+name and the color as sent. Every name it accepts, a patch's `labels` keeps
+unchanged, because the issue properties create a label and then set it on the
+issue. Nick decided two more questions on 2026-12-11: a label name is trimmed
+with JavaScript's trim, so an invisible character at an end stays, and a null
+color is refused, not read as absent.
+
 The model reads the history's fields, never the parsed object, and predicts the
 set of allowed outcomes. The driver builds the request text the way a client
 would, parses it with `JSON.parse` as `request.json()` does (text that is not
@@ -56,7 +68,7 @@ keys are not generated.
 */
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, violation, type Observation, type Verdict } from '@tanstack/oracles'
-import { parseIssuePatch, parseNewIssue } from './issue-input'
+import { parseIssuePatch, parseNewIssue, parseNewLabel } from './issue-input'
 
 type Json = string | number | boolean | null | Array<string | number>
 // undefined: the key is absent from the body
@@ -269,7 +281,7 @@ function driver(call: 'new' | 'patch') {
 
 // The check: the observed result is one of the allowed outcomes.
 function check(law: string) {
-  return (_history: History, observations: ReadonlyArray<Observation>, expected: Expected): Verdict => {
+  return (_history: unknown, observations: ReadonlyArray<Observation>, expected: Expected): Verdict => {
     const result = observations.find((observation) => observation.checkpoint === 'result')?.value
     if (expected.allowed.length === 1) return differs('result', law, result, expected.allowed[0]) ?? pass
     return expected.allowed.some((outcome) => differs('result', law, result, outcome) === undefined)
@@ -495,5 +507,157 @@ oracleProperty({
       history: { constructed: 'only an unknown field' },
       corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })),
     },
+  ],
+})
+
+// New labels. A body with a name and a color, or anything else; the names are the label edge strings above.
+type LabelHistory = { kind: 'object'; name: Slot; color: Slot; extra: string | undefined } | OtherBody
+// From migrations/0001_issues.sql's CHECK on labels.color, not from production.
+const LABEL_COLORS = ['red', 'orange', 'green', 'blue', 'purple', 'gray']
+const LABEL_ERR = { name: 'name must be 1 to 40 characters', color: `color must be one of ${LABEL_COLORS.join(', ')}` }
+const labelNames = ['Docs', ' Docs ', 'Bug', '', ' ', '​', ' ​ ', 'ㅤ', 'Docs​', '\u0085Docs', '\ud800', 'x'.repeat(40), ` ${'x'.repeat(40)} `, 'x'.repeat(41), '😀'.repeat(40), '😀'.repeat(41)]
+const labelArbitrary = fc.oneof(
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('object' as const),
+      name: fc.option(fc.oneof({ arbitrary: fc.constantFrom<Json>(...labelNames), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 4 }), weight: 1 }, { arbitrary: fc.constantFrom<Json>(42, null, ['Docs']), weight: 1 }), { nil: undefined, freq: 8 }),
+      color: fc.option(fc.oneof(fc.constantFrom<Json>(...LABEL_COLORS), fc.constantFrom<Json>('pink', 'Red', '', null, 3)), { nil: undefined, freq: 2 }),
+      extra: fc.option(fc.constantFrom('id', '__proto__', 'toString'), { nil: undefined }),
+    }),
+    weight: 6,
+  },
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('other' as const),
+      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), { nil: undefined }),
+    }),
+    weight: 1,
+  },
+) as fc.Arbitrary<LabelHistory>
+
+function labelText(history: LabelHistory): string | undefined {
+  if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
+  const entries = (['name', 'color'] as const).filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
+  return `{${entries.join(',')}}`
+}
+
+// The label rules: a name of 1 to 40 visible characters, trimmed with JS trim (Nick's decision); a color absent or known
+// (null is not absent: Nick's decision). Both invalid: either message.
+function labelModel(history: LabelHistory): Expected & { name?: string } {
+  if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }] }
+  const { name, color } = history
+  const nameOk = typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40
+  const colorOk = color === undefined || (typeof color === 'string' && LABEL_COLORS.includes(color))
+  if (nameOk && colorOk) return { allowed: [{ ok: true, value: { name: name.trim(), color } }], name: name.trim() }
+  return { allowed: [...(nameOk ? [] : [{ ok: false as const, error: LABEL_ERR.name }]), ...(colorOk ? [] : [{ ok: false as const, error: LABEL_ERR.color }])] }
+}
+function labelReached(history: LabelHistory, expected: Expected): string[] {
+  if (history.kind === 'other') return ['not-an-object']
+  const accepted = expected.allowed.some((outcome) => outcome.ok)
+  const states = [accepted ? 'accepted' : 'field-invalid']
+  if (accepted && history.color === undefined) states.push('no-color')
+  if (accepted && typeof history.name === 'string' && history.name !== history.name.trim()) states.push('trimmed')
+  return states
+}
+
+function labelDriver(history: LabelHistory, observe: (checkpoint: string, value: unknown) => void) {
+  const text = labelText(history)
+  try {
+    observe('result', parseNewLabel(text === undefined ? undefined : JSON.parse(text)))
+  } catch (error) {
+    observe('result', { threw: String(error) })
+  }
+}
+
+const label = (name: Slot, color: Slot = undefined): LabelHistory => ({ kind: 'object', name, color, extra: undefined })
+
+const LABEL_LAW = 'new label body'
+oracleProperty({
+  id: 'issue-input/new-label',
+  owns: ['worker/issue-input.ts#parseNewLabel'],
+  law: {
+    statement:
+      'For every JSON body, parseNewLabel accepts exactly a plain object whose name is a string with something to see and at most 40 code points once trimmed, and whose color is absent or one of red, orange, green, blue, purple, gray; it returns the trimmed name and the color as sent, ignores other fields, refuses the rest with the message of one invalid part, and never throws.',
+    authority:
+      "worker/issue-input.test.ts 'a new label needs a name; its color is optional but must be known'; worker/issue-input.ts error messages; the labels.color CHECK in migrations/0001_issues.sql; docs/data.md ('a new label takes the least-used color unless one is given', 'limits count characters as people do'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the name is trimmed with JavaScript's trim, so invisible characters at its ends stay; a null color is refused, not read as absent",
+    limits: 'Which invalid part a refusal names is open. Whether a name is already taken (COLLATE NOCASE) is checked by the Worker. Lone surrogates count as visible and as one character. color: undefined is compared as a value, not as a missing key.',
+  },
+  histories: {
+    arbitrary: labelArbitrary,
+    runs: 300,
+    fixedSeeds: [20261211],
+    states: ['accepted', 'trimmed', 'no-color', 'field-invalid', 'not-an-object'],
+    constructed: [
+      { name: 'padded name, no color', enters: ['accepted', 'trimmed', 'no-color'], build: () => label(' Docs ') },
+      { name: 'forty emoji', enters: ['accepted', 'no-color'], build: () => label('😀'.repeat(40)) },
+      { name: 'padded to one over the limit', enters: ['accepted', 'trimmed', 'no-color'], build: () => label(` ${'x'.repeat(40)} `) },
+      { name: 'gray', enters: ['accepted'], build: () => label('Bug', 'gray') },
+      { name: 'invisible character kept at the end', enters: ['accepted', 'no-color'], build: () => label('Docs​') },
+      { name: 'forty-one emoji', enters: ['field-invalid'], build: () => label('😀'.repeat(41)) },
+      { name: 'an invisible name', enters: ['field-invalid'], build: () => label(' ​ ') },
+      { name: 'an unknown color', enters: ['field-invalid'], build: () => label('Docs', 'pink') },
+      { name: 'a null color', enters: ['field-invalid'], build: () => label('Docs', null) },
+      { name: 'a capitalized color', enters: ['field-invalid'], build: () => label('Docs', 'Red') },
+      { name: 'a name that is a number and a bad color', enters: ['field-invalid'], build: () => label(42, 'pink') },
+      { name: 'an array body', enters: ['not-an-object'], build: (): LabelHistory => ({ kind: 'other', value: ['x'] }) },
+    ],
+  },
+  model: labelModel,
+  reached: (history, _trace, expected) => labelReached(history, expected),
+  driver: labelDriver,
+  check: check(LABEL_LAW),
+  calibrations: [
+    { name: 'name stored untrimmed', law: LABEL_LAW, history: { constructed: 'padded name, no color' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Docs ', color: undefined } })) },
+    { name: 'null color read as absent', law: LABEL_LAW, history: { constructed: 'a null color' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Docs', color: null } })) },
+    { name: 'limit counted in UTF-16 units', law: LABEL_LAW, history: { constructed: 'forty emoji' }, corrupt: (trace) => withResult(trace, () => ({ ok: false, error: LABEL_ERR.name })) },
+  ],
+})
+
+// A label made in an issue's properties is set on the issue next (issue-properties.tsx), so a patch must keep the name.
+const ROUND_TRIP_LAW = 'a new label fits on an issue'
+oracleProperty({
+  id: 'issue-input/new-label-on-issue',
+  owns: ['worker/issue-input.ts#parseNewLabel', 'worker/issue-input.ts#parseIssuePatch'],
+  law: {
+    statement: 'For every body parseNewLabel accepts, parseIssuePatch({ labels: [name] }) accepts the returned name and keeps it unchanged.',
+    authority: "src/components/issues/issue-properties.tsx (creates the label, then sets the issue's labels to [...issue.labels, label.name]); the issue patch body law",
+    limits: 'Only one new name is set at a time, as the client does; the patch law covers lists of names.',
+  },
+  histories: {
+    arbitrary: labelArbitrary,
+    runs: 300,
+    fixedSeeds: [20261211],
+    states: ['set-on-issue'],
+    measured: ['not-created'],
+    constructed: [
+      { name: 'padded name', enters: ['set-on-issue'], build: () => label(' Docs ') },
+      { name: 'forty emoji', enters: ['set-on-issue'], build: () => label('😀'.repeat(40)) },
+      { name: 'invisible character at the end', enters: ['set-on-issue'], build: () => label('Docs​') },
+    ],
+  },
+  model: (history) => {
+    const { name } = labelModel(history)
+    return { allowed: name === undefined ? [] : [{ ok: true, value: { labels: [name] } }] }
+  },
+  reached: (_history, _trace, expected) => [expected.allowed.length > 0 ? 'set-on-issue' : 'not-created'],
+  driver: (history, observe) => {
+    const text = labelText(history)
+    const created = parseNewLabel(text === undefined ? undefined : JSON.parse(text))
+    if (!created.ok) return
+    try {
+      observe('result', parseIssuePatch(JSON.parse(JSON.stringify({ labels: [created.value.name] }))))
+    } catch (error) {
+      observe('result', { threw: String(error) })
+    }
+  },
+  check: (_history, observations, expected) => {
+    const result = observations.find((observation) => observation.checkpoint === 'result')
+    if (expected.allowed.length === 0) return result === undefined ? pass : violation('result', 'a refused label was set on an issue', ROUND_TRIP_LAW, { actual: result.value, expected: "no patch" })
+    return differs('result', ROUND_TRIP_LAW, result?.value, expected.allowed[0]) ?? pass
+  },
+  calibrations: [
+    { name: 'patch trims the end again', law: ROUND_TRIP_LAW, history: { constructed: 'invisible character at the end' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { labels: ['Docs'] } })) },
+    { name: 'patch refuses the name', law: ROUND_TRIP_LAW, history: { constructed: 'forty emoji' }, corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.labels })) },
   ],
 })

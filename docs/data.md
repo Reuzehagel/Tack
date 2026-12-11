@@ -13,7 +13,7 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 - `POST /api/issues/:number/comments/:id/reactions`: toggles your emoji on any comment (`comment_reactions`). The picker's emoji and names are in `src/components/issues/emoji.ts`.
 - `GET /api/inbox` lists your notifications; `PATCH /api/inbox` marks issues read or unread.
 
-`worker/issue-input.ts` validates every issue body (`worker/text.ts`: limits count characters as people do, so an emoji is one, and a title needs something visible); `worker/issue-input.oracle.test.ts` holds it to that.
+`worker/issue-input.ts` validates every issue, label, comment and reaction body (`worker/text.ts`: limits count characters as people do, so an emoji is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list). `worker/issue-input.oracle.test.ts`, `worker/comment-input.oracle.test.ts` and `worker/inbox.oracle.test.ts` hold the parsers to that.
 
 ## Activity
 

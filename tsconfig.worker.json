@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
-    "target": "es2023",
+    "target": "es2024",
     "lib": [
-      "ES2023"
+      "ES2024"
     ],
     "module": "esnext",
     "moduleResolution": "bundler",

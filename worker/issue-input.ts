@@ -53,13 +53,11 @@ export function parseNewComment(body: unknown): Parsed<{ body: string; parentId:
   return { ok: true, value: { body: parsed.value, parentId } }
 }
 
-// A reaction is one emoji: pictographs, with the joiners, skin tones and variation selectors that build one,
-// at most 16 characters (the longest family and flag sequences fit).
+// A reaction is one emoji on Unicode's list of recommended emoji, as the runtime knows it: a keycap or a flag is one,
+// two emoji or a loose skin tone are not. The emoji text is part of comment_reactions' key, so ❤ and ❤️ would split.
 export function parseReaction(body: unknown): Parsed<string> {
   const emoji = typeof body === 'object' && body !== null && 'emoji' in body && typeof body.emoji === 'string' ? body.emoji : ''
-  const isEmoji =
-    /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(emoji) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)
-  if (!isEmoji || length(emoji) > 16) return { ok: false, error: 'emoji must be one emoji' }
+  if (!/^\p{RGI_Emoji}$/v.test(emoji)) return { ok: false, error: 'emoji must be one emoji' }
   return { ok: true, value: emoji }
 }
 
