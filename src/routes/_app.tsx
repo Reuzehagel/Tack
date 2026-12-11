@@ -1,4 +1,5 @@
-import { Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Outlet, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { hasSession } from '@/data/session'
 import { useState } from 'react'
 import Card from '@/design-system/components/card'
 import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
@@ -6,7 +7,12 @@ import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-
 import NewIssueDialog from '@/components/issues/new-issue-dialog'
 import AppSidebar from '@/components/shell/app-sidebar'
 
-export const Route = createFileRoute('/_app')({ component: AppLayout })
+export const Route = createFileRoute('/_app')({
+  beforeLoad: async () => {
+    if (!(await hasSession())) throw redirect({ to: '/login' })
+  },
+  component: AppLayout,
+})
 
 function AppLayout() {
   const navigate = useNavigate()

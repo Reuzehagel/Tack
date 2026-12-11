@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, people, statusOrder, useIssuesStatus } from '@/data/issues'
+import { type Issue, type Person, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
 import { type ViewOptions, setView, toggleIn, useView } from '@/data/view'
 import IssueRow from './issue-row'
 import { ordered, priorityOrder, visible } from './list-view'
@@ -14,7 +14,7 @@ import StatusIcon from './status-icon'
 
 type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults }
 
-function groups(issues: Issue[], grouping: ViewOptions['grouping']): Group[] {
+function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[]): Group[] {
   if (grouping === 'status') {
     return statusOrder.map((status) => ({
       id: `status:${status}`,
@@ -58,6 +58,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const view = useView()
   const newIssue = useNewIssue()
   const status = useIssuesStatus()
+  const people = usePeople()
   const shown = ordered(visible(issues, view), view.ordering)
 
   // An empty list only means "no issues" once the server has answered.
@@ -80,7 +81,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   return (
     <div className="flex flex-col gap-3 p-2">
-      {groups(shown, view.grouping)
+      {groups(shown, view.grouping, people)
         .filter((group) => group.issues.length > 0)
         .map((group) => (
           <Collapsible

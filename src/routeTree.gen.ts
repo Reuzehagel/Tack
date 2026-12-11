@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
 import { Route as AppIssuesIndexRouteImport } from './routes/_app/issues.index'
 import { Route as AppIssuesNumberRouteImport } from './routes/_app/issues.$number'
@@ -28,6 +29,11 @@ const AppRoute = AppRouteImport.update({
 const DesignSystemRoute = DesignSystemRouteImport.update({
   id: '/design-system',
   path: '/design-system',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppMyIssuesRoute = AppMyIssuesRouteImport.update({
@@ -49,6 +55,7 @@ const AppIssuesNumberRoute = AppIssuesNumberRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
+  '/login': typeof LoginRoute
   '/my-issues': typeof AppMyIssuesRoute
   '/issues/$number': typeof AppIssuesNumberRoute
   '/issues/': typeof AppIssuesIndexRoute
@@ -56,6 +63,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
+  '/login': typeof LoginRoute
   '/my-issues': typeof AppMyIssuesRoute
   '/issues/$number': typeof AppIssuesNumberRoute
   '/issues': typeof AppIssuesIndexRoute
@@ -65,6 +73,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/design-system': typeof DesignSystemRoute
+  '/login': typeof LoginRoute
   '/_app/my-issues': typeof AppMyIssuesRoute
   '/_app/issues/$number': typeof AppIssuesNumberRoute
   '/_app/issues/': typeof AppIssuesIndexRoute
@@ -72,14 +81,26 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/design-system' | '/my-issues' | '/issues/$number' | '/issues/'
+    | '/'
+    | '/design-system'
+    | '/login'
+    | '/my-issues'
+    | '/issues/$number'
+    | '/issues/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/design-system' | '/my-issues' | '/issues/$number' | '/issues'
+  to:
+    | '/'
+    | '/design-system'
+    | '/login'
+    | '/my-issues'
+    | '/issues/$number'
+    | '/issues'
   id:
     | '__root__'
     | '/'
     | '/_app'
     | '/design-system'
+    | '/login'
     | '/_app/my-issues'
     | '/_app/issues/$number'
     | '/_app/issues/'
@@ -89,6 +110,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   DesignSystemRoute: typeof DesignSystemRoute
+  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -112,6 +134,13 @@ declare module '@tanstack/react-router' {
       path: '/design-system'
       fullPath: '/design-system'
       preLoaderRoute: typeof DesignSystemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/my-issues': {
@@ -156,6 +185,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   DesignSystemRoute: DesignSystemRoute,
+  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

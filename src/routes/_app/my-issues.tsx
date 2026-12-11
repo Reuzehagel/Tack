@@ -2,12 +2,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import IssueList from '@/components/issues/issue-list'
 import PageHeader from '@/components/issues/page-header'
 import ViewControls from '@/components/issues/view-controls'
-import { me, useIssues } from '@/data/issues'
+import { useIssues } from '@/data/issues'
+import { getMe } from '@/data/session'
 
 export const Route = createFileRoute('/_app/my-issues')({ component: MyIssues })
 
 function MyIssues() {
-  const issues = useIssues().filter((issue) => issue.assigneeId === me.id)
+  const issues = useIssues().filter((issue) => issue.assigneeId === getMe().id)
   return (
     <>
       <PageHeader title="My issues">

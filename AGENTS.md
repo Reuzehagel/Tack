@@ -5,6 +5,8 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - `pnpm dev`: dev server with the Worker (`cf dev`), on a local copy of the D1 database
 - `pnpm db:migrate` / `pnpm db:seed`: apply `migrations/` (schema) or `db/seed/` (sample issues, dev only) to the local database. A new schema change is a new numbered file in `migrations/`, never an edit to an applied one.
 - `pnpm check`: typecheck, lint and tests (Vitest, `src/**/*.test.ts(x)`). The pre-commit hook runs it, and a Claude hook lints every file you edit.
+- `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after
+- `pnpm add-user [--remote]`: prompts for email, name and password and adds the account to the local (or Cloudflare) database. The same email again sets a new name and password.
 - `pnpm build` / `pnpm deploy`
 
 ## App
@@ -12,6 +14,8 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - Routes: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts). Pages inside it live in `src/routes/_app/`. `/design-system` sits outside the shell.
 - Composites by surface: `src/components/issues` (list, row, status and priority icons, labels with a colored dot, properties, new-issue dialog) and `src/components/shell` (sidebar with the command palette). Routes compose across surfaces; composites don't import another surface.
 - Data: issues live in D1 (binding `DB`), served by `worker/index.ts` as `GET /api/issues` (issues plus labels), `POST /api/issues` and `PATCH /api/issues/:number`. `worker/issue-input.ts` validates every body. `src/data/issues.ts` is the client store: `useIssues`, `useIssue`, `useIssuesStatus`, `useLabels`, `createIssue`, and `updateIssue`, which applies a change at once and reloads from the server if it fails. Status and priority lists are repeated in the store's types, the Worker and the migration's CHECKs: change all three together. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage.
+- Accounts: the `users` table, with no sign-up; `pnpm add-user` creates them. A user with no `password_hash` (the seeded Grace and Alan) can be assigned issues but can't sign in. Everyone shares one workspace and sees every issue. `issues.assignee_id` holds a user id, and the Worker rejects ids that aren't users.
+- Sign-in: `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id, valid for 30 days. The Worker looks the user up on every request, so deleting a user signs them out. Changing the `SESSION_SECRET` secret signs everyone out. Every `/api` route except `/api/health` and `/api/login` needs that cookie, and `/api/login` allows 5 tries a minute per IP. In the app, `src/data/session.ts` holds the signed-in user (`getMe()`), `_app.tsx` sends anyone signed out to `/login`, and any 401 from the API does the same. `usePeople()` lists every user for assignees.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
 
 ## Design system

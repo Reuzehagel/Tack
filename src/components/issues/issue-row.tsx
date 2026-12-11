@@ -3,14 +3,14 @@ import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import IssueLabel from './issue-label'
 import Combobox from '@/design-system/components/combobox'
-import { type Issue, type Priority, type Status, issueKey, people, updateIssue } from '@/data/issues'
+import { type Issue, type Priority, type Status, issueKey, updateIssue, usePeople } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
 import { priorityOptions, statusOptions } from './options'
 
 const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 
 export default function IssueRow({ issue, properties }: { issue: Issue; properties: DisplayProperty[] }) {
-  const assignee = people.find((person) => person.id === issue.assigneeId)
+  const assignee = usePeople().find((person) => person.id === issue.assigneeId)
   const show = (property: DisplayProperty) => properties.includes(property)
 
   // The pickers can't sit inside the link, so the link stretches over the whole row through its ::after

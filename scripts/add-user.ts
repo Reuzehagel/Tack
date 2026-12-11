@@ -1,0 +1,31 @@
+// Adds an account, or sets a new name and password for an existing email: `pnpm add-user` for the local database,
+// `pnpm add-user --remote` for Cloudflare's. Node runs this TypeScript directly (type stripping, Node 22.18+).
+import { hashPassword } from '../worker/auth.ts'
+import { runSql } from './d1.ts'
+import { ask } from './prompt.ts'
+
+const remote = process.argv.includes('--remote')
+
+function fail(message: string): never {
+  console.error(message)
+  process.exit(1)
+}
+
+console.log(`Adding an account to the ${remote ? 'Cloudflare' : 'local'} database.`)
+const email = (await ask('Email: ')).trim()
+const name = (await ask('Name: ')).trim()
+const password = await ask('Password: ', { hidden: true })
+const again = await ask('Same password again: ', { hidden: true })
+
+if (!/^[^\s@]+@[^\s@]+$/.test(email)) fail("That doesn't look like an email address.")
+if (!name) fail('The name is required.')
+if (password.length < 12) fail('Use a password of at least 12 characters.')
+if (password !== again) fail("The two passwords don't match.")
+
+runSql(
+  `INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)
+   ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash`,
+  [crypto.randomUUID(), email, name, await hashPassword(password)],
+  { remote },
+)
+console.log(`${email} can sign in now.`)

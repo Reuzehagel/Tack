@@ -1,0 +1,79 @@
+// Accounts live in the users table (added with `pnpm add-user`). Sessions are signed cookies holding the user's id,
+// so there is no sessions table; changing the SESSION_SECRET secret signs everyone out.
+// No imports: scripts/hash-password.ts runs this file directly in Node.
+
+// Workers caps PBKDF2 at 100,000 iterations.
+const ITERATIONS = 100_000
+const SESSION_DAYS = 30
+export const SESSION_COOKIE = 'tack_session'
+
+const encoder = new TextEncoder()
+
+const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
+const toBase64Url = (bytes: Uint8Array) => toBase64(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+
+function sameBytes(a: Uint8Array, b: Uint8Array) {
+  if (a.length !== b.length) return false
+  let difference = 0
+  for (let index = 0; index < a.length; index++) difference |= a[index] ^ b[index]
+  return difference === 0
+}
+
+async function pbkdf2(password: string, salt: Uint8Array, iterations: number) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256)
+  return new Uint8Array(bits)
+}
+
+// Stored as pbkdf2:<iterations>:<salt>:<hash>, base64. No $ signs, which .env loaders would expand.
+export async function hashPassword(password: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  return `pbkdf2:${ITERATIONS}:${toBase64(salt)}:${toBase64(await pbkdf2(password, salt, ITERATIONS))}`
+}
+
+export async function verifyPassword(password: string, stored: string) {
+  const [scheme, iterations, salt, hash] = stored.split(':')
+  if (scheme !== 'pbkdf2' || !salt || !hash) return false
+  return sameBytes(await pbkdf2(password, fromBase64(salt), Number(iterations)), fromBase64(hash))
+}
+
+// Same cost as a real hash, checked when the email has no account, so an unknown email takes as long as a wrong password.
+const NO_ACCOUNT = `pbkdf2:${ITERATIONS}:${'A'.repeat(22)}==:${'A'.repeat(43)}=`
+
+// passwordHash is the stored hash, or null when the email has no account or the account can't sign in.
+export async function checkPassword(password: string, passwordHash: string | null) {
+  const ok = await verifyPassword(password, passwordHash ?? NO_ACCOUNT)
+  return ok && passwordHash !== null
+}
+
+async function sign(secret: string, payload: string) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return toBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(payload))))
+}
+
+// The cookie value is <user id>.<expires>.<signature>. User ids never contain a dot.
+export async function createSession(userId: string, secret: string, now = Date.now()) {
+  const expires = Math.floor(now / 1000) + SESSION_DAYS * 86_400
+  return `${userId}.${expires}.${await sign(secret, `${userId}|${expires}`)}`
+}
+
+// Returns the signed-in user's id, or undefined for a missing, expired or forged cookie.
+export async function verifySession(value: string | undefined, secret: string, now = Date.now()) {
+  const [userId, expires, signature, extra] = (value ?? '').split('.')
+  if (!userId || !expires || !signature || extra !== undefined || Number(expires) * 1000 < now) return undefined
+  const expected = await sign(secret, `${userId}|${expires}`)
+  return sameBytes(encoder.encode(signature), encoder.encode(expected)) ? userId : undefined
+}
+
+export const sessionCookie = (value: string) =>
+  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86_400}`
+
+export const clearedSessionCookie = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+
+export const readCookie = (request: Request, name: string) =>
+  request.headers
+    .get('cookie')
+    ?.split(';')
+    .map((part) => part.trim().split('='))
+    .find(([key]) => key === name)?.[1]

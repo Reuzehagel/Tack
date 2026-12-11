@@ -1,4 +1,5 @@
 import {
+  ArrowRightStartOnRectangleIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   PencilSquareIcon,
@@ -15,7 +16,8 @@ import CommandPalette from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { colorScheme } from '@/design-system/color-scheme'
-import { me, useIssues } from '@/data/issues'
+import { useIssues } from '@/data/issues'
+import { getMe, signOut } from '@/data/session'
 
 function NavItem({ to, icon, label, count }: { to: LinkProps['to']; icon: ReactNode; label: string; count?: number }) {
   return (
@@ -34,7 +36,7 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
   const navigate = useNavigate()
   const issues = useIssues()
   const open = issues.filter((issue) => issue.status !== 'done' && issue.status !== 'canceled')
-  const mine = open.filter((issue) => issue.assigneeId === me.id)
+  const mine = open.filter((issue) => issue.assigneeId === getMe().id)
 
   const run = (action: string) => {
     if (action === 'issues') navigate({ to: '/issues' })
@@ -42,6 +44,7 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
     if (action === 'design-system') navigate({ to: '/design-system' })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
+    if (action === 'sign-out') signOut()
   }
 
   return (
@@ -92,6 +95,10 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
               { value: 'dark', label: 'Switch to dark theme', icon: <MoonIcon /> },
             ],
           },
+          {
+            label: 'Account',
+            items: [{ value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon /> }],
+          },
         ]}
       />
 
@@ -102,6 +109,10 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
 
       <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
         <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
+        <Button variant="ghost" onClick={signOut} className="w-full justify-start">
+          <ArrowRightStartOnRectangleIcon aria-hidden="true" />
+          <span>Sign out</span>
+        </Button>
       </nav>
     </aside>
   )

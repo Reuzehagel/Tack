@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
+import { sessionExpired } from './session'
 
 // Mirrored by worker/issue-input.ts and the CHECKs in migrations/0001_issues.sql.
 export type Status = 'backlog' | 'todo' | 'in-progress' | 'done' | 'canceled'
@@ -24,21 +25,12 @@ export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'prio
 
 export const statusOrder: Status[] = ['in-progress', 'todo', 'backlog', 'done', 'canceled']
 
-// shortcut: people are fixed until there's auth (Cloudflare Access); assignee_id stores these ids.
-export const people: Person[] = [
-  { id: 'ada', name: 'Ada Lovelace' },
-  { id: 'grace', name: 'Grace Hopper' },
-  { id: 'alan', name: 'Alan Turing' },
-]
-
-export const me = people[0]
-
 export const issueKey = (issue: Pick<Issue, 'number'>) => `TCK-${issue.number}`
 
 // The store: a copy of the server's issues, loaded on first use and changed optimistically.
-type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: Label[] }
+type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: Label[]; people: Person[] }
 
-let state: State = { status: 'loading', issues: [], labels: [] }
+let state: State = { status: 'loading', issues: [], labels: [], people: [] }
 let loading: Promise<void> | undefined
 const listeners = new Set<() => void>()
 
@@ -50,13 +42,14 @@ const commit = (patch: Partial<State>) => {
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, headers: { 'content-type': 'application/json' } })
   const body = await response.json().catch(() => ({}))
+  if (response.status === 401) sessionExpired()
   if (!response.ok) throw new Error((body as { error?: string }).error ?? `Request failed (${response.status})`)
   return body as T
 }
 
 function load() {
-  loading ??= api<{ issues: Issue[]; labels: Label[] }>('/api/issues')
-    .then(({ issues, labels }) => commit({ status: 'ready', issues, labels }))
+  loading ??= api<{ issues: Issue[]; labels: Label[]; users: Person[] }>('/api/issues')
+    .then(({ issues, labels, users }) => commit({ status: 'ready', issues, labels, people: users }))
     .catch((error: Error) => {
       commit({ status: 'error' })
       toast("Couldn't load issues", { description: error.message })
@@ -76,6 +69,8 @@ const useStore = () => useSyncExternalStore(subscribe, () => state)
 export const useIssues = () => useStore().issues
 export const useIssuesStatus = () => useStore().status
 export const useLabels = () => useStore().labels
+// Everyone with an account, for assignees. Comes with the issues.
+export const usePeople = () => useStore().people
 export const useIssue = (number: number) => useIssues().find((issue) => issue.number === number)
 
 // Created on the server first, since the issue number comes from there.

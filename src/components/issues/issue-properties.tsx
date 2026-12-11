@@ -3,7 +3,7 @@ import IssueLabel from './issue-label'
 import Combobox from '@/design-system/components/combobox'
 import Select from '@/design-system/components/select'
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
-import { UNASSIGNED, assigneeOptions, priorityOptions, statusOptions } from './options'
+import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -16,6 +16,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 // Linear-style: each value is its own control, its icon saying which property it is.
 export default function IssueProperties({ issue }: { issue: Issue }) {
+  const assigneeOptions = useAssigneeOptions()
   return (
     <div className="flex flex-col gap-6">
       <Section title="Properties">

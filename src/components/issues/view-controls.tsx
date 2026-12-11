@@ -17,7 +17,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-
 import Select from '@/design-system/components/select'
 import Separator from '@/design-system/components/separator'
 import Switch from '@/design-system/components/switch'
-import { type Priority, people, useIssues } from '@/data/issues'
+import { type Priority, useIssues, usePeople } from '@/data/issues'
 import {
   type DisplayProperty,
   type Grouping,
@@ -45,6 +45,7 @@ function FilterMenu() {
   const view = useView()
   const labels = [...new Set(useIssues().flatMap((issue) => issue.labels))].sort()
   const labelColor = useLabelColor()
+  const people = usePeople()
   const count = filterCount(view)
 
   return (

@@ -1,3 +1,12 @@
+import {
+  SESSION_COOKIE,
+  checkPassword,
+  clearedSessionCookie,
+  createSession,
+  readCookie,
+  sessionCookie,
+  verifySession,
+} from './auth'
 import { type IssueInput, parseIssuePatch, parseNewIssue } from './issue-input'
 
 type IssueRow = {
@@ -46,23 +55,64 @@ async function getIssue(db: D1Database, number: number) {
   return row && toIssue(row)
 }
 
+type User = { id: string; email: string; name: string }
+
+// Answers sign-in and sign-out, or returns the signed-in user for every other route (a Response when there is none).
+async function authenticate(request: Request, env: Env, path: string): Promise<Response | User> {
+  const db = env.DB
+  if (path === '/api/login' && request.method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') ?? 'local'
+    if (!(await env.LOGIN_LIMIT.limit({ key: ip })).success) return error(429, 'Too many attempts. Wait a minute and try again.')
+    const body = (await readJson(request)) as { email?: unknown; password?: unknown } | undefined
+    const { email, password } = body ?? {}
+    if (typeof email !== 'string' || typeof password !== 'string') return error(400, 'email and password are required')
+    const user = await db
+      .prepare('SELECT id, email, name, password_hash AS passwordHash FROM users WHERE email = ?')
+      .bind(email.trim())
+      .first<User & { passwordHash: string | null }>()
+    if (!(await checkPassword(password, user?.passwordHash ?? null)) || !user) return error(401, 'Wrong email or password')
+    const session = await createSession(user.id, env.SESSION_SECRET)
+    const { passwordHash: _, ...signedIn } = user
+    return Response.json(signedIn, { headers: { 'set-cookie': sessionCookie(session) } })
+  }
+  if (path === '/api/logout' && request.method === 'POST') {
+    return new Response(null, { status: 204, headers: { 'set-cookie': clearedSessionCookie } })
+  }
+  const userId = await verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET)
+  // Looked up on every request, so deleting a user signs them out at once.
+  const user = userId && (await db.prepare('SELECT id, email, name FROM users WHERE id = ?').bind(userId).first<User>())
+  return user || error(401, 'Sign in first')
+}
+
+const userExists = async (db: D1Database, id: string | null | undefined) =>
+  !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
+
 async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
   const db = env.DB
 
   if (path === '/api/health') return Response.json({ ok: true })
 
+  // Fails closed: without the secret nobody can sign in, and every other route stays locked.
+  if (!env.SESSION_SECRET) return error(503, "Sign-in isn't set up on this server")
+  const user = await authenticate(request, env, path)
+  if (user instanceof Response) return user
+
+  if (path === '/api/session') return Response.json(user)
+
   if (path === '/api/issues' && request.method === 'GET') {
-    const [issues, labels] = await db.batch<IssueRow | { name: string; color: string }>([
+    const [issues, labels, users] = await db.batch<unknown>([
       db.prepare(`${selectIssues} ORDER BY number`),
       db.prepare('SELECT name, color FROM labels ORDER BY name'),
+      db.prepare('SELECT id, name FROM users ORDER BY name'),
     ])
-    return Response.json({ issues: (issues.results as IssueRow[]).map(toIssue), labels: labels.results })
+    return Response.json({ issues: (issues.results as IssueRow[]).map(toIssue), labels: labels.results, users: users.results })
   }
 
   if (path === '/api/issues' && request.method === 'POST') {
     const parsed = parseNewIssue(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
     const { title, description, status, priority, assigneeId } = parsed.value
+    if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
     const created = await db
       .prepare('INSERT INTO issues (title, description, status, priority, assignee_id) VALUES (?, ?, ?, ?, ?) RETURNING number')
       .bind(title, description, status, priority, assigneeId)
@@ -74,6 +124,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (match && request.method === 'PATCH') {
     const parsed = parseIssuePatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
+    if (!(await userExists(db, parsed.value.assigneeId))) return error(400, 'assigneeId is not a user')
     const fields = Object.entries(parsed.value) as [keyof IssueInput, unknown][]
     const set = fields.map(([field]) => `${columns[field]} = ?`).join(', ')
     const updated = await db

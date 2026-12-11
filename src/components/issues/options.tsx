@@ -1,6 +1,6 @@
 import { UserCircleIcon } from '@heroicons/react/16/solid'
 import Avatar from '@/design-system/components/avatar'
-import { type LabelColor, type Priority, type Status, people, useLabels } from '@/data/issues'
+import { type LabelColor, type Priority, type Status, useLabels, usePeople } from '@/data/issues'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
@@ -52,7 +52,9 @@ export function useLabelColor() {
 
 export const UNASSIGNED = 'unassigned'
 
-export const assigneeOptions = [
-  { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon className="text-fg-subtle" /> },
-  ...people.map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} size="sm" /> })),
-]
+export function useAssigneeOptions() {
+  return [
+    { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon className="text-fg-subtle" /> },
+    ...usePeople().map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} size="sm" /> })),
+  ]
+}
