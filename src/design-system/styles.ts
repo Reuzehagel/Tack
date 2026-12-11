@@ -14,3 +14,11 @@ export const popupItem =
 
 export const fieldTrigger =
   'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'
+
+// A square button showing only an icon, for editing a value in place inside a list row.
+export const iconTrigger =
+  'inline-flex size-6 shrink-0 cursor-default items-center justify-center rounded-md transition-colors duration-100 ease-out hover:bg-selected data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0'
+
+// A field that reads as plain text until hovered, for property lists like an issue's sidebar.
+export const ghostTrigger =
+  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted'

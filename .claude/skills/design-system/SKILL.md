@@ -92,8 +92,8 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Not `aria-label` on a Button with visible text, use it only on icon-only buttons.
 - A new color is a raw token plus a semantic variable in `tokens.css`, never a one-off value.
 - Not text in `text-fg-subtle`, it's below 4.5:1. Use `text-fg-muted`.
-- Not a `gap-*` between nav links or menu items, use no gap so the pointer never falls into a dead zone between them. Space groups apart, not items.
-- Exception: issue rows take `gap-0.5`, and `pt-1` under their group band, so two rounded shapes never touch. Rounded highlights that butt against each other look notched. Each row stretches its hit area over the gap with `before:-inset-y-px`, so there is still no dead zone.
+- Not touching rows in a list of links (sidebar nav, issue rows), use `gap-0.5` so two rounded highlights never butt together and look notched; issue rows also take `pt-1` under their group band. Each row stretches its hit area over the gap with `relative before:absolute before:inset-x-0 before:-inset-y-px`, so the pointer never falls into a dead zone. Space groups apart further than items.
+- Menu items take no gap: the popup's own items already sit flush.
 - Exceptions: the preview page in `src/routes/design-system.tsx` may show any variant.
 
 ## Where things live

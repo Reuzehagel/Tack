@@ -3,6 +3,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import IssueProperties from '@/components/issues/issue-properties'
 import PageHeader from '@/components/issues/page-header'
 import { issueKey, useIssue } from '@/data/issues'
+import { cn } from '@/design-system/cn'
 
 export const Route = createFileRoute('/_app/issues/$number')({ component: IssueDetail })
 
@@ -37,14 +38,19 @@ function IssueDetail() {
           </>
         }
       />
-      <div className="flex min-h-0 flex-1">
-        <article className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
-          <h2 className="text-xl font-semibold">{issue.title}</h2>
-          <p className="mt-3 whitespace-pre-wrap text-fg-muted">{issue.description || 'No description.'}</p>
-        </article>
-        <aside aria-label="Properties" className="w-64 shrink-0 overflow-y-auto border-l border-edge p-4">
-          <IssueProperties issue={issue} />
-        </aside>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. */}
+        <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 md:flex-row md:gap-12 md:px-10 md:py-12">
+          <article className="min-w-0 flex-1">
+            <h2 className="text-2xl font-semibold text-balance">{issue.title}</h2>
+            <p className={cn('mt-4 leading-relaxed whitespace-pre-wrap', !issue.description && 'text-fg-muted')}>
+              {issue.description || 'No description.'}
+            </p>
+          </article>
+          <aside aria-label="Issue properties" className="order-first shrink-0 md:order-none md:w-56">
+            <IssueProperties issue={issue} />
+          </aside>
+        </div>
       </div>
     </>
   )

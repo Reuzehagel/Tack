@@ -2,11 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
-import { type Issue, issueKey, people } from '@/data/issues'
+import Combobox from '@/design-system/components/combobox'
+import { type Issue, type Priority, type Status, issueKey, people, updateIssue } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
-import { priorityLabels, statusLabels } from './options'
-import PriorityIcon from './priority-icon'
-import StatusIcon from './status-icon'
+import { priorityOptions, statusOptions } from './options'
 
 const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 
@@ -14,31 +13,41 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
   const assignee = people.find((person) => person.id === issue.assigneeId)
   const show = (property: DisplayProperty) => properties.includes(property)
 
+  // The pickers can't sit inside the link, so the link stretches over the whole row through its ::after
+  // and the pickers stack above it.
   return (
-    <Link
-      to="/issues/$number"
-      params={{ number: String(issue.number) }}
-      className="relative flex h-10 items-center gap-3 rounded-md px-2 text-base transition-colors duration-100 ease-out before:absolute before:inset-x-0 before:-inset-y-px hover:bg-hover focus-visible:-outline-offset-2"
-    >
+    <div className="relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-colors duration-100 ease-out has-[[data-open]]:bg-hover hover:bg-hover">
       {show('priority') && (
-        <span title={priorityLabels[issue.priority]} className="flex">
-          <PriorityIcon priority={issue.priority} />
-        </span>
+        <Combobox
+          variant="icon"
+          label="Priority"
+          items={priorityOptions}
+          value={issue.priority}
+          onValueChange={(priority) => updateIssue(issue.number, { priority: priority as Priority })}
+          className="relative z-10"
+        />
       )}
       {show('id') && <span className="w-14 shrink-0 text-sm text-fg-muted tabular-nums">{issueKey(issue)}</span>}
       {show('status') && (
-        <span title={statusLabels[issue.status]} className="flex">
-          <StatusIcon status={issue.status} />
-        </span>
+        <Combobox
+          variant="icon"
+          label="Status"
+          items={statusOptions}
+          value={issue.status}
+          onValueChange={(status) => updateIssue(issue.number, { status: status as Status })}
+          className="relative z-10"
+        />
       )}
-      <span
+      <Link
+        to="/issues/$number"
+        params={{ number: String(issue.number) }}
         className={cn(
-          'min-w-0 flex-1 truncate',
+          'min-w-0 flex-1 truncate after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
           issue.status === 'canceled' ? 'text-fg-muted line-through decoration-fg-subtle' : 'text-fg',
         )}
       >
         {issue.title}
-      </span>
+      </Link>
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
           {issue.labels.map((label) => (
@@ -54,6 +63,6 @@ export default function IssueRow({ issue, properties }: { issue: Issue; properti
           {shortDate.format(new Date(issue.updatedAt))}
         </time>
       )}
-    </Link>
+    </div>
   )
 }

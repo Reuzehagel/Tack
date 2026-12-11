@@ -21,7 +21,7 @@ function NavItem({ to, icon, label, count }: { to: LinkProps['to']; icon: ReactN
   return (
     <Link
       to={to}
-      className="flex h-7 items-center gap-2 rounded-md px-2 text-base text-fg-muted transition-colors duration-100 ease-out hover:bg-hover hover:text-fg data-[status=active]:bg-selected data-[status=active]:text-fg [&_svg]:size-4"
+      className="relative flex h-7 items-center gap-2 rounded-md px-2 text-base before:absolute before:inset-x-0 before:-inset-y-px text-fg-muted transition-colors duration-100 ease-out hover:bg-hover hover:text-fg data-[status=active]:bg-selected data-[status=active]:text-fg [&_svg]:size-4"
     >
       {icon}
       {label}
@@ -95,12 +95,12 @@ export default function AppSidebar({ onNewIssue }: { onNewIssue: () => void }) {
         ]}
       />
 
-      <nav aria-label="Workspace" className="flex flex-col">
+      <nav aria-label="Workspace" className="flex flex-col gap-0.5">
         <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="Issues" count={open.length} />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
       </nav>
 
-      <nav aria-label="Tools" className="mt-auto flex flex-col">
+      <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
         <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
       </nav>
     </aside>

@@ -20,16 +20,19 @@ export const priorityLabels: Record<Priority, string> = {
   low: 'Low',
 }
 
-export const statusOptions = (['backlog', 'todo', 'in-progress', 'done', 'canceled'] as const).map((status) => ({
+// Number keys pick an option in the row pickers, in list order: status from 1, priority from 0 (none).
+export const statusOptions = (['backlog', 'todo', 'in-progress', 'done', 'canceled'] as const).map((status, index) => ({
   value: status,
   label: statusLabels[status],
   icon: <StatusIcon status={status} />,
+  shortcut: String(index + 1),
 }))
 
-export const priorityOptions = (['none', 'urgent', 'high', 'medium', 'low'] as const).map((priority) => ({
+export const priorityOptions = (['none', 'urgent', 'high', 'medium', 'low'] as const).map((priority, index) => ({
   value: priority,
   label: priorityLabels[priority],
   icon: <PriorityIcon priority={priority} />,
+  shortcut: String(index),
 }))
 
 export const UNASSIGNED = 'unassigned'

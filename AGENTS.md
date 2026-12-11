@@ -38,8 +38,8 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 
 - Input: one line of text. Use Textarea for more than one line. `@/design-system/components/input`
 - Textarea: multi-line text that grows with its content. Use Input for one line. `@/design-system/components/textarea`
-- Select: picks one option from a short fixed list. Props: `label`, `items` of `{ value, label, icon? }`, `value` or `defaultValue`, `onValueChange`. Use Combobox once the list needs search. `@/design-system/components/select`
-- Combobox: picks one option from a long list, with search inside the popup, like an assignee or label picker. Same props as Select plus `emptyText`. Use Select for a short fixed list. `@/design-system/components/combobox`
+- Select: picks one option from a short fixed list. Props: `label`, `items` of `{ value, label, icon? }`, `value` or `defaultValue`, `onValueChange`; `variant` field (boxed, for forms) or ghost (plain text until hovered, for property lists). Use Combobox once the list needs search. `@/design-system/components/select`
+- Combobox: picks one option from a long list, with search inside the popup, like an assignee or label picker. Same props as Select plus `emptyText`, a third `variant` icon (only the chosen icon, for editing inside a list row), and a `shortcut` key per option that picks it while the search is empty. Use Select for a short fixed list. `@/design-system/components/combobox`
 - SegmentedControl: picks one of two to five views or modes, all visible at once. Parts: `SegmentedControl`, `SegmentedControlItem`. Use Select for more options. `@/design-system/components/segmented-control`
 - Switch: turns a setting on or off right away. Use Checkbox for picking items or a choice saved with a form. `@/design-system/components/switch`
 - Checkbox: picks items in a list, or a yes or no in a form; `checked="indeterminate"` for a partial selection. Use Switch for a setting that applies at once. `@/design-system/components/checkbox`

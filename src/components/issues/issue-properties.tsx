@@ -5,52 +5,53 @@ import Select from '@/design-system/components/select'
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
 import { UNASSIGNED, assigneeOptions, priorityOptions, statusOptions } from './options'
 
-function Property({ label, children }: { label: string; children: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <dt className="text-sm text-fg-muted">{label}</dt>
-      <dd className="flex flex-wrap gap-1.5">{children}</dd>
-    </div>
+    <section className="flex flex-col gap-1.5">
+      <h3 className="text-sm text-fg-muted">{title}</h3>
+      {children}
+    </section>
   )
 }
 
+// Linear-style: each value is its own control, its icon saying which property it is.
 export default function IssueProperties({ issue }: { issue: Issue }) {
   return (
-    <dl className="flex flex-col gap-4">
-      <Property label="Status">
-        <Select
-          label="Status"
-          items={statusOptions}
-          value={issue.status}
-          onValueChange={(status) => updateIssue(issue.number, { status: status as Status })}
-          className="w-full"
-        />
-      </Property>
-      <Property label="Priority">
-        <Select
-          label="Priority"
-          items={priorityOptions}
-          value={issue.priority}
-          onValueChange={(priority) => updateIssue(issue.number, { priority: priority as Priority })}
-          className="w-full"
-        />
-      </Property>
-      <Property label="Assignee">
-        <Combobox
-          label="Assignee"
-          items={assigneeOptions}
-          value={issue.assigneeId ?? UNASSIGNED}
-          onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
-          className="w-full"
-        />
-      </Property>
-      <Property label="Labels">
-        {issue.labels.length > 0 ? (
-          issue.labels.map((label) => <Badge key={label}>{label}</Badge>)
-        ) : (
-          <span className="text-fg-muted">None</span>
-        )}
-      </Property>
-    </dl>
+    <div className="flex flex-col gap-6">
+      <Section title="Properties">
+        <div className="-mx-2 flex flex-col items-start">
+          <Select
+            variant="ghost"
+            label="Status"
+            items={statusOptions}
+            value={issue.status}
+            onValueChange={(status) => updateIssue(issue.number, { status: status as Status })}
+          />
+          <Select
+            variant="ghost"
+            label="Priority"
+            items={priorityOptions}
+            value={issue.priority}
+            onValueChange={(priority) => updateIssue(issue.number, { priority: priority as Priority })}
+          />
+          <Combobox
+            variant="ghost"
+            label="Assignee"
+            items={assigneeOptions}
+            value={issue.assigneeId ?? UNASSIGNED}
+            onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
+          />
+        </div>
+      </Section>
+      <Section title="Labels">
+        <div className="flex flex-wrap gap-1.5">
+          {issue.labels.length > 0 ? (
+            issue.labels.map((label) => <Badge key={label}>{label}</Badge>)
+          ) : (
+            <span className="text-fg-muted">None</span>
+          )}
+        </div>
+      </Section>
+    </div>
   )
 }
