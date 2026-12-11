@@ -49,6 +49,7 @@
     "cf": "^1.0.0",
     "fast-check": "^4.11.0",
     "jsdom": "^31.0.1",
+    "miniflare": "5.20261207.1",
     "outtrue": "0.8.1",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",

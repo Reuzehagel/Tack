@@ -24,6 +24,7 @@
     "cloudflare.config.ts"
   ],
   "exclude": [
-    "worker/schema.test.ts"
+    "worker/schema.test.ts",
+    "worker/api.test.ts"
   ]
 }

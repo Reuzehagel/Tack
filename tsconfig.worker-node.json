@@ -1,10 +1,10 @@
-// Worker tests that run Node itself, like the schema test on node:sqlite. Kept apart so Worker code never sees Node's types.
+// Worker tests that run Node itself: the schema test on node:sqlite, the API test on Miniflare. Kept apart so Worker code never sees Node's types.
 {
   "extends": "./tsconfig.worker.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker-node.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["worker/schema.test.ts", ".cloudflare/types/index.d.ts"],
+  "include": ["worker/schema.test.ts", "worker/api.test.ts", ".cloudflare/types/index.d.ts"],
   "exclude": []
 }

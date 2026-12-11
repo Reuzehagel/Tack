@@ -1,0 +1,446 @@
+// The Worker's routes against a real local D1. Miniflare, the engine `cf dev` runs, holds the database (every
+// migration applied) and the login rate limit; the Worker's fetch runs here in Node with those bindings.
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { Miniflare } from 'miniflare'
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { SESSION_COOKIE, createSession, hashPassword } from './auth'
+import worker from './index'
+
+const SECRET = 'test-secret'
+const PASSWORD = 'correct horse battery staple'
+const passwordHash = hashPassword(PASSWORD)
+let mf: Miniflare
+let env: Env
+
+// A migration's statements, as `cf d1 migrations apply` runs them. D1's exec takes one statement per line, so a
+// statement ends at a ';' that ends a line, and a trigger at its END;.
+function statements(sql: string) {
+  const found: string[] = []
+  let current = ''
+  let inTrigger = false
+  for (const line of sql.split('\n')) {
+    if (!line.trim() || /^\s*--/.test(line)) continue
+    current += `${line}\n`
+    if (/^\s*CREATE TRIGGER/i.test(line)) inTrigger = true
+    if (inTrigger ? /^\s*END;\s*$/i.test(line) : /;\s*$/.test(line)) {
+      found.push(current)
+      current = ''
+      inTrigger = false
+    }
+  }
+  return found
+}
+
+beforeAll(async () => {
+  mf = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: 'tack-test',
+          compatibilityDate: '2026-12-01',
+          manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: 'export default {}' } } },
+          env: {
+            DB: { type: 'd1', id: 'tack-test' },
+            LOGIN_LIMIT: { type: 'rate-limit', namespace: '1001', simple: { limit: 5, period: 60 } },
+          },
+        },
+      },
+    ],
+  })
+  const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT'>>()
+  env = { ...bindings, SESSION_SECRET: SECRET, DEV_AUTO_SIGN_IN: '' } as Env
+  const folder = join(import.meta.dirname, '../migrations')
+  for (const file of readdirSync(folder).sort()) {
+    await env.DB.batch(statements(readFileSync(join(folder, file), 'utf8')).map((sql) => env.DB.prepare(sql)))
+  }
+})
+
+afterAll(() => mf?.dispose())
+
+// Every test starts from the same three people, Ada the only one who can sign in, and nothing else.
+beforeEach(async () => {
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
+  ).all<{ name: string }>()
+  await env.DB.batch([
+    ...results.map(({ name }) => env.DB.prepare(`DELETE FROM ${name}`)),
+    env.DB.prepare('DELETE FROM sqlite_sequence'),
+    env.DB.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?)").bind(await passwordHash),
+    env.DB.prepare("INSERT INTO users (id, email, name) VALUES ('grace', 'grace@tack.test', 'Grace Hopper'), ('alan', 'alan@tack.test', 'Alan Turing')"),
+  ])
+})
+
+type Answer = { status: number; body: any; headers: Headers }
+
+// Calls the Worker as a signed-in person (or nobody, with as: null), the way the app does.
+async function call(method: string, path: string, body?: unknown, { as = 'ada' as string | null, cookie = '', ip = '' } = {}): Promise<Answer> {
+  const headers = new Headers({ 'content-type': 'application/json' })
+  const session = cookie || (as && `${SESSION_COOKIE}=${await createSession(as, SECRET)}`)
+  if (session) headers.set('cookie', session)
+  if (ip) headers.set('cf-connecting-ip', ip)
+  const request = new Request(`https://tack.test${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  // An incoming request carries Cloudflare's cf properties; the Worker reads none of them.
+  const response = await worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env)
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : null, headers: response.headers }
+}
+
+const rows = async (sql: string, ...params: unknown[]) => (await env.DB.prepare(sql).bind(...params).all()).results
+
+const notifications = (eventId?: number) =>
+  rows(
+    `SELECT user_id AS who, reason FROM notifications ${eventId ? 'WHERE event_id = ?' : ''} ORDER BY event_id, user_id`,
+    ...(eventId ? [eventId] : []),
+  )
+
+async function newIssue(fields: Record<string, unknown> = {}, as = 'ada') {
+  const created = await call('POST', '/api/issues', { title: 'An issue', status: 'todo', priority: 'none', ...fields }, { as })
+  expect(created.status).toBe(201)
+  return created.body as { number: number; labels: string[]; documents: number[]; assigneeId: string | null }
+}
+
+async function comment(issue: number, body: string, { as = 'ada', parentId }: { as?: string; parentId?: number } = {}) {
+  const created = await call('POST', `/api/issues/${issue}/comments`, { body, parentId }, { as })
+  expect(created.status).toBe(201)
+  return created.body as { id: number; mentions: string[]; parentId: number | null }
+}
+
+const activity = async (issue: number) => (await call('GET', `/api/issues/${issue}/activity`)).body as { id: number; kind: string; from: unknown; to: unknown }[]
+
+describe('signing in', () => {
+  test('GET /api/health answers without a session', async () => {
+    expect(await call('GET', '/api/health', undefined, { as: null })).toMatchObject({ status: 200, body: { ok: true } })
+  })
+
+  test('POST /api/login sets a session cookie for the right password only', async () => {
+    const wrong = await call('POST', '/api/login', { email: 'ada@tack.test', password: 'wrong' }, { as: null, ip: 'login-1' })
+    expect(wrong).toMatchObject({ status: 401, body: { error: 'Wrong email or password' } })
+    const noPassword = await call('POST', '/api/login', { email: 'grace@tack.test', password: '' }, { as: null, ip: 'login-1' })
+    expect(noPassword.status).toBe(401)
+
+    const right = await call('POST', '/api/login', { email: ' ADA@tack.test ', password: PASSWORD }, { as: null, ip: 'login-1' })
+    expect(right).toMatchObject({ status: 200, body: { id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace' } })
+    expect(right.body).not.toHaveProperty('passwordHash')
+    const cookie = right.headers.get('set-cookie')!.split(';')[0]!
+    expect((await call('GET', '/api/session', undefined, { cookie })).body).toMatchObject({ id: 'ada' })
+  })
+
+  test('POST /api/login allows five tries a minute per IP', async () => {
+    const attempt = (ip: string) => call('POST', '/api/login', { email: 'ada@tack.test', password: 'wrong' }, { as: null, ip })
+    for (let n = 0; n < 5; n++) expect((await attempt('login-2')).status).toBe(401)
+    expect(await attempt('login-2')).toMatchObject({ status: 429, body: { error: expect.any(String) } })
+    expect((await attempt('login-3')).status).toBe(401)
+  })
+
+  test('POST /api/logout clears the cookie', async () => {
+    const answer = await call('POST', '/api/logout')
+    expect(answer.status).toBe(204)
+    expect(answer.headers.get('set-cookie')).toMatch(new RegExp(`^${SESSION_COOKIE}=;.*Max-Age=0`))
+  })
+
+  test('GET /api/session is the signed-in user, and nobody once they are deleted', async () => {
+    expect((await call('GET', '/api/session')).body).toEqual({ id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace' })
+    expect((await call('GET', '/api/session', undefined, { as: null })).status).toBe(401)
+    expect((await call('GET', '/api/session', undefined, { cookie: `${SESSION_COOKIE}=ada.9999999999.forged` })).status).toBe(401)
+    await rows("DELETE FROM users WHERE id = 'grace'")
+    expect((await call('GET', '/api/session', undefined, { as: 'grace' })).status).toBe(401)
+  })
+})
+
+describe('issues', () => {
+  test('POST /api/issues records its creation and tells the assignee', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red')")
+    const issue = await newIssue({ assigneeId: 'grace', labels: ['Bug'] })
+    expect(issue).toMatchObject({ number: 1, labels: ['Bug'], documents: [], assigneeId: 'grace' })
+    expect((await activity(1)).map((event) => event.kind)).toEqual(['created'])
+    expect(await notifications()).toEqual([{ who: 'grace', reason: 'assigned' }])
+
+    expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', assigneeId: 'nobody' })).status).toBe(400)
+    expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', labels: ['Nope'] })).status).toBe(400)
+    expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', parentNumber: 99 })).status).toBe(400)
+  })
+
+  test('GET /api/issues lists every issue with the labels and the people', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red')")
+    await newIssue({ title: 'First' })
+    await newIssue({ title: 'Second', parentNumber: 1 })
+    const { status, body } = await call('GET', '/api/issues')
+    expect(status).toBe(200)
+    expect(body.issues.map((issue: { title: string; parentNumber: number | null }) => [issue.title, issue.parentNumber])).toEqual([
+      ['First', null],
+      ['Second', 1],
+    ])
+    expect(body.labels).toEqual([{ name: 'Bug', color: 'red' }])
+    expect(body.users).toEqual([
+      { id: 'ada', name: 'Ada Lovelace' },
+      { id: 'alan', name: 'Alan Turing' },
+      { id: 'grace', name: 'Grace Hopper' },
+    ])
+  })
+
+  test('PATCH /api/issues/:number records each change once, a label change as both sorted lists', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('API', 'blue'), ('UI', 'green')")
+    await newIssue({ labels: ['UI'] })
+    const patch = (body: unknown) => call('PATCH', '/api/issues/1', body)
+
+    expect((await patch({ status: 'done', labels: ['Bug', 'API', 'UI'] })).body).toMatchObject({ status: 'done', labels: ['API', 'Bug', 'UI'] })
+    expect((await patch({ status: 'done', labels: ['UI', 'Bug', 'API'] })).status).toBe(200)
+    expect((await patch({ labels: [] })).body.labels).toEqual([])
+    expect((await activity(1)).map(({ kind, from, to }) => [kind, from, to])).toEqual([
+      ['created', null, null],
+      ['status', 'todo', 'done'],
+      ['labels', ['UI'], ['API', 'Bug', 'UI']],
+      ['labels', ['API', 'Bug', 'UI'], []],
+    ])
+
+    expect((await patch({ labels: ['Nope'] })).status).toBe(400)
+    expect((await patch({ parentNumber: 1 })).status).toBe(400)
+    expect((await call('PATCH', '/api/issues/99', { status: 'done' })).status).toBe(404)
+  })
+
+  test('PATCH /api/issues/:number links documents', async () => {
+    const document = (await call('POST', '/api/documents', { title: 'Spec' })).body as { id: number }
+    await newIssue()
+    expect((await call('PATCH', '/api/issues/1', { documents: [document.id] })).body.documents).toEqual([document.id])
+    expect((await call('PATCH', '/api/issues/1', { documents: [999] })).status).toBe(400)
+  })
+
+  test('PUT and DELETE /api/issues/:number/relations/:other set and remove a relation, recorded on both issues', async () => {
+    await newIssue()
+    await newIssue()
+    const set = await call('PUT', '/api/issues/1/relations/2', { type: 'blocked-by' })
+    expect(set.status).toBe(200)
+    expect(set.body.map((issue: { relations: unknown }) => issue.relations)).toEqual([[{ type: 'blocked-by', number: 2 }], [{ type: 'blocks', number: 1 }]])
+    expect((await call('PUT', '/api/issues/1/relations/2', { type: 'blocked-by' })).status).toBe(200)
+
+    const removed = await call('DELETE', '/api/issues/2/relations/1')
+    expect(removed.body.map((issue: { relations: unknown }) => issue.relations)).toEqual([[], []])
+    expect((await activity(1)).filter((event) => event.kind === 'relation').map(({ from, to }) => [from, to])).toEqual([
+      [null, { type: 'blocked-by', number: 2 }],
+      [{ type: 'blocked-by', number: 2 }, null],
+    ])
+    expect((await activity(2)).filter((event) => event.kind === 'relation').map(({ from, to }) => [from, to])).toEqual([
+      [null, { type: 'blocks', number: 1 }],
+      [{ type: 'blocks', number: 1 }, null],
+    ])
+
+    expect((await call('PUT', '/api/issues/1/relations/1', { type: 'related' })).status).toBe(400)
+    expect((await call('PUT', '/api/issues/1/relations/9', { type: 'related' })).status).toBe(404)
+  })
+
+  test('GET /api/issues/:number/activity is the issue\'s events, oldest first', async () => {
+    await newIssue()
+    await newIssue()
+    await comment(1, 'Hello')
+    await call('PATCH', '/api/issues/1', { priority: 'high' })
+    expect((await activity(1)).map((event) => event.kind)).toEqual(['created', 'comment', 'priority'])
+    expect((await activity(2)).map((event) => event.kind)).toEqual(['created'])
+  })
+
+  test('POST /api/labels takes the least-used color, and refuses a name in any case twice', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('UI', 'orange')")
+    expect(await call('POST', '/api/labels', { name: 'API' })).toMatchObject({ status: 201, body: { name: 'API', color: 'green' } })
+    expect(await call('POST', '/api/labels', { name: 'Docs', color: 'red' })).toMatchObject({ status: 201, body: { color: 'red' } })
+    expect((await call('POST', '/api/labels', { name: 'bug' })).status).toBe(409)
+  })
+})
+
+describe('comments', () => {
+  test('POST /api/issues/:number/comments adds a comment or a one-level reply', async () => {
+    await newIssue()
+    const parent = await comment(1, 'Question for @grace hopper')
+    expect(parent).toMatchObject({ parentId: null, mentions: ['grace'] })
+    expect(await comment(1, 'Answer', { as: 'grace', parentId: parent.id })).toMatchObject({ parentId: parent.id })
+
+    const reply = (await activity(1)).at(-1)!
+    expect((await call('POST', '/api/issues/1/comments', { body: 'Deeper', parentId: reply.id })).status).toBe(404)
+    await newIssue()
+    expect((await call('POST', '/api/issues/2/comments', { body: 'Elsewhere', parentId: parent.id })).status).toBe(404)
+    expect((await call('POST', '/api/issues/9/comments', { body: 'Nowhere' })).status).toBe(404)
+  })
+
+  test('PATCH /api/issues/:number/comments/:id edits only your own comment', async () => {
+    await newIssue()
+    const { id } = await comment(1, 'Mine')
+    expect((await call('PATCH', `/api/issues/1/comments/${id}`, { body: 'Taken over' }, { as: 'grace' })).status).toBe(404)
+    const edited = await call('PATCH', `/api/issues/1/comments/${id}`, { body: 'Mine, edited' })
+    expect(edited).toMatchObject({ status: 200, body: { body: 'Mine, edited', editedAt: expect.any(String), userId: 'ada' } })
+    expect((await activity(1)).find((event) => event.id === id)).toMatchObject({ body: 'Mine, edited' })
+  })
+
+  test('DELETE /api/issues/:number/comments/:id deletes only your own, with its replies and every reaction on them', async () => {
+    await newIssue()
+    const kept = await comment(1, 'Unrelated')
+    const parent = await comment(1, 'Parent')
+    const reply = await comment(1, 'Reply', { as: 'grace', parentId: parent.id })
+    for (const id of [kept.id, parent.id, reply.id]) await call('POST', `/api/issues/1/comments/${id}/reactions`, { emoji: '👍' })
+
+    expect((await call('DELETE', `/api/issues/1/comments/${parent.id}`, undefined, { as: 'grace' })).status).toBe(404)
+    expect((await call('DELETE', `/api/issues/1/comments/${parent.id}`)).status).toBe(204)
+    expect((await activity(1)).map((event) => event.id)).toEqual([1, kept.id])
+    expect(await rows('SELECT event_id AS id FROM comment_reactions')).toEqual([{ id: kept.id }])
+    expect(await notifications(reply.id)).toEqual([])
+    expect((await call('DELETE', `/api/issues/1/comments/${parent.id}`)).status).toBe(404)
+  })
+
+  test('POST /api/issues/:number/comments/:id/reactions toggles your own reaction only', async () => {
+    await newIssue()
+    const { id } = await comment(1, 'React to me')
+    const react = (emoji: string, as: string) => call('POST', `/api/issues/1/comments/${id}/reactions`, { emoji }, { as })
+
+    expect((await react('👍', 'ada')).body).toEqual([{ emoji: '👍', userId: 'ada' }])
+    expect((await react('👍', 'grace')).body).toEqual([
+      { emoji: '👍', userId: 'ada' },
+      { emoji: '👍', userId: 'grace' },
+    ])
+    expect((await react('🎉', 'ada')).body).toHaveLength(3)
+    expect((await react('👍', 'ada')).body).toEqual([
+      { emoji: '👍', userId: 'grace' },
+      { emoji: '🎉', userId: 'ada' },
+    ])
+    expect((await react('👍', 'ada')).body).toHaveLength(3)
+
+    expect((await call('POST', '/api/issues/1/comments/1/reactions', { emoji: '👍' })).status).toBe(404)
+    expect((await react('👍👍', 'ada')).status).toBe(400)
+  })
+})
+
+describe('the Inbox', () => {
+  test('a comment tells whoever it mentions, the author it replies to, and the assignee, each once, never the one who wrote it', async () => {
+    await newIssue({ assigneeId: 'grace' })
+    const question = await comment(1, 'Over to you', { as: 'alan' })
+    expect(await notifications(question.id)).toEqual([{ who: 'grace', reason: 'activity' }])
+
+    const answer = await comment(1, '@Grace Hopper and @Ada Lovelace, see this', { parentId: question.id })
+    expect(await notifications(answer.id)).toEqual([
+      { who: 'alan', reason: 'reply' },
+      { who: 'grace', reason: 'mention' },
+    ])
+
+    const own = await comment(1, 'Note to self @Grace Hopper', { as: 'grace' })
+    expect(await notifications(own.id)).toEqual([])
+  })
+
+  test('an edit tells people newly mentioned and leaves the rest as they were', async () => {
+    await newIssue()
+    const { id } = await comment(1, 'Plain')
+    expect(await notifications(id)).toEqual([])
+    await call('PATCH', `/api/issues/1/comments/${id}`, { body: '@Alan Turing, look' })
+    await call('PATCH', `/api/issues/1/comments/${id}`, { body: '@Alan Turing and @Grace Hopper, look' })
+    expect(await notifications(id)).toEqual([
+      { who: 'alan', reason: 'mention' },
+      { who: 'grace', reason: 'mention' },
+    ])
+  })
+
+  test('reassigning tells the new assignee it is theirs and the old one as activity', async () => {
+    await newIssue({ assigneeId: 'grace' })
+    await call('PATCH', '/api/issues/1', { assigneeId: 'alan' })
+    const event = (await activity(1)).at(-1)!
+    expect(event).toMatchObject({ kind: 'assignee', from: 'grace', to: 'alan' })
+    expect(await notifications(event.id)).toEqual([
+      { who: 'alan', reason: 'assigned' },
+      { who: 'grace', reason: 'activity' },
+    ])
+
+    await call('PATCH', '/api/issues/1', { assigneeId: 'ada' })
+    expect(await notifications((await activity(1)).at(-1)!.id)).toEqual([{ who: 'alan', reason: 'activity' }])
+  })
+
+  test('a relation tells the assignees of both issues', async () => {
+    await newIssue({ assigneeId: 'grace' })
+    await newIssue({ assigneeId: 'alan' })
+    await call('PUT', '/api/issues/1/relations/2', { type: 'related' })
+    expect(await notifications()).toEqual([
+      { who: 'grace', reason: 'assigned' },
+      { who: 'alan', reason: 'assigned' },
+      { who: 'grace', reason: 'activity' },
+      { who: 'alan', reason: 'activity' },
+    ])
+  })
+
+  test('GET /api/inbox lists your notifications newest first, with their issue and event', async () => {
+    await newIssue({ title: 'Yours', assigneeId: 'ada' }, 'grace')
+    await comment(1, 'Ping @Ada Lovelace', { as: 'alan' })
+    await comment(1, 'Ping @Grace Hopper', { as: 'alan' })
+    const { status, body } = await call('GET', '/api/inbox')
+    expect(status).toBe(200)
+    expect(body.map((entry: { reason: string; readAt: unknown; issue: unknown; event: { kind: string } }) => [entry.reason, entry.readAt, entry.issue, entry.event.kind])).toEqual([
+      ['activity', null, { number: 1, title: 'Yours', status: 'todo' }, 'comment'],
+      ['mention', null, { number: 1, title: 'Yours', status: 'todo' }, 'comment'],
+      ['assigned', null, { number: 1, title: 'Yours', status: 'todo' }, 'created'],
+    ])
+  })
+
+  test('PATCH /api/inbox marks your notifications on those issues read or unread, and no one else\'s', async () => {
+    await newIssue({ assigneeId: 'ada' }, 'grace')
+    await newIssue({ assigneeId: 'ada' }, 'grace')
+    await rows("UPDATE issues SET assignee_id = 'grace'")
+    await comment(1, 'For both @Ada Lovelace', { as: 'alan' })
+    const readAt = async () => rows('SELECT user_id AS who, event_id AS event, read_at IS NOT NULL AS read FROM notifications ORDER BY id')
+
+    expect((await call('PATCH', '/api/inbox', { issues: [1], read: true })).status).toBe(204)
+    expect(await readAt()).toEqual([
+      { who: 'ada', event: 1, read: 1 },
+      { who: 'ada', event: 2, read: 0 },
+      { who: 'ada', event: 3, read: 1 },
+      { who: 'grace', event: 3, read: 0 },
+    ])
+    await call('PATCH', '/api/inbox', { issues: [1, 2], read: false })
+    expect((await readAt()).every((row) => row.read === 0)).toBe(true)
+    expect((await call('PATCH', '/api/inbox', { issues: [], read: true })).status).toBe(400)
+  })
+})
+
+describe('documents', () => {
+  test('POST /api/documents starts one by the signed-in user', async () => {
+    const created = await call('POST', '/api/documents', { title: 'Spec', icon: 'map', color: 'blue' })
+    expect(created).toMatchObject({ status: 201, body: { id: 1, title: 'Spec', icon: 'map', color: 'blue', authorId: 'ada', lastEditedBy: 'ada' } })
+    expect((await call('POST', '/api/documents', { color: 'pink' })).status).toBe(400)
+  })
+
+  test('GET /api/documents lists them, last updated first', async () => {
+    await call('POST', '/api/documents', { title: 'Old' })
+    await call('POST', '/api/documents', { title: 'New' })
+    await call('PATCH', '/api/documents/1', { content: 'Touched' })
+    expect((await call('GET', '/api/documents')).body.map((document: { title: string }) => document.title)).toEqual(['Old', 'New'])
+  })
+
+  test('PATCH /api/documents/:id saves the fields given and who saved last', async () => {
+    await call('POST', '/api/documents', { title: 'Spec', content: 'Draft' })
+    const saved = await call('PATCH', '/api/documents/1', { title: 'Spec v2' }, { as: 'grace' })
+    expect(saved.body).toMatchObject({ title: 'Spec v2', content: 'Draft', authorId: 'ada', lastEditedBy: 'grace' })
+    expect((await call('PATCH', '/api/documents/9', { title: 'x' })).status).toBe(404)
+  })
+
+  test('DELETE /api/documents/:id deletes it and unlinks it from every issue', async () => {
+    await call('POST', '/api/documents', { title: 'Spec' })
+    await newIssue({ documents: [1] })
+    expect((await call('DELETE', '/api/documents/1')).status).toBe(204)
+    expect((await call('GET', '/api/issues')).body.issues[0].documents).toEqual([])
+    expect((await call('DELETE', '/api/documents/1')).status).toBe(404)
+  })
+})
+
+describe('failures', () => {
+  test('an unknown route is a JSON 404, and every /api route but health and login needs a session', async () => {
+    expect(await call('GET', '/api/nope')).toMatchObject({ status: 404, body: { error: 'Not found' } })
+    expect((await call('GET', '/api/issues', undefined, { as: null })).status).toBe(401)
+    expect((await call('GET', '/api/documents', undefined, { as: null })).status).toBe(401)
+  })
+
+  test('a database error is a JSON 500, with the details only in the log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await env.DB.prepare('ALTER TABLE labels RENAME TO labels_gone').run()
+    try {
+      const answer = await call('GET', '/api/issues')
+      expect(answer).toMatchObject({ status: 500, body: { error: expect.any(String) } })
+      expect(answer.body.error).not.toMatch(/labels|SQLITE/)
+      expect(log).toHaveBeenCalledWith('GET /api/issues failed', expect.objectContaining({ message: expect.stringMatching(/no such table: labels/) }))
+    } finally {
+      await env.DB.prepare('ALTER TABLE labels_gone RENAME TO labels').run()
+      log.mockRestore()
+    }
+  })
+})

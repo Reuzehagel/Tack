@@ -13,6 +13,8 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 - `POST /api/issues/:number/comments/:id/reactions`: toggles your emoji on any comment (`comment_reactions`). The picker's emoji and names are in `src/components/issues/emoji.ts`.
 - `GET /api/inbox` lists your notifications; `PATCH /api/inbox` marks issues read or unread.
 
+`worker/api.test.ts` calls every route against a real local D1: Miniflare (the engine `cf dev` runs) holds the database with every migration applied, and the Worker's `fetch` runs in Node with its bindings. A new route gets a test there. An error a route doesn't handle is logged and answered as a JSON 500, like every other failure.
+
 `worker/issue-input.ts` validates every issue, label, comment and reaction body (`worker/text.ts`: limits count characters as people do, so an emoji is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list). `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations. Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that.
 
 ## Activity
