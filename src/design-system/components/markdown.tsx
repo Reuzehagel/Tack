@@ -46,7 +46,7 @@ function renderNode(node: JSONContent, key: number, pattern: RegExp | null): Rea
     case 'hardBreak':
       return <br key={key} />
     case 'paragraph':
-      return <p key={key}>{children}</p>
+      return <p key={key} className="text-pretty">{children}</p>
     case 'heading': {
       const Heading = `h${Math.min(Math.max(Number(node.attrs?.level) || 1, 1), 3)}` as 'h1' | 'h2' | 'h3'
       return <Heading key={key}>{children}</Heading>

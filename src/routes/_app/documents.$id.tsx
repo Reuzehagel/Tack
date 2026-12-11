@@ -34,8 +34,8 @@ function DocumentPage() {
     return (
       <>
         <PageHeader title="Document not found" />
-        <p className="px-4 py-12 text-center text-fg-muted">
-          This document doesn't exist or was deleted.{' '}
+        <p className="px-4 py-12 text-center text-pretty text-fg-muted">
+          This document doesn’t exist or was deleted.{' '}
           <Link to="/documents" className="text-fg-accent hover:underline">
             Back to documents
           </Link>
@@ -78,7 +78,7 @@ function DocumentPage() {
           </Tooltip>
           <DialogContent size="sm" className="flex flex-col gap-4">
             <DialogTitle>Delete "{document.title}"?</DialogTitle>
-            <DialogDescription>It's deleted for everyone and can't be restored.</DialogDescription>
+            <DialogDescription>It’s deleted for everyone and can’t be restored.</DialogDescription>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button />}>Cancel</DialogClose>
               <DialogClose render={<Button variant="danger" onClick={remove} />}>Delete document</DialogClose>

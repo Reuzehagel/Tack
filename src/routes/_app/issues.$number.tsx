@@ -30,8 +30,8 @@ function IssueDetail() {
     return (
       <>
         <PageHeader title="Issue not found" />
-        <p className="px-4 py-12 text-center text-fg-muted">
-          There's no {issueKey({ number: Number(number) })}.{' '}
+        <p className="px-4 py-12 text-center text-pretty text-fg-muted">
+          There’s no {issueKey({ number: Number(number) })}.{' '}
           <Link to="/issues" className="text-fg-accent hover:underline">
             Back to issues
           </Link>
