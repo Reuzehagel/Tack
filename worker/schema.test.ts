@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vitest'
 import { documentColors } from './document-input'
+import { eventKinds } from './events'
 import { labelColors, priorities, statuses } from './issue-input'
 import { relationRow, relationTypes } from './relations'
 
@@ -13,9 +14,6 @@ function migrated() {
   for (const file of readdirSync(folder).sort()) db.exec(readFileSync(join(folder, file), 'utf8'))
   return db
 }
-
-// Every kind IssueEvent in src/data/activity.ts has. A new kind goes there, here, and in the issue_events CHECK.
-const eventKinds = ['created', 'comment', 'status', 'priority', 'assignee', 'labels', 'parent', 'relation']
 
 test("the database's CHECKs take every value the Worker accepts", () => {
   const db = migrated()

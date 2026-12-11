@@ -1,25 +1,31 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
+import type { EventKind } from '../../worker/events'
 import type { Priority, Relation, Status } from './issues'
 
 // One person's emoji on a comment. A comment's reactions come oldest first.
 export type Reaction = { emoji: string; userId: string }
 
+// What each kind of event carries. The kinds come from the Worker: one it records that this doesn't describe
+// fails to compile here.
+type EveryKind<T extends Record<EventKind, object>> = T
+type EventFields = EveryKind<{
+  created: object
+  comment: { body: string; editedAt: string | null; reactions: Reaction[]; parentId: number | null; mentions: string[] }
+  status: { from: Status; to: Status }
+  priority: { from: Priority; to: Priority }
+  assignee: { from: string | null; to: string | null }
+  labels: { from: string[]; to: string[] }
+  // Issue numbers; null is no parent.
+  parent: { from: number | null; to: number | null }
+  // The relation before and after, read from this issue; null when there was none, or is none now.
+  relation: { from: Relation | null; to: Relation | null }
+}>
+
 // One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null for issues
 // created before anyone was recorded.
-export type IssueEvent = { id: number; userId: string | null; createdAt: string } & (
-  | { kind: 'created' }
-  | { kind: 'comment'; body: string; editedAt: string | null; reactions: Reaction[]; parentId: number | null; mentions: string[] }
-  | { kind: 'status'; from: Status; to: Status }
-  | { kind: 'priority'; from: Priority; to: Priority }
-  | { kind: 'assignee'; from: string | null; to: string | null }
-  | { kind: 'labels'; from: string[]; to: string[] }
-  // Issue numbers; null is no parent.
-  | { kind: 'parent'; from: number | null; to: number | null }
-  // The relation before and after, read from this issue; null when there was none, or is none now.
-  | { kind: 'relation'; from: Relation | null; to: Relation | null }
-)
+export type IssueEvent = { [K in EventKind]: { id: number; userId: string | null; createdAt: string; kind: K } & EventFields[K] }[EventKind]
 
 // The store: each issue's activity once it has been shown, oldest first.
 const feeds = new Map<number, IssueEvent[]>()

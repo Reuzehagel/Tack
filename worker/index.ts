@@ -8,6 +8,7 @@ import {
   verifySession,
 } from './auth'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
+import type { EventKind } from './events'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
 import { type IssueInput, labelColors, parseComment, parseIssuePatch, parseNewComment, parseNewIssue, parseNewLabel, parseReaction } from './issue-input'
@@ -46,7 +47,7 @@ const columns: Record<keyof IssueInput, string> = {
 }
 
 // The changes an issue's activity records, by field, with the event kind each becomes.
-const trackedFields: Partial<Record<keyof IssueInput, string>> = { status: 'status', priority: 'priority', assigneeId: 'assignee', parentNumber: 'parent' }
+const trackedFields: Partial<Record<keyof IssueInput, EventKind>> ={ status: 'status', priority: 'priority', assigneeId: 'assignee', parentNumber: 'parent' }
 
 // A comment's reactions, oldest first, as a JSON list of { emoji, userId }.
 const reactionsOf = (id: string) =>
