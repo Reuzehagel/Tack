@@ -19,7 +19,7 @@ export type IssuePatch = Partial<IssueInput> & { labels?: string[]; documents?: 
 // Mirrors LabelColor in src/data/issues.ts and the CHECK in migrations/0001_issues.sql.
 export const labelColors = ['red', 'orange', 'green', 'blue', 'purple', 'gray'] as const
 
-type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
+export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 const isLabelName = (name: unknown): name is string =>
   typeof name === 'string' && visible(name) && length(name.trim()) <= 40

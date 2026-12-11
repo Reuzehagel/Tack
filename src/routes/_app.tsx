@@ -28,6 +28,7 @@ function AppLayout() {
 
   useShortcut('c', () => openNewIssue(), { description: 'Create issue' })
   useKeySequences({
+    'g n': () => navigate({ to: '/inbox' }),
     'g i': () => navigate({ to: '/issues' }),
     'g m': () => navigate({ to: '/my-issues' }),
     'g o': () => navigate({ to: '/documents' }),

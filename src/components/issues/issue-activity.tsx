@@ -24,82 +24,25 @@ import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } f
 import Separator from '@/design-system/components/separator'
 import Textarea from '@/design-system/components/textarea'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
-import { timeAgo } from '@/design-system/time-ago'
 import { copy } from './copy'
 import { emojiName, reactionEmoji } from './emoji'
 import { useNewIssue } from './new-issue'
-import { priorityLabels, statusLabels } from './options'
+import { ChangeText, CommentText, Time, Value } from './describe-event'
+import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
-type Change = Exclude<IssueEvent, { kind: 'comment' }>
 type Comment = Extract<IssueEvent, { kind: 'comment' }>
-type Name = (id: string | null) => string
 // The feed in blocks: each comment on its own, and each run of changes between comments together.
 type Block = { comment: Comment } | { changes: Change[] }
+
+// Everyone, for the @ list in a comment box.
+const useMentionable = () => usePeople().map((person) => ({ value: person.id, label: person.name }))
 
 // A run longer than this folds into one "Show N events" line.
 const FOLD_AFTER = 3
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' })
-const fullDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
-
-const Value = ({ children }: { children: ReactNode }) => <span className="font-medium text-fg">{children}</span>
-
-// "Bug, Design and Docs", with each name emphasized.
-const names = (items: string[]) =>
-  list.formatToParts(items).map((part, index) => (part.type === 'element' ? <Value key={index}>{part.value}</Value> : part.value))
-
-// The full date shows on hover, in the app's own tooltip.
-const Time = ({ iso }: { iso: string }) => (
-  <Tooltip>
-    <TooltipTrigger render={<time dateTime={iso} />}>{timeAgo(iso)}</TooltipTrigger>
-    <TooltipContent>{fullDate.format(new Date(iso))}</TooltipContent>
-  </Tooltip>
-)
-
-const labelDiff = (event: Extract<Change, { kind: 'labels' }>) => ({
-  added: event.to.filter((label) => !event.from.includes(label)),
-  removed: event.from.filter((label) => !event.to.includes(label)),
-})
-
-// What a change did, said after the name of who did it. null when it changed nothing worth saying.
-function describe(event: Change, name: Name): ReactNode {
-  switch (event.kind) {
-    case 'created':
-      return 'created the issue'
-    case 'status':
-      return (
-        <>
-          changed status from <Value>{statusLabels[event.from]}</Value> to <Value>{statusLabels[event.to]}</Value>
-        </>
-      )
-    case 'priority':
-      if (event.from === 'none') return <>set priority to <Value>{priorityLabels[event.to]}</Value></>
-      if (event.to === 'none') return <>removed priority <Value>{priorityLabels[event.from]}</Value></>
-      return (
-        <>
-          changed priority from <Value>{priorityLabels[event.from]}</Value> to <Value>{priorityLabels[event.to]}</Value>
-        </>
-      )
-    case 'assignee':
-      if (!event.to) return <>unassigned <Value>{name(event.from)}</Value></>
-      if (!event.from) return <>assigned the issue to <Value>{name(event.to)}</Value></>
-      return (
-        <>
-          reassigned the issue from <Value>{name(event.from)}</Value> to <Value>{name(event.to)}</Value>
-        </>
-      )
-    case 'labels': {
-      const { added, removed } = labelDiff(event)
-      const word = (labels: string[]) => (labels.length === 1 ? 'label' : 'labels')
-      if (added.length && removed.length) return <>added {names(added)} and removed {names(removed)}</>
-      if (added.length) return <>added {word(added)} {names(added)}</>
-      if (removed.length) return <>removed {word(removed)} {names(removed)}</>
-      return null
-    }
-  }
-}
 
 function blocks(events: IssueEvent[]): Block[] {
   const result: Block[] = []
@@ -146,12 +89,12 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
       <p className="min-w-0 py-px">
         {event.userId ? (
           <>
-            <Value>{name(event.userId)}</Value> {describe(event, name)}
+            <Value>{name(event.userId)}</Value> <ChangeText event={event} name={name} />
           </>
         ) : event.kind === 'created' ? (
           'The issue was created'
         ) : (
-          describe(event, name)
+          <ChangeText event={event} name={name} />
         )}
         <span aria-hidden="true"> · </span>
         <Time iso={event.createdAt} />
@@ -258,6 +201,7 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
   const mine = comment.userId === getMe().id
   const newIssue = useNewIssue()
   const [editing, setEditing] = useState(false)
+  const mentionable = useMentionable()
   const [draft, setDraft] = useState(comment.body)
   const [confirming, setConfirming] = useState(false)
 
@@ -341,11 +285,13 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
         >
           <Textarea
             aria-label="Edit comment"
+            mentions={mentionable}
             autoFocus
             value={draft}
             onValueChange={setDraft}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') {
+              // Escape with the @ list open only closes the list.
+              if (event.key === 'Escape' && event.currentTarget.dataset.open === undefined) {
                 event.preventDefault()
                 setEditing(false)
               } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -364,7 +310,9 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
           </div>
         </form>
       ) : (
-        <p className="text-base break-words whitespace-pre-wrap text-fg">{comment.body}</p>
+        <p className="text-base break-words whitespace-pre-wrap text-fg">
+          <CommentText body={comment.body} mentions={comment.mentions} name={name} />
+        </p>
       )}
       <Reactions comment={comment} number={number} name={name} />
       <Dialog open={confirming} onOpenChange={setConfirming}>
@@ -406,6 +354,7 @@ function CommentThread({ comment, replies, number, name }: { comment: Comment; r
 
 // A box that posts a comment, or a reply to parentId. Ctrl+Enter (⌘Enter on a Mac) posts it too.
 function Composer({ number, parentId = null, label, placeholder }: { number: number; parentId?: number | null; label: string; placeholder: string }) {
+  const mentionable = useMentionable()
   const [draft, setDraft] = useState('')
   const [posting, setPosting] = useState(false)
 
@@ -421,6 +370,7 @@ function Composer({ number, parentId = null, label, placeholder }: { number: num
     <form onSubmit={post} className={parentId ? 'flex items-end' : 'flex flex-col'}>
       <Textarea
         variant="plain"
+        mentions={mentionable}
         aria-label={label}
         placeholder={placeholder}
         value={draft}

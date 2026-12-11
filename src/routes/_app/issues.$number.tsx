@@ -1,11 +1,13 @@
 import { ChevronRightIcon } from '@heroicons/react/16/solid'
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import LinkedDocuments from '@/components/documents/linked-documents'
 import EditableText from '@/components/issues/editable-text'
 import IssueActivity from '@/components/issues/issue-activity'
 import IssueProperties from '@/components/issues/issue-properties'
 import IssueStepper from '@/components/issues/issue-stepper'
 import PageHeader from '@/components/issues/page-header'
+import { markRead, useInbox } from '@/data/inbox'
 import { issueKey, updateIssue, useIssue, useIssuesStatus } from '@/data/issues'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 
@@ -15,6 +17,11 @@ function IssueDetail() {
   const { number } = Route.useParams()
   const issue = useIssue(Number(number))
   const status = useIssuesStatus()
+  // Opening an issue reads what your inbox says about it.
+  const unread = useInbox()?.some((item) => item.issue.number === Number(number) && !item.readAt)
+  useEffect(() => {
+    if (unread) markRead([Number(number)], true)
+  }, [unread, number])
 
   // Until the issues arrive, a missing issue isn't "not found" yet.
   if (!issue && status === 'loading') return <PageHeader title={`TCK-${number}`} />

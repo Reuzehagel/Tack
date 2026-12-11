@@ -1,0 +1,75 @@
+import { EnvelopeIcon, EnvelopeOpenIcon } from '@heroicons/react/16/solid'
+import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
+import { issueKey, usePeople } from '@/data/issues'
+import { cn } from '@/design-system/cn'
+import Avatar from '@/design-system/components/avatar'
+import Button from '@/design-system/components/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
+import { ChangeText, Time, Value } from './describe-event'
+import type { Name } from './event-text'
+import StatusIcon from './status-icon'
+
+// What happened, after the name of who did it.
+function whatHappened({ reason, event }: Notification, name: Name): ReactNode {
+  if (event.kind === 'comment') {
+    const said = reason === 'mention' ? 'mentioned you' : reason === 'reply' ? 'replied to your comment' : 'commented'
+    return `${said}: ${event.body}`
+  }
+  if (event.kind === 'created') return reason === 'assigned' ? 'created the issue and assigned it to you' : 'created the issue'
+  if (event.kind === 'assignee' && reason === 'assigned') return 'assigned the issue to you'
+  return <ChangeText event={event} name={name} />
+}
+
+function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name: Name }) {
+  const { issue, event } = latest
+  const toggle = unread ? 'Mark as read' : 'Mark as unread'
+  return (
+    <li className="group/row relative flex items-center gap-3 rounded-md px-2 py-2 transition-colors duration-100 ease-out hover:bg-hover">
+      <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', unread && 'bg-accent')} />
+      <Avatar name={name(event.userId)} size="sm" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <Link
+          to="/issues/$number"
+          params={{ number: String(issue.number) }}
+          hash={event.kind === 'comment' ? `comment-${event.id}` : undefined}
+          className="flex min-w-0 items-center gap-2 after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+        >
+          {unread && <span className="sr-only">Unread:</span>}
+          <StatusIcon status={issue.status} />
+          <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issueKey(issue)}</span>
+          <span className={cn('truncate text-fg', unread && 'font-medium')}>{issue.title}</span>
+        </Link>
+        <p className="truncate text-sm text-fg-muted">
+          <Value>{name(event.userId)}</Value> {whatHappened(latest, name)}
+        </p>
+      </div>
+      <span className="relative z-10 shrink-0 text-sm text-fg-muted">
+        <Time iso={event.createdAt} />
+      </span>
+      {/* Shows on hover or focus, like the issue row's checkbox. */}
+      <span className="relative z-10 flex opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 focus-within:opacity-100">
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={toggle} onClick={() => markRead([issue.number], unread)} />}>
+            {unread ? <EnvelopeOpenIcon aria-hidden="true" /> : <EnvelopeIcon aria-hidden="true" />}
+          </TooltipTrigger>
+          <TooltipContent>{toggle}</TooltipContent>
+        </Tooltip>
+      </span>
+    </li>
+  )
+}
+
+// Your notifications, one row per issue, newest first. Opening one shows the issue, at the comment if it's about one.
+export default function InboxList({ entries }: { entries: InboxEntry[] }) {
+  const people = usePeople()
+  const name: Name = (id) => people.find((person) => person.id === id)?.name ?? 'Someone'
+  return (
+    <ul className="flex flex-col gap-0.5 p-2">
+      {entries.map((entry) => (
+        <InboxRow key={entry.latest.issue.number} entry={entry} name={name} />
+      ))}
+    </ul>
+  )
+}

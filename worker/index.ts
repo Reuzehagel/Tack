@@ -8,6 +8,7 @@ import {
   verifySession,
 } from './auth'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
+import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type IssueInput, labelColors, parseComment, parseIssuePatch, parseNewComment, parseNewIssue, parseNewLabel, parseReaction } from './issue-input'
 
 type IssueRow = {
@@ -48,14 +49,15 @@ const trackedFields: Partial<Record<keyof IssueInput, string>> = { status: 'stat
 const reactionsOf = (id: string) =>
   `(SELECT json_group_array(json_object('emoji', emoji, 'userId', user_id)) FROM (SELECT emoji, user_id FROM comment_reactions WHERE event_id = ${id} ORDER BY created_at))`
 const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", to_value AS "to", created_at AS createdAt, edited_at AS editedAt, parent_id AS parentId,
-  ${reactionsOf('issue_events.id')} AS reactions`
-type EventRow = { kind: string; from: string | null; to: string | null; reactions: string }
-// A labels event holds JSON lists of names; every other value is plain text. Only comments carry reactions.
-const toEvent = ({ reactions, ...row }: EventRow) =>
+  mentions, ${reactionsOf('issue_events.id')} AS reactions`
+type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null }
+// A labels event holds JSON lists of names; every other value is plain text. Only comments carry reactions and
+// mentions (the ids of the people they mention).
+const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
   row.kind === 'labels'
     ? { ...row, from: JSON.parse(row.from ?? '[]') as string[], to: JSON.parse(row.to ?? '[]') as string[] }
     : row.kind === 'comment'
-      ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[] }
+      ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
       : row
 
 const documentColumns =
@@ -135,6 +137,10 @@ async function documentsExist(db: D1Database, ids: number[]) {
     .first<{ n: number }>()
   return found?.n === ids.length
 }
+
+// Who a comment's text mentions, as the JSON the mentions column holds. Saving it tells them (migration 0011).
+const mentionsIn = async (db: D1Database, body: string) =>
+  JSON.stringify(mentionedIds(body, (await db.prepare('SELECT id, name FROM users').all<{ id: string; name: string }>()).results))
 
 const userExists = async (db: D1Database, id: string | null | undefined) =>
   !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
@@ -260,8 +266,8 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     // A reply's parent must be a comment on the same issue that isn't a reply itself.
     const created = await db
       .prepare(
-        `INSERT INTO issue_events (issue_number, user_id, kind, body, parent_id)
-         SELECT number, ?, 'comment', ?, ? FROM issues WHERE number = ? AND (
+        `INSERT INTO issue_events (issue_number, user_id, kind, body, parent_id, mentions)
+         SELECT number, ?, 'comment', ?, ?, ? FROM issues WHERE number = ? AND (
            ? IS NULL OR EXISTS (
              SELECT 1 FROM issue_events AS parent
              WHERE parent.id = ? AND parent.issue_number = issues.number AND parent.kind = 'comment' AND parent.parent_id IS NULL
@@ -269,7 +275,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
          )
          RETURNING ${eventColumns}`,
       )
-      .bind(user.id, body, parentId, Number(comments[1]), parentId, parentId)
+      .bind(user.id, body, parentId, await mentionsIn(db, body), Number(comments[1]), parentId, parentId)
       .first<EventRow>()
     return created ? Response.json(toEvent(created), { status: 201 }) : error(404, parentId ? 'No such comment to reply to' : 'No such issue')
   }
@@ -281,10 +287,10 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     if (!parsed.ok) return error(400, parsed.error)
     const updated = await db
       .prepare(
-        `UPDATE issue_events SET body = ?, edited_at = ${now} WHERE id = ? AND issue_number = ? AND kind = 'comment' AND user_id = ?
+        `UPDATE issue_events SET body = ?, mentions = ?, edited_at = ${now} WHERE id = ? AND issue_number = ? AND kind = 'comment' AND user_id = ?
          RETURNING ${eventColumns}`,
       )
-      .bind(parsed.value, Number(comment[2]), Number(comment[1]), user.id)
+      .bind(parsed.value, await mentionsIn(db, parsed.value), Number(comment[2]), Number(comment[1]), user.id)
       .first<EventRow>()
     return updated ? Response.json(toEvent(updated)) : error(404, 'No such comment of yours')
   }
@@ -320,6 +326,43 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     ])
     const row = await db.prepare(`SELECT ${reactionsOf('?')} AS reactions`).bind(id).first<{ reactions: string }>()
     return Response.json(JSON.parse(row!.reactions))
+  }
+
+  // Your notifications, newest first, each with its event and the issue it's on. The client groups them by issue.
+  if (path === '/api/inbox' && request.method === 'GET') {
+    const { results } = await db
+      .prepare(
+        `SELECT notifications.id AS notificationId, reason, read_at AS readAt, issues.title AS issueTitle, issues.status AS issueStatus, event.*
+         FROM notifications
+         JOIN (SELECT issue_number AS issueNumber, ${eventColumns} FROM issue_events) AS event ON event.id = notifications.event_id
+         JOIN issues ON issues.number = event.issueNumber
+         WHERE notifications.user_id = ? ORDER BY notifications.id DESC LIMIT 300`,
+      )
+      .bind(user.id)
+      .all<EventRow & { notificationId: number; reason: string; readAt: string | null; issueNumber: number; issueTitle: string; issueStatus: string }>()
+    return Response.json(
+      results.map(({ notificationId, reason, readAt, issueNumber, issueTitle, issueStatus, ...event }) => ({
+        id: notificationId,
+        reason,
+        readAt,
+        issue: { number: issueNumber, title: issueTitle, status: issueStatus },
+        event: toEvent(event),
+      })),
+    )
+  }
+
+  // Marks everything you were told about these issues read, or unread.
+  if (path === '/api/inbox' && request.method === 'PATCH') {
+    const parsed = parseInboxUpdate(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    await db
+      .prepare(
+        `UPDATE notifications SET read_at = CASE WHEN ? THEN coalesce(read_at, ${now}) END
+         WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number IN (SELECT value FROM json_each(?)))`,
+      )
+      .bind(parsed.value.read ? 1 : 0, user.id, JSON.stringify(parsed.value.issues))
+      .run()
+    return new Response(null, { status: 204 })
   }
 
   if (path === '/api/labels' && request.method === 'POST') {

@@ -2,6 +2,7 @@ import {
   ArrowRightStartOnRectangleIcon,
   DocumentPlusIcon,
   DocumentTextIcon,
+  InboxIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   PencilSquareIcon,
@@ -21,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/desi
 import { cn } from '@/design-system/cn'
 import { colorScheme } from '@/design-system/color-scheme'
 import { createDocument } from '@/data/documents'
+import { inboxEntries, useInbox } from '@/data/inbox'
 import { useIssues } from '@/data/issues'
 import { toast } from '@/design-system/components/toast'
 import { getMe, signOut } from '@/data/session'
@@ -45,8 +47,11 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
   const issues = useIssues()
   const open = issues.filter((issue) => issue.status !== 'done' && issue.status !== 'canceled')
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
+  const notifications = useInbox()
+  const unread = notifications && inboxEntries(notifications).filter((entry) => entry.unread).length
 
   const run = (action: string) => {
+    if (action === 'inbox') navigate({ to: '/inbox' })
     if (action === 'issues') navigate({ to: '/issues' })
     if (action === 'my-issues') navigate({ to: '/my-issues' })
     if (action === 'documents') navigate({ to: '/documents' })
@@ -97,6 +102,7 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
           {
             label: 'Navigation',
             items: [
+              { value: 'inbox', label: 'Go to inbox', icon: <InboxIcon />, keys: ['G', 'N'] },
               { value: 'issues', label: 'Go to issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
               { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
               { value: 'documents', label: 'Go to documents', icon: <DocumentTextIcon />, keys: ['G', 'O'] },
@@ -126,6 +132,7 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
       />
 
       <nav aria-label="Workspace" className="flex flex-col gap-0.5">
+        <NavItem to="/inbox" icon={<InboxIcon aria-hidden="true" />} label="Inbox" count={unread || undefined} />
         <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="Issues" count={open.length} />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
         <NavItem to="/documents" icon={<DocumentTextIcon aria-hidden="true" />} label="Documents" />

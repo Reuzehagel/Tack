@@ -10,7 +10,7 @@ export type Reaction = { emoji: string; userId: string }
 // created before anyone was recorded.
 export type IssueEvent = { id: number; userId: string | null; createdAt: string } & (
   | { kind: 'created' }
-  | { kind: 'comment'; body: string; editedAt: string | null; reactions: Reaction[]; parentId: number | null }
+  | { kind: 'comment'; body: string; editedAt: string | null; reactions: Reaction[]; parentId: number | null; mentions: string[] }
   | { kind: 'status'; from: Status; to: Status }
   | { kind: 'priority'; from: Priority; to: Priority }
   | { kind: 'assignee'; from: string | null; to: string | null }
