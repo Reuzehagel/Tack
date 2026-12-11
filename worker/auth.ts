@@ -1,6 +1,6 @@
 // Accounts live in the users table (added with `pnpm add-user`). Sessions are signed cookies holding the user's id,
 // so there is no sessions table; changing the SESSION_SECRET secret signs everyone out.
-// No imports: scripts/hash-password.ts runs this file directly in Node.
+// No imports: scripts/add-user.ts and scripts/dev-login.ts run this file directly in Node.
 
 // Workers caps PBKDF2 at 100,000 iterations.
 const ITERATIONS = 100_000

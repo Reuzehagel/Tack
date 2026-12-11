@@ -1,6 +1,6 @@
 import { length, visible } from './text'
 
-// Mirrors the Status and Priority types in src/data/issues.ts and the CHECKs in migrations/0001_issues.sql.
+// Mirrors the Status and Priority types in src/data/issues.ts and the CHECKs in migrations/0003_in_review_status.sql.
 export const statuses = ['backlog', 'todo', 'in-progress', 'in-review', 'done', 'canceled'] as const
 export const priorities = ['none', 'urgent', 'high', 'medium', 'low'] as const
 

@@ -19,7 +19,6 @@ function IssueDetail() {
   const { number } = Route.useParams()
   const issue = useIssue(Number(number))
   const status = useIssuesStatus()
-  // Opening an issue reads what your inbox says about it.
   const unread = useInbox()?.some((item) => item.issue.number === Number(number) && !item.readAt)
   useEffect(() => {
     if (unread) markRead([Number(number)], true)

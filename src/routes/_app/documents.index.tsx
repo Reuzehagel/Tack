@@ -8,7 +8,6 @@ import { toast } from '@/design-system/components/toast'
 
 export const Route = createFileRoute('/_app/documents/')({ component: Documents })
 
-// Creates an empty document and opens it.
 function useNewDocument() {
   const navigate = useNavigate()
   return async () => {

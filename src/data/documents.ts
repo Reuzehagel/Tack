@@ -9,7 +9,7 @@ export type Document = {
   id: number
   title: string
   content: string
-  // A name from src/components/documents/document-icons.tsx; null (or a name it doesn't know) is the plain page.
+  // A name from src/components/documents/document-icons.ts; null (or a name it doesn't know) is the plain page.
   icon: string | null
   // null is gray.
   color: DocumentColor | null
