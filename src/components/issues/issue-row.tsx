@@ -4,18 +4,12 @@ import Avatar from '@/design-system/components/avatar'
 import Checkbox from '@/design-system/components/checkbox'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
+import BlockingChips from './blocking-chips'
 import IssueMenu from './issue-menu'
 import Combobox from '@/design-system/components/combobox'
-import Badge from '@/design-system/components/badge'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/design-system/components/hover-card'
-import Separator from '@/design-system/components/separator'
-import { FolderIcon } from '@heroicons/react/16/solid'
-import { Fragment } from 'react'
-import PriorityIcon from './priority-icon'
-import StatusIcon from './status-icon'
-import { type Issue, type Priority, type Status, isCompleted, updateIssue, useIssues, usePeople, useProjects } from '@/data/issues'
+import { type Issue, type Priority, type Status, updateIssue, usePeople } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
-import { priorityLabels, priorityOptions, statusLabels, statusOptions } from './options'
+import { priorityOptions, statusOptions } from './options'
 
 const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 
@@ -33,11 +27,6 @@ type IssueRowProps = {
 
 export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
-  // Blocked while an issue blocking it isn't finished; hovering the badge lists those issues.
-  const issues = useIssues()
-  const blockers = issue.relations.flatMap((relation) =>
-    relation.type === 'blocked-by' ? issues.filter((other) => other.number === relation.number && !isCompleted(other)) : [],
-  )
   const show = (property: DisplayProperty) => properties.includes(property)
 
   // The pickers can't sit inside the link, so the link stretches over the whole row through its ::after
@@ -96,24 +85,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       >
         {issue.title}
       </Link>
-      {blockers.length > 0 && (
-        <HoverCard>
-          {/* A link to the first blocker, above the row's stretched link so the pointer and Tab reach it. */}
-          <HoverCardTrigger
-            render={<Link to="/issues/$key" params={{ key: blockers[0]!.key }} className="relative z-10 rounded-md" />}
-          >
-            <Badge tone="danger">Blocked</Badge>
-          </HoverCardTrigger>
-          <HoverCardContent className="flex flex-col gap-3">
-            {blockers.map((blocker, index) => (
-              <Fragment key={blocker.number}>
-                {index > 0 && <Separator />}
-                <BlockerSummary issue={blocker} />
-              </Fragment>
-            ))}
-          </HoverCardContent>
-        </HoverCard>
-      )}
+      <BlockingChips issue={issue} />
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
           {issue.labels.map((label) => (
@@ -131,43 +103,5 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         </time>
       )}
     </IssueMenu>
-  )
-}
-
-// One blocking issue in the Blocked badge's hover card: its key, title, status, project and priority.
-function BlockerSummary({ issue }: { issue: Issue }) {
-  const project = useProjects().find((one) => one.id === issue.projectId)
-  return (
-    <div className="group/blocker relative flex flex-col gap-1">
-      <span className="text-sm text-fg-muted">
-        Blocked by <span className="tabular-nums">{issue.key}</span>
-      </span>
-      {/* The title links to the issue, stretched over the whole summary so any part of it opens it. */}
-      <Link
-        to="/issues/$key"
-        params={{ key: issue.key }}
-        className="font-medium text-pretty decoration-fg-subtle underline-offset-2 group-hover/blocker:underline after:absolute after:-inset-1.5 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
-      >
-        {issue.title}
-      </Link>
-      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
-        <span className="flex items-center gap-1.5">
-          <StatusIcon status={issue.status} />
-          {statusLabels[issue.status]}
-        </span>
-        {project && (
-          <span className="flex items-center gap-1.5">
-            <FolderIcon aria-hidden="true" className="size-4" />
-            {project.name}
-          </span>
-        )}
-        {issue.priority !== 'none' && (
-          <span className="flex items-center gap-1.5">
-            <PriorityIcon priority={issue.priority} />
-            {priorityLabels[issue.priority]}
-          </span>
-        )}
-      </span>
-    </div>
   )
 }
