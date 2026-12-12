@@ -1,6 +1,6 @@
 import { type Issue, type Priority, isCompleted } from '@/data/issues'
 import type { ViewOptions } from '@/data/view'
-import { UNASSIGNED } from './options'
+import { UNASSIGNED, statusOptions } from './options'
 
 export const priorityOrder: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
 const priorityRank = (priority: Priority) => priorityOrder.indexOf(priority)
@@ -24,3 +24,6 @@ export function ordered(issues: Issue[], ordering: ViewOptions['ordering']) {
     return b.updatedAt.localeCompare(a.updatedAt)
   })
 }
+
+// The board's columns run in workflow order, left to right; the list's groups put what's nearest done first.
+export const byColumn = (issues: Issue[]) => statusOptions.flatMap(({ value }) => issues.filter((issue) => issue.status === value))

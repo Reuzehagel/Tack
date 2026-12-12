@@ -4,25 +4,19 @@ import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, type Person, type Status, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
+import { type Issue, type Person, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
 import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
+import IssueBoard from './issue-board'
 import IssueRow from './issue-row'
-import { ordered, priorityOrder, visible } from './list-view'
+import { byColumn, ordered, priorityOrder, visible } from './list-view'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
-import { UNASSIGNED, priorityLabels, statusLabels } from './options'
+import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options'
 import PriorityIcon from './priority-icon'
 import SelectionBar from './selection-bar'
 import StatusIcon from './status-icon'
 
 type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults; tint?: string }
-
-// Statuses with a colored icon wash the start of their group band in that color; gray ones stay plain.
-const statusTints: Partial<Record<Status, string>> = {
-  'in-review': 'from-status-review/8',
-  'in-progress': 'from-status-started/8',
-  done: 'from-status-done/8',
-}
 
 function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[]): Group[] {
   if (grouping === 'status') {
@@ -75,8 +69,11 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const status = useIssuesStatus()
   const people = usePeople()
   const shown = ordered(visible(issues, view), view.ordering)
-  const grouped = view.grouping === 'none' ? [] : groups(shown, view.grouping, people)
-  const order = (view.grouping === 'none' ? shown : grouped.flatMap((group) => group.issues)).map((issue) => issue.number)
+  const board = view.layout === 'board'
+  // The board's columns are its grouping, and no column folds.
+  const flat = board || view.grouping === 'none'
+  const grouped = flat ? [] : groups(shown, view.grouping, people)
+  const order = (board ? byColumn(shown) : flat ? shown : grouped.flatMap((group) => group.issues)).map((issue) => issue.number)
   const orderKey = order.join(',')
   useEffect(() => rememberListOrder(orderKey ? orderKey.split(',').map(Number) : []), [orderKey])
 
@@ -85,9 +82,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const anchor = useRef<number | null>(null)
   const selection = shown.filter((issue) => picked.includes(issue.number))
   // A Shift range runs over the rows on screen: collapsed groups are skipped.
-  const onScreen =
-    view.grouping === 'none'
-      ? order
+  const onScreen = flat
+    ? order
       : grouped.filter((group) => !view.collapsed.includes(group.id)).flatMap((group) => group.issues.map((issue) => issue.number))
 
   const select = (number: number, range: boolean) => {
@@ -131,6 +127,14 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   if (shown.length === 0) {
     return <p className="px-4 py-12 text-center text-pretty text-fg-muted">{issues.length === 0 ? emptyText : 'No issues match these filters.'}</p>
+  }
+
+  if (board) {
+    return (
+      <IssueBoard issues={shown} picked={picked} selection={selection}>
+        {bar}
+      </IssueBoard>
+    )
   }
 
   if (view.grouping === 'none') {

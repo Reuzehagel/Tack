@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import type { Priority } from './issues'
 
+export type Layout = 'list' | 'board'
 export type Grouping = 'status' | 'priority' | 'assignee' | 'none'
 export type Ordering = 'priority' | 'updated' | 'created'
 export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'assignee' | 'updated'
 
 export type ViewOptions = {
+  // The board always groups by status, so it ignores grouping and collapsed.
+  layout: Layout
   grouping: Grouping
   ordering: Ordering
   showCompleted: boolean
@@ -15,6 +18,7 @@ export type ViewOptions = {
 }
 
 const defaults: ViewOptions = {
+  layout: 'list',
   grouping: 'status',
   ordering: 'priority',
   showCompleted: true,

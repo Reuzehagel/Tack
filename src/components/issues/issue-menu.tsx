@@ -1,5 +1,5 @@
 import { ArrowTopRightOnSquareIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import {
   Menu,
   MenuCheckboxItem,
@@ -105,7 +105,8 @@ export default function IssueMenu({
   selected,
   className,
   children,
-}: {
+  ...props
+}: Omit<ComponentProps<typeof MenuContextTrigger>, 'className' | 'children'> & {
   issue: Issue
   issues?: Issue[]
   selected?: boolean
@@ -116,7 +117,7 @@ export default function IssueMenu({
 
   return (
     <Menu>
-      <MenuContextTrigger data-issue={issue.number} data-selected={selected || undefined} className={className}>
+      <MenuContextTrigger {...props} data-issue={issue.number} data-selected={selected || undefined} className={className}>
         {children}
       </MenuContextTrigger>
       <MenuContent>

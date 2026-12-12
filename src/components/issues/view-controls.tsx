@@ -1,4 +1,4 @@
-import { AdjustmentsHorizontalIcon, FunnelIcon, PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { AdjustmentsHorizontalIcon, FunnelIcon, ListBulletIcon, PlusIcon, UserCircleIcon, ViewColumnsIcon } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
@@ -14,6 +14,7 @@ import {
   MenuTrigger,
 } from '@/design-system/components/menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
+import { SegmentedControl, SegmentedControlItem } from '@/design-system/components/segmented-control'
 import Select from '@/design-system/components/select'
 import Separator from '@/design-system/components/separator'
 import Switch from '@/design-system/components/switch'
@@ -21,6 +22,7 @@ import { type Priority, useIssues, usePeople } from '@/data/issues'
 import {
   type DisplayProperty,
   type Grouping,
+  type Layout,
   type Ordering,
   type ViewOptions,
   filterCount,
@@ -167,7 +169,9 @@ function DisplayPopover() {
           <Select
             label="Grouping"
             items={groupingOptions}
-            value={view.grouping}
+            // The board's columns are its grouping, always by status.
+            disabled={view.layout === 'board'}
+            value={view.layout === 'board' ? 'status' : view.grouping}
             onValueChange={(grouping) => setView((current) => ({ ...current, grouping: grouping as Grouping }))}
             className="w-36"
           />
@@ -212,13 +216,28 @@ function DisplayPopover() {
 
 export default function ViewControls() {
   const newIssue = useNewIssue()
+  const view = useView()
   return (
     <>
+      <SegmentedControl
+        aria-label="Layout"
+        value={view.layout}
+        onValueChange={(layout) => setView((current) => ({ ...current, layout: layout as Layout }))}
+      >
+        <SegmentedControlItem value="list">
+          <ListBulletIcon aria-hidden="true" />
+          <span className="max-sm:sr-only">List</span>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="board">
+          <ViewColumnsIcon aria-hidden="true" />
+          <span className="max-sm:sr-only">Board</span>
+        </SegmentedControlItem>
+      </SegmentedControl>
       <FilterMenu />
       <DisplayPopover />
       <Button size="sm" variant="ghost" onClick={() => newIssue()}>
         <PlusIcon aria-hidden="true" />
-        <span>New issue</span>
+        <span className="max-sm:sr-only">New issue</span>
       </Button>
     </>
   )
