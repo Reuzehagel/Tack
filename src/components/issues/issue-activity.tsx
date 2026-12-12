@@ -65,7 +65,7 @@ function blocks(events: IssueEvent[]): Block[] {
 
 // "Show 7 events: changed status, priority and labels"
 function summary(changes: Change[]) {
-  const fields = [...new Set(changes.flatMap((change) => (change.kind === 'created' || change.kind === 'due' ? [] : [change.kind.replace('-', ' ')])))]
+  const fields = [...new Set(changes.flatMap((change) => (change.kind === 'created' || change.kind === 'due' ? [] : [change.kind === 'pr-merged' ? 'status' : change.kind.replace('-', ' ')])))]
   const what = [changes.some((change) => change.kind === 'created') && 'created the issue', fields.length > 0 && `changed ${list.format(fields)}`]
   return `Show ${changes.length} events: ${list.format(what.filter((part) => typeof part === 'string'))}`
 }
@@ -79,6 +79,8 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
   const icon =
     event.kind === 'status' ? (
       <StatusIcon status={event.to} />
+    ) : event.kind === 'pr-merged' ? (
+      <StatusIcon status="done" />
     ) : event.kind === 'priority' ? (
       <PriorityIcon priority={event.to} />
     ) : event.kind === 'due' ? (

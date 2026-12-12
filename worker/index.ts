@@ -11,6 +11,7 @@ import {
 import { parseAccountPatch, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
+import { parsePullRequestEvent, verifySignature } from './github'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
 import { MAX_UPLOAD_BYTES, imageType } from './uploads'
@@ -86,13 +87,15 @@ const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", t
   mentions, ${reactionsOf('issue_events.id')} AS reactions`
 type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null }
 // A labels event holds JSON lists of names, a parent event issue numbers or null, a project event project ids, a
-// relation event relations as JSON { type, number } or null; every other value is plain text. Only comments carry reactions and
-// mentions (the ids of the people they mention).
+// relation event relations as JSON { type, number } or null, a pr-merged event's to its pull request as JSON; every other
+// value is plain text. Only comments carry reactions and mentions (the ids of the people they mention).
 const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
   row.kind === 'labels'
     ? { ...row, from: JSON.parse(row.from ?? '[]') as string[], to: JSON.parse(row.to ?? '[]') as string[] }
     : row.kind === 'parent' || row.kind === 'project' || row.kind === 'relation'
       ? { ...row, from: row.from && (JSON.parse(row.from) as unknown), to: row.to && (JSON.parse(row.to) as unknown) }
+      : row.kind === 'pr-merged'
+      ? { ...row, to: JSON.parse(row.to!) as unknown }
       : row.kind === 'comment'
       ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
       : row
@@ -263,10 +266,64 @@ const keyTakenMessage = (key: string) => `The key ${key} is taken: another proje
 const lastOpenProject = async (db: D1Database, id: number) =>
   (await db.prepare('SELECT 1 FROM projects WHERE archived = 0 AND id <> ?').bind(id).first()) === null
 
+// A pull_request delivery: stores the pull request as it says, links it to the issues it mentions now (by their key
+// or one they had before a move), and on a merge moves each of them to Done, unless it's already Done or Canceled.
+async function githubWebhook(request: Request, env: Env): Promise<Response> {
+  // Fails closed, like sign-in: without the secret no delivery can be checked.
+  if (!env.GITHUB_WEBHOOK_SECRET) return error(503, "The GitHub link isn't set up on this server")
+  const bytes = new Uint8Array(await request.arrayBuffer())
+  if (!(await verifySignature(env.GITHUB_WEBHOOK_SECRET, bytes, request.headers.get('x-hub-signature-256')))) {
+    return error(401, "The signature doesn't match")
+  }
+  // The ping GitHub sends when the webhook is added, or any other event: nothing for Tack.
+  if (request.headers.get('x-github-event') !== 'pull_request') return new Response(null, { status: 204 })
+  let body: unknown
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    body = undefined
+  }
+  const db = env.DB
+  // Current and former keys: a PR named before a project's key changed still finds its issues.
+  const projects = await db.prepare('SELECT key FROM projects UNION SELECT key FROM project_former_keys').all<{ key: string }>()
+  const parsed = parsePullRequestEvent(body, projects.results.map((project) => project.key))
+  if (!parsed.ok) return error(400, parsed.error)
+  if (!parsed.value) return new Response(null, { status: 204 })
+  const { action, repo, number, title, url, state, author, keys } = parsed.value
+  // ?1 is the keys as JSON.
+  const mentioned = `SELECT number FROM issues WHERE ${keyOf('issues')} IN (SELECT value FROM json_each(?1))
+    UNION SELECT issue_number FROM issue_former_keys WHERE key IN (SELECT value FROM json_each(?1))`
+  const open = "status NOT IN ('done', 'canceled')"
+  const merged = action === 'closed' && state === 'merged'
+  const [, , linked, , done] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO pull_requests (repo, number, title, url, state, author) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (repo, number) DO UPDATE SET title = excluded.title, url = excluded.url, state = excluded.state, author = excluded.author, updated_at = ${now}`,
+      )
+      .bind(repo, number, title, url, state, author),
+    db.prepare('DELETE FROM issue_pull_requests WHERE repo = ? AND pr_number = ?').bind(repo, number),
+    db.prepare(`INSERT INTO issue_pull_requests (issue_number, repo, pr_number) SELECT number, ?2, ?3 FROM (${mentioned}) RETURNING issue_number`).bind(JSON.stringify(keys), repo, number),
+    // The event first, so it reads the status the issue leaves. The notify_event trigger tells the assignee.
+    ...(merged
+      ? [
+          db
+            .prepare(`INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned}) AND ${open}`)
+            .bind(JSON.stringify(keys), JSON.stringify({ repo, number, title, url })),
+          db.prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned}) AND ${open} RETURNING number`).bind(JSON.stringify(keys)),
+        ]
+      : []),
+  ])
+  return Response.json({ linked: linked!.results.length, done: done?.results.length ?? 0 })
+}
+
 async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
   const db = env.DB
 
   if (path === '/api/health') return Response.json({ ok: true })
+
+  // GitHub's deliveries carry no session: the signature over their exact bytes shows they came from GitHub.
+  if (path === '/api/github/webhook' && request.method === 'POST') return githubWebhook(request, env)
 
   // Fails closed: without the secret nobody can sign in, and every other route stays locked.
   if (!env.SESSION_SECRET) return error(503, "Sign-in isn't set up on this server")
@@ -483,6 +540,20 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       .bind(Number(activity[1]))
       .all<EventRow>()
     return Response.json(results.map(toEvent))
+  }
+
+  // The pull requests that mention the issue now, newest first.
+  const pulls = path.match(/^\/api\/issues\/(\d+)\/pull-requests$/)
+  if (pulls && request.method === 'GET') {
+    const { results } = await db
+      .prepare(
+        `SELECT pull_requests.repo, number, title, url, state, author FROM pull_requests
+         JOIN issue_pull_requests AS link ON link.repo = pull_requests.repo AND link.pr_number = pull_requests.number
+         WHERE link.issue_number = ? ORDER BY pull_requests.updated_at DESC, number DESC`,
+      )
+      .bind(Number(pulls[1]))
+      .all()
+    return Response.json(results)
   }
 
   const comments = path.match(/^\/api\/issues\/(\d+)\/comments$/)

@@ -17,6 +17,8 @@ export default defineConfig(({ mode }) => ({
       DB: bindings.d1({ id: '16321210-59cf-438e-8e48-14ad343ca3ef', name: 'tack' }),
       // Signs session cookies. Locally from .dev.vars; deployed: `cf workers secrets update SESSION_SECRET --worker tack --text <secret>`.
       SESSION_SECRET: bindings.secret(),
+      // Checks that a GitHub webhook delivery came from GitHub (POST /api/github/webhook). Set up in docs/data.md.
+      GITHUB_WEBHOOK_SECRET: bindings.secret(),
       // `pnpm dev` signs you in as the seeded Ada, skipping the login page (devUser in worker/index.ts).
       // Empty in every build, and the Worker also only honours it on localhost. Set it to '' to test signing in.
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),

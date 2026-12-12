@@ -27,6 +27,8 @@ type EventFields = EveryKind<{
   due: { to: string }
   // Project ids: the issue moved from one project to another.
   project: { from: number; to: number }
+  // A merged pull request that mentions the issue moved it to Done from the status in `from`. Recorded with no user.
+  'pr-merged': { from: Status; to: { repo: string; number: number; title: string; url: string } }
 }>
 
 // One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null for issues

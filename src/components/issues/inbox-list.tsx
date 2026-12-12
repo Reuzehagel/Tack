@@ -31,6 +31,10 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
       <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', unread && 'bg-accent')} />
       {event.userId ? (
         <PersonAvatar id={event.userId} />
+      ) : event.kind === 'pr-merged' ? (
+        <span className="flex size-5 shrink-0 items-center justify-center">
+          <StatusIcon status="done" />
+        </span>
       ) : (
         <CalendarIcon aria-hidden="true" className="size-5 shrink-0 p-0.5 text-fg-muted" />
       )}
@@ -49,7 +53,7 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
         {/* The time sits under the title, not beside it, so the title gets the width on a phone. */}
         <div className="flex min-w-0 items-baseline gap-2 text-sm text-fg-muted">
           <p className="min-w-0 flex-1 truncate">
-            {/* A due date reached has no one behind it. */}
+            {/* A due date reached, or a merge on GitHub, has no one in Tack behind it. */}
             {event.userId && <Value>{name(event.userId)}</Value>} {whatHappened(latest, name)}
           </p>
           <span className="relative z-10 shrink-0">
