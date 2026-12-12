@@ -92,5 +92,12 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
     // Recorded with no user, so it reads on its own.
     case 'due':
       return <>Due date reached: <Value>{dayLabel(event.to)}</Value></>
+    case 'pr-merged':
+      return (
+        <>
+          GitHub moved this from <Value>{statusLabels[event.from]}</Value> to <Value>Done</Value> when pull request{' '}
+          <Value>#{event.to.number}</Value> merged
+        </>
+      )
   }
 }

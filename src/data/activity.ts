@@ -25,6 +25,8 @@ type EventFields = EveryKind<{
   'due-date': { from: string | null; to: string | null }
   // The due date the issue reached. Recorded with no user, when its assignee's Inbox loads on or after that day.
   due: { to: string }
+  // A merged pull request that mentions the issue moved it to Done from the status in `from`. Recorded with no user.
+  'pr-merged': { from: Status; to: { repo: string; number: number; title: string; url: string } }
 }>
 
 // One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null for issues

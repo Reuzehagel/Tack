@@ -8,6 +8,7 @@ import IssueProperties from '@/components/issues/issue-properties'
 import IssueRelations from '@/components/issues/issue-relations'
 import IssueStepper from '@/components/issues/issue-stepper'
 import PageHeader from '@/components/issues/page-header'
+import PullRequests from '@/components/issues/pull-requests'
 import SubIssues from '@/components/issues/sub-issues'
 import { markRead, useInbox } from '@/data/inbox'
 import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
@@ -109,6 +110,7 @@ function IssueDetail() {
           <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 md:w-56">
             <IssueProperties issue={issue} />
             <IssueRelations key={issue.number} issue={issue} />
+            <PullRequests issue={issue} />
             <LinkedDocuments ids={issue.documents} onChange={(documents) => updateIssue(issue.number, { documents })} />
           </aside>
         </div>

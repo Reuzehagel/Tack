@@ -18,6 +18,37 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 - `PATCH /api/account`: your own `name` (1–80 characters, something visible) and `avatarUrl` (an https URL up to 2000 characters, or null for initials). It answers with you, as `GET /api/session` does. The picture is a URL, not an upload: one column and no storage; an uploaded one could later set the same column to an R2 address.
 - `POST /api/account/password`: `currentPassword` and `newPassword` (12 characters or more, as `pnpm add-user` asks). A wrong current password is a 403, never a 401, which the app reads as signed out. It shares sign-in's limit of 5 tries a minute, keyed by account. Sessions already signed in stay signed in: the cookie holds no password.
 
+## GitHub link
+
+A pull request that mentions an issue's key shows on that issue, and merging it moves the issue to Done.
+
+- **The route.** GitHub calls `POST /api/github/webhook`. It needs no session cookie, only GitHub's signature.
+  - `worker/github.ts` checks `X-Hub-Signature-256`: `sha256=` and the lowercase hex HMAC-SHA256 of the exact body under the `GITHUB_WEBHOOK_SECRET` secret.
+  - With no secret set the route answers 503. A missing or wrong signature gets a 401.
+  - Only `pull_request` events with the actions opened, edited, reopened or closed do anything. A ping, another event or another action gets a 204, and a signed body it can't read a 400.
+  - `worker/github.ts` parses the payload. It's a trust boundary, so it has an oracle (`worker/github.oracle.test.ts`).
+- **Finding keys.** The keys come from the PR's title, body and branch name, in any case (`TCK-12`, `tck-12-fix-login`).
+  - Only keys of existing projects count. A key that letters or digits touch isn't one, so `TCK-123` never mentions TCK-12.
+  - A key an issue had before it moved (`issue_former_keys`) finds it too.
+- **Storage.** `pull_requests` holds each PR as its latest delivery described it: repo, number, title, URL, state (open, closed or merged) and author login. `issue_pull_requests` links it to the issues it mentions now.
+  - Each delivery replaces the PR's links, so editing a key out of the title unlinks that issue.
+  - `GET /api/issues/:number/pull-requests` lists an issue's PRs. The issue page shows them in its sidebar, each linking to GitHub.
+- **Merging.** A `closed` delivery with `merged: true` moves each linked issue to Done, unless it's already Done or Canceled.
+  - It records a `pr-merged` event with no user. `from_value` is the old status, and `to_value` the PR as JSON `{ repo, number, title, url }`.
+  - The Inbox trigger tells the assignee. A redelivery changes nothing, since the issue is already Done.
+
+Setting it up, at deploy time:
+
+1. Pick a long random secret and store it on the Worker with `cf workers secrets update GITHUB_WEBHOOK_SECRET --worker tack --text <secret>`. Locally, add a `GITHUB_WEBHOOK_SECRET=<secret>` line to `.dev.vars` and restart `pnpm dev`.
+2. On GitHub, open the repository's Settings, then Webhooks, then Add webhook, and fill in:
+   - Payload URL: `https://<the deployed Worker's address>/api/github/webhook`
+   - Content type: `application/json`
+   - Secret: the same secret
+   - Events: "Let me select individual events", then only **Pull requests**.
+
+   GitHub sends a ping when the webhook is saved, and Tack answers it with a 204.
+3. To test without GitHub, sign a body yourself and post it with its `X-GitHub-Event: pull_request` and `X-Hub-Signature-256` headers. `worker/api.test.ts` shows the payload's shape.
+
 ## Projects
 
 Every issue is in one project (`issues.project_id`, `projects`). Its key, like WEB-3, is its project's key and its number in that project (`issues.key_number`); `issues.number` stays the id every route, parent, relation, event and the Inbox use, and the app's URLs use the key in lowercase (`/issues/web-3`, `/projects/web`; capitals open the same page). Triggers from `migrations/0013_projects.sql` number an issue from its project's `next_number` when it is created, and again when it moves; a move keeps the old key in `issue_former_keys`, so old links still open it. Numbers are never reused. The Worker moves an issue with `key_number = NULL` in the same UPDATE, so its old number never clashes in the new project. Labels, documents, relations and sub-issues are shared across projects. A move isn't recorded in the activity.
