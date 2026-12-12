@@ -11,7 +11,7 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 - [ ] **GitHub link**: a PR that mentions `TCK-12` shows on the issue, and merging it moves the issue to Done.
 - [ ] **Filter menu by field**: one item per field (Status, Priority, Assignee, Labels, Project, and Due date once it lands), each opening a submenu of its values with how many issues have each, plus a search at the top that `F` opens. Today the menu is one flat list of priority, assignee and label checkboxes, with no status or project filter.
 - [ ] **More display options**: sub-grouping (status inside assignee, say), completed issues as all, past week or none instead of a switch, show or hide sub-issues and empty groups, and more display properties (project, created, due date).
-- [ ] **Drag issues in the list**: drop a row in another group to change that field (status, priority or assignee), and hold Alt over an issue to drop it in as a sub-issue. A hint says what the drop will do. No hand ordering while the list is ordered by priority or a date. Reuses the board's pointer-event dragging and its menu fallback.
+- [x] **Drag issues in the list**: drop a row in another group to change that field (status, priority or assignee), and hold Alt over an issue to drop it in as a sub-issue. A hint says what the drop will do. No hand ordering while the list is ordered by priority or a date. Reuses the board's pointer-event dragging and its menu fallback, whose new Parent issue… item sets a parent. Left out: dropping into a group the list hides because it's empty, scrolling the list while the pointer rests near its edge (the wheel scrolls mid-drag), and dragging on touch screens.
 
 ## Dropped
 

@@ -9,6 +9,7 @@ import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from 
 import { useShortcut } from '@/design-system/shortcuts'
 import IssueBoard from './issue-board'
 import IssueRow from './issue-row'
+import { type DropGroup, useListDrag } from './list-drag'
 import { byColumn, ordered, priorityOrder, visible } from './list-view'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
 import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options'
@@ -16,7 +17,7 @@ import PriorityIcon from './priority-icon'
 import SelectionBar from './selection-bar'
 import StatusIcon from './status-icon'
 
-type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults; tint?: string }
+type Group = DropGroup & { icon: ReactNode; defaults: NewIssueDefaults; tint?: string }
 
 function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[]): Group[] {
   if (grouping === 'status') {
@@ -26,6 +27,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
       icon: <StatusIcon status={status} />,
       issues: issues.filter((issue) => issue.status === status),
       defaults: { status },
+      patch: { status },
       tint: statusTints[status],
     }))
   }
@@ -36,6 +38,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
       icon: <PriorityIcon priority={priority} />,
       issues: issues.filter((issue) => issue.priority === priority),
       defaults: { priority },
+      patch: { priority },
     }))
   }
   if (grouping === 'assignee') {
@@ -46,6 +49,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
         icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" />,
         issues: issues.filter((issue) => issue.assigneeId === person.id),
         defaults: { assignee: person.id },
+        patch: { assigneeId: person.id },
       })),
       {
         id: `assignee:${UNASSIGNED}`,
@@ -53,10 +57,11 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
         icon: <UserCircleIcon aria-hidden="true" className="size-4 text-fg-subtle" />,
         issues: issues.filter((issue) => issue.assigneeId === null),
         defaults: {},
+        patch: { assigneeId: null },
       },
     ]
   }
-  return [{ id: 'all', label: 'All issues', icon: null, issues, defaults: {} }]
+  return [{ id: 'all', label: 'All issues', icon: null, issues, defaults: {}, patch: {} }]
 }
 
 const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
@@ -103,6 +108,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     if (row instanceof HTMLElement) select(Number(row.dataset.issue), false)
   })
   useShortcut(selection.length > 0 ? 'Escape' : undefined, () => setPicked([]))
+  const drag = useListDrag(grouped, view.ordering)
 
   const row = (issue: Issue) => (
     <IssueRow
@@ -113,6 +119,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       selection={selection}
       selecting={selection.length > 0}
       onSelect={(range) => select(issue.number, range)}
+      drag={drag.row(issue, picked.includes(issue.number) ? selection : [issue])}
     />
   )
   const bar = selection.length > 0 && (
@@ -142,6 +149,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       <div className="flex flex-col gap-0.5 p-2">
         {shown.map(row)}
         {bar}
+        {drag.hint}
       </div>
     )
   }
@@ -151,48 +159,55 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       {grouped
         .filter((group) => group.issues.length > 0)
         .map((group) => (
-          <Collapsible
+          <div
             key={group.id}
-            open={!view.collapsed.includes(group.id)}
-            onOpenChange={(_, details) => {
-              // A mouse click folds the group only on the chevron; the rest of the band takes a double-click.
-              // Keyboard and assistive tech clicks have detail 0 and always fold.
-              const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
-              if (click && (!onChevron(click.target) || click.detail > 1)) return
-              toggleGroup(group.id)
-            }}
+            data-group={group.id}
+            data-over={drag.over(group.id)}
+            className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
           >
-            <div
-              onDoubleClick={(event) => {
-                const target = event.target as Element
-                if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
+            <Collapsible
+              open={!view.collapsed.includes(group.id)}
+              onOpenChange={(_, details) => {
+                // A mouse click folds the group only on the chevron; the rest of the band takes a double-click.
+                // Keyboard and assistive tech clicks have detail 0 and always fold.
+                const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
+                if (click && (!onChevron(click.target) || click.detail > 1)) return
                 toggleGroup(group.id)
               }}
-              className={cn(
-                'flex h-9 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg select-none',
-                group.tint && 'bg-linear-to-r to-60%',
-                group.tint,
-              )}
             >
-              <h2 className="flex min-w-0 flex-1">
-                <CollapsibleTrigger className="flex-1">
-                  {group.icon}
-                  {group.label}
-                  <span className="font-normal text-fg-muted tabular-nums">{group.issues.length}</span>
-                </CollapsibleTrigger>
-              </h2>
-              <Button variant="ghost" size="sm" aria-label={`New issue in ${group.label}`} onClick={() => newIssue(group.defaults)}>
-                <PlusIcon aria-hidden="true" />
-              </Button>
-            </div>
-            <CollapsiblePanel>
-              <div className="flex flex-col gap-0.5 pt-1">
-                {group.issues.map(row)}
+              <div
+                onDoubleClick={(event) => {
+                  const target = event.target as Element
+                  if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
+                  toggleGroup(group.id)
+                }}
+                className={cn(
+                  'flex h-9 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg select-none',
+                  group.tint && 'bg-linear-to-r to-60%',
+                  group.tint,
+                )}
+              >
+                <h2 className="flex min-w-0 flex-1">
+                  <CollapsibleTrigger className="flex-1">
+                    {group.icon}
+                    {group.label}
+                    <span className="font-normal text-fg-muted tabular-nums">{group.issues.length}</span>
+                  </CollapsibleTrigger>
+                </h2>
+                <Button variant="ghost" size="sm" aria-label={`New issue in ${group.label}`} onClick={() => newIssue(group.defaults)}>
+                  <PlusIcon aria-hidden="true" />
+                </Button>
               </div>
-            </CollapsiblePanel>
-          </Collapsible>
+              <CollapsiblePanel>
+                <div className="flex flex-col gap-0.5 pt-1">
+                  {group.issues.map(row)}
+                </div>
+              </CollapsiblePanel>
+            </Collapsible>
+          </div>
         ))}
       {bar}
+      {drag.hint}
     </div>
   )
 }

@@ -1,5 +1,5 @@
-import { ArrowTopRightOnSquareIcon, CalendarIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
-import type { ComponentProps, ReactNode } from 'react'
+import { ArrowTopRightOnSquareIcon, ArrowTurnLeftUpIcon, CalendarIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import {
   Menu,
   MenuCheckboxItem,
@@ -16,6 +16,7 @@ import {
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
 import { copy } from './copy'
 import { DueDateItems } from './due-date'
+import ParentDialog from './parent-dialog'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions, useLabelOptions } from './options'
@@ -115,81 +116,89 @@ export default function IssueMenu({
   children: ReactNode
 }) {
   const hasLabels = useLabelOptions().length > 0
+  const [choosingParent, setChoosingParent] = useState(false)
 
   return (
-    <Menu>
-      <MenuContextTrigger {...props} data-issue={issue.number} data-selected={selected || undefined} className={className}>
-        {children}
-      </MenuContextTrigger>
-      <MenuContent>
-        <MenuSub>
-          <MenuSubTrigger>
-            <StatusIcon status={issue.status} />
-            Status
-          </MenuSubTrigger>
-          <MenuSubContent>
-            <StatusItems issues={issues} />
-          </MenuSubContent>
-        </MenuSub>
-        <MenuSub>
-          <MenuSubTrigger>
-            <PriorityIcon priority={issue.priority} />
-            Priority
-          </MenuSubTrigger>
-          <MenuSubContent>
-            <PriorityItems issues={issues} />
-          </MenuSubContent>
-        </MenuSub>
-        <MenuSub>
-          <MenuSubTrigger>
-            <UserCircleIcon aria-hidden="true" />
-            Assignee
-          </MenuSubTrigger>
-          <MenuSubContent>
-            <AssigneeItems issues={issues} />
-          </MenuSubContent>
-        </MenuSub>
-        {hasLabels && (
+    <>
+      <Menu>
+        <MenuContextTrigger {...props} data-issue={issue.number} data-selected={selected || undefined} className={className}>
+          {children}
+        </MenuContextTrigger>
+        <MenuContent>
           <MenuSub>
             <MenuSubTrigger>
-              <TagIcon aria-hidden="true" />
-              Labels
+              <StatusIcon status={issue.status} />
+              Status
             </MenuSubTrigger>
             <MenuSubContent>
-              <LabelItems issues={issues} />
+              <StatusItems issues={issues} />
             </MenuSubContent>
           </MenuSub>
-        )}
-        <MenuSub>
-          <MenuSubTrigger>
-            <CalendarIcon aria-hidden="true" />
-            Due date
-          </MenuSubTrigger>
-          <MenuSubContent>
-            <DueDateItems issues={issues} />
-          </MenuSubContent>
-        </MenuSub>
-        {issues.length === 1 && (
-          <>
-            <MenuSeparator />
+          <MenuSub>
+            <MenuSubTrigger>
+              <PriorityIcon priority={issue.priority} />
+              Priority
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <PriorityItems issues={issues} />
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub>
+            <MenuSubTrigger>
+              <UserCircleIcon aria-hidden="true" />
+              Assignee
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <AssigneeItems issues={issues} />
+            </MenuSubContent>
+          </MenuSub>
+          <MenuItem onSelect={() => setChoosingParent(true)}>
+            <ArrowTurnLeftUpIcon aria-hidden="true" />
+            Parent issue…
+          </MenuItem>
+          {hasLabels && (
             <MenuSub>
               <MenuSubTrigger>
-                <ClipboardIcon aria-hidden="true" />
-                Copy
+                <TagIcon aria-hidden="true" />
+                Labels
               </MenuSubTrigger>
               <MenuSubContent>
-                <MenuItem onSelect={() => copy(issue.key, 'ID')}>Copy ID</MenuItem>
-                <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
-                <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
+                <LabelItems issues={issues} />
               </MenuSubContent>
             </MenuSub>
-            <MenuItem onSelect={() => window.open(issueUrl(issue), '_blank', 'noopener')}>
-              <ArrowTopRightOnSquareIcon aria-hidden="true" />
-              Open in new tab
-            </MenuItem>
-          </>
-        )}
-      </MenuContent>
-    </Menu>
+          )}
+          <MenuSub>
+            <MenuSubTrigger>
+              <CalendarIcon aria-hidden="true" />
+              Due date
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <DueDateItems issues={issues} />
+            </MenuSubContent>
+          </MenuSub>
+          {issues.length === 1 && (
+            <>
+              <MenuSeparator />
+              <MenuSub>
+                <MenuSubTrigger>
+                  <ClipboardIcon aria-hidden="true" />
+                  Copy
+                </MenuSubTrigger>
+                <MenuSubContent>
+                  <MenuItem onSelect={() => copy(issue.key, 'ID')}>Copy ID</MenuItem>
+                  <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
+                  <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
+                </MenuSubContent>
+              </MenuSub>
+              <MenuItem onSelect={() => window.open(issueUrl(issue), '_blank', 'noopener')}>
+                <ArrowTopRightOnSquareIcon aria-hidden="true" />
+                Open in new tab
+              </MenuItem>
+            </>
+          )}
+        </MenuContent>
+      </Menu>
+      {choosingParent && <ParentDialog issues={issues} onClose={() => setChoosingParent(false)} />}
+    </>
   )
 }

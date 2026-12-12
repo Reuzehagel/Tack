@@ -6,6 +6,7 @@ import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import BlockingChips from './blocking-chips'
 import IssueMenu from './issue-menu'
+import type { RowDrag } from './list-drag'
 import Combobox from '@/design-system/components/combobox'
 import { type Issue, type Priority, type Status, updateIssue, usePeople } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
@@ -23,9 +24,10 @@ type IssueRowProps = {
   selecting: boolean
   // range: Shift was held, so select every row from the last one picked to this one.
   onSelect: (range: boolean) => void
+  drag?: RowDrag
 }
 
-export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect }: IssueRowProps) {
+export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect, drag }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
   const show = (property: DisplayProperty) => properties.includes(property)
 
@@ -36,7 +38,8 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       issue={issue}
       issues={selected ? selection : [issue]}
       selected={selected}
-      className="group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-colors duration-100 ease-out has-[[data-open]]:bg-hover hover:bg-hover data-open:bg-hover data-selected:bg-selected"
+      {...drag}
+      className="group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-[background-color,opacity] duration-100 ease-out select-none has-[[data-open]]:bg-hover hover:bg-hover data-dragging:opacity-40 data-open:bg-hover data-selected:bg-selected data-drop:bg-accent-subtle data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-ring"
     >
       {/* Shows on hover or focus, and on every row once one is selected. */}
       <span
@@ -78,6 +81,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       <Link
         to="/issues/$key"
         params={{ key: issue.key }}
+        draggable={false}
         className={cn(
           'min-w-0 flex-1 truncate after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
           issue.status === 'canceled' ? 'text-fg-muted line-through decoration-fg-subtle' : 'text-fg',
