@@ -8,7 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/desig
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
 import { type Issue, type Priority, type Status, createLabel, updateIssue, useIssues, useProjects, withSubIssues } from '@/data/issues'
-import { noFilters, setView } from '@/data/view'
+import { clearFilters, noFilters, setView } from '@/data/view'
 import { DueDatePicker } from './due-date'
 import { dueState } from './list-view'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useIssueOptions, useLabelColor, useLabelOptions } from './options'
@@ -38,7 +38,7 @@ function LabelPill({ issue, name }: { issue: Issue; name: string }) {
       <MenuContent>
         <MenuItem
           onSelect={() => {
-            setView((current) => ({ ...current, filters: { ...noFilters, labels: [name] } }))
+            setView((current) => ({ ...clearFilters(current), filters: { ...noFilters, labels: [name] } }))
             navigate({ to: '/issues' })
           }}
         >

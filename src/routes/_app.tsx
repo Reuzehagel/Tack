@@ -9,9 +9,12 @@ import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/d
 import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
 import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-issue'
 import NewIssueDialog from '@/components/issues/new-issue-dialog'
-import { searchIssues } from '@/components/issues/search-issues'
+import { descriptionMatch, searchIssues } from '@/components/issues/search-issues'
 import StatusIcon from '@/components/issues/status-icon'
 import AppSidebar from '@/components/shell/app-sidebar'
+import DocumentIcon from '@/components/documents/document-icon'
+import { searchDocuments } from '@/components/documents/search-documents'
+import { useDocuments } from '@/data/documents'
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: async () => {
@@ -44,22 +47,26 @@ function AppLayout() {
   // Below md the sidebar lives in a dialog behind the menu button, so the page keeps the full width.
   const [navOpen, setNavOpen] = useState(false)
   const issues = useIssues()
+  const documents = useDocuments()
+  // Issues by key, title or description, then documents by title or text; an item found in its text says where.
   const search = (query: string) => {
-    const found = searchIssues(issues, query)
-    return found.length === 0
-      ? []
-      : [
-          {
-            label: 'Search results',
-            items: found.map((issue) => ({
-              value: `issue:${issue.key}`,
-              prefix: issue.key,
-              label: issue.title,
-              keywords: issue.formerKeys,
-              icon: <StatusIcon status={issue.status} />,
-            })),
-          },
-        ]
+    const issueResults = searchIssues(issues, query).map((issue) => ({
+      value: `issue:${issue.key}`,
+      prefix: issue.key,
+      label: issue.title,
+      detail: descriptionMatch(issue, query),
+      icon: <StatusIcon status={issue.status} />,
+    }))
+    const documentResults = searchDocuments(documents, query).map(({ document, detail }) => ({
+      value: `document:${document.id}`,
+      label: document.title,
+      detail,
+      icon: <DocumentIcon document={document} />,
+    }))
+    return [
+      { label: 'Matching issues', items: issueResults },
+      { label: 'Matching documents', items: documentResults },
+    ].filter((group) => group.items.length > 0)
   }
 
   useShortcut('c', () => openNewIssue(), { description: 'Create issue' })

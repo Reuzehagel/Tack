@@ -25,7 +25,12 @@ type Plan = {
 
 export type RowDrag = ReturnType<ReturnType<typeof useListDrag>['row']>
 
-const orderedBy: Record<Exclude<Ordering, 'manual'>, string> = { priority: 'priority', updated: 'last updated', created: 'date created' }
+const orderedBy: Record<Exclude<Ordering, 'manual'>, string> = {
+  priority: 'priority',
+  due: 'due date',
+  updated: 'last updated',
+  created: 'date created',
+}
 
 // Saves new Manual ordering places from `dropInto` or `step`; the issues that come from another group also take
 // `patch`, the value of the group `into` they land in.

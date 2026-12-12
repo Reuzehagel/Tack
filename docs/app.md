@@ -7,11 +7,13 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 - An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues. Keys are lowercase in URLs and either case opens the page (`keyParams` in `src/routes/_app/-key-params.ts`).
 - The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette and the Projects section. Below `md` it hides and a menu button opens it in a dialog.
 - Each page names its browser tab through `PageHeader`'s `pageTitle`.
+- ⌘K searches issues by key, title and description (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do. It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project.
 
 ## Issues (`src/components/issues`)
 
 - The list (`issue-list.tsx`): rows are selected with their checkbox or `X` and a range with Shift, after which the selection bar and the right-click menu change all of them. A row dragged with a mouse or pen onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`). In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
+- The filters (`view-controls.tsx`): the Filter menu picks values per field, and `FilterBar` shows the ones that are on as chips under the header of All issues, My issues and a project, each switching its field between "is" and "is not" (`excluded` in the view), changing its values or removing itself. `visible` in `list-view.ts` applies them.
 - The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
 - A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`.
 - The stepper to the issue above or below, with `J` and `K`.

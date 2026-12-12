@@ -101,6 +101,7 @@ export default function AppSidebar({
     if (current && action === 'archive-project') archiveProject(current, !current.archived)
     if (action.startsWith('project:')) navigate({ to: '/projects/$key', params: { key: action.slice('project:'.length) } })
     if (action.startsWith('issue:')) navigate({ to: '/issues/$key', params: { key: action.slice('issue:'.length) } })
+    if (action.startsWith('document:')) navigate({ to: '/documents/$id', params: { id: action.slice('document:'.length) } })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
     if (action === 'account') navigate({ to: '/account' })

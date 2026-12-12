@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 vi.hoisted(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} }))
-const { load } = await import('./view')
+const { load, toggleFilter, toggleExcluded, clearFilter } = await import('./view')
 
 test('a view saved with the "show completed" switch keeps its choice', () => {
   expect(load(JSON.stringify({ showCompleted: false })).completed).toBe('none')
@@ -19,4 +19,19 @@ test('a view saved before due dates shows them; nothing saved or unreadable give
   expect(load(JSON.stringify({ filters: { priority: [], assignee: [], labels: [] }, properties: ['id'] })).properties).toEqual(['id', 'due'])
   expect(load(null).completed).toBe('all')
   expect(load('{').layout).toBe('list')
+})
+
+test('a field\'s first pick is "is", even after it was "is not" and emptied', () => {
+  let view = toggleExcluded(toggleFilter(load(null), 'labels', 'Bug'), 'labels')
+  expect(view.excluded).toEqual(['labels'])
+  expect(toggleFilter(view, 'labels', 'UI').excluded).toEqual(['labels'])
+  view = toggleFilter(view, 'labels', 'Bug')
+  expect(view.excluded).toEqual([])
+  // A label rename or delete empties the list without the menu: the next pick still starts as "is".
+  expect(toggleFilter({ ...view, excluded: ['labels'] }, 'labels', 'UI').excluded).toEqual([])
+  expect(clearFilter(toggleExcluded(toggleFilter(view, 'due', 'overdue'), 'due'), 'due')).toMatchObject({ excluded: [], filters: { due: [] } })
+})
+
+test('a view saved before "is not" filters has none', () => {
+  expect(load(JSON.stringify({ filters: { labels: ['Bug'] } })).excluded).toEqual([])
 })

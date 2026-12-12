@@ -1,5 +1,5 @@
 import { type Issue, type Priority, isCompleted } from '@/data/issues'
-import type { ViewOptions } from '@/data/view'
+import { type FilterField, type ViewOptions, noFilters } from '@/data/view'
 import { today } from '@/design-system/day'
 import { UNASSIGNED, statusOptions } from './options'
 
@@ -14,12 +14,25 @@ export function dueState(issue: Pick<Issue, 'dueDate' | 'status'>, day = today()
 
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
-type Shown = Pick<ViewOptions, 'filters' | 'completed' | 'showSubIssues'>
+type Shown = Pick<ViewOptions, 'filters' | 'excluded' | 'completed' | 'showSubIssues'>
 
-// Filters are OR within a field and AND across fields; an empty field doesn't filter.
+// Whether an issue holds any of a field's picked values. Overdue is open and past due; today is due today, whatever its status.
+function holds(issue: Issue, field: FilterField, filters: ViewOptions['filters'], day: string) {
+  if (field === 'status') return filters.status.includes(issue.status)
+  if (field === 'priority') return filters.priority.includes(issue.priority)
+  if (field === 'assignee') return filters.assignee.includes(issue.assigneeId ?? UNASSIGNED)
+  if (field === 'labels') return issue.labels.some((label) => filters.labels.includes(label))
+  if (field === 'project') return filters.project.includes(issue.projectId)
+  return filters.due.some((when) => (when === 'today' ? issue.dueDate === day : dueState(issue, day) === 'overdue'))
+}
+
+const fields = Object.keys(noFilters) as FilterField[]
+
+// Filters are OR within a field and AND across fields; an empty field doesn't filter. A field in `excluded` turns
+// around: it hides the issues holding any of its values (an issue with no labels passes "Labels is not Bug").
 // day: today, on this device's calendar; now: the time, for the past week of completed issues.
 export function visible(issues: Issue[], view: Shown, day = today(), now = Date.now()) {
-  const { status, priority, assignee, labels, project, due } = view.filters
+  const active = fields.filter((field) => view.filters[field].length > 0)
   return issues.filter(
     (issue) =>
       // completedAt is null for a moment after a move to done, until the save returns it: that's just now.
@@ -27,18 +40,13 @@ export function visible(issues: Issue[], view: Shown, day = today(), now = Date.
         view.completed === 'all' ||
         (view.completed === 'week' && (issue.completedAt === null || now - Date.parse(issue.completedAt) <= WEEK))) &&
       (view.showSubIssues || issue.parentNumber === null) &&
-      (status.length === 0 || status.includes(issue.status)) &&
-      (priority.length === 0 || priority.includes(issue.priority)) &&
-      (assignee.length === 0 || assignee.includes(issue.assigneeId ?? UNASSIGNED)) &&
-      (labels.length === 0 || issue.labels.some((label) => labels.includes(label))) &&
-      (project.length === 0 || project.includes(issue.projectId)) &&
-      (due.length === 0 || due.some((when) => (when === 'today' ? issue.dueDate === day : dueState(issue, day) === 'overdue'))),
+      active.every((field) => holds(issue, field, view.filters, day) !== view.excluded.includes(field)),
   )
 }
 
-// How many issues the list would show for each of a field's values, picked alone, with the other fields' filters
-// still on: the counts beside a filter's values. values: an issue's values in that field (its labels, say).
-export function countBy<V>(issues: Issue[], view: Shown, field: keyof ViewOptions['filters'], values: (issue: Issue) => V[]) {
+// How many issues hold each of a field's values, among those the other fields' filters let through: the counts beside
+// a filter's values. values: an issue's values in that field (its labels, say).
+export function countBy<V>(issues: Issue[], view: Shown, field: FilterField, values: (issue: Issue) => V[]) {
   const counts = new Map<V, number>()
   for (const issue of visible(issues, { ...view, filters: { ...view.filters, [field]: [] } })) {
     for (const value of values(issue)) counts.set(value, (counts.get(value) ?? 0) + 1)
@@ -58,6 +66,13 @@ export function ordered(issues: Issue[], ordering: ViewOptions['ordering']) {
   return [...issues].sort((a, b) => {
     if (ordering === 'manual') return a.sortOrder - b.sortOrder || b.number - a.number
     if (ordering === 'priority') return priorityRank(a.priority) - priorityRank(b.priority) || b.number - a.number
+    // Soonest first and no due date last, then by priority, as the issues due the same day compete for it.
+    if (ordering === 'due')
+      return (
+        (a.dueDate ?? '9999-99-99').localeCompare(b.dueDate ?? '9999-99-99') ||
+        priorityRank(a.priority) - priorityRank(b.priority) ||
+        b.number - a.number
+      )
     if (ordering === 'created') return b.createdAt.localeCompare(a.createdAt)
     return b.updatedAt.localeCompare(a.updatedAt)
   })

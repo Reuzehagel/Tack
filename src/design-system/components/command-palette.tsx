@@ -11,15 +11,18 @@ import {
 } from '@ui-sdk/react/command'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
+import { fuzzyScore } from '@ui-sdk/react/text-match'
 import { type ReactElement, type ReactNode, useState } from 'react'
 import Kbd from './kbd'
 
 // `keys` only shows the hint: bind the keys themselves with useShortcut or useKeySequences.
 // `prefix` is muted text before the label, like an issue's key; the search matches it too, and `keywords`.
+// `detail` is muted text after the label, cut off where the row ends, like the words a search result matched.
 export type CommandPaletteItem = {
   value: string
   label: string
   prefix?: string
+  detail?: string
   keywords?: string[]
   icon?: ReactNode
   keys?: string[]
@@ -46,6 +49,13 @@ export default function CommandPalette({
 }: CommandPaletteProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const found = search?.(query) ?? []
+  // The caller already chose its results, some for text the row doesn't show (an issue's description), so they stay;
+  // the actions go through ui-sdk's fuzzy match, the label counting a little more than a keyword.
+  const results = new Set(found.flatMap((group) => group.items.map((item) => item.value)))
+  const filter = (item: { value: unknown; label: string; keywords?: string[] }, text: string) =>
+    results.has(String(item.value)) ||
+    Math.max(fuzzyScore(item.label, text), ...(item.keywords ?? []).map((keyword) => fuzzyScore(keyword, text) * 0.95))
   // Bound here, not on the trigger: a trigger's shortcut sleeps while it's hidden, as the sidebar is below md.
   useShortcut(shortcut, () => {
     setQuery('')
@@ -70,6 +80,7 @@ export default function CommandPalette({
         <Command
           query={query}
           onQueryChange={setQuery}
+          filter={filter}
           onAction={(value) => {
             setOpen(false)
             onAction(String(value))
@@ -85,7 +96,7 @@ export default function CommandPalette({
           </div>
           <CommandEmpty className="px-4 pt-2 pb-6 text-center text-fg-muted not-data-empty:hidden">No results</CommandEmpty>
           <CommandList className="max-h-96 overflow-y-auto px-2 pb-2">
-            {[...groups, ...(search?.(query) ?? [])].map((group) => (
+            {[...groups, ...found].map((group) => (
               <CommandGroup key={group.label}>
                 <CommandGroupLabel className="px-2 pt-3 pb-1.5 text-sm text-fg-muted">{group.label}</CommandGroupLabel>
                 {group.items.map((item) => (
@@ -98,7 +109,8 @@ export default function CommandPalette({
                   >
                     {item.icon && <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>}
                     {item.prefix && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{item.prefix}</span>}
-                    <span className="min-w-0 truncate">{item.label}</span>
+                    <span className={item.detail ? 'max-w-3/5 shrink-0 truncate' : 'min-w-0 truncate'}>{item.label}</span>
+                    {item.detail && <span className="min-w-0 flex-1 truncate text-sm text-fg-muted">{item.detail}</span>}
                     {item.keys && (
                       <span className="ml-auto flex gap-1">
                         {item.keys.map((key, index) => (

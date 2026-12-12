@@ -9,6 +9,7 @@ import {
   TagIcon,
   UserCircleIcon,
   ViewColumnsIcon,
+  XMarkIcon,
 } from '@heroicons/react/16/solid'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import Avatar from '@/design-system/components/avatar'
@@ -40,13 +41,17 @@ import { type Issue, useLabels, usePeople, useProjects } from '@/data/issues'
 import {
   type Completed,
   type DisplayProperty,
+  type FilterField,
   type Grouping,
   type Layout,
   type Ordering,
   type ViewOptions,
+  clearFilter,
+  clearFilters,
   filterCount,
-  noFilters,
   setView,
+  toggleExcluded,
+  toggleFilter,
   toggleIn,
   useView,
 } from '@/data/view'
@@ -57,15 +62,12 @@ import { cn } from '@/design-system/cn'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
-type FieldKey = keyof ViewOptions['filters']
+type FieldKey = FilterField
 type FilterValue = string | number
-type Field = { key: FieldKey; label: string; icon: ReactNode; values: { value: FilterValue; label: string; icon: ReactNode }[] }
+// plural: what several picked values are called on a chip ("3 labels").
+type Field = { key: FieldKey; label: string; plural: string; icon: ReactNode; values: { value: FilterValue; label: string; icon: ReactNode }[] }
 
-const toggleFilter = (key: FieldKey, value: FilterValue) =>
-  setView((current) => ({
-    ...current,
-    filters: { ...current.filters, [key]: toggleIn(current.filters[key] as FilterValue[], value) },
-  }))
+const pick = (key: FieldKey, value: FilterValue) => setView((current) => toggleFilter(current, key, value as never))
 
 // Each field's values, with what an issue holds in it, for the counts beside them.
 function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issue) => FilterValue[]> } {
@@ -73,16 +75,18 @@ function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issu
   const labelColor = useLabelColor()
   const day = today()
   const fields: Field[] = [
-    { key: 'status', label: 'Status', icon: <StatusIcon status="in-progress" />, values: statusOptions },
+    { key: 'status', label: 'Status', plural: 'statuses', icon: <StatusIcon status="in-progress" />, values: statusOptions },
     {
       key: 'priority',
       label: 'Priority',
+      plural: 'priorities',
       icon: <PriorityIcon priority="high" />,
       values: priorityOrder.map((priority) => ({ value: priority, label: priorityLabels[priority], icon: <PriorityIcon priority={priority} /> })),
     },
     {
       key: 'assignee',
       label: 'Assignee',
+      plural: 'people',
       icon: <UserCircleIcon aria-hidden="true" />,
       values: [
         ...people.map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" /> })),
@@ -92,6 +96,7 @@ function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issu
     {
       key: 'labels',
       label: 'Labels',
+      plural: 'labels',
       icon: <TagIcon aria-hidden="true" />,
       values: useLabels().map(({ name }) => ({
         value: name,
@@ -102,12 +107,14 @@ function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issu
     {
       key: 'project',
       label: 'Project',
+      plural: 'projects',
       icon: <FolderIcon aria-hidden="true" />,
       values: useProjects().map((project) => ({ value: project.id, label: project.name, icon: <FolderIcon aria-hidden="true" /> })),
     },
     {
       key: 'due',
       label: 'Due date',
+      plural: 'due dates',
       icon: <CalendarIcon aria-hidden="true" />,
       values: [
         { value: 'overdue', label: 'Overdue', icon: <ExclamationCircleIcon aria-hidden="true" className="text-fg-danger" /> },
@@ -125,6 +132,30 @@ function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issu
     due: (issue) => [...(dueState(issue, day) === 'overdue' ? ['overdue'] : []), ...(issue.dueDate === day ? ['today'] : [])],
   }
   return { fields, valuesOf }
+}
+
+// One of a field's values as a checkbox, with how many issues hold it among those the other filters let through.
+function valueItem(
+  view: ViewOptions,
+  field: Field,
+  { value, label, icon }: Field['values'][number],
+  counts: Map<FilterValue, number>,
+  prefix?: string,
+) {
+  return (
+    <MenuCheckboxItem
+      key={`${field.key}-${value}`}
+      value={`${field.key}-${value}`}
+      label={prefix ? `${prefix} ${label}` : label}
+      closeOnSelect={false}
+      checked={(view.filters[field.key] as FilterValue[]).includes(value)}
+      onCheckedChange={() => pick(field.key, value)}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="pl-3 text-sm text-fg-muted tabular-nums">{counts.get(value) ?? 0}</span>
+    </MenuCheckboxItem>
+  )
 }
 
 const matches = (text: string, query: string) => text.toLowerCase().includes(query.trim().toLowerCase())
@@ -163,20 +194,8 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
     return () => cancelAnimationFrame(frame)
   }, [open, touch])
 
-  const checkbox = (field: Field, { value, label, icon }: Field['values'][number], counts: Map<FilterValue, number>, prefix?: string) => (
-    <MenuCheckboxItem
-      key={`${field.key}-${value}`}
-      value={`${field.key}-${value}`}
-      label={prefix ? `${prefix} ${label}` : label}
-      closeOnSelect={false}
-      checked={(view.filters[field.key] as FilterValue[]).includes(value)}
-      onCheckedChange={() => toggleFilter(field.key, value)}
-    >
-      {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="pl-3 text-sm text-fg-muted tabular-nums">{counts.get(value) ?? 0}</span>
-    </MenuCheckboxItem>
-  )
+  const checkbox = (field: Field, value: Field['values'][number], counts: Map<FilterValue, number>, prefix?: string) =>
+    valueItem(view, field, value, counts, prefix)
 
   const sub = (field: Field, counts: Map<FilterValue, number>) => {
     const picked = view.filters[field.key].length
@@ -244,13 +263,80 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
         {count > 0 && (
           <>
             <MenuSeparator />
-            <MenuItem value="clear" onSelect={() => setView((current) => ({ ...current, filters: noFilters }))}>
+            <MenuItem value="clear" onSelect={() => setView(clearFilters)}>
               Clear filters
             </MenuItem>
           </>
         )}
       </MenuContent>
     </Menu>
+  )
+}
+
+// One chip per field with values picked: the field, "is" or "is not" (a click switches), the values (a click opens them
+// to change), and a button that removes the filter.
+function FilterChip({ field, issues, valuesOf }: { field: Field; issues: Issue[]; valuesOf: (issue: Issue) => FilterValue[] }) {
+  const view = useView()
+  const picked = field.values.filter(({ value }) => (view.filters[field.key] as FilterValue[]).includes(value))
+  const excluded = view.excluded.includes(field.key)
+  const several = picked.length > 1
+  const operator = excluded ? (several ? 'is none of' : 'is not') : several ? 'is any of' : 'is'
+  // A value no longer listed (a deleted person, say) still counts, so the chip names how many there are.
+  const count = view.filters[field.key].length
+  const counts = countBy(issues, view, field.key, valuesOf)
+  return (
+    <div role="group" aria-label={`${field.label} filter`} className="flex h-6 items-center rounded-md bg-sunken px-0.5">
+      <span className="flex items-center gap-1 px-1.5 text-sm text-fg-muted [&_svg]:size-3">
+        {field.icon}
+        {field.label}
+      </span>
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="ghost" size="xs" onClick={() => setView((current) => toggleExcluded(current, field.key))} />}>
+          {operator}
+        </TooltipTrigger>
+        <TooltipContent>{excluded ? 'Show only these' : 'Hide these instead'}</TooltipContent>
+      </Tooltip>
+      <Menu>
+        <MenuTrigger render={<Button variant="ghost" size="xs" />}>
+          {picked.length === 1 && picked[0]!.icon}
+          <span className="max-w-48 truncate text-fg">{count === 1 && picked.length === 1 ? picked[0]!.label : `${count} ${field.plural}`}</span>
+        </MenuTrigger>
+        <MenuContent className="w-60">{field.values.map((value) => valueItem(view, field, value, counts))}</MenuContent>
+      </Menu>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label={`Remove ${field.label} filter`}
+              onClick={() => setView((current) => clearFilter(current, field.key))}
+            />
+          }
+        >
+          <XMarkIcon aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent>Remove filter</TooltipContent>
+      </Tooltip>
+    </div>
+  )
+}
+
+// The filters that are on, under the page header; nothing while none are. issues: the ones the page lists, before filters.
+export function FilterBar({ issues }: { issues: Issue[] }) {
+  const view = useView()
+  const { fields, valuesOf } = useFields()
+  const active = fields.filter((field) => view.filters[field.key].length > 0)
+  if (active.length === 0) return null
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-edge px-4 py-2">
+      {active.map((field) => (
+        <FilterChip key={field.key} field={field} issues={issues} valuesOf={valuesOf[field.key]} />
+      ))}
+      <Button variant="ghost" size="xs" onClick={() => setView(clearFilters)}>
+        Clear
+      </Button>
+    </div>
   )
 }
 
@@ -266,6 +352,7 @@ const subGroupingOptions = [...groupingOptions.slice(0, -1), { value: 'none', la
 const orderingOptions: { value: Ordering; label: string }[] = [
   { value: 'manual', label: 'Manual' },
   { value: 'priority', label: 'Priority' },
+  { value: 'due', label: 'Due date' },
   { value: 'updated', label: 'Last updated' },
   { value: 'created', label: 'Created' },
 ]
