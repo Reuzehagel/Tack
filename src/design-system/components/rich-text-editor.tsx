@@ -117,7 +117,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
   }
 
   // Shows each image at once from the file itself, faded, at `at` (else the caret), and swaps in its URL once
-  // uploaded, which saves like any edit. A failed upload takes the image out again.
+  // uploaded, which saves like any edit (at once if focus has left). A failed upload takes the image out again.
   const insertImages = (files: File[], at?: number) => {
     const editor = editorRef.current
     const upload = latest.current.uploadImage
@@ -137,6 +137,8 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
           editor.view.dispatch(src ? tr.setNodeMarkup(pos, undefined, { ...found.attrs, src, uploading: false }) : tr.delete(pos, pos + found.nodeSize))
           return false
         })
+        // Focus already left, so no blur will save it, and leaving the page before the autosave would lose the image.
+        if (!editor.isFocused) save(editor.getMarkdown().trim())
       }
       upload(file).then(settle, (cause: unknown) => {
         settle(null)
