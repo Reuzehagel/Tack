@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import PageHeader from '@/components/issues/page-header'
-import { changePassword, updateAccount } from '@/data/account'
+import { changePassword, signOutOtherDevices, updateAccount } from '@/data/account'
 import { getMe } from '@/data/session'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
@@ -102,7 +102,7 @@ function Password() {
     setCurrent('')
     setNext('')
     setAgain('')
-  }, 'Password changed')
+  }, 'Password changed. Your other devices are signed out.')
 
   return (
     <Section title="Password">
@@ -131,6 +131,26 @@ function Password() {
   )
 }
 
+function OtherDevices() {
+  const { error, pending, submit } = useSubmit(signOutOtherDevices, 'Your other devices are signed out')
+
+  return (
+    <Section title="Other devices">
+      <form className="flex flex-col gap-4" onSubmit={submit}>
+        <p className="text-sm text-pretty text-fg-muted">Signs you out of Tack everywhere else. This browser stays signed in.</p>
+        {error && (
+          <p role="alert" className="text-sm text-pretty text-fg-danger">
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={pending} className="self-start">
+          {pending ? 'Signing out…' : 'Sign out other devices'}
+        </Button>
+      </form>
+    </Section>
+  )
+}
+
 function Account() {
   return (
     <>
@@ -140,6 +160,8 @@ function Account() {
           <Profile />
           <Separator />
           <Password />
+          <Separator />
+          <OtherDevices />
         </div>
       </div>
     </>

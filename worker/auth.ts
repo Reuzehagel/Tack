@@ -1,5 +1,6 @@
-// Accounts live in the users table (added with `pnpm add-user`). Sessions are signed cookies holding the user's id,
-// so there is no sessions table; changing the SESSION_SECRET secret signs everyone out.
+// Accounts live in the users table (added with `pnpm add-user`). Sessions are signed cookies holding the user's id and
+// session version, so there is no sessions table: bumping users.session_version signs out every cookie made before
+// it, and changing the SESSION_SECRET secret signs everyone out.
 // No imports: scripts/add-user.ts and scripts/dev-login.ts run this file directly in Node.
 
 // Workers caps PBKDF2 at 100,000 iterations.
@@ -52,18 +53,20 @@ async function sign(secret: string, payload: string) {
   return toBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(payload))))
 }
 
-// The cookie value is <user id>.<expires>.<signature>. User ids never contain a dot.
-export async function createSession(userId: string, secret: string, now = Date.now()) {
+// The cookie value is <user id>.<session version>.<expires>.<signature>. User ids never contain a dot.
+// A cookie from before session versions (<user id>.<expires>.<signature>) has a part too few, so it's refused.
+export async function createSession(userId: string, version: number, secret: string, now = Date.now()) {
   const expires = Math.floor(now / 1000) + SESSION_DAYS * 86_400
-  return `${userId}.${expires}.${await sign(secret, `${userId}|${expires}`)}`
+  return `${userId}.${version}.${expires}.${await sign(secret, `${userId}|${version}|${expires}`)}`
 }
 
-// Returns the signed-in user's id, or undefined for a missing, expired or forged cookie.
+// Returns the cookie's user id and the session version it was made at, or undefined for a missing, expired or forged
+// cookie. The caller compares the version with the user's current one.
 export async function verifySession(value: string | undefined, secret: string, now = Date.now()) {
-  const [userId, expires, signature, extra] = (value ?? '').split('.')
-  if (!userId || !expires || !signature || extra !== undefined || Number(expires) * 1000 < now) return undefined
-  const expected = await sign(secret, `${userId}|${expires}`)
-  return sameBytes(encoder.encode(signature), encoder.encode(expected)) ? userId : undefined
+  const [userId, version, expires, signature, extra] = (value ?? '').split('.')
+  if (!userId || !version || !expires || !signature || extra !== undefined || Number(expires) * 1000 < now) return undefined
+  const expected = await sign(secret, `${userId}|${version}|${expires}`)
+  return sameBytes(encoder.encode(signature), encoder.encode(expected)) ? { userId, version: Number(version) } : undefined
 }
 
 export const sessionCookie = (value: string) =>

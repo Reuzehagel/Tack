@@ -76,10 +76,18 @@ beforeEach(async () => {
 
 type Answer = { status: number; body: any; headers: Headers }
 
+// The cookie a person would get by signing in now, at their current session version.
+async function signedIn(as: string) {
+  const user = await env.DB.prepare('SELECT session_version AS version FROM users WHERE id = ?').bind(as).first<{ version: number }>()
+  return `${SESSION_COOKIE}=${await createSession(as, user?.version ?? 0, SECRET)}`
+}
+
+const cookieFrom = (answer: Answer) => answer.headers.get('set-cookie')!.split(';')[0]!
+
 // Calls the Worker as a signed-in person (or nobody, with as: null), the way the app does.
 async function call(method: string, path: string, body?: unknown, { as = 'ada' as string | null, cookie = '', ip = '' } = {}): Promise<Answer> {
   const headers = new Headers({ 'content-type': 'application/json' })
-  const session = cookie || (as && `${SESSION_COOKIE}=${await createSession(as, SECRET)}`)
+  const session = cookie || (as && (await signedIn(as)))
   if (session) headers.set('cookie', session)
   if (ip) headers.set('cf-connecting-ip', ip)
   const request = new Request(`https://tack.test${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -125,7 +133,7 @@ describe('signing in', () => {
     const right = await call('POST', '/api/login', { email: ' ADA@tack.test ', password: PASSWORD }, { as: null, ip: 'login-1' })
     expect(right).toMatchObject({ status: 200, body: { id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace' } })
     expect(right.body).not.toHaveProperty('passwordHash')
-    const cookie = right.headers.get('set-cookie')!.split(';')[0]!
+    const cookie = cookieFrom(right)
     expect((await call('GET', '/api/session', undefined, { cookie })).body).toMatchObject({ id: 'ada' })
   })
 
@@ -193,6 +201,43 @@ describe('your account', () => {
     expect((await change('wrong')).status).toBe(403)
     expect((await change('wrong')).status).toBe(403)
     expect((await change('wrong')).status).toBe(429)
+  })
+
+  test('a password change signs out every other session, and this browser gets a new cookie', async () => {
+    // Lin, not Ada: the five-tries test above used up Ada's password limit for this minute.
+    await rows("INSERT INTO users (id, email, name, password_hash) VALUES ('lin', 'lin@tack.test', 'Lin', ?)", await passwordHash)
+    // Every device's cookie looks like this one: the same user at the same version.
+    const here = await signedIn('lin')
+    const ada = await signedIn('ada')
+    const change = (currentPassword: string, cookie: string) =>
+      call('POST', '/api/account/password', { currentPassword, newPassword: 'a brand new passphrase' }, { cookie })
+    const session = async (cookie: string) => (await call('GET', '/api/session', undefined, { cookie })).status
+
+    const changed = await change(PASSWORD, here)
+    expect(changed.status).toBe(204)
+    const renewed = cookieFrom(changed)
+    expect(await session(here)).toBe(401)
+    expect((await call('GET', '/api/session', undefined, { cookie: renewed })).body).toMatchObject({ id: 'lin' })
+    // Someone else's sessions are untouched, and a refused change signs nobody out.
+    expect(await session(ada)).toBe(200)
+    expect((await change('wrong', renewed)).status).toBe(403)
+    expect(await session(renewed)).toBe(200)
+  })
+
+  test('POST /api/account/sign-out-others signs out every other session and keeps this one', async () => {
+    // Every device's cookie looks like this one: the same user at the same version.
+    const here = await signedIn('ada')
+    const session = async (cookie: string) => (await call('GET', '/api/session', undefined, { cookie })).status
+
+    const answer = await call('POST', '/api/account/sign-out-others', undefined, { cookie: here })
+    expect(answer.status).toBe(204)
+    const renewed = cookieFrom(answer)
+    expect(await session(here)).toBe(401)
+    expect((await call('GET', '/api/session', undefined, { cookie: renewed })).body).toMatchObject({ id: 'ada' })
+    // The password stays, and signing in again works.
+    const login = await call('POST', '/api/login', { email: 'ada@tack.test', password: PASSWORD }, { as: null, ip: 'others-1' })
+    expect(await session(cookieFrom(login))).toBe(200)
+    expect((await call('POST', '/api/account/sign-out-others', undefined, { as: null })).status).toBe(401)
   })
 
   test("POST /api/account/password can't give a password to an account that has none", async () => {
@@ -574,7 +619,7 @@ describe('failures', () => {
 describe('uploads', () => {
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
   const send = async (request: Request, as: string | null) => {
-    if (as) request.headers.set('cookie', `${SESSION_COOKIE}=${await createSession(as, SECRET)}`)
+    if (as) request.headers.set('cookie', await signedIn(as))
     return worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env)
   }
   const upload = async (body: BodyInit, { as = 'ada' as string | null, type = 'image/png' } = {}) => {

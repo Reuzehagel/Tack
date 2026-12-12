@@ -8,6 +8,9 @@ export async function updateAccount(patch: Partial<Pick<SignedInUser, 'name' | '
   await reloadIssues()
 }
 
-// Rejects with the server's message, such as a wrong current password.
+// Rejects with the server's message, such as a wrong current password. Signs out your other devices, as below.
 export const changePassword = (currentPassword: string, newPassword: string) =>
   api<null>('/api/account/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) })
+
+// Signs out every other browser you're signed in on. This one gets a new cookie, so it stays signed in.
+export const signOutOtherDevices = () => api<null>('/api/account/sign-out-others', { method: 'POST' })
