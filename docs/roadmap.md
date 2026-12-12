@@ -10,5 +10,5 @@ Items marked *after projects* touch the sidebar, the issue list or issue keys, w
 - [ ] **Saved views**: named filters, grouping and ordering ("My urgent bugs"), replacing the one view saved in the browser (`src/data/view.ts`). *After projects.*
 - [ ] **Due dates**: a date on an issue, an overdue filter, and an Inbox entry when one is due.
 - [ ] **Account page**: change your own name, password and avatar in the app, not only with `pnpm add-user`. *In progress.*
-- [ ] **Images in issues and comments**: paste or drop a picture, stored in R2. *In progress.*
+- [x] **Images in issues and comments**: paste or drop a picture, stored in R2. Follow-ups: delete images whose text was removed, resize large ones, open them full size.
 - [ ] **GitHub link**: a PR that mentions `TCK-12` shows on the issue, and merging it moves the issue to Done.

@@ -12,6 +12,7 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 - `GET /api/issues/:number/activity`, `POST /api/issues/:number/comments`, and `PATCH` and `DELETE /api/issues/:number/comments/:id` (your own only; deleting one deletes its replies).
 - `POST /api/issues/:number/comments/:id/reactions`: toggles your emoji on any comment (`comment_reactions`). The picker's emoji and names are in `src/components/issues/emoji.ts`.
 - `GET /api/inbox` lists your notifications; `PATCH /api/inbox` marks issues read or unread.
+- `POST /api/uploads`: the raw file as the body, answered with `{ url }`. It's stored in R2 (binding `UPLOADS`, bucket `tack-uploads`) under a random id. `worker/uploads.ts` tells the type from the first bytes, whatever the request claims: PNG, JPEG, GIF or WebP, never SVG (it can carry scripts), up to 10 MB. `GET /api/uploads/:id` serves it to signed-in people only, `private` and `immutable` with `nosniff`. Nothing in D1 tracks uploads; the text holding `![name](/api/uploads/<id>)` is the only link to one, so removing that text leaves the file behind.
 
 `worker/api.test.ts` calls every route against a real local D1: Miniflare (the engine `cf dev` runs) holds the database with every migration applied, and the Worker's `fetch` runs in Node with its bindings. A new route gets a test there. An error a route doesn't handle is logged and answered as a JSON 500, like every other failure.
 
