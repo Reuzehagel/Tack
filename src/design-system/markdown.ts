@@ -28,7 +28,18 @@ export const ImageNode = Image.extend({
 // newline, as people expect in a comment. Raw HTML stays text.
 const manager = new MarkdownManager({ extensions: [StarterKit, TaskList, TaskItem, ImageNode], markedOptions: { breaks: true, gfm: true } })
 
-export const parseMarkdown = (markdown: string): JSONContent => manager.parse(markdown)
+// tiptap's paragraph lifts an image that's alone on its line out of the paragraph, as if images were blocks. Tack's are
+// inline, and a document with one among the blocks is invalid (the editor throws on it), so it goes back in a paragraph.
+const imagesInParagraphs = (nodes: JSONContent[]): JSONContent[] =>
+  nodes.map((node) => {
+    if (node.type === 'image') return { type: 'paragraph', content: [node] }
+    return node.type === 'paragraph' || node.type === 'heading' || !node.content ? node : { ...node, content: imagesInParagraphs(node.content) }
+  })
+
+export const parseMarkdown = (markdown: string): JSONContent => {
+  const doc = manager.parse(markdown)
+  return { ...doc, content: doc.content && imagesInParagraphs(doc.content) }
+}
 
 // The words alone, blocks joined by spaces, for a one-line preview like the Inbox's.
 export function markdownText(markdown: string): string {

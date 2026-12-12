@@ -49,6 +49,7 @@ import {
   MenuTrigger,
 } from '@/design-system/components/menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/design-system/components/hover-card'
+import ImageDialog from '@/design-system/components/image-dialog'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
 import { SegmentedControl, SegmentedControlItem } from '@/design-system/components/segmented-control'
 import Select from '@/design-system/components/select'
@@ -312,7 +313,7 @@ function DesignSystem() {
           </Tooltip>
         </Tile>
 
-        <Tile title="Dialog and Toast" wide>
+        <Tile title="Dialog, ImageDialog and Toast" wide>
           <Dialog>
             <DialogTrigger render={<Button variant="danger" />}>Delete issue</DialogTrigger>
             <DialogContent size="sm" className="flex flex-col gap-4">
@@ -326,6 +327,10 @@ function DesignSystem() {
               </div>
             </DialogContent>
           </Dialog>
+
+          <ImageDialog src="/favicon.svg" alt="The Tack logo">
+            <img src="/favicon.svg" alt="The Tack logo" className="size-7" />
+          </ImageDialog>
 
           <Button
             onClick={() =>

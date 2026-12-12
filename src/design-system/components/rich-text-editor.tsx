@@ -22,6 +22,7 @@ import { Placeholder } from '@tiptap/extensions'
 import { Markdown } from '@tiptap/markdown'
 import { type Editor, EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
+import { NodeSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { Toolbar, ToolbarButton, ToolbarSeparator } from '@ui-sdk/react/toolbar'
@@ -35,9 +36,10 @@ import {
 } from '@ui-sdk/react/trigger-menu'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../cn'
-import { ImageNode, altText, imageFiles } from '../markdown'
+import { ImageNode, altText, imageFiles, parseMarkdown, trustedImage } from '../markdown'
 import { popup, popupItem } from '../styles'
 import { tiptapAdapter } from '../tiptap-adapter'
+import ImageDialog from './image-dialog'
 import Input from './input'
 import { toast } from './toast'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './menu'
@@ -96,6 +98,8 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
   const uploads = useRef(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [saved, setSaved] = useState(false)
+  // The image open in ImageDialog. It stays set while the dialog closes, so the picture fades out with it.
+  const [viewing, setViewing] = useState<{ src: string; alt: string; open: boolean }>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The key handler below is created once, before the editor exists, so it reaches the editor through this.
   const editorRef = useRef<Editor | null>(null)
@@ -157,8 +161,8 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
       Placeholder.configure({ placeholder: ({ editor }) => (editor.isEmpty ? (placeholder ?? '') : 'Type / for commands…') }),
       Markdown,
     ],
-    content: value,
-    contentType: 'markdown',
+    // Through Tack's own reader, which keeps an image alone on its line in a paragraph (markdown.ts).
+    content: parseMarkdown(value),
     editorProps: {
       attributes: {
         'aria-label': label,
@@ -167,8 +171,18 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
         // Reads as plain text: the caret alone shows focus, with no ring or hover background.
         class: 'rich-text -mx-2 w-full rounded-md px-2 py-1 outline-none',
       },
+      // A click on an uploaded image opens it large; so does Enter once the arrow keys have selected it.
+      handleClickOn: (_view, _pos, node) => {
+        if (node.type.name === 'image' && trustedImage(node.attrs.src)) setViewing({ src: node.attrs.src, alt: node.attrs.alt ?? '', open: true })
+        return false
+      },
       // Ctrl+S (⌘S on a Mac) saves now instead of opening the browser's save dialog.
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
+        const { selection } = view.state
+        if (event.key === 'Enter' && selection instanceof NodeSelection && selection.node.type.name === 'image' && trustedImage(selection.node.attrs.src)) {
+          setViewing({ src: selection.node.attrs.src, alt: selection.node.attrs.alt ?? '', open: true })
+          return true
+        }
         if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false
         event.preventDefault()
         if (editorRef.current) save(editorRef.current.getMarkdown().trim(), { asked: true })
@@ -200,7 +214,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
   // Follow the saved value while nobody is typing, so a change from the server shows up.
   useEffect(() => {
     if (editor && !editor.isFocused && uploads.current === 0 && editor.getMarkdown().trim() !== value.trim()) {
-      editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
+      editor.commands.setContent(parseMarkdown(value), { emitUpdate: false })
     }
   }, [editor, value])
 
@@ -250,6 +264,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
         </TriggerMenuContent>
       </TriggerMenu>
       {editor && <SelectionToolbar editor={editor} />}
+      {viewing && <ImageDialog src={viewing.src} alt={viewing.alt} open={viewing.open} onOpenChange={(open) => setViewing({ ...viewing, open })} />}
       {/* The visible note stays mounted so it can fade out; screen readers hear the status line change instead. */}
       <p
         aria-hidden="true"
