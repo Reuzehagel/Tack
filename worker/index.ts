@@ -13,6 +13,7 @@ import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
+import { MAX_UPLOAD_BYTES, imageType } from './uploads'
 import {
   type IssueInput,
   labelColors,
@@ -558,6 +559,28 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     if (await db.prepare('SELECT 1 FROM projects WHERE key = ?').bind(key).first()) return error(409, `There's already a project with the key ${key}`)
     const created = await db.prepare(`INSERT INTO projects (name, key) VALUES (?, ?) RETURNING id, name, key`).bind(name, key).first()
     return Response.json(created, { status: 201 })
+  }
+
+  // A file as the raw request body; the answer is the URL it's served at.
+  if (path === '/api/uploads' && request.method === 'POST') {
+    if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
+    const bytes = new Uint8Array(await request.arrayBuffer())
+    if (bytes.length > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
+    const contentType = imageType(bytes)
+    if (!contentType) return error(415, 'Only PNG, JPEG, GIF and WebP images can be uploaded')
+    const id = crypto.randomUUID()
+    await env.UPLOADS.put(id, bytes, { httpMetadata: { contentType }, customMetadata: { uploadedBy: user.id } })
+    return Response.json({ url: `/api/uploads/${id}` }, { status: 201 })
+  }
+
+  // Private like every other route: only signed-in people see uploads. An id never changes what it holds.
+  const upload = path.match(/^\/api\/uploads\/([0-9a-f-]{36})$/)
+  if (upload && request.method === 'GET') {
+    const object = await env.UPLOADS.get(upload[1]!)
+    if (!object) return error(404, 'No such upload')
+    const headers = new Headers({ 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', etag: object.httpEtag })
+    object.writeHttpMetadata(headers)
+    return new Response(object.body, { headers })
   }
 
   if (path === '/api/documents' && request.method === 'GET') {

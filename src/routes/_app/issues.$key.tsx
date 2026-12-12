@@ -11,6 +11,7 @@ import PageHeader from '@/components/issues/page-header'
 import SubIssues from '@/components/issues/sub-issues'
 import { markRead, useInbox } from '@/data/inbox'
 import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
+import { uploadImage } from '@/data/uploads'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 
 export const Route = createFileRoute('/_app/issues/$key')({ component: IssueDetail })
@@ -96,6 +97,7 @@ function IssueDetail() {
               placeholder="Add a description, or type / for commands…"
               value={issue.description}
               onCommit={(description) => updateIssue(issue.number, { description })}
+              uploadImage={uploadImage}
               className="w-full"
             />
             <SubIssues issue={issue} />

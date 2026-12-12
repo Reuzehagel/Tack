@@ -35,9 +35,11 @@ import {
 } from '@ui-sdk/react/trigger-menu'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../cn'
+import { ImageNode, altText, imageFiles } from '../markdown'
 import { popup, popupItem } from '../styles'
 import { tiptapAdapter } from '../tiptap-adapter'
 import Input from './input'
+import { toast } from './toast'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from './popover'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from './tooltip'
@@ -75,18 +77,23 @@ export type RichTextEditorProps = {
   // Resolve to true once it's stored to show "Saved"; false means it failed and says so itself.
   onCommit: (markdown: string) => Promise<boolean>
   placeholder?: string
+  // Stores a pasted or dropped image and resolves to its URL, which goes into the text as ![name](url).
+  // Without it, pasting an image does nothing.
+  uploadImage?: (file: File) => Promise<string>
   className?: string
 }
 
 const AUTOSAVE_MS = 3000
 
 // Rich text stored as Markdown: a toolbar over selected text, a / menu for blocks, and Markdown shortcuts as you type.
-export default function RichTextEditor({ label, value, onCommit, placeholder, className }: RichTextEditorProps) {
-  // The editor's handlers are created once, so they read the current value and callback from here.
-  const latest = useRef({ value, onCommit })
+export default function RichTextEditor({ label, value, onCommit, placeholder, uploadImage, className }: RichTextEditorProps) {
+  // The editor's handlers are created once, so they read the current value and callbacks from here.
+  const latest = useRef({ value, onCommit, uploadImage })
   useEffect(() => {
-    latest.current = { value, onCommit }
+    latest.current = { value, onCommit, uploadImage }
   })
+  // Images still uploading. Their previews are local blob: URLs, so nothing saves until they're done.
+  const uploads = useRef(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [saved, setSaved] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -101,6 +108,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
   // `asked` is a save the person asked for (Ctrl+S), which confirms "Saved" even when nothing changed.
   const save = async (markdown: string, { asked = false } = {}) => {
     clearTimeout(timer.current)
+    if (uploads.current > 0) return
     if (markdown === latest.current.value.trim()) {
       if (asked) showSaved()
       return
@@ -108,11 +116,43 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
     if (await latest.current.onCommit(markdown)) showSaved()
   }
 
+  // Shows each image at once from the file itself, faded, at `at` (else the caret), and swaps in its URL once
+  // uploaded, which saves like any edit (at once if focus has left). A failed upload takes the image out again.
+  const insertImages = (files: File[], at?: number) => {
+    const editor = editorRef.current
+    const upload = latest.current.uploadImage
+    if (!editor || !upload) return
+    files.forEach((file, index) => {
+      const preview = URL.createObjectURL(file)
+      const node = { type: 'image', attrs: { src: preview, alt: altText(file), uploading: true } }
+      editor.chain().focus().insertContentAt(index === 0 && at !== undefined ? at : editor.state.selection, node).run()
+      uploads.current++
+      const settle = (src: string | null) => {
+        uploads.current--
+        URL.revokeObjectURL(preview)
+        if (editor.isDestroyed) return
+        editor.state.doc.descendants((found, pos) => {
+          if (found.type.name !== 'image' || found.attrs.src !== preview) return
+          const { tr } = editor.state
+          editor.view.dispatch(src ? tr.setNodeMarkup(pos, undefined, { ...found.attrs, src, uploading: false }) : tr.delete(pos, pos + found.nodeSize))
+          return false
+        })
+        // Focus already left, so no blur will save it, and leaving the page before the autosave would lose the image.
+        if (!editor.isFocused) save(editor.getMarkdown().trim())
+      }
+      upload(file).then(settle, (cause: unknown) => {
+        settle(null)
+        toast(`Couldn't upload ${file.name}`, { description: cause instanceof Error ? cause.message : undefined })
+      })
+    })
+  }
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
       TaskList,
       TaskItem.configure({ nested: true }),
+      ImageNode,
       // The whole-editor placeholder while empty; after that, a hint on the empty line being typed on.
       Placeholder.configure({ placeholder: ({ editor }) => (editor.isEmpty ? (placeholder ?? '') : 'Type / for commands…') }),
       Markdown,
@@ -134,6 +174,19 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
         if (editorRef.current) save(editorRef.current.getMarkdown().trim(), { asked: true })
         return true
       },
+      handlePaste: (_view, event) => {
+        const files = imageFiles(event.clipboardData)
+        if (files.length === 0 || !latest.current.uploadImage) return false
+        insertImages(files)
+        return true
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        const files = imageFiles(event.dataTransfer)
+        if (moved || files.length === 0 || !latest.current.uploadImage) return false
+        event.preventDefault()
+        insertImages(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos)
+        return true
+      },
     },
     onUpdate: ({ editor }) => {
       setSaved(false)
@@ -146,7 +199,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, cl
 
   // Follow the saved value while nobody is typing, so a change from the server shows up.
   useEffect(() => {
-    if (editor && !editor.isFocused && editor.getMarkdown().trim() !== value.trim()) {
+    if (editor && !editor.isFocused && uploads.current === 0 && editor.getMarkdown().trim() !== value.trim()) {
       editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
     }
   }, [editor, value])

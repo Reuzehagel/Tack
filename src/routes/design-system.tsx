@@ -58,6 +58,7 @@ import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/desi
 import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
 import { useShortcutHint } from '@/design-system/shortcuts'
 import StatusIcon from '@/components/issues/status-icon'
+import { uploadImage } from '@/data/uploads'
 
 export const Route = createFileRoute('/design-system')({ component: DesignSystem })
 
@@ -224,7 +225,7 @@ function DesignSystem() {
           <Input placeholder="Invalid" aria-label="Invalid example" aria-invalid="true" className="w-64" />
           <Textarea placeholder="Add description…" aria-label="Description" className="w-full" />
           <Card variant="raised" padding="none" className="w-full">
-            <Textarea variant="plain" placeholder="Leave a comment…" aria-label="Comment" className="w-full" />
+            <Textarea variant="plain" placeholder="Leave a comment, or paste an image…" aria-label="Comment" uploadImage={uploadImage} className="w-full" />
           </Card>
         </Tile>
 

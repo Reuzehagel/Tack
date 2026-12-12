@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
       // `pnpm dev` signs you in as the seeded Ada, skipping the login page (devUser in worker/index.ts).
       // Empty in every build, and the Worker also only honours it on localhost. Set it to '' to test signing in.
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),
+      // Pasted images (worker/uploads.ts). `cf dev` keeps a local bucket under .cloudflare/state.
+      UPLOADS: bindings.r2({ name: 'tack-uploads' }),
       // Five sign-in attempts a minute per IP. The namespace is any number unique to this account.
       LOGIN_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 5, period: 60 } }),
     },

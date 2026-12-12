@@ -7,6 +7,7 @@ import EditableText from '@/components/issues/editable-text'
 import LinkedIssues from '@/components/issues/linked-issues'
 import PageHeader from '@/components/issues/page-header'
 import { deleteDocument, updateDocument, useDocument, useDocumentsStatus } from '@/data/documents'
+import { uploadImage } from '@/data/uploads'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/design-system/components/dialog'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
@@ -106,6 +107,7 @@ function DocumentPage() {
             placeholder="Write something, or type / for commands…"
             value={document.content}
             onCommit={(content) => updateDocument(document.id, { content })}
+            uploadImage={uploadImage}
             className="w-full"
           />
         </article>
