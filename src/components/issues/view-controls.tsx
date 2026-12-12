@@ -54,7 +54,7 @@ function FilterMenu() {
     <Menu>
       <MenuTrigger render={<Button size="sm" />}>
         <FunnelIcon aria-hidden="true" />
-        <span>Filter</span>
+        <span className="max-sm:sr-only">Filter</span>
         {count > 0 && <Badge tone="accent">{count}</Badge>}
       </MenuTrigger>
       <MenuContent align="end" className="w-56">
@@ -161,7 +161,7 @@ function DisplayPopover() {
     <Popover>
       <PopoverTrigger render={<Button size="sm" />}>
         <AdjustmentsHorizontalIcon aria-hidden="true" />
-        <span>Display</span>
+        <span className="max-sm:sr-only">Display</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex flex-col gap-3">
         <PopoverTitle className="sr-only">Display options</PopoverTitle>

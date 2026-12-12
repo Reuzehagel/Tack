@@ -16,8 +16,11 @@ export default function PageHeader({
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-edge px-4">
-      <h1 className="flex min-w-0 items-center gap-2 font-medium text-balance">{title}</h1>
-      <div className="ml-auto flex items-center gap-2">{children}</div>
+      {/* One line in a 48px bar: a long title shortens with an ellipsis instead of wrapping under its controls. */}
+      <h1 className="flex min-w-0 items-center gap-2 font-medium whitespace-nowrap">
+        {typeof title === 'string' ? <span className="truncate">{title}</span> : title}
+      </h1>
+      <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>
     </header>
   )
 }
