@@ -1,5 +1,6 @@
-// Adds an account, or sets a new name and password for an existing email: `pnpm add-user` for the local database,
-// `pnpm add-user --remote` for Cloudflare's. Node runs this TypeScript directly (type stripping, Node 22.18+).
+// Adds an account, or sets a new name and password for an existing email, which signs out its sessions:
+// `pnpm add-user` for the local database, `pnpm add-user --remote` for Cloudflare's. Node runs this TypeScript
+// directly (type stripping, Node 22.18+).
 import { hashPassword } from '../worker/auth.ts'
 import { runSql } from './d1.ts'
 import { ask } from './prompt.ts'
@@ -24,7 +25,8 @@ if (password !== again) fail("The two passwords don't match.")
 
 runSql(
   `INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)
-   ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash`,
+   ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash,
+     session_version = session_version + 1`,
   [crypto.randomUUID(), email, name, await hashPassword(password)],
   { remote },
 )

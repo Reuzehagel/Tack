@@ -17,16 +17,19 @@ test('an account with no password, or no account, never signs in', async () => {
   expect(await checkPassword('correct horse battery', null)).toBe(false)
 })
 
-test('a session names its user until it expires, and only under its secret', async () => {
+test('a session names its user and version until it expires, and only under its secret', async () => {
   const now = Date.UTC(2026, 0, 1)
-  const session = await createSession('ada', 'secret', now)
-  expect(await verifySession(session, 'secret', now)).toBe('ada')
+  const session = await createSession('ada', 3, 'secret', now)
+  expect(await verifySession(session, 'secret', now)).toEqual({ userId: 'ada', version: 3 })
   expect(await verifySession(session, 'other secret', now)).toBeUndefined()
   expect(await verifySession(session, 'secret', now + 31 * 86_400_000)).toBeUndefined()
-  const [, expires, signature] = session.split('.')
-  expect(await verifySession(`grace.${expires}.${signature}`, 'secret', now)).toBeUndefined()
-  expect(await verifySession(`ada.${Number(expires) + 86_400}.${signature}`, 'secret', now)).toBeUndefined()
+  const [, version, expires, signature] = session.split('.')
+  expect(await verifySession(`grace.${version}.${expires}.${signature}`, 'secret', now)).toBeUndefined()
+  expect(await verifySession(`ada.4.${expires}.${signature}`, 'secret', now)).toBeUndefined()
+  expect(await verifySession(`ada.${version}.${Number(expires) + 86_400}.${signature}`, 'secret', now)).toBeUndefined()
   expect(await verifySession(`${session}.extra`, 'secret', now)).toBeUndefined()
+  // A cookie from before session versions, <user id>.<expires>.<signature>.
+  expect(await verifySession(`ada.${expires}.${signature}`, 'secret', now)).toBeUndefined()
   expect(await verifySession(undefined, 'secret', now)).toBeUndefined()
 })
 

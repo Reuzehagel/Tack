@@ -18,7 +18,7 @@ export function parseAccountPatch(body: unknown): Parsed<Partial<AccountInput>> 
   if ('avatarUrl' in input) {
     const url = typeof input.avatarUrl === 'string' ? input.avatarUrl.trim() : input.avatarUrl
     // Only https: an http picture is mixed content on the app's page, and other schemes (javascript:, data:) aren't pictures to fetch.
-    if (url !== null && (typeof url !== 'string' || url.length > 2000 || URL.parse(url)?.protocol !== 'https:')) {
+    if (url !== null && (typeof url !== 'string' || length(url) > 2000 || URL.parse(url)?.protocol !== 'https:')) {
       return { ok: false, error: 'avatarUrl must be an https URL of at most 2000 characters, or null' }
     }
     value.avatarUrl = url
@@ -27,9 +27,10 @@ export function parseAccountPatch(body: unknown): Parsed<Partial<AccountInput>> 
   return { ok: true, value }
 }
 
-// Same minimum as `pnpm add-user`. The cap keeps a huge body from costing a long hash.
+// Same minimum as `pnpm add-user`, counted as it counts (JavaScript's length). The cap keeps a huge body from costing
+// a long hash. A body that isn't an object has neither field.
 export function parsePasswordChange(body: unknown): Parsed<{ currentPassword: string; newPassword: string }> {
-  const { currentPassword, newPassword } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  const { currentPassword, newPassword } = (body ?? {}) as Record<string, unknown>
   if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
     return { ok: false, error: 'currentPassword and newPassword are required' }
   }

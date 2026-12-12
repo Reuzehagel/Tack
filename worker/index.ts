@@ -142,21 +142,40 @@ async function authenticate(request: Request, env: Env, path: string): Promise<R
     const { email, password } = body ?? {}
     if (typeof email !== 'string' || typeof password !== 'string') return error(400, 'email and password are required')
     const user = await db
-      .prepare(`SELECT ${userColumns}, password_hash AS passwordHash FROM users WHERE email = ?`)
+      .prepare(`SELECT ${userColumns}, password_hash AS passwordHash, session_version AS sessionVersion FROM users WHERE email = ?`)
       .bind(email.trim())
-      .first<User & { passwordHash: string | null }>()
+      .first<User & { passwordHash: string | null; sessionVersion: number }>()
     if (!(await checkPassword(password, user?.passwordHash ?? null)) || !user) return error(401, 'Wrong email or password')
-    const session = await createSession(user.id, env.SESSION_SECRET)
-    const { passwordHash: _, ...signedIn } = user
-    return Response.json(signedIn, { headers: { 'set-cookie': sessionCookie(session) } })
+    const { passwordHash: _, sessionVersion, ...signedIn } = user
+    return Response.json(signedIn, { headers: { 'set-cookie': await sessionCookieFor(env, user.id, sessionVersion) } })
   }
   if (path === '/api/logout' && request.method === 'POST') {
     return new Response(null, { status: 204, headers: { 'set-cookie': clearedSessionCookie } })
   }
-  const userId = await verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET)
-  // Looked up on every request, so deleting a user signs them out at once.
-  const user = userId && (await db.prepare(`SELECT ${userColumns} FROM users WHERE id = ?`).bind(userId).first<User>())
+  const session = await verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET)
+  // Looked up on every request, so deleting a user, or bumping their session version, signs them out at once.
+  const user =
+    session &&
+    (await db
+      .prepare(`SELECT ${userColumns} FROM users WHERE id = ? AND session_version = ?`)
+      .bind(session.userId, session.version)
+      .first<User>())
   return user || (await devUser(request, env)) || error(401, 'Sign in first')
+}
+
+const sessionCookieFor = async (env: Env, userId: string, version: number) =>
+  sessionCookie(await createSession(userId, version, env.SESSION_SECRET))
+
+// Bumps the user's session version, which signs out every cookie they hold, and gives this browser a new one.
+// A new password hash, when given, is saved in the same UPDATE.
+async function signOutOthers(env: Env, userId: string, passwordHash: string | null = null) {
+  const { sessionVersion } = (await env.DB.prepare(
+    `UPDATE users SET password_hash = coalesce(?, password_hash), session_version = session_version + 1
+     WHERE id = ? RETURNING session_version AS sessionVersion`,
+  )
+    .bind(passwordHash, userId)
+    .first<{ sessionVersion: number }>())!
+  return new Response(null, { status: 204, headers: { 'set-cookie': await sessionCookieFor(env, userId, sessionVersion) } })
 }
 
 // Local dev skips sign-in: when DEV_AUTO_SIGN_IN holds an email (cloudflare.config.ts sets it only under `pnpm dev`),
@@ -253,9 +272,10 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     if (!(await checkPassword(parsed.value.currentPassword, stored?.passwordHash ?? null))) {
       return error(403, 'Your current password is wrong.')
     }
-    await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(parsed.value.newPassword), user.id).run()
-    return new Response(null, { status: 204 })
+    return signOutOthers(env, user.id, await hashPassword(parsed.value.newPassword))
   }
+
+  if (path === '/api/account/sign-out-others' && request.method === 'POST') return signOutOthers(env, user.id)
 
   if (path === '/api/issues' && request.method === 'GET') {
     const [issues, labels, users, relations, projects] = await db.batch<unknown>([
