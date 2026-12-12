@@ -271,7 +271,7 @@ describe('issues', () => {
       ['Second', 1],
     ])
     expect(body.labels).toEqual([{ name: 'Bug', color: 'red' }])
-    expect(body.projects).toEqual([{ id: 1, name: 'Tack', key: 'TCK' }])
+    expect(body.projects).toEqual([{ id: 1, name: 'Tack', key: 'TCK', archived: false, formerKeys: [] }])
     expect(body.users).toEqual([
       { id: 'ada', name: 'Ada Lovelace', avatarUrl: null },
       { id: 'alan', name: 'Alan Turing', avatarUrl: null },
@@ -358,6 +358,83 @@ describe('issues', () => {
     expect((await call('POST', '/api/projects', { name: 'Website', key: 'W' })).status).toBe(400)
   })
 
+  test('DELETE /api/projects/:id deletes only a project with no issues, and never the last open one', async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await newIssue({ projectId: 2 })
+    expect(await call('DELETE', '/api/projects/2')).toMatchObject({ status: 409, body: { error: 'Only a project with no issues can be deleted; archive it instead' } })
+    await call('PATCH', '/api/issues/1', { projectId: 1 })
+    expect((await call('DELETE', '/api/projects/2')).status).toBe(204)
+    expect((await call('GET', '/api/issues')).body.projects.map((project: { key: string }) => project.key)).toEqual(['TCK'])
+    expect((await call('DELETE', '/api/projects/2')).status).toBe(404)
+    await call('PATCH', '/api/issues/1', { projectId: 1 })
+    await rows('DELETE FROM issues')
+    expect(await call('DELETE', '/api/projects/1')).toMatchObject({ status: 409, body: { error: "The last open project can't be deleted" } })
+  })
+
+  test('PATCH /api/projects/:id renames a project, and refuses a bad body or a missing project', async () => {
+    await newIssue()
+    expect(await call('PATCH', '/api/projects/1', { name: ' Tack app ' })).toMatchObject({ status: 200, body: { id: 1, name: 'Tack app', key: 'TCK', archived: false } })
+    expect((await call('GET', '/api/issues')).body.issues[0].key).toBe('TCK-1')
+    expect(await call('PATCH', '/api/projects/1', { archived: null })).toMatchObject({ status: 400, body: { error: 'archived must be true or false' } })
+    expect((await call('PATCH', '/api/projects/1', { id: 2 })).status).toBe(400)
+    expect((await call('PATCH', '/api/projects/9', { name: 'x' })).status).toBe(404)
+  })
+
+  test("a new key renames the project's issues' keys, and the old keys keep finding them", async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await newIssue({ projectId: 2 })
+    await newIssue({ projectId: 2 })
+    expect((await call('PATCH', '/api/projects/2', { key: 'site' })).body).toMatchObject({ key: 'SITE', formerKeys: ['WEB'] })
+    const keys = async () =>
+      (await call('GET', '/api/issues')).body.issues.map((issue: { key: string; formerKeys: string[] }) => [issue.key, [...issue.formerKeys].sort()])
+    expect(await keys()).toEqual([
+      ['SITE-1', ['WEB-1']],
+      ['SITE-2', ['WEB-2']],
+    ])
+    // Numbering goes on where it was.
+    expect((await newIssue({ projectId: 2 })).key).toBe('SITE-3')
+    // Another project can't take the old key; this one can take it back, and its keys stop being former keys.
+    expect((await call('POST', '/api/projects', { name: 'Web', key: 'WEB' })).status).toBe(409)
+    expect((await call('PATCH', '/api/projects/1', { key: 'WEB' })).status).toBe(409)
+    expect((await call('PATCH', '/api/projects/1', { key: 'SITE' })).status).toBe(409)
+    expect((await call('PATCH', '/api/projects/2', { key: 'WEB' })).body).toMatchObject({ key: 'WEB', formerKeys: ['SITE'] })
+    expect(await keys()).toEqual([
+      ['WEB-1', ['SITE-1']],
+      ['WEB-2', ['SITE-2']],
+      ['WEB-3', ['SITE-3']],
+    ])
+    // The same key again changes nothing.
+    expect((await call('PATCH', '/api/projects/2', { key: 'WEB' })).body).toMatchObject({ key: 'WEB', formerKeys: ['SITE'] })
+  })
+
+  test('an archived project takes no issue without a project id, and the last open one stays open', async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    expect((await call('PATCH', '/api/projects/1', { archived: true })).body).toMatchObject({ archived: true })
+    expect(await newIssue()).toMatchObject({ projectId: 2, key: 'WEB-1' })
+    expect(await call('PATCH', '/api/projects/2', { archived: true })).toMatchObject({ status: 409, body: { error: "The last open project can't be archived" } })
+    // Its issues stay where they are, and it can still be renamed or unarchived.
+    expect((await call('PATCH', '/api/projects/1', { name: 'Old Tack' })).body).toMatchObject({ name: 'Old Tack', archived: true })
+    expect((await call('PATCH', '/api/projects/1', { archived: false })).body).toMatchObject({ archived: false })
+    expect((await call('PATCH', '/api/projects/2', { archived: true })).status).toBe(200)
+  })
+
+  test("a deleted project's key stays taken while an issue's old key uses it, and is free again otherwise", async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await call('POST', '/api/projects', { name: 'Scratch', key: 'TMP' })
+    await newIssue({ projectId: 2 })
+    await call('PATCH', '/api/issues/1', { projectId: 1 })
+    await call('DELETE', '/api/projects/2')
+    await call('DELETE', '/api/projects/3')
+    // WEB-1 still opens the issue that moved to TCK, so no new project may number its own WEB-1.
+    expect(await call('POST', '/api/projects', { name: 'Web again', key: 'WEB' })).toMatchObject({
+      status: 409,
+      body: { error: 'The key WEB is taken: another project has it or once had it' },
+    })
+    expect((await call('POST', '/api/projects', { name: 'Scratch again', key: 'TMP' })).status).toBe(201)
+    // A key that starts another key's letters isn't taken by it.
+    expect((await call('POST', '/api/projects', { name: 'We', key: 'WE' })).status).toBe(201)
+  })
+
   test("an issue's key counts in its project, and a move keeps the old key finding it", async () => {
     await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
     expect(await newIssue()).toMatchObject({ number: 1, projectId: 1, key: 'TCK-1' })
@@ -372,6 +449,17 @@ describe('issues', () => {
     expect((await newIssue()).key).toBe('TCK-3')
     expect((await call('PATCH', '/api/issues/1', { projectId: 9 })).status).toBe(400)
     expect((await call('PATCH', '/api/issues/99', { projectId: 2 })).status).toBe(404)
+  })
+
+  test('a move is recorded in the activity with both project ids, and staying put records nothing', async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await newIssue({ assigneeId: 'grace' })
+    await call('PATCH', '/api/issues/1', { projectId: 2 })
+    await call('PATCH', '/api/issues/1', { projectId: 2 })
+    const { body } = await call('GET', '/api/issues/1/activity')
+    expect(body.filter((event: { kind: string }) => event.kind === 'project')).toMatchObject([{ userId: 'ada', from: 1, to: 2 }])
+    // The assignee hears about it, as about any other change.
+    expect(await notifications(body.at(-1).id)).toEqual([{ who: 'grace', reason: 'activity' }])
   })
 
   test('POST /api/labels takes the least-used color, and refuses a name in any case twice', async () => {

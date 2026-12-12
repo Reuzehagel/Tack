@@ -25,9 +25,11 @@ function useCurrentProjectId() {
   const path = useRouterState({ select: (state) => state.location.pathname })
   const projects = useProjects()
   const issues = useIssues()
-  const [, section, key] = path.split('/')
-  if (section === 'projects') return projects.find((project) => project.key === key)?.id
-  if (section === 'issues') return issues.find((issue) => issue.key === key || issue.formerKeys.includes(key ?? ''))?.projectId
+  // URLs carry keys in lowercase (keyParams); the stores hold them in capitals.
+  const [, section, segment = ''] = path.split('/')
+  const key = segment.toUpperCase()
+  if (section === 'projects') return projects.find((project) => project.key === key || project.formerKeys.includes(key))?.id
+  if (section === 'issues') return issues.find((issue) => issue.key === key || issue.formerKeys.includes(key))?.projectId
   return undefined
 }
 
@@ -72,7 +74,7 @@ function AppLayout() {
   return (
     <NewIssueContext.Provider value={openNewIssue}>
       <div className="flex h-dvh">
-        <AppSidebar onNewIssue={() => openNewIssue()} search={search} className="hidden md:flex" />
+        <AppSidebar onNewIssue={() => openNewIssue()} search={search} projectId={projectId} className="hidden md:flex" />
         <Card variant="panel" padding="none" className="my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col md:ml-0">
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2 font-semibold md:hidden">
             <Button variant="ghost" aria-label="Open navigation" onClick={() => setNavOpen(true)}>
@@ -95,6 +97,7 @@ function AppLayout() {
                   openNewIssue()
                 }}
                 search={search}
+                projectId={projectId}
                 className="w-full p-0"
               />
             </div>
