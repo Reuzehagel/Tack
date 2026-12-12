@@ -59,6 +59,13 @@ export function useLabelColor() {
   return (name: string) => labelDots[labels.find((label) => label.name === name)?.color ?? 'gray']
 }
 
+// The colors a label can take, as picker options with their dot.
+export const labelColorOptions = (Object.keys(labelDots) as LabelColor[]).map((color) => ({
+  value: color,
+  label: color[0]!.toUpperCase() + color.slice(1),
+  icon: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', labelDots[color])} />,
+}))
+
 // Every label, as picker options with their colored dot.
 export function useLabelOptions() {
   const labelColor = useLabelColor()

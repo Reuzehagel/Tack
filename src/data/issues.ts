@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import type { labelColors, priorities, statuses } from '../../worker/issue-input'
 import type { RelationType } from '../../worker/relations'
 import { api } from './api'
+import { setView } from './view'
 
 // The Worker's lists are the source; worker/schema.test.ts checks them against the database's CHECKs.
 export type Status = (typeof statuses)[number]
@@ -182,11 +183,34 @@ export async function setRelation(number: number, other: number, type: RelationT
 }
 
 // Created on the server first, which also picks its color. Throws the server's message, like a name already taken.
-export async function createLabel(name: string) {
-  const label = await api<Label>('/api/labels', { method: 'POST', body: JSON.stringify({ name }) })
+export async function createLabel(name: string, color?: LabelColor) {
+  const label = await api<Label>('/api/labels', { method: 'POST', body: JSON.stringify({ name, color }) })
   commit({ labels: [...state.labels, label].sort((a, b) => a.name.localeCompare(b.name)) })
   return label
 }
+// Renames a label or changes its color, saved on the server first. Its issues and the list filter follow the new name.
+// Throws the server's message, like a name already taken.
+export async function updateLabel(name: string, patch: Partial<Label>) {
+  const label = await api<Label>(`/api/labels/${encodeURIComponent(name)}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  followLabel(name, label)
+  return label
+}
+
+// Deletes a label, on the server first; its issues and the list filter lose it.
+export async function deleteLabel(name: string) {
+  await api(`/api/labels/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  followLabel(name, null)
+}
+
+function followLabel(name: string, label: Label | null) {
+  const follow = (names: string[]) => names.flatMap((one) => (one !== name ? [one] : label ? [label.name] : []))
+  commit({
+    labels: state.labels.flatMap((one) => (one.name !== name ? [one] : label ? [label] : [])).sort((a, b) => a.name.localeCompare(b.name)),
+    issues: state.issues.map((issue) => (issue.labels.includes(name) ? { ...issue, labels: follow(issue.labels) } : issue)),
+  })
+  setView((view) => ({ ...view, filters: { ...view.filters, labels: follow(view.filters.labels) } }))
+}
+
 // Created on the server first, which checks the key is free. Throws the server's message, like a key already taken.
 export async function createProject(input: Pick<Project, 'name' | 'key'>) {
   const project = await api<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) })
