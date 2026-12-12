@@ -13,7 +13,7 @@ import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
-import { MAX_UPLOAD_BYTES, imageType } from './uploads'
+import { MAX_UPLOAD_BYTES, checkUpload } from './uploads'
 import {
   type IssueInput,
   labelColors,
@@ -590,11 +590,10 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/uploads' && request.method === 'POST') {
     if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
     const bytes = new Uint8Array(await request.arrayBuffer())
-    if (bytes.length > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
-    const contentType = imageType(bytes)
-    if (!contentType) return error(415, 'Only PNG, JPEG, GIF and WebP images can be uploaded')
+    const checked = checkUpload(bytes)
+    if (!checked.ok) return error(checked.status, checked.error)
     const id = crypto.randomUUID()
-    await env.UPLOADS.put(id, bytes, { httpMetadata: { contentType }, customMetadata: { uploadedBy: user.id } })
+    await env.UPLOADS.put(id, bytes, { httpMetadata: { contentType: checked.type }, customMetadata: { uploadedBy: user.id } })
     return Response.json({ url: `/api/uploads/${id}` }, { status: 201 })
   }
 

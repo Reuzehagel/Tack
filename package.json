@@ -10,7 +10,7 @@
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "oracles": "oracle-gaps --no-store --package . --source worker/issue-input.ts,worker/inbox.ts,worker/document-input.ts,worker/relations.ts --tsconfig tsconfig.worker.json && oracle-gaps --no-store --package . --source src/components/documents/document-icon.tsx,src/components/documents/document-icons.ts,src/data/issues.ts --tsconfig tsconfig.app.json",
+    "oracles": "oracle-gaps --no-store --package . --source worker/issue-input.ts,worker/inbox.ts,worker/document-input.ts,worker/relations.ts,worker/uploads.ts --tsconfig tsconfig.worker.json && oracle-gaps --no-store --package . --source src/components/documents/document-icon.tsx,src/components/documents/document-icons.ts,src/data/issues.ts --tsconfig tsconfig.app.json",
     "preview": "vite preview",
     "deploy": "cf deploy",
     "prepare": "git config core.hooksPath .githooks",
