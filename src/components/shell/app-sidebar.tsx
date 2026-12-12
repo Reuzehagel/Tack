@@ -17,7 +17,6 @@ import {
 } from '@heroicons/react/16/solid'
 import { Link, type LinkProps, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
-import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
@@ -32,7 +31,7 @@ import { toast } from '@/design-system/components/toast'
 import { getMe, signOut } from '@/data/session'
 import NewProjectDialog from './new-project-dialog'
 
-function NavItem({ icon, label, count, ...link }: LinkProps & { icon: ReactNode; label: string; count?: number }) {
+function NavItem({ icon, label, detail, count, ...link }: LinkProps & { icon: ReactNode; label: string; detail?: string; count?: number }) {
   return (
     <Link
       {...link}
@@ -40,6 +39,7 @@ function NavItem({ icon, label, count, ...link }: LinkProps & { icon: ReactNode;
     >
       {icon}
       <span className="truncate">{label}</span>
+      {detail && <span className="shrink-0 text-sm text-fg-muted">{detail}</span>}
       {count !== undefined && <span className="ml-auto text-sm text-fg-muted tabular-nums">{count}</span>}
     </Link>
   )
@@ -186,12 +186,9 @@ export default function AppSidebar({
             key={project.id}
             to="/projects/$key"
             params={{ key: project.key }}
-            icon={
-              <Badge aria-hidden="true" className="min-w-10 justify-center">
-                {project.key}
-              </Badge>
-            }
+            icon={<FolderIcon aria-hidden="true" />}
             label={project.name}
+            detail={project.key}
             count={open.filter((issue) => issue.projectId === project.id).length}
           />
         ))}
