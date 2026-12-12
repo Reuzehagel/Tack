@@ -7,6 +7,7 @@ import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { type Issue, type Status, isCompleted, updateIssue, usePeople, useProjects } from '@/data/issues'
 import { type DisplayProperty, useView } from '@/data/view'
+import BlockingChips from './blocking-chips'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
@@ -36,13 +37,11 @@ function CardBody({ issue, properties, title }: { issue: Issue; properties: Disp
         {show('assignee') && assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" className="ml-auto" />}
       </div>
       {title}
-      {show('labels') && issue.labels.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {issue.labels.map((label) => (
-            <IssueLabel key={label} name={label} />
-          ))}
-        </div>
-      )}
+      {/* Hidden while it holds nothing: no blockers and no labels shown. */}
+      <div className="flex flex-wrap gap-1.5 empty:hidden">
+        <BlockingChips issue={issue} />
+        {show('labels') && issue.labels.map((label) => <IssueLabel key={label} name={label} />)}
+      </div>
     </>
   )
 }
