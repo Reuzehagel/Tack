@@ -68,7 +68,7 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
       return null
     }
     case 'parent': {
-      const key = (number: number) => <Value>{issueKey({ number })}</Value>
+      const key = (number: number) => <Value>{issueKey(number)}</Value>
       if (event.to === null) return event.from === null ? null : <>removed the parent issue {key(event.from)}</>
       if (event.from === null) return <>made this a sub-issue of {key(event.to)}</>
       return <>moved this from {key(event.from)} to {key(event.to)}</>
@@ -78,7 +78,7 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
       if (!relation) return null
       return (
         <>
-          {event.to ? 'marked' : 'unmarked'} this as {relationPhrases[relation.type]} <Value>{issueKey(relation)}</Value>
+          {event.to ? 'marked' : 'unmarked'} this as {relationPhrases[relation.type]} <Value>{issueKey(relation.number)}</Value>
         </>
       )
     }

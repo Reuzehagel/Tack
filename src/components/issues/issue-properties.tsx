@@ -1,4 +1,4 @@
-import { MinusCircleIcon, PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { FolderIcon, MinusCircleIcon, PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/design-system/cn'
@@ -7,7 +7,7 @@ import Combobox, { MultiCombobox } from '@/design-system/components/combobox'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
-import { type Issue, type Priority, type Status, createLabel, updateIssue, useIssues, withSubIssues } from '@/data/issues'
+import { type Issue, type Priority, type Status, createLabel, updateIssue, useIssues, useProjects, withSubIssues } from '@/data/issues'
 import { setView } from '@/data/view'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useIssueOptions, useLabelColor, useLabelOptions } from './options'
 
@@ -62,6 +62,7 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
     { value: NO_PARENT, label: 'No parent issue', icon: <MinusCircleIcon className="text-fg-subtle" /> },
     ...useIssueOptions(withSubIssues(useIssues(), issue.number)),
   ]
+  const projectOptions = useProjects().map((project) => ({ value: String(project.id), label: project.name, icon: <FolderIcon /> }))
   const hasLabels = issue.labels.length > 0
   // The label list opens beside this row, whose top stays put while pills come, go and wrap.
   const [labelRow, setLabelRow] = useState<HTMLDivElement | null>(null)
@@ -70,6 +71,14 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
     <div className="flex flex-col gap-6">
       <Section title="Properties">
         <div className="-mx-2 flex flex-col items-start">
+          {/* Moving it gives it its new project's next number; its old key keeps leading to it. */}
+          <Select
+            variant="ghost"
+            label="Project"
+            items={projectOptions}
+            value={String(issue.projectId)}
+            onValueChange={(projectId) => updateIssue(issue.number, { projectId: Number(projectId) })}
+          />
           <Select
             variant="ghost"
             label="Status"

@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import Button from '@/design-system/components/button'
 import { useShortcut } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
-import { useIssues } from '@/data/issues'
+import { issueKey, useIssues } from '@/data/issues'
 import { getListOrder, useView } from '@/data/view'
 import { ordered, visible } from './list-view'
 
@@ -20,7 +20,7 @@ export default function IssueStepper({ number }: { number: number }) {
 
   const go = (offset: number) => {
     const next = order[index + offset]
-    if (index !== -1 && next !== undefined) navigate({ to: '/issues/$number', params: { number: String(next) } })
+    if (index !== -1 && next !== undefined) navigate({ to: '/issues/$key', params: { key: issueKey(next) } })
   }
   useShortcut('k', () => go(-1))
   useShortcut('j', () => go(1))

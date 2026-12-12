@@ -10,7 +10,7 @@ function Issues() {
   const issues = useIssues()
   return (
     <>
-      <PageHeader title="Issues">
+      <PageHeader title="All issues">
         <ViewControls />
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">

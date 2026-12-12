@@ -6,7 +6,7 @@ import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
 import Combobox from '@/design-system/components/combobox'
 import Badge from '@/design-system/components/badge'
-import { type Issue, type Priority, type Status, isCompleted, issueKey, updateIssue, useIssues, usePeople } from '@/data/issues'
+import { type Issue, type Priority, type Status, isCompleted, updateIssue, useIssues, usePeople } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
 import { priorityOptions, statusOptions } from './options'
 
@@ -50,7 +50,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         )}
       >
         <Checkbox
-          aria-label={`Select ${issueKey(issue)}`}
+          aria-label={`Select ${issue.key}`}
           checked={selected}
           onClick={(event) => {
             event.preventDefault()
@@ -68,7 +68,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
           className="relative z-10"
         />
       )}
-      {show('id') && <span className="w-14 shrink-0 text-sm text-fg-muted tabular-nums">{issueKey(issue)}</span>}
+      {show('id') && <span className="w-14 shrink-0 text-sm text-fg-muted tabular-nums">{issue.key}</span>}
       {show('status') && (
         <Combobox
           variant="icon"
@@ -80,8 +80,8 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         />
       )}
       <Link
-        to="/issues/$number"
-        params={{ number: String(issue.number) }}
+        to="/issues/$key"
+        params={{ key: issue.key }}
         className={cn(
           'min-w-0 flex-1 truncate after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
           issue.status === 'canceled' ? 'text-fg-muted line-through decoration-fg-subtle' : 'text-fg',

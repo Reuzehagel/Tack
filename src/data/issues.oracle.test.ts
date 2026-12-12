@@ -8,8 +8,8 @@ the requests the store sends. It owns `src/data/issues.ts#updateIssue`.
 ```ts
 updateIssue(1, { status: 'done' }) // → TCK-1 shows done at once
 updateIssue(1, { priority: 'high' }) // → sent only once the first answer is in, never beside it
-updateIssue(1, { status: 'canceled' }) // → "Couldn't update TCK-1", a reload, then false, when the server refuses
-// a reload that answers → the server's issues, labels and people, status 'ready'
+updateIssue(1, { status: 'canceled' }) // → "Couldn't update TCK-4" (its key), a reload, then false, when the server refuses
+// a reload that answers → the server's issues, labels, people and projects, status 'ready'
 // once every request is answered → the list is the server's issues
 ```
 
@@ -28,12 +28,13 @@ For every change, the list shows it at once, on its issue only (shown at once).
 For every issue, its changes reach the server once each, in the order they were
 made, never two at once (in order). For every change, `updateIssue` resolves
 `true` when the server saved it and `false` when it refused it, and never rejects
-(result). For every refusal, one toast says "Couldn't update TCK-n" with the
-server's message, and a reload answers before `updateIssue` resolves (refusal).
+(result). For every refusal, one toast says "Couldn't update" and the issue's
+key, as the server gave it (`WEB-2`, whatever its number), with the server's
+message, and a reload answers before `updateIssue` resolves (refusal).
 For every answer to a change while that issue still has later changes waiting,
 the issue stays as the list showed it (no undo). Before the first load the store
 is empty and "loading"; every load that answers leaves the server's issues,
-labels and people, and "ready" (loaded). Every load the server fails says
+labels, people and projects, and "ready" (loaded). Every load the server fails says
 "Couldn't load issues" with its message and leaves the status "error" (load
 failure). Once a change is saved with nothing behind it in line, the list shows
 that issue as saved until the next change to it (never older). Once every
@@ -93,6 +94,10 @@ const START: Row[] = ISSUES.map((number) => ({ number, status: 'todo', priority:
 const VALUES: Record<Field, string[]> = { status: ['todo', 'in-progress', 'done', 'canceled'], priority: ['none', 'high', 'low', 'urgent'] }
 const LABELS = [{ name: 'Bug', color: 'red' }]
 const PEOPLE = [{ id: 'ada', name: 'Ada Lovelace' }]
+const PROJECTS = [{ id: 1, name: 'Tack', key: 'TCK' }, { id: 2, name: 'Website', key: 'WEB' }]
+// Each issue's project and key, as the server gives them. Keys count per project, so none is TCK-<number>.
+const PROJECT_OF: Record<number, number> = { 1: 1, 2: 2, 3: 2 }
+const KEYS: Record<number, string> = { 1: 'TCK-4', 2: 'WEB-1', 3: 'WEB-2' }
 // What the fake server refuses or fails, and its messages. Not Worker rules: stand-ins for any refusal or outage.
 const REFUSED = new Set(['canceled', 'urgent'])
 const MESSAGE = 'Refused by the server'
@@ -141,7 +146,9 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
     const issue = method === 'GET' ? null : Number(url.split('/').pop())
     const body = init.body ? (JSON.parse(init.body as string) as Record<string, string>) : null
     observe('send', { id: ids, method, url, body, inFlight: outstanding.filter((r) => r.method !== 'GET' && r.issue === issue).length })
-    const issueJson = (row: Row) => ({ ...row, title: `Issue ${row.number}`, description: '', assigneeId: null, parentNumber: null, labels: [], documents: [], relations: [] })
+    const issueJson = (row: Row) => ({
+      ...row, title: `Issue ${row.number}`, description: '', assigneeId: null, parentNumber: null, projectId: PROJECT_OF[row.number], key: KEYS[row.number], formerKeys: [], labels: [], documents: [], relations: [],
+    })
     // The answer as api() reads it: status, ok and a JSON body. Read in microtasks only, so a flush needs no timer.
     const reply = (status: number, data: unknown) => ({ status, ok: status < 400, json: async () => data })
     let response: ReturnType<typeof reply>
@@ -149,7 +156,7 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
     if (method === 'GET' && history.failedReloads.includes(loads++)) response = reply(500, { error: DOWN })
     else if (method === 'GET') {
       rows = server.map((row) => ({ ...row }))
-      response = reply(200, { issues: server.map(issueJson), labels: LABELS, users: PEOPLE })
+      response = reply(200, { issues: server.map(issueJson), labels: LABELS, users: PEOPLE, projects: PROJECTS })
     } else if (Object.values(body ?? {}).some((value) => REFUSED.has(value))) response = reply(400, { error: MESSAGE })
     else {
       const row = server.find((r) => r.number === issue)!
@@ -167,9 +174,9 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
 
   try {
     const store = await import('./issues')
-    const hook = renderHook(() => ({ issues: store.useIssues(), status: store.useIssuesStatus(), labels: store.useLabels(), people: store.usePeople() }))
+    const hook = renderHook(() => ({ issues: store.useIssues(), status: store.useIssuesStatus(), labels: store.useLabels(), people: store.usePeople(), projects: store.useProjects() }))
     const list = (): Row[] => hook.result.current.issues.map(({ number, status, priority }) => ({ number, status, priority }))
-    const held = () => ({ status: hook.result.current.status, labels: hook.result.current.labels, people: hook.result.current.people })
+    const held = () => ({ status: hook.result.current.status, labels: hook.result.current.labels, people: hook.result.current.people, projects: hook.result.current.projects })
     const resolved: { call: number; value: unknown }[] = []
     let seenToasts = 0
     // What happened during a flush is recorded after the answer or change that caused it.
@@ -225,7 +232,7 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
 }
 
 type Sent = { id: number; method: string; url: string; body: Record<string, string> | null; inFlight: number }
-type Held = { status: string; labels: unknown; people: unknown }
+type Held = { status: string; labels: unknown; people: unknown; projects: unknown }
 type Answered = { id: number; method: string; issue: number | null; body: Record<string, string> | null; ok: boolean; rows: Row[] | null; before: Row[]; after: Row[]; held: Held; loadsInFlight: number }
 type Changed = { issue: number; field: Field; value: string; before: Row[]; after: Row[] }
 const all = <T,>(trace: ReadonlyArray<Observation>, checkpoint: string) => trace.filter((o) => o.checkpoint === checkpoint).map((o) => o.value as T)
@@ -282,7 +289,7 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
     differs('results', RESULT, one(trace, 'results'), expected.refused.map((refused) => !refused), "a change didn't resolve to whether the server saved it"),
   [REFUSAL]: (trace) => {
     const answers = all<Answered>(trace, 'answer')
-    const owed = answers.filter(refusedAnswer).map((a) => ({ title: `Couldn't update TCK-${a.issue}`, description: MESSAGE }))
+    const owed = answers.filter(refusedAnswer).map((a) => ({ title: `Couldn't update ${KEYS[a.issue!]}`, description: MESSAGE }))
     const told = all<{ title: string }>(trace, 'toast').filter((t) => t.title.startsWith("Couldn't update"))
     const verdict = differs('toast', REFUSAL, told, owed, 'each refusal owes one toast naming its issue, with the server’s message')
     if (verdict) return verdict
@@ -304,11 +311,11 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
     }
   },
   [LOADED]: (trace) => {
-    const initial = differs('initial', LOADED, one(trace, 'initial'), { issues: [], status: 'loading', labels: [], people: [] }, "before the first load, the store isn't empty and loading")
+    const initial = differs('initial', LOADED, one(trace, 'initial'), { issues: [], status: 'loading', labels: [], people: [], projects: [] }, "before the first load, the store isn't empty and loading")
     if (initial) return initial
     for (const a of all<Answered>(trace, 'answer')) {
       if (a.method !== 'GET' || !a.ok || a.loadsInFlight > 0) continue
-      const verdict = differs('answer', LOADED, { issues: a.after, ...a.held }, { issues: a.rows, status: 'ready', labels: LABELS, people: PEOPLE }, "a load answered and the store doesn't hold the server's copy")
+      const verdict = differs('answer', LOADED, { issues: a.after, ...a.held }, { issues: a.rows, status: 'ready', labels: LABELS, people: PEOPLE, projects: PROJECTS }, "a load answered and the store doesn't hold the server's copy")
       if (verdict) return verdict
     }
   },
@@ -462,14 +469,20 @@ oracleProperty({
   owns: ['src/data/issues.ts#updateIssue'],
   id: 'issues/refusal',
   law: {
-    statement: "For every refusal, one toast says \"Couldn't update TCK-n\" with the server's message, and a reload answers before updateIssue resolves false.",
+    statement: "For every refusal, one toast says \"Couldn't update\" and the issue's key as the server gave it, with the server's message, and a reload answers before updateIssue resolves false.",
     authority:
-      "src/data/issues.ts comment on updateIssue ('if the server rejects it, says so and reloads the server's copy'); docs/data.md ('reloads from the server if one fails'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a refused change resolves once its reload has answered",
+      "src/data/issues.ts comment on updateIssue ('if the server rejects it, says so and reloads the server's copy'); docs/data.md ('reloads from the server if one fails'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a refused change resolves once its reload has answered; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the toast names the issue by its project's key",
     limits: 'A reload that fails still answers.',
   },
   check: check(REFUSAL),
   calibrations: [
     { name: 'no toast', law: REFUSAL, history: { constructed: 'a refusal' }, corrupt: (trace) => trace.filter((o) => o.checkpoint !== 'toast') },
+    {
+      name: 'key made from the number',
+      law: REFUSAL,
+      history: { constructed: 'a refusal' },
+      corrupt: (trace) => trace.map((o) => (o.checkpoint === 'toast' ? { ...o, value: { ...(o.value as object), title: "Couldn't update TCK-1" } } : o)),
+    },
     {
       name: 'resolves before the reload',
       law: REFUSAL,
@@ -515,14 +528,15 @@ oracleProperty({
   id: 'issues/loaded',
   law: {
     statement:
-      "Before the first load the store holds no issues, labels or people and its status is 'loading'; for every load that answers, it holds the server's issues, labels and people, and its status is 'ready'.",
+      "Before the first load the store holds no issues, labels, people or projects and its status is 'loading'; for every load that answers, it holds the server's issues, labels, people and projects, and its status is 'ready'.",
     authority:
-      "src/data/issues.ts comments ('a copy of the server's issues, loaded on first use'; people 'Come with the issues'); docs/data.md (GET /api/issues: 'every issue ... plus the labels and the users'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: the store starts empty and 'loading'",
+      "src/data/issues.ts comments ('a copy of the server's issues, loaded on first use'; people 'Come with the issues'); docs/data.md (GET /api/issues: 'every issue ... plus the labels and the users'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: the store starts empty and 'loading'; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the projects come with the issues",
     limits: 'A load is checked once it has answered for good: a read it repeats because a save came back meanwhile is not.',
   },
   check: check(LOADED),
   calibrations: [
     { name: 'starts without labels', law: LOADED, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'initial', (v: object) => ({ ...v, labels: null })) },
+    { name: 'projects dropped', law: LOADED, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'answer', (a: Answered) => ({ ...a, held: { ...a.held, projects: [] } })) },
     { name: 'still loading', law: LOADED, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'answer', (a: Answered) => ({ ...a, held: { ...a.held, status: 'loading' } })) },
   ],
 })

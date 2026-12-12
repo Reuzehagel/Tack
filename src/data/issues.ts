@@ -13,6 +13,7 @@ export type Label = { name: string; color: LabelColor }
 // How another issue relates to this one, read from this one.
 export type { RelationType }
 export type Relation = { type: RelationType; number: number }
+export type Project = { id: number; name: string; key: string }
 
 export type Issue = {
   number: number
@@ -23,6 +24,11 @@ export type Issue = {
   assigneeId: string | null
   // The issue this one is a sub-issue of.
   parentNumber: number | null
+  projectId: number
+  // Its project's key and its number in that project (WEB-3), from the server; number is the id the API uses.
+  key: string
+  // Keys it had in projects it moved out of, which still lead to it.
+  formerKeys: string[]
   labels: string[]
   // Ids of the documents linked to it.
   documents: number[]
@@ -31,11 +37,9 @@ export type Issue = {
   updatedAt: string
 }
 
-export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId' | 'parentNumber'>
+export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId' | 'parentNumber' | 'projectId'>
 
 export const statusOrder: Status[] = ['in-review', 'in-progress', 'todo', 'backlog', 'done', 'canceled']
-
-export const issueKey = (issue: Pick<Issue, 'number'>) => `TCK-${issue.number}`
 
 // Done or canceled: what the list hides unless it shows completed issues, and what a sub-issue count counts as finished.
 export const isCompleted = (issue: Pick<Issue, 'status'>) => issue.status === 'done' || issue.status === 'canceled'
@@ -56,9 +60,9 @@ export function withSubIssues(issues: Issue[], number: number) {
 }
 
 // The store: a copy of the server's issues, loaded on first use and changed optimistically.
-type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: Label[]; people: Person[] }
+type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: Label[]; people: Person[]; projects: Project[] }
 
-let state: State = { status: 'loading', issues: [], labels: [], people: [] }
+let state: State = { status: 'loading', issues: [], labels: [], people: [], projects: [] }
 let loading: Promise<void> | undefined
 // Changes the server has saved so far, so a load can tell whether one landed while it was on its way.
 let saves = 0
@@ -74,8 +78,8 @@ function load() {
     // A save answered while the issues were on their way may be newer than the copy the server read: read again.
     for (let seen = -1; seen !== saves; ) {
       seen = saves
-      const { issues, labels, users } = await api<{ issues: Issue[]; labels: Label[]; users: Person[] }>('/api/issues')
-      if (seen === saves) commit({ status: 'ready', issues, labels, people: users })
+      const { issues, labels, users, projects } = await api<{ issues: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }>('/api/issues')
+      if (seen === saves) commit({ status: 'ready', issues, labels, people: users, projects })
     }
   })()
     .catch((error: Error) => {
@@ -99,7 +103,13 @@ export const useIssuesStatus = () => useStore().status
 export const useLabels = () => useStore().labels
 // Everyone with an account, for assignees. Comes with the issues.
 export const usePeople = () => useStore().people
+export const useProjects = () => useStore().projects
 export const useIssue = (number: number) => useIssues().find((issue) => issue.number === number)
+// The issue a key names, now or before it moved to another project.
+export const useIssueByKey = (key: string) => useIssues().find((issue) => issue.key === key || issue.formerKeys.includes(key))
+
+// An issue's key by its number, for a parent or a relation; one the store doesn't hold yet shows its number.
+export const issueKey = (number: number) => state.issues.find((issue) => issue.number === number)?.key ?? `#${number}`
 
 // Created on the server first, since the issue number comes from there.
 export async function createIssue(input: IssueFields) {
@@ -115,6 +125,8 @@ const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
 // Resolves to whether the server saved it.
 export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Issue, 'labels' | 'documents'>>) {
   commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, ...patch } : issue)) })
+  // Taken now, from an issue the list shows: a key changes only with the server's answer.
+  const { key } = state.issues.find((issue) => issue.number === number)!
   const queue = queues.get(number) ?? { tail: Promise.resolve(), waiting: 0 }
   queue.waiting++
   const run = queue.tail.then(async () => {
@@ -125,7 +137,7 @@ export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Is
       if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
       return true
     } catch (error) {
-      toast(`Couldn't update ${issueKey({ number })}`, { description: (error as Error).message })
+      toast(`Couldn't update ${key}`, { description: (error as Error).message })
       await load()
       return false
     } finally {
@@ -162,7 +174,7 @@ export async function setRelation(number: number, other: number, type: RelationT
     const saved = await api<Issue[]>(path, type ? { method: 'PUT', body: JSON.stringify({ type }) } : { method: 'DELETE' })
     commit({ issues: state.issues.map((issue) => saved.find((one) => one.number === issue.number) ?? issue) })
   } catch (error) {
-    toast(`Couldn't change how ${issueKey({ number })} relates to ${issueKey({ number: other })}`, { description: (error as Error).message })
+    toast(`Couldn't change how ${issueKey(number)} relates to ${issueKey(other)}`, { description: (error as Error).message })
     await load()
   }
 }
@@ -172,4 +184,10 @@ export async function createLabel(name: string) {
   const label = await api<Label>('/api/labels', { method: 'POST', body: JSON.stringify({ name }) })
   commit({ labels: [...state.labels, label].sort((a, b) => a.name.localeCompare(b.name)) })
   return label
+}
+// Created on the server first, which checks the key is free. Throws the server's message, like a key already taken.
+export async function createProject(input: Pick<Project, 'name' | 'key'>) {
+  const project = await api<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) })
+  commit({ projects: [...state.projects, project] })
+  return project
 }

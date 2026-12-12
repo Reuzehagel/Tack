@@ -13,7 +13,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from '@/design-system/components/menu'
-import { type Issue, type Priority, type Status, issueKey, updateIssue } from '@/data/issues'
+import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
 import { copy } from './copy'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
@@ -167,7 +167,7 @@ export default function IssueMenu({
                 Copy
               </MenuSubTrigger>
               <MenuSubContent>
-                <MenuItem onSelect={() => copy(issueKey(issue), 'ID')}>Copy ID</MenuItem>
+                <MenuItem onSelect={() => copy(issue.key, 'ID')}>Copy ID</MenuItem>
                 <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
                 <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
               </MenuSubContent>

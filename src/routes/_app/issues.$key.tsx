@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from '@heroicons/react/16/solid'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import LinkedDocuments from '@/components/documents/linked-documents'
 import EditableText from '@/components/issues/editable-text'
@@ -10,29 +10,35 @@ import IssueStepper from '@/components/issues/issue-stepper'
 import PageHeader from '@/components/issues/page-header'
 import SubIssues from '@/components/issues/sub-issues'
 import { markRead, useInbox } from '@/data/inbox'
-import { issueKey, updateIssue, useIssue, useIssuesStatus } from '@/data/issues'
+import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 
-export const Route = createFileRoute('/_app/issues/$number')({ component: IssueDetail })
+export const Route = createFileRoute('/_app/issues/$key')({ component: IssueDetail })
 
 function IssueDetail() {
-  const { number } = Route.useParams()
-  const issue = useIssue(Number(number))
+  const { key } = Route.useParams()
+  const navigate = useNavigate()
+  const issue = useIssueByKey(key)
+  const project = useProjects().find((one) => one.id === issue?.projectId)
   const status = useIssuesStatus()
-  const unread = useInbox()?.some((item) => item.issue.number === Number(number) && !item.readAt)
+  const unread = useInbox()?.some((item) => item.issue.number === issue?.number && !item.readAt)
   useEffect(() => {
-    if (unread) markRead([Number(number)], true)
-  }, [unread, number])
+    if (unread && issue) markRead([issue.number], true)
+  }, [unread, issue])
+  // A key it had before it moved (an old link, or the page it was on when it moved) shows its key now.
+  useEffect(() => {
+    if (issue && issue.key !== key) navigate({ to: '/issues/$key', params: { key: issue.key }, hash: (hash) => hash ?? '', replace: true })
+  }, [issue, key, navigate])
 
   // Until the issues arrive, a missing issue isn't "not found" yet.
-  if (!issue && status === 'loading') return <PageHeader title={`TCK-${number}`} />
+  if (!issue && status === 'loading') return <PageHeader title={key} />
 
   if (!issue) {
     return (
       <>
         <PageHeader title="Issue not found" />
         <p className="px-4 py-12 text-center text-pretty text-fg-muted">
-          There’s no {issueKey({ number: Number(number) })}.{' '}
+          There’s no {key}.{' '}
           <Link to="/issues" className="text-fg-accent hover:underline">
             Back to issues
           </Link>
@@ -44,22 +50,28 @@ function IssueDetail() {
   return (
     <>
       <PageHeader
-        pageTitle={`${issueKey(issue)} ${issue.title}`}
+        pageTitle={`${issue.key} ${issue.title}`}
         title={
           <>
-            <Link to="/issues" className="text-fg-muted hover:text-fg">
-              Issues
-            </Link>
-            <ChevronRightIcon aria-hidden="true" className="size-4 text-fg-subtle" />
+            {project ? (
+              <Link to="/projects/$key" params={{ key: project.key }} className="truncate text-fg-muted hover:text-fg">
+                {project.name}
+              </Link>
+            ) : (
+              <Link to="/issues" className="text-fg-muted hover:text-fg">
+                Issues
+              </Link>
+            )}
+            <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
             {issue.parentNumber !== null && (
               <>
-                <Link to="/issues/$number" params={{ number: String(issue.parentNumber) }} className="text-fg-muted tabular-nums hover:text-fg">
-                  {issueKey({ number: issue.parentNumber })}
+                <Link to="/issues/$key" params={{ key: issueKey(issue.parentNumber) }} className="text-fg-muted tabular-nums hover:text-fg">
+                  {issueKey(issue.parentNumber)}
                 </Link>
-                <ChevronRightIcon aria-hidden="true" className="size-4 text-fg-subtle" />
+                <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
               </>
             )}
-            <span className="tabular-nums">{issueKey(issue)}</span>
+            <span className="shrink-0 tabular-nums">{issue.key}</span>
           </>
         }
       >

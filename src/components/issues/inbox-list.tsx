@@ -2,7 +2,7 @@ import { EnvelopeIcon, EnvelopeOpenIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
-import { issueKey, usePeople } from '@/data/issues'
+import { usePeople } from '@/data/issues'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
@@ -32,14 +32,14 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
       <Avatar name={name(event.userId)} size="sm" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Link
-          to="/issues/$number"
-          params={{ number: String(issue.number) }}
+          to="/issues/$key"
+          params={{ key: issue.key }}
           hash={event.kind === 'comment' ? `comment-${event.id}` : undefined}
           className="flex min-w-0 items-center gap-2 after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
         >
           {unread && <span className="sr-only">Unread:</span>}
           <StatusIcon status={issue.status} />
-          <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issueKey(issue)}</span>
+          <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issue.key}</span>
           <span className={cn('truncate text-fg', unread && 'font-medium')}>{issue.title}</span>
         </Link>
         {/* The time sits under the title, not beside it, so the title gets the width on a phone. */}

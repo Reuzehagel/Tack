@@ -13,7 +13,7 @@ export type Notification = {
   id: number
   reason: Reason
   readAt: string | null
-  issue: { number: number; title: string; status: Status }
+  issue: { number: number; key: string; title: string; status: Status }
   event: IssueEvent
 }
 

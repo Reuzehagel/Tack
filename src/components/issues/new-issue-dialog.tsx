@@ -7,11 +7,11 @@ import Input from '@/design-system/components/input'
 import Select from '@/design-system/components/select'
 import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
-import { type Priority, type Status, createIssue, issueKey } from '@/data/issues'
+import { type Priority, type Status, createIssue, issueKey, useProjects } from '@/data/issues'
 import type { NewIssueDefaults } from './new-issue'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
 
-const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED, parentNumber: null as number | null }
+const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED, parentNumber: null as number | null, projectId: 1 }
 
 export default function NewIssueDialog({
   open,
@@ -24,7 +24,9 @@ export default function NewIssueDialog({
 }) {
   const navigate = useNavigate()
   const assigneeOptions = useAssigneeOptions()
-  const [draft, setDraft] = useState({ ...blank, ...defaults })
+  const projects = useProjects()
+  // Without a project from the page it was opened on, the first one.
+  const [draft, setDraft] = useState({ ...blank, ...defaults, projectId: defaults?.projectId ?? projects[0]?.id ?? 1 })
   const set = (patch: Partial<typeof blank>) => setDraft((current) => ({ ...current, ...patch }))
 
   const [saving, setSaving] = useState(false)
@@ -41,6 +43,7 @@ export default function NewIssueDialog({
         priority: draft.priority,
         assigneeId: draft.assignee === UNASSIGNED ? null : draft.assignee,
         parentNumber: draft.parentNumber,
+        projectId: draft.projectId,
       })
     } catch (error) {
       // The dialog stays open with the draft, so nothing typed is lost.
@@ -49,13 +52,13 @@ export default function NewIssueDialog({
     } finally {
       setSaving(false)
     }
-    setDraft(blank)
+    setDraft((current) => ({ ...blank, projectId: current.projectId }))
     onOpenChange(false)
-    toast(`Created ${issueKey(issue)}`, {
+    toast(`Created ${issue.key}`, {
       description: issue.title,
       action: {
         label: 'View',
-        onAction: () => navigate({ to: '/issues/$number', params: { number: String(issue.number) } }),
+        onAction: () => navigate({ to: '/issues/$key', params: { key: issue.key } }),
       },
     })
   }
@@ -70,7 +73,7 @@ export default function NewIssueDialog({
             create()
           }}
         >
-          <DialogTitle>{draft.parentNumber ? `New sub-issue of ${issueKey({ number: draft.parentNumber })}` : 'New issue'}</DialogTitle>
+          <DialogTitle>{draft.parentNumber ? `New sub-issue of ${issueKey(draft.parentNumber)}` : 'New issue'}</DialogTitle>
           <Input
             autoFocus
             aria-label="Title"
@@ -87,6 +90,13 @@ export default function NewIssueDialog({
             className="w-full"
           />
           <div className="flex flex-wrap gap-2">
+            <Select
+              label="Project"
+              items={projects.map((project) => ({ value: String(project.id), label: project.name }))}
+              value={String(draft.projectId)}
+              onValueChange={(projectId) => set({ projectId: Number(projectId) })}
+              className="w-36"
+            />
             <Select
               label="Status"
               items={statusOptions}

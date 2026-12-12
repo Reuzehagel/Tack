@@ -1,5 +1,6 @@
 import { Bars3Icon } from '@heroicons/react/16/solid'
-import { Outlet, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
+import { useIssues, useProjects } from '@/data/issues'
 import { hasSession } from '@/data/session'
 import { useState } from 'react'
 import Button from '@/design-system/components/button'
@@ -17,12 +18,25 @@ export const Route = createFileRoute('/_app')({
   component: AppLayout,
 })
 
+// The project a page shows: a project's list, or the project an open issue is in.
+function useCurrentProjectId() {
+  const path = useRouterState({ select: (state) => state.location.pathname })
+  const projects = useProjects()
+  const issues = useIssues()
+  const [, section, key] = path.split('/')
+  if (section === 'projects') return projects.find((project) => project.key === key)?.id
+  if (section === 'issues') return issues.find((issue) => issue.key === key || issue.formerKeys.includes(key ?? ''))?.projectId
+  return undefined
+}
+
 function AppLayout() {
   const navigate = useNavigate()
   // The key remounts the dialog on each open, so its draft starts from that open's defaults.
   const [dialog, setDialog] = useState({ open: false, key: 0, defaults: {} as NewIssueDefaults })
+  const projectId = useCurrentProjectId()
+  // A new issue goes in the project of the page it's made from, unless the caller says otherwise.
   const openNewIssue = (defaults: NewIssueDefaults = {}) =>
-    setDialog((current) => ({ open: true, key: current.key + 1, defaults }))
+    setDialog((current) => ({ open: true, key: current.key + 1, defaults: { projectId, ...defaults } }))
   // Below md the sidebar lives in a dialog behind the menu button, so the page keeps the full width.
   const [navOpen, setNavOpen] = useState(false)
 

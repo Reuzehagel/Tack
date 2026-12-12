@@ -1,7 +1,7 @@
 import { UserCircleIcon } from '@heroicons/react/16/solid'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
-import { type LabelColor, type Priority, type RelationType, type Status, issueKey, useIssues, useLabels, usePeople } from '@/data/issues'
+import { type LabelColor, type Priority, type RelationType, type Status, useIssues, useLabels, usePeople } from '@/data/issues'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
@@ -75,7 +75,7 @@ export const relationLabels: Record<RelationType, string> = {
 export function useIssueOptions(leaveOut: Set<number>) {
   return useIssues()
     .filter((issue) => !leaveOut.has(issue.number))
-    .map((issue) => ({ value: String(issue.number), label: `${issueKey(issue)} ${issue.title}`, icon: <StatusIcon status={issue.status} /> }))
+    .map((issue) => ({ value: String(issue.number), label: `${issue.key} ${issue.title}`, icon: <StatusIcon status={issue.status} /> }))
 }
 
 export const UNASSIGNED = 'unassigned'

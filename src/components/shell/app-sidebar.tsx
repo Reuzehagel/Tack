@@ -2,6 +2,8 @@ import {
   ArrowRightStartOnRectangleIcon,
   DocumentPlusIcon,
   DocumentTextIcon,
+  FolderIcon,
+  FolderPlusIcon,
   InboxIcon,
   MagnifyingGlassIcon,
   MoonIcon,
@@ -13,7 +15,8 @@ import {
   UserCircleIcon,
 } from '@heroicons/react/16/solid'
 import { Link, type LinkProps, useNavigate } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
+import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import CommandPalette from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
@@ -23,18 +26,19 @@ import { cn } from '@/design-system/cn'
 import { colorScheme } from '@/design-system/color-scheme'
 import { createDocument } from '@/data/documents'
 import { inboxEntries, useInbox } from '@/data/inbox'
-import { useIssues } from '@/data/issues'
+import { isCompleted, useIssues, useProjects } from '@/data/issues'
 import { toast } from '@/design-system/components/toast'
 import { getMe, signOut } from '@/data/session'
+import NewProjectDialog from './new-project-dialog'
 
-function NavItem({ to, icon, label, count }: { to: LinkProps['to']; icon: ReactNode; label: string; count?: number }) {
+function NavItem({ icon, label, count, ...link }: LinkProps & { icon: ReactNode; label: string; count?: number }) {
   return (
     <Link
-      to={to}
+      {...link}
       className="relative flex h-7 items-center gap-2 rounded-md px-2 text-base before:absolute before:inset-x-0 before:-inset-y-px text-fg-muted transition-colors duration-100 ease-out hover:bg-hover hover:text-fg data-[status=active]:bg-selected data-[status=active]:text-fg [&_svg]:size-4"
     >
       {icon}
-      {label}
+      <span className="truncate">{label}</span>
       {count !== undefined && <span className="ml-auto text-sm text-fg-muted tabular-nums">{count}</span>}
     </Link>
   )
@@ -45,8 +49,10 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
   const navigate = useNavigate()
   const searchHint = useShortcutHint('mod+k')
   const issues = useIssues()
-  const open = issues.filter((issue) => issue.status !== 'done' && issue.status !== 'canceled')
+  const open = issues.filter((issue) => !isCompleted(issue))
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
+  const projects = useProjects()
+  const [newProject, setNewProject] = useState(false)
   const notifications = useInbox()
   const unread = notifications && inboxEntries(notifications).filter((entry) => entry.unread).length
 
@@ -62,6 +68,8 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
       )
     }
     if (action === 'design-system') navigate({ to: '/design-system' })
+    if (action === 'create-project') setNewProject(true)
+    if (action.startsWith('project:')) navigate({ to: '/projects/$key', params: { key: action.slice('project:'.length) } })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
     if (action === 'sign-out') signOut()
@@ -103,10 +111,17 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
             label: 'Navigation',
             items: [
               { value: 'inbox', label: 'Go to inbox', icon: <InboxIcon />, keys: ['G', 'N'] },
-              { value: 'issues', label: 'Go to issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
+              { value: 'issues', label: 'Go to all issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
               { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
               { value: 'documents', label: 'Go to documents', icon: <DocumentTextIcon />, keys: ['G', 'O'] },
               { value: 'design-system', label: 'Go to design system', icon: <SwatchIcon />, keys: ['G', 'D'] },
+            ],
+          },
+          {
+            label: 'Projects',
+            items: [
+              ...projects.map((project) => ({ value: `project:${project.key}`, label: `Go to ${project.name}`, icon: <FolderIcon /> })),
+              { value: 'create-project', label: 'Create project', icon: <FolderPlusIcon /> },
             ],
           },
           {
@@ -133,10 +148,39 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
 
       <nav aria-label="Workspace" className="flex flex-col gap-0.5">
         <NavItem to="/inbox" icon={<InboxIcon aria-hidden="true" />} label="Inbox" count={unread || undefined} />
-        <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="Issues" count={open.length} />
+        <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="All issues" count={open.length} />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
         <NavItem to="/documents" icon={<DocumentTextIcon aria-hidden="true" />} label="Documents" />
       </nav>
+
+      <nav aria-labelledby="projects-heading" className="flex flex-col gap-0.5">
+        <div className="flex items-center justify-between pl-2">
+          <h2 id="projects-heading" className="text-sm text-fg-muted">
+            Projects
+          </h2>
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New project" onClick={() => setNewProject(true)} />}>
+              <PlusIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>New project</TooltipContent>
+          </Tooltip>
+        </div>
+        {projects.map((project) => (
+          <NavItem
+            key={project.id}
+            to="/projects/$key"
+            params={{ key: project.key }}
+            icon={
+              <Badge aria-hidden="true" className="min-w-10 justify-center">
+                {project.key}
+              </Badge>
+            }
+            label={project.name}
+            count={open.filter((issue) => issue.projectId === project.id).length}
+          />
+        ))}
+      </nav>
+      <NewProjectDialog open={newProject} onOpenChange={setNewProject} />
 
       <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
         <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />

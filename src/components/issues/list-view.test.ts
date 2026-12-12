@@ -5,6 +5,9 @@ import { ordered, visible } from './list-view'
 const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   number,
   title: `Issue ${number}`,
+  projectId: 1,
+  key: `TCK-${number}`,
+  formerKeys: [],
   description: '',
   status: 'todo',
   priority: 'none',

@@ -5,7 +5,7 @@ const notification = (id: number, issue: number, readAt: string | null): Notific
   id,
   reason: 'activity',
   readAt,
-  issue: { number: issue, title: `Issue ${issue}`, status: 'todo' },
+  issue: { number: issue, key: `TCK-${issue}`, title: `Issue ${issue}`, status: 'todo' },
   event: { id, userId: 'grace', createdAt: '2026-12-11T10:00:00.000Z', kind: 'created' },
 })
 
