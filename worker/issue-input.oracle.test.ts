@@ -1136,7 +1136,7 @@ oracleProperty({
     authority:
       "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a project patch renames, rekeys, archives or unarchives a project; name and key follow parseNewProject's rules; archived is a boolean, null refused; a patch with none of them is 'Nothing to update', as an issue patch is",
     limits:
-      'Which invalid field a refusal names is open. Whether the key is taken, and whether the project may be archived (the last open one may not), are checked by the Worker after parsing, in worker/api.test.ts.',
+      'Which invalid field a refusal names is open. Whether the key is taken, and whether the project may be archived (the last open one may not), are checked by the Worker after parsing, in worker/api-projects.test.ts.',
   },
   histories: {
     arbitrary: projectPatchArbitrary,

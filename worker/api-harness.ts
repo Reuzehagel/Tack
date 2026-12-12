@@ -1,0 +1,123 @@
+// The Worker's routes against a real local D1, shared by the worker/api-*.test.ts files. Miniflare, the engine `cf dev`
+// runs, holds the database (every migration applied), the uploads bucket and the login rate limit; the Worker's fetch
+// runs here in Node with those bindings. Each test file that imports this gets its own Miniflare, so the files run in
+// parallel, and every test starts from the same three people.
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { Miniflare } from 'miniflare'
+import { afterAll, beforeAll, beforeEach, expect } from 'vitest'
+import { SESSION_COOKIE, createSession, hashPassword } from './auth'
+import worker from './index'
+
+export const SECRET = 'test-secret'
+export const HOOK_SECRET = 'hook-secret'
+export const PASSWORD = 'correct horse battery staple'
+export const passwordHash = hashPassword(PASSWORD)
+export let mf: Miniflare
+export let env: Env
+
+// A migration's statements, as `cf d1 migrations apply` runs them. D1's exec takes one statement per line, so a
+// statement ends at a ';' that ends a line, and a trigger at its END;.
+export function statements(sql: string) {
+  const found: string[] = []
+  let current = ''
+  let inTrigger = false
+  for (const line of sql.split('\n')) {
+    if (!line.trim() || /^\s*--/.test(line)) continue
+    current += `${line}\n`
+    if (/^\s*CREATE TRIGGER/i.test(line)) inTrigger = true
+    if (inTrigger ? /^\s*END;\s*$/i.test(line) : /;\s*$/.test(line)) {
+      found.push(current)
+      current = ''
+      inTrigger = false
+    }
+  }
+  return found
+}
+
+beforeAll(async () => {
+  mf = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: 'tack-test',
+          compatibilityDate: '2026-12-01',
+          manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: 'export default {}' } } },
+          env: {
+            DB: { type: 'd1', id: 'tack-test' },
+            LOGIN_LIMIT: { type: 'rate-limit', namespace: '1001', simple: { limit: 5, period: 60 } },
+            UPLOADS: { type: 'r2', name: 'tack-test-uploads' },
+          },
+        },
+      },
+    ],
+  })
+  const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS'>>()
+  env = { ...bindings, SESSION_SECRET: SECRET, GITHUB_WEBHOOK_SECRET: HOOK_SECRET, DEV_AUTO_SIGN_IN: '' } as Env
+  const folder = join(import.meta.dirname, '../migrations')
+  for (const file of readdirSync(folder).sort()) {
+    await env.DB.batch(statements(readFileSync(join(folder, file), 'utf8')).map((sql) => env.DB.prepare(sql)))
+  }
+})
+
+afterAll(() => mf?.dispose())
+
+// Every test starts from the same three people, Ada the only one who can sign in, and the Tack project.
+beforeEach(async () => {
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
+  ).all<{ name: string }>()
+  await env.DB.batch([
+    ...results.map(({ name }) => env.DB.prepare(`DELETE FROM ${name}`)),
+    env.DB.prepare('DELETE FROM sqlite_sequence'),
+    env.DB.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?)").bind(await passwordHash),
+    env.DB.prepare("INSERT INTO users (id, email, name) VALUES ('grace', 'grace@tack.test', 'Grace Hopper'), ('alan', 'alan@tack.test', 'Alan Turing')"),
+    // Migration 0013's first project, which issues without one go to.
+    env.DB.prepare("INSERT INTO projects (id, name, key) VALUES (1, 'Tack', 'TCK')"),
+  ])
+})
+
+export type Answer = { status: number; body: any; headers: Headers }
+
+// The cookie a person would get by signing in now, at their current session version.
+export async function signedIn(as: string) {
+  const user = await env.DB.prepare('SELECT session_version AS version FROM users WHERE id = ?').bind(as).first<{ version: number }>()
+  return `${SESSION_COOKIE}=${await createSession(as, user?.version ?? 0, SECRET)}`
+}
+
+export const cookieFrom = (answer: Answer) => answer.headers.get('set-cookie')!.split(';')[0]!
+
+// Calls the Worker as a signed-in person (or nobody, with as: null), the way the app does.
+export async function call(method: string, path: string, body?: unknown, { as = 'ada' as string | null, cookie = '', ip = '' } = {}): Promise<Answer> {
+  const headers = new Headers({ 'content-type': 'application/json' })
+  const session = cookie || (as && (await signedIn(as)))
+  if (session) headers.set('cookie', session)
+  if (ip) headers.set('cf-connecting-ip', ip)
+  const request = new Request(`https://tack.test${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  // An incoming request carries Cloudflare's cf properties; the Worker reads none of them.
+  const response = await worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env)
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : null, headers: response.headers }
+}
+
+export const rows = async (sql: string, ...params: unknown[]) => (await env.DB.prepare(sql).bind(...params).all()).results
+
+export const notifications = (eventId?: number) =>
+  rows(
+    `SELECT user_id AS who, reason FROM notifications ${eventId ? 'WHERE event_id = ?' : ''} ORDER BY event_id, user_id`,
+    ...(eventId ? [eventId] : []),
+  )
+
+export async function newIssue(fields: Record<string, unknown> = {}, as = 'ada') {
+  const created = await call('POST', '/api/issues', { title: 'An issue', status: 'todo', priority: 'none', ...fields }, { as })
+  expect(created.status).toBe(201)
+  return created.body as { number: number; key: string; projectId: number; labels: string[]; documents: number[]; assigneeId: string | null; dueDate: string | null }
+}
+
+export async function comment(issue: number, body: string, { as = 'ada', parentId }: { as?: string; parentId?: number } = {}) {
+  const created = await call('POST', `/api/issues/${issue}/comments`, { body, parentId }, { as })
+  expect(created.status).toBe(201)
+  return created.body as { id: number; mentions: string[]; parentId: number | null }
+}
+
+export const activity = async (issue: number) => (await call('GET', `/api/issues/${issue}/activity`)).body as { id: number; kind: string; from: unknown; to: unknown }[]

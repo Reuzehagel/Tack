@@ -29,7 +29,7 @@ every byte sequence over the limit, it refuses with 413 "Images can be up to 10
 MB", whatever its first bytes; at or under the limit it never answers 413. The
 sources are `docs/data.md` ("tells the type from the first bytes, whatever the
 request claims: PNG, JPEG, GIF or WebP, never SVG (it can carry scripts), up to
-10 MB"), `worker/api.test.ts`, and decisions Nick (GitHub Reuzehagel) left to
+10 MB"), `worker/api-uploads.test.ts`, and decisions Nick (GitHub Reuzehagel) left to
 the agent, 2026-12-12: a file counts as its type once it starts with the whole
 signature, even if nothing follows; 10 MB is 10 × 1024 × 1024 bytes and a file
 of exactly that size is allowed; a file over the limit is refused for its size
@@ -130,7 +130,7 @@ oracleProperty({
   owns: ['worker/uploads.ts#checkUpload', 'worker/uploads.ts#ascii'],
   law: {
     statement: 'For every byte sequence of at most 10 × 1024 × 1024 bytes, checkUpload accepts it with the type whose signature it starts with (PNG, JPEG FF D8 FF, GIF87a or GIF89a, RIFF then four bytes then WEBP), whatever follows, refuses every other with 415 "Only PNG, JPEG, GIF and WebP images can be uploaded", and never throws.',
-    authority: "docs/data.md ('tells the type from the first bytes, whatever the request claims: PNG, JPEG, GIF or WebP, never SVG'); worker/api.test.ts 'POST /api/uploads takes PNG, JPEG, GIF and WebP only'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: a file counts as its type once it starts with the whole signature, even if nothing follows",
+    authority: "docs/data.md ('tells the type from the first bytes, whatever the request claims: PNG, JPEG, GIF or WebP, never SVG'); worker/api-uploads.test.ts 'POST /api/uploads takes PNG, JPEG, GIF and WebP only'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: a file counts as its type once it starts with the whole signature, even if nothing follows",
     limits: 'Bytes after the first twelve are one repeated value. Lengths between 32 bytes and two below the limit are not generated.',
   },
   histories: {
@@ -173,7 +173,7 @@ oracleProperty({
   owns: ['worker/uploads.ts#checkUpload', 'worker/uploads.ts#ascii'],
   law: {
     statement: 'For every byte sequence over 10 × 1024 × 1024 bytes, checkUpload refuses it with 413 "Images can be up to 10 MB", whatever its first bytes; at or under that it never answers 413.',
-    authority: "docs/data.md ('up to 10 MB'); worker/api.test.ts 'up to 10 MB'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: 10 MB is 10 × 1024 × 1024 bytes, a file of exactly that size is allowed, and a file over it is refused for its size before its type is looked at",
+    authority: "docs/data.md ('up to 10 MB'); worker/api-uploads.test.ts 'up to 10 MB'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: 10 MB is 10 × 1024 × 1024 bytes, a file of exactly that size is allowed, and a file over it is refused for its size before its type is looked at",
     limits: 'Lengths between 32 bytes and two below the limit are not generated.',
   },
   histories: {

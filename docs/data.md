@@ -52,13 +52,13 @@ Setting it up, at deploy time:
    - Events: "Let me select individual events", then only **Pull requests**.
 
    GitHub sends a ping when the webhook is saved, and Tack answers it with a 204.
-3. To test without GitHub, sign a body yourself and post it with its `X-GitHub-Event: pull_request` and `X-Hub-Signature-256` headers. `worker/api.test.ts` shows the payload's shape.
+3. To test without GitHub, sign a body yourself and post it with its `X-GitHub-Event: pull_request` and `X-Hub-Signature-256` headers. `worker/api-github.test.ts` shows the payload's shape.
 
 ## Projects
 
 Every issue is in one project (`issues.project_id`, `projects`). Its key, like WEB-3, is its project's key and its number in that project (`issues.key_number`); `issues.number` stays the id every route, parent, relation, event and the Inbox use, and the app's URLs use the key in lowercase (`/issues/web-3`, `/projects/web`; capitals open the same page). Triggers from `migrations/0013_projects.sql` number an issue from its project's `next_number` when it is created, and again when it moves; a move keeps the old key in `issue_former_keys`, so old links still open it. Numbers are never reused. The Worker moves an issue with `key_number = NULL` in the same UPDATE, so its old number never clashes in the new project. Labels, documents, relations and sub-issues are shared across projects. A move is a `project` event in the issue's activity, from and to holding project ids (migration 0016).
 
-`worker/api.test.ts` calls every route against a real local D1: Miniflare (the engine `cf dev` runs) holds the database with every migration applied, and the Worker's `fetch` runs in Node with its bindings. A new route gets a test there. An error a route doesn't handle is logged and answered as a JSON 500, like every other failure.
+The `worker/api-*.test.ts` files call every route against a real local D1, one file per area (signing in and the account, issues, projects and labels, comments and the Inbox, documents, uploads, GitHub). `worker/api-harness.ts` gives each file its own Miniflare (the engine `cf dev` runs), with every migration applied, so the files run in parallel; the Worker's `fetch` runs in Node with its bindings. A new route gets a test in its area's file. An error a route doesn't handle is logged and answered as a JSON 500, like every other failure.
 
 `worker/issue-input.ts` validates every issue, label, project, comment and reaction body (`worker/text.ts`: limits count code points, as SQLite does, so 😀 is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list). `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations. Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that. `worker/account-input.ts` validates the account routes, with its own oracle: name and picture limits count characters the same way, a picture is any text the URL parser reads as https, and passwords count as `pnpm add-user` counts them (JavaScript's length) and are never trimmed.
 

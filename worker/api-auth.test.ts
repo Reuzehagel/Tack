@@ -1,0 +1,144 @@
+// Signing in, your account, and failures, against a real local D1 (worker/api-harness.ts).
+import { describe, expect, test, vi } from 'vitest'
+import { PASSWORD, passwordHash, env, signedIn, cookieFrom, call, rows } from './api-harness'
+import { SESSION_COOKIE } from './auth'
+
+describe('signing in', () => {
+  test('GET /api/health answers without a session', async () => {
+    expect(await call('GET', '/api/health', undefined, { as: null })).toMatchObject({ status: 200, body: { ok: true } })
+  })
+
+  test('POST /api/login sets a session cookie for the right password only', async () => {
+    const wrong = await call('POST', '/api/login', { email: 'ada@tack.test', password: 'wrong' }, { as: null, ip: 'login-1' })
+    expect(wrong).toMatchObject({ status: 401, body: { error: 'Wrong email or password' } })
+    const noPassword = await call('POST', '/api/login', { email: 'grace@tack.test', password: '' }, { as: null, ip: 'login-1' })
+    expect(noPassword.status).toBe(401)
+
+    const right = await call('POST', '/api/login', { email: ' ADA@tack.test ', password: PASSWORD }, { as: null, ip: 'login-1' })
+    expect(right).toMatchObject({ status: 200, body: { id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace' } })
+    expect(right.body).not.toHaveProperty('passwordHash')
+    const cookie = cookieFrom(right)
+    expect((await call('GET', '/api/session', undefined, { cookie })).body).toMatchObject({ id: 'ada' })
+  })
+
+  test('POST /api/login allows five tries a minute per IP', async () => {
+    const attempt = (ip: string) => call('POST', '/api/login', { email: 'ada@tack.test', password: 'wrong' }, { as: null, ip })
+    for (let n = 0; n < 5; n++) expect((await attempt('login-2')).status).toBe(401)
+    expect(await attempt('login-2')).toMatchObject({ status: 429, body: { error: expect.any(String) } })
+    expect((await attempt('login-3')).status).toBe(401)
+  })
+
+  test('POST /api/logout clears the cookie', async () => {
+    const answer = await call('POST', '/api/logout')
+    expect(answer.status).toBe(204)
+    expect(answer.headers.get('set-cookie')).toMatch(new RegExp(`^${SESSION_COOKIE}=;.*Max-Age=0`))
+  })
+
+  test('GET /api/session is the signed-in user, and nobody once they are deleted', async () => {
+    expect((await call('GET', '/api/session')).body).toEqual({ id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace', avatarUrl: null })
+    expect((await call('GET', '/api/session', undefined, { as: null })).status).toBe(401)
+    expect((await call('GET', '/api/session', undefined, { cookie: `${SESSION_COOKIE}=ada.9999999999.forged` })).status).toBe(401)
+    await rows("DELETE FROM users WHERE id = 'grace'")
+    expect((await call('GET', '/api/session', undefined, { as: 'grace' })).status).toBe(401)
+  })
+})
+
+describe('your account', () => {
+  test('PATCH /api/account changes your own name and picture, and everyone sees them', async () => {
+    const saved = await call('PATCH', '/api/account', { name: '  Ada King ', avatarUrl: 'https://example.com/ada.png' })
+    expect(saved).toMatchObject({ status: 200, body: { id: 'ada', email: 'ada@tack.test', name: 'Ada King', avatarUrl: 'https://example.com/ada.png' } })
+    expect((await call('GET', '/api/session')).body).toMatchObject({ name: 'Ada King', avatarUrl: 'https://example.com/ada.png' })
+    expect((await call('GET', '/api/issues', undefined, { as: 'ada' })).body.users).toContainEqual({ id: 'ada', name: 'Ada King', avatarUrl: 'https://example.com/ada.png' })
+
+    // A field left out keeps its value; null takes the picture away.
+    expect((await call('PATCH', '/api/account', { avatarUrl: null })).body).toMatchObject({ name: 'Ada King', avatarUrl: null })
+    expect(await rows("SELECT name FROM users WHERE id = 'grace'")).toEqual([{ name: 'Grace Hopper' }])
+  })
+
+  test('PATCH /api/account refuses a bad body with a 400 and saves none of it', async () => {
+    const body = { name: '   ', avatarUrl: 'https://example.com/ada.png' }
+    expect(await call('PATCH', '/api/account', body)).toMatchObject({ status: 400, body: { error: expect.any(String) } })
+    expect((await call('GET', '/api/session')).body).toMatchObject({ name: 'Ada Lovelace', avatarUrl: null })
+  })
+
+  test('POST /api/account/password needs the current password, and five tries a minute', async () => {
+    const change = (currentPassword: string, newPassword = 'a brand new passphrase') =>
+      call('POST', '/api/account/password', { currentPassword, newPassword })
+    expect(await change('wrong')).toMatchObject({ status: 403, body: { error: 'Your current password is wrong.' } })
+    expect((await change(PASSWORD, 'too short')).status).toBe(400)
+    expect((await change(PASSWORD)).status).toBe(204)
+
+    const login = (password: string) => call('POST', '/api/login', { email: 'ada@tack.test', password }, { as: null, ip: 'password-1' })
+    expect((await login(PASSWORD)).status).toBe(401)
+    expect((await login('a brand new passphrase')).status).toBe(200)
+
+    expect((await change('wrong')).status).toBe(403)
+    expect((await change('wrong')).status).toBe(403)
+    expect((await change('wrong')).status).toBe(429)
+  })
+
+  test('a password change signs out every other session, and this browser gets a new cookie', async () => {
+    // Lin, not Ada: the five-tries test above used up Ada's password limit for this minute.
+    await rows("INSERT INTO users (id, email, name, password_hash) VALUES ('lin', 'lin@tack.test', 'Lin', ?)", await passwordHash)
+    // Every device's cookie looks like this one: the same user at the same version.
+    const here = await signedIn('lin')
+    const ada = await signedIn('ada')
+    const change = (currentPassword: string, cookie: string) =>
+      call('POST', '/api/account/password', { currentPassword, newPassword: 'a brand new passphrase' }, { cookie })
+    const session = async (cookie: string) => (await call('GET', '/api/session', undefined, { cookie })).status
+
+    const changed = await change(PASSWORD, here)
+    expect(changed.status).toBe(204)
+    const renewed = cookieFrom(changed)
+    expect(await session(here)).toBe(401)
+    expect((await call('GET', '/api/session', undefined, { cookie: renewed })).body).toMatchObject({ id: 'lin' })
+    // Someone else's sessions are untouched, and a refused change signs nobody out.
+    expect(await session(ada)).toBe(200)
+    expect((await change('wrong', renewed)).status).toBe(403)
+    expect(await session(renewed)).toBe(200)
+  })
+
+  test('POST /api/account/sign-out-others signs out every other session and keeps this one', async () => {
+    // Every device's cookie looks like this one: the same user at the same version.
+    const here = await signedIn('ada')
+    const session = async (cookie: string) => (await call('GET', '/api/session', undefined, { cookie })).status
+
+    const answer = await call('POST', '/api/account/sign-out-others', undefined, { cookie: here })
+    expect(answer.status).toBe(204)
+    const renewed = cookieFrom(answer)
+    expect(await session(here)).toBe(401)
+    expect((await call('GET', '/api/session', undefined, { cookie: renewed })).body).toMatchObject({ id: 'ada' })
+    // The password stays, and signing in again works.
+    const login = await call('POST', '/api/login', { email: 'ada@tack.test', password: PASSWORD }, { as: null, ip: 'others-1' })
+    expect(await session(cookieFrom(login))).toBe(200)
+    expect((await call('POST', '/api/account/sign-out-others', undefined, { as: null })).status).toBe(401)
+  })
+
+  test("POST /api/account/password can't give a password to an account that has none", async () => {
+    const answer = await call('POST', '/api/account/password', { currentPassword: '', newPassword: 'a brand new passphrase' }, { as: 'grace' })
+    expect(answer.status).toBe(403)
+    expect(await rows("SELECT password_hash FROM users WHERE id = 'grace'")).toEqual([{ password_hash: null }])
+  })
+})
+
+describe('failures', () => {
+  test('an unknown route is a JSON 404, and every /api route but health and login needs a session', async () => {
+    expect(await call('GET', '/api/nope')).toMatchObject({ status: 404, body: { error: 'Not found' } })
+    expect((await call('GET', '/api/issues', undefined, { as: null })).status).toBe(401)
+    expect((await call('GET', '/api/documents', undefined, { as: null })).status).toBe(401)
+  })
+
+  test('a database error is a JSON 500, with the details only in the log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await env.DB.prepare('ALTER TABLE labels RENAME TO labels_gone').run()
+    try {
+      const answer = await call('GET', '/api/issues')
+      expect(answer).toMatchObject({ status: 500, body: { error: expect.any(String) } })
+      expect(answer.body.error).not.toMatch(/labels|SQLITE/)
+      expect(log).toHaveBeenCalledWith('GET /api/issues failed', expect.objectContaining({ message: expect.stringMatching(/no such table: labels/) }))
+    } finally {
+      await env.DB.prepare('ALTER TABLE labels_gone RENAME TO labels').run()
+      log.mockRestore()
+    }
+  })
+})
