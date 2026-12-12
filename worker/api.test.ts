@@ -68,6 +68,8 @@ beforeEach(async () => {
     env.DB.prepare('DELETE FROM sqlite_sequence'),
     env.DB.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?)").bind(await passwordHash),
     env.DB.prepare("INSERT INTO users (id, email, name) VALUES ('grace', 'grace@tack.test', 'Grace Hopper'), ('alan', 'alan@tack.test', 'Alan Turing')"),
+    // Migration 0013's first project, which issues without one go to.
+    env.DB.prepare("INSERT INTO projects (id, name, key) VALUES (1, 'Tack', 'TCK')"),
   ])
 })
 
@@ -97,7 +99,7 @@ const notifications = (eventId?: number) =>
 async function newIssue(fields: Record<string, unknown> = {}, as = 'ada') {
   const created = await call('POST', '/api/issues', { title: 'An issue', status: 'todo', priority: 'none', ...fields }, { as })
   expect(created.status).toBe(201)
-  return created.body as { number: number; labels: string[]; documents: number[]; assigneeId: string | null }
+  return created.body as { number: number; key: string; projectId: number; labels: string[]; documents: number[]; assigneeId: string | null }
 }
 
 async function comment(issue: number, body: string, { as = 'ada', parentId }: { as?: string; parentId?: number } = {}) {
@@ -172,6 +174,7 @@ describe('issues', () => {
       ['Second', 1],
     ])
     expect(body.labels).toEqual([{ name: 'Bug', color: 'red' }])
+    expect(body.projects).toEqual([{ id: 1, name: 'Tack', key: 'TCK' }])
     expect(body.users).toEqual([
       { id: 'ada', name: 'Ada Lovelace' },
       { id: 'alan', name: 'Alan Turing' },
@@ -236,6 +239,28 @@ describe('issues', () => {
     await call('PATCH', '/api/issues/1', { priority: 'high' })
     expect((await activity(1)).map((event) => event.kind)).toEqual(['created', 'comment', 'priority'])
     expect((await activity(2)).map((event) => event.kind)).toEqual(['created'])
+  })
+
+  test('POST /api/projects adds a project, and refuses a key twice', async () => {
+    expect(await call('POST', '/api/projects', { name: ' Website ', key: 'web' })).toMatchObject({ status: 201, body: { id: 2, name: 'Website', key: 'WEB' } })
+    expect((await call('POST', '/api/projects', { name: 'Another', key: 'WEB' })).status).toBe(409)
+    expect((await call('POST', '/api/projects', { name: 'Website', key: 'W' })).status).toBe(400)
+  })
+
+  test("an issue's key counts in its project, and a move keeps the old key finding it", async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    expect(await newIssue()).toMatchObject({ number: 1, projectId: 1, key: 'TCK-1' })
+    expect(await newIssue({ projectId: 2 })).toMatchObject({ number: 2, projectId: 2, key: 'WEB-1' })
+    expect(await newIssue({ projectId: 2 })).toMatchObject({ number: 3, key: 'WEB-2' })
+    expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', projectId: 9 })).status).toBe(400)
+
+    // TCK-1 moves to WEB as WEB-3 (WEB-1 is taken), and back to TCK as TCK-2: numbers are never reused.
+    expect((await call('PATCH', '/api/issues/1', { projectId: 2 })).body).toMatchObject({ projectId: 2, key: 'WEB-3', formerKeys: ['TCK-1'] })
+    expect((await call('PATCH', '/api/issues/1', { projectId: 2, priority: 'high' })).body).toMatchObject({ key: 'WEB-3', priority: 'high' })
+    expect((await call('PATCH', '/api/issues/1', { projectId: 1 })).body).toMatchObject({ key: 'TCK-2', formerKeys: ['TCK-1', 'WEB-3'] })
+    expect((await newIssue()).key).toBe('TCK-3')
+    expect((await call('PATCH', '/api/issues/1', { projectId: 9 })).status).toBe(400)
+    expect((await call('PATCH', '/api/issues/99', { projectId: 2 })).status).toBe(404)
   })
 
   test('POST /api/labels takes the least-used color, and refuses a name in any case twice', async () => {
@@ -367,9 +392,9 @@ describe('the Inbox', () => {
     const { status, body } = await call('GET', '/api/inbox')
     expect(status).toBe(200)
     expect(body.map((entry: { reason: string; readAt: unknown; issue: unknown; event: { kind: string } }) => [entry.reason, entry.readAt, entry.issue, entry.event.kind])).toEqual([
-      ['activity', null, { number: 1, title: 'Yours', status: 'todo' }, 'comment'],
-      ['mention', null, { number: 1, title: 'Yours', status: 'todo' }, 'comment'],
-      ['assigned', null, { number: 1, title: 'Yours', status: 'todo' }, 'created'],
+      ['activity', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'comment'],
+      ['mention', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'comment'],
+      ['assigned', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'created'],
     ])
   })
 

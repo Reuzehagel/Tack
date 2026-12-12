@@ -11,7 +11,17 @@ import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
-import { type IssueInput, labelColors, parseComment, parseIssuePatch, parseNewComment, parseNewIssue, parseNewLabel, parseReaction } from './issue-input'
+import {
+  type IssueInput,
+  labelColors,
+  parseComment,
+  parseIssuePatch,
+  parseNewComment,
+  parseNewIssue,
+  parseNewLabel,
+  parseNewProject,
+  parseReaction,
+} from './issue-input'
 
 type IssueRow = {
   number: number
@@ -21,17 +31,24 @@ type IssueRow = {
   priority: string
   assigneeId: string | null
   parentNumber: number | null
+  projectId: number
+  key: string
   createdAt: string
   updatedAt: string
   labels: string
   documents: string
+  formerKeys: string
 }
+
+// An issue's key: its project's key and its number in that project (migration 0013).
+const keyOf = (issues: string) => `(SELECT key FROM projects WHERE id = ${issues}.project_id) || '-' || ${issues}.key_number`
 
 const selectIssues = `
   SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber,
-    created_at AS createdAt, updated_at AS updatedAt,
+    project_id AS projectId, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt,
     (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
-    (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents
+    (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents,
+    (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys
   FROM issues`
 
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
@@ -78,6 +95,7 @@ const toIssue = (row: IssueRow, relations: RelationRow[]) => ({
   ...row,
   labels: JSON.parse(row.labels) as string[],
   documents: JSON.parse(row.documents) as number[],
+  formerKeys: JSON.parse(row.formerKeys) as string[],
   relations: relationsOf(relations, row.number),
 })
 
@@ -180,6 +198,11 @@ async function parentProblem(db: D1Database, parent: number | null | undefined, 
 const userExists = async (db: D1Database, id: string | null | undefined) =>
   !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
 
+const projectExists = async (db: D1Database, id: number | undefined) =>
+  id === undefined || (await db.prepare('SELECT 1 FROM projects WHERE id = ?').bind(id).first()) !== null
+
+const selectProjects = 'SELECT id, name, key FROM projects'
+
 async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
   const db = env.DB
 
@@ -193,31 +216,42 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/session') return Response.json(user)
 
   if (path === '/api/issues' && request.method === 'GET') {
-    const [issues, labels, users, relations] = await db.batch<unknown>([
+    const [issues, labels, users, relations, projects] = await db.batch<unknown>([
       db.prepare(`${selectIssues} ORDER BY number`),
       db.prepare('SELECT name, color FROM labels ORDER BY name'),
       db.prepare('SELECT id, name FROM users ORDER BY name'),
       db.prepare(selectRelations),
+      db.prepare(`${selectProjects} ORDER BY id`),
     ])
     const rows = relations!.results as RelationRow[]
-    return Response.json({ issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)), labels: labels!.results, users: users!.results })
+    return Response.json({
+      issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)),
+      labels: labels!.results,
+      users: users!.results,
+      projects: projects!.results,
+    })
   }
 
   if (path === '/api/issues' && request.method === 'POST') {
     const parsed = parseNewIssue(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { title, description, status, priority, assigneeId, parentNumber, labels = [], documents = [] } = parsed.value
+    const { title, description, status, priority, assigneeId, parentNumber, projectId, labels = [], documents = [] } = parsed.value
     if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
+    if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
     const parentError = await parentProblem(db, parentNumber)
     if (parentError) return error(400, parentError)
     if (!(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
     if (!(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     // One batch is one transaction, so the newest issue is the one it just inserted.
     const newest = '(SELECT max(number) FROM issues)'
+    // Without a project, the first one. Its number in the project comes from migration 0013's trigger.
     const [created] = await db.batch<{ number: number }>([
       db
-        .prepare('INSERT INTO issues (title, description, status, priority, assignee_id, parent_number) VALUES (?, ?, ?, ?, ?, ?) RETURNING number')
-        .bind(title, description, status, priority, assigneeId, parentNumber),
+        .prepare(
+          `INSERT INTO issues (title, description, status, priority, assignee_id, parent_number, project_id)
+           VALUES (?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects))) RETURNING number`,
+        )
+        .bind(title, description, status, priority, assigneeId, parentNumber, projectId ?? null),
       db.prepare(`INSERT INTO issue_events (issue_number, user_id, kind) VALUES (${newest}, ?, 'created')`).bind(user.id),
       ...labels.map((name) => db.prepare(`INSERT INTO issue_labels (issue_number, label_name) VALUES (${newest}, ?)`).bind(name)),
       ...documents.map((id) => db.prepare(`INSERT INTO issue_documents (issue_number, document_id) VALUES (${newest}, ?)`).bind(id)),
@@ -229,8 +263,9 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (match && request.method === 'PATCH') {
     const parsed = parseIssuePatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { labels, documents, ...patch } = parsed.value
+    const { labels, documents, projectId, ...patch } = parsed.value
     if (!(await userExists(db, patch.assigneeId))) return error(400, 'assigneeId is not a user')
+    if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
     if (labels && !(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
     if (documents && !(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     const number = Number(match[1])
@@ -269,9 +304,16 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
           ]
         : []),
     ]
+    // A move: migration 0013's trigger keeps the old key and numbers the issue in its new project. key_number is
+    // cleared in the same UPDATE so the old number can't clash with an issue already in that project.
+    const move =
+      projectId === undefined
+        ? []
+        : [db.prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?').bind(projectId, number, projectId)]
     // One batch runs as one transaction, so the label set never ends up half replaced.
     const [updated] = (
       await db.batch([
+        ...move,
         ...events,
         db.prepare(`UPDATE issues SET ${set}updated_at = ${now} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
         ...(labels
@@ -291,7 +333,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
             ]
           : []),
       ])
-    ).slice(events.length)
+    ).slice(move.length + events.length)
     if (updated!.results.length === 0) return error(404, 'No such issue')
     return Response.json(await getIssue(db, number))
   }
@@ -417,20 +459,23 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/inbox' && request.method === 'GET') {
     const { results } = await db
       .prepare(
-        `SELECT notifications.id AS notificationId, reason, read_at AS readAt, issues.title AS issueTitle, issues.status AS issueStatus, event.*
+        `SELECT notifications.id AS notificationId, reason, read_at AS readAt, ${keyOf('issues')} AS issueKey, issues.title AS issueTitle,
+           issues.status AS issueStatus, event.*
          FROM notifications
          JOIN (SELECT issue_number AS issueNumber, ${eventColumns} FROM issue_events) AS event ON event.id = notifications.event_id
          JOIN issues ON issues.number = event.issueNumber
          WHERE notifications.user_id = ? ORDER BY notifications.id DESC LIMIT 300`,
       )
       .bind(user.id)
-      .all<EventRow & { notificationId: number; reason: string; readAt: string | null; issueNumber: number; issueTitle: string; issueStatus: string }>()
+      .all<
+        EventRow & { notificationId: number; reason: string; readAt: string | null; issueNumber: number; issueKey: string; issueTitle: string; issueStatus: string }
+      >()
     return Response.json(
-      results.map(({ notificationId, reason, readAt, issueNumber, issueTitle, issueStatus, ...event }) => ({
+      results.map(({ notificationId, reason, readAt, issueNumber, issueKey, issueTitle, issueStatus, ...event }) => ({
         id: notificationId,
         reason,
         readAt,
-        issue: { number: issueNumber, title: issueTitle, status: issueStatus },
+        issue: { number: issueNumber, key: issueKey, title: issueTitle, status: issueStatus },
         event: toEvent(event),
       })),
     )
@@ -470,6 +515,15 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
           .first<{ color: string }>()
       )?.color
     const created = await db.prepare('INSERT INTO labels (name, color) VALUES (?, ?) RETURNING name, color').bind(name, color).first()
+    return Response.json(created, { status: 201 })
+  }
+
+  if (path === '/api/projects' && request.method === 'POST') {
+    const parsed = parseNewProject(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const { name, key } = parsed.value
+    if (await db.prepare('SELECT 1 FROM projects WHERE key = ?').bind(key).first()) return error(409, `There's already a project with the key ${key}`)
+    const created = await db.prepare(`INSERT INTO projects (name, key) VALUES (?, ?) RETURNING id, name, key`).bind(name, key).first()
     return Response.json(created, { status: 201 })
   }
 

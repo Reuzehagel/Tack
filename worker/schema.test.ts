@@ -55,3 +55,20 @@ test('the Inbox triggers tell the assignee and whoever is mentioned, never the o
   db.prepare('DELETE FROM issue_events WHERE id = ?').run(id)
   expect(notified()).toEqual([])
 })
+
+test('an issue is numbered in its project, and a move keeps its old key and never reuses a number', () => {
+  const db = migrated()
+  db.exec("INSERT INTO projects (name, key) VALUES ('Website', 'WEB'), ('Ops', 'OP1')")
+  expect(() => db.exec("INSERT INTO projects (name, key) VALUES ('x', 'web'), ('x', '1AB'), ('x', 'A-B'), ('x', 'W'), ('x', 'WEBSIT')")).toThrow()
+  const add = db.prepare("INSERT INTO issues (title, status, priority, project_id) VALUES ('x', 'todo', 'none', ?)")
+  for (const project of [1, 2, 2, 1]) add.run(project)
+  const keys = () =>
+    db.prepare("SELECT number, (SELECT key FROM projects WHERE id = project_id) || '-' || key_number AS key FROM issues ORDER BY number").all().map((row) => row.key)
+  expect(keys()).toEqual(['TCK-1', 'WEB-1', 'WEB-2', 'TCK-2'])
+
+  db.exec('UPDATE issues SET project_id = 2, key_number = NULL WHERE number = 1')
+  db.exec('UPDATE issues SET project_id = 1, key_number = NULL WHERE number = 1')
+  add.run(2)
+  expect(keys()).toEqual(['TCK-3', 'WEB-1', 'WEB-2', 'TCK-2', 'WEB-4'])
+  expect(db.prepare('SELECT key FROM issue_former_keys WHERE issue_number = 1 ORDER BY key').all().map((row) => row.key)).toEqual(['TCK-1', 'WEB-3'])
+})

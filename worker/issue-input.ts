@@ -16,7 +16,7 @@ export type IssueInput = {
 
 // A patch can also replace the issue's labels, by name, and its linked documents, by id. They live in issue_labels
 // and issue_documents, not in issues columns.
-export type IssuePatch = Partial<IssueInput> & { labels?: string[]; documents?: number[] }
+export type IssuePatch = Partial<IssueInput> & { labels?: string[]; documents?: number[]; projectId?: number }
 
 // The source of the client's LabelColor; schema.test.ts checks it against the CHECK.
 export const labelColors = ['red', 'orange', 'green', 'blue', 'purple', 'gray'] as const
@@ -26,9 +26,11 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 const isLabelName = (name: unknown): name is string =>
   typeof name === 'string' && visible(name) && length(name.trim()) <= 40
 
+const isObject = (body: unknown): body is Record<string, unknown> => typeof body === 'object' && body !== null && !Array.isArray(body)
+
 export function parseNewLabel(body: unknown): Parsed<{ name: string; color?: (typeof labelColors)[number] }> {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, error: 'Body must be a JSON object' }
-  const { name, color } = body as Record<string, unknown>
+  if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
+  const { name, color } = body
   if (!isLabelName(name)) return { ok: false, error: 'name must be 1 to 40 characters' }
   if (color !== undefined && !isOneOf(labelColors, color)) return { ok: false, error: `color must be one of ${labelColors.join(', ')}` }
   return { ok: true, value: { name: name.trim(), color } }
@@ -66,9 +68,8 @@ const isNumber = (id: unknown): id is number => Number.isInteger(id) && (id as n
 const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T => list.includes(value as T)
 
 // Checks a request body field by field. Unknown fields are ignored; a field that is present must be valid.
-function parseFields(body: unknown): Parsed<IssuePatch> {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, error: 'Body must be a JSON object' }
-  const input = body as Record<string, unknown>
+function parseFields(input: unknown): Parsed<IssuePatch> {
+  if (!isObject(input)) return { ok: false, error: 'Body must be a JSON object' }
   const value: IssuePatch = {}
 
   if ('title' in input) {
@@ -114,11 +115,16 @@ function parseFields(body: unknown): Parsed<IssuePatch> {
     if (parent !== null && !isNumber(parent)) return { ok: false, error: 'parentNumber must be an issue number or null' }
     value.parentNumber = parent
   }
+  // An issue always has a project, so null is refused; a new issue without one goes to the first project.
+  if ('projectId' in input) {
+    if (!isNumber(input.projectId)) return { ok: false, error: 'projectId must be a project id' }
+    value.projectId = input.projectId
+  }
   return { ok: true, value }
 }
 
-// A new issue keeps the labels and documents its body names, as a patch does.
-export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents'>
+// A new issue keeps the labels, documents and project its body names, as a patch does.
+export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents' | 'projectId'>
 
 export function parseNewIssue(body: unknown): Parsed<NewIssue> {
   const parsed = parseFields(body)
@@ -134,4 +140,14 @@ export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {
   const parsed = parseFields(body)
   if (parsed.ok && Object.keys(parsed.value).length === 0) return { ok: false, error: 'Nothing to update' }
   return parsed
+}
+
+// A project: a name like a label's, and the key its issues' keys start with (WEB-1), stored uppercase.
+export function parseNewProject(body: unknown): Parsed<{ name: string; key: string }> {
+  if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
+  const { name, key } = body
+  if (!isLabelName(name)) return { ok: false, error: 'name must be 1 to 40 characters' }
+  const stored = typeof key === 'string' ? key.trim().toUpperCase() : ''
+  if (!/^[A-Z][A-Z0-9]{1,4}$/.test(stored)) return { ok: false, error: 'key must be 2 to 5 letters or digits, starting with a letter' }
+  return { ok: true, value: { name: name.trim(), key: stored } }
 }
