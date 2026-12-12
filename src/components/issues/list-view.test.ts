@@ -14,6 +14,7 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   assigneeId: null,
   parentNumber: null,
   dueDate: null,
+  sortOrder: number,
   relations: [],
   labels: [],
   documents: [],
@@ -51,6 +52,11 @@ test('the unassigned filter matches issues without an assignee', () => {
 test('priority ordering puts urgent first and no priority last, newest first within a priority', () => {
   const issues = [issue(1, { priority: 'none' }), issue(2, { priority: 'low' }), issue(3, { priority: 'urgent' }), issue(4, { priority: 'low' })]
   expect(numbers(ordered(issues, 'priority'))).toEqual([3, 4, 2, 1])
+})
+
+test('manual ordering puts the lowest place first, the newest first on a tie', () => {
+  const issues = [issue(1, { sortOrder: 2 }), issue(2, { sortOrder: -1.5 }), issue(3, { sortOrder: 2 })]
+  expect(numbers(ordered(issues, 'manual'))).toEqual([2, 3, 1])
 })
 
 test('date orderings put the most recent first', () => {

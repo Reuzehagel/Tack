@@ -119,9 +119,18 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     if (row instanceof HTMLElement) select(Number(row.dataset.issue), false)
   })
   useShortcut(selection.length > 0 ? 'Escape' : undefined, () => setPicked([]))
-  const drag = useListDrag(grouped, view.ordering)
+  // Where rows can be dropped: each group, and each subgroup with its group's value too. Ungrouped, the whole list.
+  const dropGroups: DropGroup[] =
+    view.grouping === 'none'
+      ? [{ id: 'all', label: 'All issues', issues: shown, patch: {} }]
+      : grouped.flatMap((group) => [
+          group,
+          ...group.subgroups.map((sub) => ({ ...sub, label: `${group.label}, ${sub.label}`, patch: { ...group.patch, ...sub.patch } })),
+        ])
+  const drag = useListDrag(dropGroups, view.ordering)
 
-  const row = (issue: Issue) => (
+  // list: the issues of the group the row shows in, which Move up and Move down step through.
+  const row = (issue: Issue, _: number, list: Issue[]) => (
     <IssueRow
       key={issue.number}
       issue={issue}
@@ -130,7 +139,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       selection={selection}
       selecting={selection.length > 0}
       onSelect={(range) => select(issue.number, range)}
-      drag={drag.row(issue, picked.includes(issue.number) ? selection : [issue])}
+      drag={drag.row(issue, picked.includes(issue.number) ? selection : [issue], list)}
     />
   )
   const bar = selection.length > 0 && (
@@ -157,7 +166,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   if (view.grouping === 'none') {
     return (
-      <div className="flex flex-col gap-0.5 p-2">
+      <div data-group="all" className="flex flex-col gap-0.5 p-2">
         {shown.map(row)}
         {bar}
         {drag.hint}
@@ -181,6 +190,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
         }}
       >
         <div
+          // A row dropped on the band goes to the top of the group, in Manual ordering.
+          data-band
           onDoubleClick={(event) => {
             const target = event.target as Element
             if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
@@ -223,9 +234,16 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
             group,
             nested ? (
               <div className="flex flex-col gap-1 pt-1">
-                {group.subgroups.map((sub) =>
-                  section(sub, <div className="flex flex-col gap-0.5 pt-1">{sub.issues.map(row)}</div>, `${group.label}, ${sub.label}`),
-                )}
+                {group.subgroups.map((sub) => (
+                  <div
+                    key={sub.id}
+                    data-group={sub.id}
+                    data-over={drag.over(sub.id)}
+                    className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
+                  >
+                    {section(sub, <div className="flex flex-col gap-0.5 pt-1">{sub.issues.map(row)}</div>, `${group.label}, ${sub.label}`)}
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="flex flex-col gap-0.5 pt-1">{group.issues.map(row)}</div>
