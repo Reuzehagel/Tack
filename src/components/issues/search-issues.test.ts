@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Issue } from '@/data/issues'
-import { searchIssues, searchLimit } from './search-issues'
+import { descriptionMatch, searchIssues, searchLimit } from './search-issues'
 
 const issue = (key: string, title: string, patch: Partial<Issue> = {}): Issue => ({
   number: 0,
@@ -59,4 +59,17 @@ test('an empty query lists nothing, and results stop at the limit', () => {
   expect(searchIssues(issues, '  ')).toEqual([])
   const many = Array.from({ length: 20 }, (_, i) => issue(`WEB-${i + 20}`, 'Same title'))
   expect(searchIssues(many, 'same')).toHaveLength(searchLimit)
+})
+
+test('a description holding the text finds its issue after title matches, and says where', () => {
+  const found = [
+    ...issues,
+    issue('API-7', 'Sessions expire early', { description: 'After the **login** page loads, the cookie is gone.' }),
+    issue('API-8', 'Docs', { description: 'See [the guide](https://example.com/login-help).' }),
+  ]
+  expect(keys(searchIssues(found, 'login'))).toEqual(['WEB-12', 'API-3', 'WEB-3', 'API-7'])
+  // Markdown's marks don't split the words, and a link's address isn't text anyone reads.
+  expect(keys(searchIssues(found, 'the login page'))).toEqual(['API-7'])
+  expect(descriptionMatch(found.at(-2)!, 'cookie')).toBe('…loads, the cookie is gone.')
+  expect(descriptionMatch(found[0]!, 'login')).toBeUndefined()
 })

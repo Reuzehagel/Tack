@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import IssueList from '@/components/issues/issue-list'
 import PageHeader from '@/components/issues/page-header'
-import ViewControls from '@/components/issues/view-controls'
+import ViewControls, { FilterBar } from '@/components/issues/view-controls'
 import { useIssues, useProjects } from '@/data/issues'
 
 export const Route = createFileRoute('/_app/issues/')({ component: Issues })
@@ -16,6 +16,7 @@ function Issues() {
       <PageHeader title="All issues">
         <ViewControls issues={issues} />
       </PageHeader>
+      <FilterBar issues={issues} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueList issues={issues} emptyText="No issues yet. Press C to create one." />
       </div>

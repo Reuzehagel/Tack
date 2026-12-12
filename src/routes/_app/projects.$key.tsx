@@ -6,7 +6,7 @@ import Button from '@/design-system/components/button'
 import { Menu, MenuContent, MenuTrigger } from '@/design-system/components/menu'
 import IssueList from '@/components/issues/issue-list'
 import PageHeader from '@/components/issues/page-header'
-import ViewControls from '@/components/issues/view-controls'
+import ViewControls, { FilterBar } from '@/components/issues/view-controls'
 import { archiveProject } from '@/components/shell/archive-project'
 import { type ProjectDialog, ProjectDialogs, ProjectMenuItems } from '@/components/shell/project-actions'
 import { useIssues, useIssuesStatus, useProjects } from '@/data/issues'
@@ -54,6 +54,7 @@ function ProjectIssues() {
           </MenuContent>
         </Menu>
       </PageHeader>
+      <FilterBar issues={issues} />
       <ProjectDialogs project={project} dialog={dialog} onClose={() => setDialog(null)} />
       {project.archived && (
         <div className="flex shrink-0 items-center gap-2 border-b border-edge px-4 py-2 text-fg-muted">

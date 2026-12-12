@@ -3,7 +3,7 @@ import type { Priority, Status } from './issues'
 
 export type Layout = 'list' | 'board'
 export type Grouping = 'status' | 'priority' | 'assignee' | 'none'
-export type Ordering = 'manual' | 'priority' | 'updated' | 'created'
+export type Ordering = 'manual' | 'priority' | 'due' | 'updated' | 'created'
 export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'project' | 'due' | 'assignee' | 'created' | 'updated'
 // Which done and canceled issues show: all of them, the ones finished in the past week, or none.
 export type Completed = 'all' | 'week' | 'none'
@@ -23,8 +23,12 @@ export type ViewOptions = {
   properties: DisplayProperty[]
   // project holds project ids.
   filters: { status: Status[]; priority: Priority[]; assignee: string[]; labels: string[]; project: number[]; due: DueFilter[] }
+  // The fields whose picked values hide the issues that have them ("is not") instead of showing only those.
+  excluded: FilterField[]
   collapsed: string[]
 }
+
+export type FilterField = keyof ViewOptions['filters']
 
 export const noFilters: ViewOptions['filters'] = { status: [], priority: [], assignee: [], labels: [], project: [], due: [] }
 
@@ -38,6 +42,7 @@ const defaults: ViewOptions = {
   showEmptyGroups: false,
   properties: ['priority', 'id', 'status', 'labels', 'due', 'assignee', 'updated'],
   filters: noFilters,
+  excluded: [],
   collapsed: [],
 }
 
@@ -76,6 +81,28 @@ export function setView(update: (current: ViewOptions) => ViewOptions) {
 }
 
 export const toggleIn = <T>(list: T[], item: T) => (list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item])
+
+// Picks or unpicks one of a field's values. A field's first pick is always "is": one emptied by the menu, or by a
+// label deleted from under it, doesn't come back as "is not".
+export const toggleFilter = <F extends FilterField>(options: ViewOptions, field: F, value: ViewOptions['filters'][F][number]): ViewOptions => {
+  const before = options.filters[field] as unknown[]
+  const values = toggleIn(before, value)
+  return {
+    ...options,
+    filters: { ...options.filters, [field]: values },
+    excluded: before.length === 0 || values.length === 0 ? options.excluded.filter((one) => one !== field) : options.excluded,
+  }
+}
+
+export const toggleExcluded = (options: ViewOptions, field: FilterField): ViewOptions => ({ ...options, excluded: toggleIn(options.excluded, field) })
+
+export const clearFilter = (options: ViewOptions, field: FilterField): ViewOptions => ({
+  ...options,
+  filters: { ...options.filters, [field]: [] },
+  excluded: options.excluded.filter((one) => one !== field),
+})
+
+export const clearFilters = (options: ViewOptions): ViewOptions => ({ ...options, filters: noFilters, excluded: [] })
 
 export const filterCount = (options: ViewOptions) => Object.values(options.filters).reduce((count, list) => count + list.length, 0)
 

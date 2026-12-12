@@ -94,14 +94,19 @@ const commands = [
   },
 ]
 
-// Search results the caller filters itself, shown after the actions while something is typed.
+// Search results the caller filters itself, shown after the actions while something is typed and not filtered again.
+// One is found in text the row doesn't show, so its `detail` says where.
 const searchable = [
-  { value: 'TCK-11', prefix: 'TCK-11', label: 'Fix login redirect loop' },
-  { value: 'TCK-12', prefix: 'TCK-12', label: 'Add keyboard shortcuts to the board' },
+  { value: 'TCK-11', prefix: 'TCK-11', label: 'Fix login redirect loop', text: 'Signing in sends you back to the login page forever.' },
+  { value: 'TCK-12', prefix: 'TCK-12', label: 'Add keyboard shortcuts to the board', text: 'J and K move between cards.' },
 ]
 const searchCommands = (query: string) => {
-  const items = searchable.filter((item) => `${item.prefix} ${item.label}`.toLowerCase().includes(query.trim().toLowerCase()))
-  return query.trim() && items.length ? [{ label: 'Search results', items }] : []
+  const typed = query.trim().toLowerCase()
+  const items = searchable.flatMap(({ text, ...item }) => {
+    if (`${item.prefix} ${item.label}`.toLowerCase().includes(typed)) return [item]
+    return text.toLowerCase().includes(typed) ? [{ ...item, detail: text }] : []
+  })
+  return typed && items.length ? [{ label: 'Search results', items }] : []
 }
 
 function Tile({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {

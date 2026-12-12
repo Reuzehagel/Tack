@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Issue } from '@/data/issues'
+import type { FilterField, ViewOptions } from '@/data/view'
 import { countBy, nest, ordered, visible } from './list-view'
 
 const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
@@ -25,7 +26,7 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
 })
 
 const noFilters = { status: [], priority: [], assignee: [], labels: [], project: [], due: [] }
-const all = { filters: noFilters, completed: 'all' as const, showSubIssues: true }
+const all = { filters: noFilters, excluded: [], completed: 'all' as const, showSubIssues: true }
 const numbers = (issues: Issue[]) => issues.map((i) => i.number)
 
 test('hiding completed issues drops done and canceled', () => {
@@ -58,6 +59,17 @@ test('priority ordering puts urgent first and no priority last, newest first wit
 test('manual ordering puts the lowest place first, the newest first on a tie', () => {
   const issues = [issue(1, { sortOrder: 2 }), issue(2, { sortOrder: -1.5 }), issue(3, { sortOrder: 2 })]
   expect(numbers(ordered(issues, 'manual'))).toEqual([2, 3, 1])
+})
+
+test('due date ordering puts the soonest first and no due date last, by priority on the same day', () => {
+  const issues = [
+    issue(1),
+    issue(2, { dueDate: '2026-12-20' }),
+    issue(3, { dueDate: '2026-12-14', priority: 'low' }),
+    issue(4, { dueDate: '2026-12-14', priority: 'urgent' }),
+    issue(5, { dueDate: '2026-11-30' }),
+  ]
+  expect(numbers(ordered(issues, 'due'))).toEqual([5, 4, 3, 2, 1])
 })
 
 test('date orderings put the most recent first', () => {
@@ -106,6 +118,20 @@ test('status and project filters', () => {
   const issues = [issue(1, { status: 'in-progress' }), issue(2, { projectId: 2 }), issue(3, { status: 'in-progress', projectId: 2 })]
   expect(numbers(visible(issues, { ...all, filters: { ...noFilters, status: ['in-progress'] } }))).toEqual([1, 3])
   expect(numbers(visible(issues, { ...all, filters: { ...noFilters, status: ['in-progress'], project: [2] } }))).toEqual([3])
+})
+
+test('"is not" hides the issues holding any of the field\'s values, and passes those holding none', () => {
+  const issues = [issue(1, { labels: ['Bug'] }), issue(2, { labels: ['Bug', 'UI'] }), issue(3, { labels: ['UI'] }), issue(4, { assigneeId: 'ada' })]
+  const not = (filters: Partial<ViewOptions['filters']>, excluded: FilterField[]) =>
+    numbers(visible(issues, { ...all, filters: { ...noFilters, ...filters }, excluded }))
+  expect(not({ labels: ['Bug'] }, ['labels'])).toEqual([3, 4])
+  expect(not({ labels: ['Bug', 'UI'] }, ['labels'])).toEqual([4])
+  expect(not({ assignee: ['unassigned'] }, ['assignee'])).toEqual([4])
+  // AND across fields still: not Bug, and is UI.
+  expect(not({ labels: ['UI'], assignee: ['unassigned'] }, ['assignee'])).toEqual([])
+  expect(not({ labels: ['Bug'], assignee: ['unassigned'] }, ['labels'])).toEqual([3])
+  // A field marked "is not" with nothing picked filters nothing.
+  expect(not({}, ['labels'])).toEqual([1, 2, 3, 4])
 })
 
 test('a value counts the issues its filter would show alongside the other fields, ignoring its own', () => {

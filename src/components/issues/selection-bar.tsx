@@ -1,20 +1,22 @@
-import { TagIcon, UserCircleIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { CalendarIcon, TagIcon, UserCircleIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
 import type { Issue } from '@/data/issues'
 import Button from '@/design-system/components/button'
 import { Menu, MenuContent, MenuTrigger } from '@/design-system/components/menu'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
+import { DueDateItems } from './due-date'
 import { AssigneeItems, LabelItems, PriorityItems, StatusItems } from './issue-menu'
 import { useLabelOptions } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
+// Below sm the names go to screen readers only, so the bar fits a phone.
 function FieldMenu({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
   return (
     <Menu>
       <MenuTrigger render={<Button variant="ghost" size="sm" />}>
         {icon}
-        {label}
+        <span className="max-sm:sr-only">{label}</span>
       </MenuTrigger>
       <MenuContent>{children}</MenuContent>
     </Menu>
@@ -41,6 +43,9 @@ export default function SelectionBar({ issues, onClear }: { issues: Issue[]; onC
           <LabelItems issues={issues} />
         </FieldMenu>
       )}
+      <FieldMenu label="Due date" icon={<CalendarIcon aria-hidden="true" />}>
+        <DueDateItems issues={issues} />
+      </FieldMenu>
       <Tooltip shortcut="Escape">
         <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="Clear selection" onClick={onClear} />}>
           <XMarkIcon aria-hidden="true" />
