@@ -4,18 +4,23 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 
 ## Routes
 
-- `GET /api/issues`: every issue with its labels, documents and relations, plus the labels and the users.
-- `POST /api/issues`: a new issue; it takes `labels`, `documents` and `parentNumber` too.
-- `PATCH /api/issues/:number`: a `labels` list replaces the issue's labels, a `documents` list of ids its linked documents (`issue_documents`). `parentNumber` makes it a sub-issue; the Worker refuses a parent that is the issue itself or below it.
+- `GET /api/issues`: every issue with its labels, documents, relations, `key` and `formerKeys`, plus the labels, the users and the projects.
+- `POST /api/issues`: a new issue; it takes `labels`, `documents`, `parentNumber` and `projectId` too. Without `projectId` it goes to the first project.
+- `PATCH /api/issues/:number`: a `labels` list replaces the issue's labels, a `documents` list of ids its linked documents (`issue_documents`). `parentNumber` makes it a sub-issue; the Worker refuses a parent that is the issue itself or below it. `projectId` moves it to another project.
+- `POST /api/projects`: a new project, a name and a key (2 to 5 letters or digits, stored uppercase); a key already taken is a 409.
 - `PUT` and `DELETE /api/issues/:number/relations/:other`: set or remove how two issues relate. A pair has one relation in `issue_relations`, stored once and read from either end by `worker/relations.ts`; both issues record the change.
 - `POST /api/labels`: a new label takes the least-used color unless one is given.
 - `GET /api/issues/:number/activity`, `POST /api/issues/:number/comments`, and `PATCH` and `DELETE /api/issues/:number/comments/:id` (your own only; deleting one deletes its replies).
 - `POST /api/issues/:number/comments/:id/reactions`: toggles your emoji on any comment (`comment_reactions`). The picker's emoji and names are in `src/components/issues/emoji.ts`.
-- `GET /api/inbox` lists your notifications; `PATCH /api/inbox` marks issues read or unread.
+- `GET /api/inbox` lists your notifications, each with its issue's key; `PATCH /api/inbox` marks issues read or unread.
+
+## Projects
+
+Every issue is in one project (`issues.project_id`, `projects`). Its key, like WEB-3, is its project's key and its number in that project (`issues.key_number`); `issues.number` stays the id every route, parent, relation, event and the Inbox use, and the app's URLs use the key (`/issues/WEB-3`, `/projects/WEB`). Triggers from `migrations/0013_projects.sql` number an issue from its project's `next_number` when it is created, and again when it moves; a move keeps the old key in `issue_former_keys`, so old links still open it. Numbers are never reused. The Worker moves an issue with `key_number = NULL` in the same UPDATE, so its old number never clashes in the new project. Labels, documents, relations and sub-issues are shared across projects. A move isn't recorded in the activity.
 
 `worker/api.test.ts` calls every route against a real local D1: Miniflare (the engine `cf dev` runs) holds the database with every migration applied, and the Worker's `fetch` runs in Node with its bindings. A new route gets a test there. An error a route doesn't handle is logged and answered as a JSON 500, like every other failure.
 
-`worker/issue-input.ts` validates every issue, label, comment and reaction body (`worker/text.ts`: limits count characters as people do, so an emoji is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list). `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations. Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that.
+`worker/issue-input.ts` validates every issue, label, project, comment and reaction body (`worker/text.ts`: limits count characters as people do, so an emoji is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list). `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations. Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that.
 
 ## Activity
 
@@ -29,7 +34,7 @@ The Inbox (`/inbox`, `G` then `N`) is `notifications`, filled by triggers on `is
 
 ## Client stores
 
-`src/data/issues.ts`: `useIssues`, `useIssue`, `useIssuesStatus`, `useLabels`, `createIssue`, `createLabel`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage, plus the order the last list showed, which the issue stepper walks.
+`src/data/issues.ts`: `useIssues`, `useIssue`, `useIssueByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage, plus the order the last list showed, which the issue stepper walks.
 
 ## Schema changes
 
@@ -37,4 +42,4 @@ A schema change is a new numbered file in `migrations/`, never an edit to an app
 
 Status, priority, relation, label color, document color and event kind lists live in the Worker (`worker/issue-input.ts`, `worker/document-input.ts`, `worker/relations.ts`, `worker/events.ts`), and the store's types are derived from them. The migrations' CHECKs repeat them: `worker/schema.test.ts` applies every migration to an empty SQLite database and fails when a CHECK refuses a value the Worker uses, or the Inbox triggers stop telling the right people. A new status also needs its label, option and icon in `src/components/issues`.
 
-SQLite can't change a CHECK, so changing one rebuilds the table. Copy `migrations/0003_in_review_status.sql` for `issues` (it keeps the label links and the number counter; carry over every column added since, like `parent_number`) or `migrations/0012_sub_issues_and_relations.sql` for `issue_events` (it keeps the ids and recreates the Inbox triggers).
+SQLite can't change a CHECK, so changing one rebuilds the table. Copy `migrations/0003_in_review_status.sql` for `issues` (it keeps the label links and the number counter; carry over every column added since, like `parent_number`, `project_id` and `key_number`, and recreate the numbering triggers and `issues_by_key` from 0013) or `migrations/0012_sub_issues_and_relations.sql` for `issue_events` (it keeps the ids and recreates the Inbox triggers).
