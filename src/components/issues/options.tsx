@@ -14,6 +14,13 @@ export const statusLabels: Record<Status, string> = {
   canceled: 'Canceled',
 }
 
+// Statuses with a colored icon wash the start of their group band (or board column) in that color; gray ones stay plain.
+export const statusTints: Partial<Record<Status, string>> = {
+  'in-review': 'from-status-review/8',
+  'in-progress': 'from-status-started/8',
+  done: 'from-status-done/8',
+}
+
 export const priorityLabels: Record<Priority, string> = {
   none: 'No priority',
   urgent: 'Urgent',

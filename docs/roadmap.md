@@ -4,7 +4,7 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 
 - [x] **Projects**: separate issue tracking per project, with keys counted per project (WEB-3). Left out of the first version: renaming, deleting or archiving projects, changing a key, per-project labels, members, icons and colors, and recording a move in the activity.
 - [ ] **Search issues in ⌘K**: type part of a title or a key and jump to the issue; the command palette only runs actions today.
-- [ ] **Board view**: issues in columns by status, dragged between them to change it.
+- [x] **Board view**: issues in columns by status, dragged between them to change it. Left out: ordering cards by hand within a column, dragging on touch screens (the long-press menu moves them), and the Blocked badge on cards.
 - [ ] **Saved views**: named filters, grouping and ordering ("My urgent bugs"), replacing the one view saved in the browser (`src/data/view.ts`).
 - [ ] **Due dates**: a date on an issue, an overdue filter, and an Inbox entry when one is due.
 - [x] **Account page**: change your own name, password and avatar in the app, not only with `pnpm add-user`. Left out: uploading a picture (it's a URL), and signing out other devices after a password change.
