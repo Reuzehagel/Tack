@@ -6,6 +6,7 @@ import { documentColors } from './document-input'
 import { eventKinds } from './events'
 import { labelColors, priorities, statuses } from './issue-input'
 import { relationRow, relationTypes } from './relations'
+import { texts } from './sweep-uploads'
 
 // The schema as D1 builds it: every migration, in order, on an empty SQLite database.
 function migrated() {
@@ -50,4 +51,33 @@ test('a due date is a day SQLite writes back the same, or NULL', () => {
   const add = db.prepare("INSERT INTO issues (title, status, priority, due_date) VALUES ('x', 'todo', 'none', ?)")
   for (const day of [null, '2026-12-31', '2028-02-29', '0001-01-01']) add.run(day)
   for (const day of ['2026-02-30', '1900-02-29', '2026-12-31T00:00', ' 2026-12-31', '2026-1-31', '']) expect(() => add.run(day)).toThrow()
+})
+
+// Text columns that never hold Markdown someone writes, so never an uploaded image: names, ids, times, keys, values.
+const holdsNoImages: Record<string, string[]> = {
+  comment_reactions: ['created_at', 'emoji', 'user_id'],
+  documents: ['author_id', 'color', 'created_at', 'icon', 'last_edited_by', 'title', 'updated_at'],
+  issue_events: ['created_at', 'edited_at', 'from_value', 'kind', 'mentions', 'to_value', 'user_id'],
+  issue_former_keys: ['key'],
+  issue_labels: ['label_name'],
+  issue_pull_requests: ['repo'],
+  issue_relations: ['kind'],
+  issues: ['assignee_id', 'completed_at', 'created_at', 'due_date', 'priority', 'status', 'title', 'updated_at'],
+  labels: ['color', 'name'],
+  notifications: ['created_at', 'read_at', 'reason', 'user_id'],
+  project_former_keys: ['key'],
+  projects: ['created_at', 'key', 'name'],
+  pull_requests: ['author', 'repo', 'state', 'title', 'updated_at', 'url'],
+  uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
+  users: ['avatar_url', 'created_at', 'email', 'id', 'name', 'password_hash'],
+}
+
+test("every text column is in the upload sweep's texts or holds no images, so a new one can't lose its images", () => {
+  const swept = [...texts.matchAll(/SELECT (\w+)(?: AS \w+)? FROM (\w+)/g)].map(([, column, table]) => `${table}.${column}`)
+  const placed = [...swept, ...Object.entries(holdsNoImages).flatMap(([table, columns]) => columns.map((column) => `${table}.${column}`))]
+  const columns = migrated()
+    .prepare("SELECT m.name AS tableName, p.name AS column FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite%' AND m.name <> 'd1_migrations' AND upper(p.type) = 'TEXT'")
+    .all() as { tableName: string; column: string }[]
+  expect(swept).toEqual(['issues.description', 'issue_events.body', 'documents.content'])
+  expect(columns.map(({ tableName, column }) => `${tableName}.${column}`).toSorted()).toEqual(placed.toSorted())
 })
