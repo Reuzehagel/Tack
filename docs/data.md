@@ -5,10 +5,11 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 ## Routes
 
 - `GET /api/issues`: every issue with its labels, documents, relations, `key` and `formerKeys`, plus the labels, the users and the projects.
-- `POST /api/issues`: a new issue; it takes `labels`, `documents`, `parentNumber` and `projectId` too. Without `projectId` it goes to the first project.
+- `POST /api/issues`: a new issue; it takes `labels`, `documents`, `parentNumber` and `projectId` too. Without `projectId` it goes to the first open (unarchived) project.
 - An issue's `dueDate` is a day written YYYY-MM-DD, with no time or time zone, or null (`issues.due_date`, migration 0015). The app reads "today" from the browser's own calendar.
 - `PATCH /api/issues/:number`: a `labels` list replaces the issue's labels, a `documents` list of ids its linked documents (`issue_documents`). `parentNumber` makes it a sub-issue; the Worker refuses a parent that is the issue itself or below it. `projectId` moves it to another project.
-- `POST /api/projects`: a new project, a name and a key (2 to 5 letters or digits, stored uppercase); a key already taken is a 409.
+- `POST /api/projects`: a new project, a name and a key (2 to 5 letters or digits, stored uppercase); a key already taken is a 409. A key is taken when another project has it or had it (`project_former_keys`), or an issue once had a key under it (`issue_former_keys`, like WEB-3 after WEB was deleted); a project may take its own old key back.
+- `DELETE /api/projects/:id`: only a project with no issues (409 otherwise, so the app offers archiving), and never the last open one: new issues need a project to go to.
 - `PUT` and `DELETE /api/issues/:number/relations/:other`: set or remove how two issues relate. A pair has one relation in `issue_relations`, stored once and read from either end by `worker/relations.ts`; both issues record the change.
 - `POST /api/labels`: a new label takes the least-used color unless one is given.
 - `GET /api/issues/:number/activity`, `POST /api/issues/:number/comments`, and `PATCH` and `DELETE /api/issues/:number/comments/:id` (your own only; deleting one deletes its replies).

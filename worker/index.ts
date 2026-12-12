@@ -213,7 +213,34 @@ const userExists = async (db: D1Database, id: string | null | undefined) =>
 const projectExists = async (db: D1Database, id: number | undefined) =>
   id === undefined || (await db.prepare('SELECT 1 FROM projects WHERE id = ?').bind(id).first()) !== null
 
-const selectProjects = 'SELECT id, name, key FROM projects'
+const selectProjects = `SELECT id, name, key, archived, (SELECT json_group_array(key) FROM project_former_keys WHERE project_id = projects.id) AS formerKeys
+  FROM projects`
+type ProjectRow = { id: number; name: string; key: string; archived: number; formerKeys: string }
+const toProject = (row: ProjectRow) => ({ ...row, archived: row.archived === 1, formerKeys: JSON.parse(row.formerKeys) as string[] })
+const getProject = async (db: D1Database, id: number) => {
+  const row = await db.prepare(`${selectProjects} WHERE id = ?`).bind(id).first<ProjectRow>()
+  return row && toProject(row)
+}
+
+// A key is taken when another project has it or had it, or an issue once had a key under it (WEB-3 lives on as a
+// former key after its project was deleted), unless that issue's key came from this project: a project can take its
+// own old key back. Its numbers are never reused, so its new keys can't name an issue that moved away.
+const keyTaken = async (db: D1Database, key: string, projectId: number | null = null) =>
+  (await db
+    .prepare(
+      `SELECT 1 FROM projects WHERE key = ?1 AND id IS NOT ?2
+       UNION ALL SELECT 1 FROM project_former_keys WHERE key = ?1 AND project_id IS NOT ?2
+       UNION ALL SELECT 1 FROM issue_former_keys WHERE substr(key, 1, length(?1) + 1) = ?1 || '-'
+         AND NOT EXISTS (SELECT 1 FROM projects WHERE key = ?1 AND id IS ?2 UNION ALL SELECT 1 FROM project_former_keys WHERE key = ?1 AND project_id IS ?2)`,
+    )
+    .bind(key, projectId)
+    .first()) !== null
+
+const keyTakenMessage = (key: string) => `The key ${key} is taken: another project has it or once had it`
+
+// Issues need a project to go to, so the last open one can't be archived or deleted.
+const lastOpenProject = async (db: D1Database, id: number) =>
+  (await db.prepare('SELECT 1 FROM projects WHERE archived = 0 AND id <> ?').bind(id).first()) === null
 
 async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
   const db = env.DB
@@ -270,7 +297,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)),
       labels: labels!.results,
       users: users!.results,
-      projects: projects!.results,
+      projects: (projects!.results as ProjectRow[]).map(toProject),
     })
   }
 
@@ -286,12 +313,12 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     if (!(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     // One batch is one transaction, so the newest issue is the one it just inserted.
     const newest = '(SELECT max(number) FROM issues)'
-    // Without a project, the first one. Its number in the project comes from migration 0013's trigger.
+    // Without a project, the first open one. Its number in the project comes from migration 0013's trigger.
     const [created] = await db.batch<{ number: number }>([
       db
         .prepare(
           `INSERT INTO issues (title, description, status, priority, assignee_id, parent_number, due_date, project_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects))) RETURNING number`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects WHERE archived = 0))) RETURNING number`,
         )
         .bind(title, description, status, priority, assigneeId, parentNumber, dueDate, projectId ?? null),
       db.prepare(`INSERT INTO issue_events (issue_number, user_id, kind) VALUES (${newest}, ?, 'created')`).bind(user.id),
@@ -590,9 +617,21 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     const parsed = parseNewProject(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
     const { name, key } = parsed.value
-    if (await db.prepare('SELECT 1 FROM projects WHERE key = ?').bind(key).first()) return error(409, `There's already a project with the key ${key}`)
-    const created = await db.prepare(`INSERT INTO projects (name, key) VALUES (?, ?) RETURNING id, name, key`).bind(name, key).first()
-    return Response.json(created, { status: 201 })
+    if (await keyTaken(db, key)) return error(409, keyTakenMessage(key))
+    const created = await db.prepare('INSERT INTO projects (name, key) VALUES (?, ?) RETURNING id').bind(name, key).first<{ id: number }>()
+    return Response.json(await getProject(db, created!.id), { status: 201 })
+  }
+
+  const projectPath = path.match(/^\/api\/projects\/(\d+)$/)
+  // Only a project with no issues can go; one with issues can be archived instead. Keys its issues had before they
+  // moved away stay in issue_former_keys, so keyTaken keeps those reserved.
+  if (projectPath && request.method === 'DELETE') {
+    const id = Number(projectPath[1])
+    if (!(await getProject(db, id))) return error(404, 'No such project')
+    if (await db.prepare('SELECT 1 FROM issues WHERE project_id = ?').bind(id).first()) return error(409, 'Only a project with no issues can be deleted; archive it instead')
+    if (await lastOpenProject(db, id)) return error(409, "The last open project can't be deleted")
+    await db.batch([db.prepare('DELETE FROM project_former_keys WHERE project_id = ?').bind(id), db.prepare('DELETE FROM projects WHERE id = ?').bind(id)])
+    return new Response(null, { status: 204 })
   }
 
   // A file as the raw request body; the answer is the URL it's served at.

@@ -13,7 +13,8 @@ export type Label = { name: string; color: LabelColor }
 // How another issue relates to this one, read from this one.
 export type { RelationType }
 export type Relation = { type: RelationType; number: number }
-export type Project = { id: number; name: string; key: string }
+// An archived project leaves the sidebar and the new-issue choices; its issues stay. formerKeys still open its page.
+export type Project = { id: number; name: string; key: string; archived: boolean; formerKeys: string[] }
 
 export type Issue = {
   number: number
@@ -192,6 +193,12 @@ export async function createProject(input: Pick<Project, 'name' | 'key'>) {
   const project = await api<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) })
   commit({ projects: [...state.projects, project] })
   return project
+}
+
+// Only a project with no issues can be deleted; the server's message says so otherwise.
+export async function deleteProject(id: number) {
+  await api(`/api/projects/${id}`, { method: 'DELETE' })
+  commit({ projects: state.projects.filter((project) => project.id !== id) })
 }
 
 // After someone's name or picture changes: the people come with the issues.
