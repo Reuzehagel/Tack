@@ -1,11 +1,15 @@
 import { type MouseEvent, type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
 
-// An item being dragged: where it started, how far the pointer has moved, where the pointer is and what it's over.
-export type PointerDrag<I, T> = { item: I; from: DOMRect; dx: number; dy: number; x: number; y: number; over: T | undefined }
+// An item being dragged: where it started, where the pointer went down, and what it's over.
+export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y: number }; over: T | undefined }
 
 // Dragging with pointer events, shared by the board's cards and the list's rows. `find` names the drop target under the
 // pointer (alt: whether Alt is held), and is asked again when Alt is pressed or let go mid-drag. Spread
-// `handlers(item, onDrop)` on the item: `onDrop` gets what the release was over.
+// `handlers(item, onDrop)` on the item: `onDrop` gets what the release was over. Give `follow` as the ref of anything
+// that moves with the pointer, placed where the drag started: it's moved by its `translate`.
+//
+// React state changes only when the drop target does. The pointer's position goes straight to the followers once a
+// frame, since a render per pointer move redraws every row and makes the drag lag.
 //
 // The listeners sit on window, so a fast move or a release outside the item still counts. A press that moves under 4px
 // stays a click, and the click that follows a drop is swallowed. A press on a button inside the item stays the
@@ -14,23 +18,49 @@ export type PointerDrag<I, T> = { item: I; from: DOMRect; dx: number; dy: number
 export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean) => T | undefined, onMove?: (x: number, y: number) => void) {
   const [drag, setDrag] = useState<PointerDrag<I, T> | null>(null)
   const justDragged = useRef(false)
+  const followers = useRef(new Set<HTMLElement>())
+  const offset = useRef('0px 0px')
+
+  const follow = (element: HTMLElement | null) => {
+    if (!element) return
+    element.style.translate = offset.current
+    followers.current.add(element)
+    return () => {
+      followers.current.delete(element)
+    }
+  }
 
   const handlers = (item: I, onDrop: (over: T) => void) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
       justDragged.current = false
       if (event.pointerType === 'touch' || event.button !== 0) return
       if (event.target instanceof Element && event.target.closest('button')) return
-      const { clientX: startX, clientY: startY } = event
+      const start = { x: event.clientX, y: event.clientY }
       const from = event.currentTarget.getBoundingClientRect()
-      let current: PointerDrag<I, T> | null = null
-      const update = (x: number, y: number, alt: boolean) => {
-        current = { item, from, dx: x - startX, dy: y - startY, x, y, over: find(document.elementFromPoint(x, y), alt) }
-        setDrag(current)
+      let dragging = false
+      let shown: string | undefined
+      let frame = 0
+      let latest = { x: start.x, y: start.y, alt: false }
+
+      const paint = () => {
+        frame = 0
+        offset.current = `${latest.x - start.x}px ${latest.y - start.y}px`
+        followers.current.forEach((element) => (element.style.translate = offset.current))
+        const over = find(document.elementFromPoint(latest.x, latest.y), latest.alt)
+        const key = JSON.stringify(over ?? null)
+        if (key === shown) return
+        shown = key
+        setDrag({ item, from, start, over })
+      }
+      const schedule = (x: number, y: number, alt: boolean) => {
+        latest = { x, y, alt }
+        frame ||= requestAnimationFrame(paint)
       }
       const move = (moved: PointerEvent) => {
-        if (!current && Math.hypot(moved.clientX - startX, moved.clientY - startY) < 4) return
+        if (!dragging && Math.hypot(moved.clientX - start.x, moved.clientY - start.y) < 4) return
+        dragging = true
         onMove?.(moved.clientX, moved.clientY)
-        update(moved.clientX, moved.clientY, moved.altKey)
+        schedule(moved.clientX, moved.clientY, moved.altKey)
       }
       const stop = () => {
         window.removeEventListener('pointermove', move)
@@ -38,25 +68,27 @@ export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean)
         window.removeEventListener('pointercancel', end)
         window.removeEventListener('keydown', key, true)
         window.removeEventListener('keyup', key, true)
-        if (!current) return
+        cancelAnimationFrame(frame)
+        offset.current = '0px 0px'
+        if (!dragging) return
         justDragged.current = true
         setDrag(null)
       }
       const end = (ended: PointerEvent) => {
-        const dropped = current && ended.type === 'pointerup'
+        const dropped = dragging && ended.type === 'pointerup'
         stop()
         const over = dropped ? find(document.elementFromPoint(ended.clientX, ended.clientY), ended.altKey) : undefined
         if (over !== undefined) onDrop(over)
       }
       const key = (pressed: KeyboardEvent) => {
-        if (!current) return
+        if (!dragging) return
         if (pressed.key === 'Escape') {
           pressed.stopPropagation()
           stop()
         } else if (pressed.key === 'Alt') {
           // Alone, Alt would move focus to the browser's menu.
           pressed.preventDefault()
-          update(current.x, current.y, pressed.type === 'keydown')
+          schedule(latest.x, latest.y, pressed.type === 'keydown')
         }
       }
       window.addEventListener('pointermove', move)
@@ -72,5 +104,5 @@ export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean)
     },
   })
 
-  return { drag, handlers }
+  return { drag, handlers, follow }
 }

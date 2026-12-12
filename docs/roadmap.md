@@ -16,3 +16,9 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 ## Dropped
 
 - **Saved views**: named filters, grouping and ordering. Dropped while Tack has one user: the filters and layout already stay saved in the browser.
+
+## Fragile spots
+
+Working today, but the first place to look when something nearby breaks.
+
+- **The filter menu's search box** (`src/components/issues/view-controls.tsx`): ui-sdk says a menu shouldn't hold a text field, so the menu catches keys before ui-sdk sees them and sends letters typed on an item into the search. A ui-sdk update that changes menu key handling can break typing or arrow keys there. The `design-system` skill describes the approach.

@@ -40,7 +40,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       issues={selected ? selection : [issue]}
       selected={selected}
       {...drag}
-      className="group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-[background-color,opacity] duration-100 ease-out select-none has-[[data-open]]:bg-hover hover:bg-hover data-dragging:opacity-40 data-open:bg-hover data-selected:bg-selected data-drop:bg-accent-subtle data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-ring"
+      className="group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-[background-color,opacity] duration-100 ease-out select-none has-[[data-open]]:bg-hover hover:bg-hover data-dragging:opacity-40 data-open:bg-hover data-selected:bg-selected data-drop:bg-accent-subtle data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-ring before:pointer-events-none before:absolute before:inset-x-1 before:hidden before:h-0.5 before:rounded-full before:bg-accent data-[drop-line=after]:before:-bottom-0.5 data-[drop-line=after]:before:block data-[drop-line=before]:before:-top-0.5 data-[drop-line=before]:before:block"
     >
       {/* Shows on hover or focus, and on every row once one is selected. */}
       <span

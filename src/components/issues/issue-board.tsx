@@ -71,7 +71,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
     else if (x > box.right - 48) scroller.scrollLeft += 16
   }
 
-  const { drag, handlers } = usePointerDrag<Issue, Status>(
+  const { drag, handlers, follow } = usePointerDrag<Issue, Status>(
     (under) => under?.closest<HTMLElement>('[data-column]')?.dataset.column as Status | undefined,
     scrollNearEdge,
   )
@@ -156,7 +156,8 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
         createPortal(
           <div
             aria-hidden="true"
-            style={{ left: drag.from.left + drag.dx, top: drag.from.top + drag.dy, width: drag.from.width }}
+            ref={follow}
+            style={{ left: drag.from.left, top: drag.from.top, width: drag.from.width }}
             className={cn(cardLook, 'pointer-events-none fixed z-50 shadow-lg motion-safe:rotate-2')}
           >
             <CardBody issue={drag.item} properties={view.properties} title={<span className="line-clamp-3 text-pretty text-fg">{drag.item.title}</span>} />

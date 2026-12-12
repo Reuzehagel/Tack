@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { type Issue, updateIssue, useIssues, withSubIssues } from '@/data/issues'
 import type { Ordering } from '@/data/view'
+import { ordered } from './list-view'
 import { usePointerDrag } from './use-pointer-drag'
 
 // A group of the list as a drop target: a row dropped on it takes `patch`.
@@ -9,7 +10,7 @@ export type DropGroup = { id: string; label: string; issues: Issue[]; patch: Par
 type Dragged = { issue: Issue; moving: Issue[] }
 type Over = { group?: string; row?: number; alt: boolean }
 // What a drop does: its words for the hint, the change and where it lands.
-type Plan = { says?: string; altHint?: boolean; group?: string; parent?: number; apply?: () => void }
+type Plan = { says?: string; altHint?: boolean; group?: string; parent?: number; line?: { row: number; side: 'before' | 'after' }; apply?: () => void }
 
 export type RowDrag = ReturnType<ReturnType<typeof useListDrag>['row']>
 
@@ -21,7 +22,7 @@ const orderedBy: Record<Ordering, string> = { priority: 'priority', updated: 'la
 // menu holds every change a drop makes: Status, Priority, Assignee and Parent issue.
 export function useListDrag(groups: DropGroup[], ordering: Ordering) {
   const all = useIssues()
-  const { drag, handlers } = usePointerDrag<Dragged, Over>((under, alt) => {
+  const { drag, handlers, follow } = usePointerDrag<Dragged, Over>((under, alt) => {
     const group = under?.closest<HTMLElement>('[data-group]')?.dataset.group
     const row = under?.closest<HTMLElement>('[data-issue]')?.dataset.issue
     return group || row ? { group, row: row === undefined ? undefined : Number(row), alt } : undefined
@@ -45,10 +46,16 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     const target = groups.find((group) => group.id === over.group)
     const own = groups.find((group) => group.issues.some((one) => one.number === issue.number))
     if (target && target.id !== own?.id) {
+      // Where the row lands once it takes the group's value: the list's own ordering decides, not the pointer.
+      const landed = ordered([...target.issues, { ...issue, ...target.patch } as Issue], ordering)
+      const at = landed.findIndex((one) => one.number === issue.number)
+      const next = landed[at + 1]
+      const previous = landed[at - 1]
       return {
         says: moving.length > 1 ? `Move ${moving.length} issues to ${target.label}` : `Move to ${target.label}`,
         altHint: !!parent,
         group: target.id,
+        line: next ? { row: next.number, side: 'before' } : previous ? { row: previous.number, side: 'after' } : undefined,
         apply: () => moving.forEach((one) => updateIssue(one.number, target.patch)),
       }
     }
@@ -62,6 +69,8 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
       ...handlers({ issue, moving }, (over) => plan({ issue, moving }, over).apply?.()),
       'data-dragging': drag?.item.moving.some((one) => one.number === issue.number) || undefined,
       'data-drop': current?.parent === issue.number || undefined,
+      // A line in the gap above or below this row: where a drop now would put the dragged row.
+      'data-drop-line': current?.line?.row === issue.number ? current.line.side : undefined,
     }),
     // Whether a drop now would land in this group.
     over: (group: string) => current?.group === group || undefined,
@@ -71,7 +80,8 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
       createPortal(
         <div
           aria-hidden="true"
-          style={{ left: drag.x + 12, top: drag.y + 16 }}
+          ref={follow}
+          style={{ left: drag.start.x + 12, top: drag.start.y + 16 }}
           className="pointer-events-none fixed z-50 flex max-w-72 flex-col gap-0.5 rounded-md bg-raised px-2.5 py-1.5 text-sm shadow-lg"
         >
           <span className="font-medium text-fg">{current.says}</span>
