@@ -7,7 +7,7 @@ import IssueLabel from './issue-label'
 import BlockingChips from './blocking-chips'
 import IssueMenu from './issue-menu'
 import Combobox from '@/design-system/components/combobox'
-import { type Issue, type Priority, type Status, updateIssue, usePeople } from '@/data/issues'
+import { type Issue, type Priority, type Status, updateIssue, usePeople, useProjects } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
 import { priorityOptions, statusOptions } from './options'
 
@@ -27,6 +27,7 @@ type IssueRowProps = {
 
 export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
+  const project = useProjects().find((one) => one.id === issue.projectId)
   const show = (property: DisplayProperty) => properties.includes(property)
 
   // The pickers can't sit inside the link, so the link stretches over the whole row through its ::after
@@ -93,9 +94,15 @@ export default function IssueRow({ issue, properties, selected, selection, selec
           ))}
         </span>
       )}
+      {show('project') && <span className="hidden w-20 shrink-0 truncate text-sm text-fg-muted md:block">{project?.name}</span>}
       {show('due') && <DueDate issue={issue} row />}
       {show('assignee') && (
         <span className="flex w-5 justify-center">{assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" />}</span>
+      )}
+      {show('created') && (
+        <time dateTime={issue.createdAt} className="w-12 shrink-0 text-right text-sm text-fg-muted">
+          {shortDate.format(new Date(issue.createdAt))}
+        </time>
       )}
       {show('updated') && (
         <time dateTime={issue.updatedAt} className="w-12 shrink-0 text-right text-sm text-fg-muted">

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Issue } from '@/data/issues'
-import { ordered, visible } from './list-view'
+import { countBy, nest, ordered, visible } from './list-view'
 
 const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   number,
@@ -22,13 +22,14 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   ...patch,
 })
 
-const noFilters = { priority: [], assignee: [], labels: [], due: [] }
+const noFilters = { status: [], priority: [], assignee: [], labels: [], project: [], due: [] }
+const all = { filters: noFilters, completed: 'all' as const, showSubIssues: true }
 const numbers = (issues: Issue[]) => issues.map((i) => i.number)
 
 test('hiding completed issues drops done and canceled', () => {
   const issues = [issue(1), issue(2, { status: 'done' }), issue(3, { status: 'canceled' })]
-  expect(numbers(visible(issues, { filters: noFilters, showCompleted: false }))).toEqual([1])
-  expect(numbers(visible(issues, { filters: noFilters, showCompleted: true }))).toEqual([1, 2, 3])
+  expect(numbers(visible(issues, { ...all, completed: 'none' }))).toEqual([1])
+  expect(numbers(visible(issues, all))).toEqual([1, 2, 3])
 })
 
 test('filters are OR within a field and AND across fields', () => {
@@ -38,13 +39,13 @@ test('filters are OR within a field and AND across fields', () => {
     issue(3, { priority: 'high', labels: ['Feature'] }),
   ]
   const filters = { ...noFilters, priority: ['high' as const, 'urgent' as const], labels: ['Feature'] }
-  expect(numbers(visible(issues, { filters, showCompleted: true }))).toEqual([2, 3])
+  expect(numbers(visible(issues, { ...all, filters }))).toEqual([2, 3])
 })
 
 test('the unassigned filter matches issues without an assignee', () => {
   const issues = [issue(1, { assigneeId: 'ada' }), issue(2)]
   const filters = { ...noFilters, assignee: ['unassigned'] }
-  expect(numbers(visible(issues, { filters, showCompleted: true }))).toEqual([2])
+  expect(numbers(visible(issues, { ...all, filters }))).toEqual([2])
 })
 
 test('priority ordering puts urgent first and no priority last, newest first within a priority', () => {
@@ -67,8 +68,56 @@ test('the due filters: overdue is open and due before today, today is due today 
     issue(5, { dueDate: '2026-12-13' }),
     issue(6),
   ]
-  const due = (filter: ('overdue' | 'today')[]) => numbers(visible(issues, { filters: { ...noFilters, due: filter }, showCompleted: true }, '2026-12-12'))
+  const due = (filter: ('overdue' | 'today')[]) => numbers(visible(issues, { ...all, filters: { ...noFilters, due: filter } }, '2026-12-12'))
   expect(due(['overdue'])).toEqual([1])
   expect(due(['today'])).toEqual([3, 4])
   expect(due(['overdue', 'today'])).toEqual([1, 3, 4])
+})
+
+test('completed issues: all, the ones updated in the past week, or none', () => {
+  const now = Date.parse('2026-12-12T12:00:00.000Z')
+  const issues = [
+    issue(1, { status: 'done', updatedAt: '2026-12-10T00:00:00.000Z' }),
+    issue(2, { status: 'canceled', updatedAt: '2026-12-01T00:00:00.000Z' }),
+    issue(3, { updatedAt: '2026-11-01T00:00:00.000Z' }),
+  ]
+  const shown = (completed: 'all' | 'week' | 'none') => numbers(visible(issues, { ...all, completed }, '2026-12-12', now))
+  expect(shown('all')).toEqual([1, 2, 3])
+  expect(shown('week')).toEqual([1, 3])
+  expect(shown('none')).toEqual([3])
+})
+
+test('hiding sub-issues drops every issue with a parent', () => {
+  const issues = [issue(1), issue(2, { parentNumber: 1 })]
+  expect(numbers(visible(issues, { ...all, showSubIssues: false }))).toEqual([1])
+})
+
+test('status and project filters', () => {
+  const issues = [issue(1, { status: 'in-progress' }), issue(2, { projectId: 2 }), issue(3, { status: 'in-progress', projectId: 2 })]
+  expect(numbers(visible(issues, { ...all, filters: { ...noFilters, status: ['in-progress'] } }))).toEqual([1, 3])
+  expect(numbers(visible(issues, { ...all, filters: { ...noFilters, status: ['in-progress'], project: [2] } }))).toEqual([3])
+})
+
+test('a value counts the issues its filter would show alongside the other fields, ignoring its own', () => {
+  const issues = [
+    issue(1, { priority: 'high', labels: ['Bug', 'UI'] }),
+    issue(2, { priority: 'high', labels: ['Bug'] }),
+    issue(3, { priority: 'low', labels: ['UI'] }),
+  ]
+  const view = { ...all, filters: { ...noFilters, priority: ['high' as const], labels: ['UI'] } }
+  expect(countBy(issues, view, 'labels', (one) => one.labels)).toEqual(new Map([['Bug', 2], ['UI', 1]]))
+  expect(countBy(issues, view, 'priority', (one) => [one.priority])).toEqual(new Map([['high', 1], ['low', 1]]))
+})
+
+test('subgroups take ids under their group and add to its defaults', () => {
+  const by = (field: 'status' | 'priority') => (issues: Issue[]) =>
+    [...new Set(issues.map((one) => one[field]))].map((value) => ({ id: `${field}:${value}`, issues: issues.filter((one) => one[field] === value), defaults: { [field]: value } }))
+  const nested = nest(by('status')([issue(1, { priority: 'high' }), issue(2, { status: 'done' }), issue(3, { priority: 'low' })]), by('priority'))
+  expect(nested.map((group) => group.subgroups.map((sub) => [sub.id, numbers(sub.issues), sub.defaults]))).toEqual([
+    [
+      ['status:todo/priority:high', [1], { status: 'todo', priority: 'high' }],
+      ['status:todo/priority:low', [3], { status: 'todo', priority: 'low' }],
+    ],
+    [['status:done/priority:none', [2], { status: 'done', priority: 'none' }]],
+  ])
 })

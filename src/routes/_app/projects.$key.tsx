@@ -32,7 +32,7 @@ function ProjectIssues() {
   return (
     <>
       <PageHeader title={project.name}>
-        <ViewControls />
+        <ViewControls issues={issues} />
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueList issues={issues} emptyText={`No issues in ${project.name} yet. Press C to create one.`} />

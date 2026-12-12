@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
-import { type Issue, type Status, isCompleted, updateIssue, usePeople } from '@/data/issues'
+import { type Issue, type Status, isCompleted, updateIssue, usePeople, useProjects } from '@/data/issues'
 import { type DisplayProperty, useView } from '@/data/view'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
@@ -21,12 +21,14 @@ const cardLook = 'relative flex flex-col gap-1.5 rounded-lg bg-raised p-2.5 text
 // What a card shows, shared by the card and the copy that follows the pointer while it's dragged.
 function CardBody({ issue, properties, title }: { issue: Issue; properties: DisplayProperty[]; title: ReactNode }) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
+  const project = useProjects().find((one) => one.id === issue.projectId)
   const show = (property: DisplayProperty) => properties.includes(property)
   return (
     <>
       <div className="flex h-5 items-center gap-2">
         {show('priority') && <PriorityIcon priority={issue.priority} />}
         {show('id') && <span className="text-sm text-fg-muted tabular-nums">{issue.key}</span>}
+        {show('project') && <span className="min-w-0 truncate text-sm text-fg-muted">{project?.name}</span>}
         {show('due') && <DueDate issue={issue} />}
         {show('assignee') && assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" className="ml-auto" />}
       </div>
@@ -62,7 +64,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
   const [drag, setDrag] = useState<Drag | null>(null)
   // Set when a drag ends, so the click that follows the pointer's release doesn't open the issue.
   const justDragged = useRef(false)
-  const columns = statusOptions.filter((option) => view.showCompleted || !isCompleted({ status: option.value }))
+  const columns = statusOptions.filter((option) => view.completed !== 'none' || !isCompleted({ status: option.value }))
 
   // shortcut: scrolls only while the pointer moves; a timer would keep it going while the pointer rests at the edge.
   const scrollNearEdge = (x: number) => {
