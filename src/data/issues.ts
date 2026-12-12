@@ -112,7 +112,6 @@ export const useLabels = () => useStore().labels
 // Everyone with an account, for assignees. Comes with the issues.
 export const usePeople = () => useStore().people
 export const useProjects = () => useStore().projects
-export const useIssue = (number: number) => useIssues().find((issue) => issue.number === number)
 // The issue a key names, now or before it moved to another project.
 export const useIssueByKey = (key: string) => useIssues().find((issue) => issue.key === key || issue.formerKeys.includes(key))
 
