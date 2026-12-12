@@ -178,6 +178,7 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Not an array inside `cn()`, it joins it with commas; pass each class string as its own argument. Not `to-transparent` next to a stop like `to-60%`, tailwind-merge drops one of them; a gradient already ends transparent.
 - Not a hard-coded `⌘` or `Ctrl` in a key hint, use `useShortcutHint('mod+k')` and render its `text` in `Kbd`, so Windows shows Ctrl. MenuItem's and Tooltip's `shortcut` props already do this.
 - Not a `title` attribute for hover details (a full date, "Edited …"), use Tooltip with the element as its trigger: `<TooltipTrigger render={<time dateTime={iso} />}>`. It stays out of the Tab order and reaches screen readers through `aria-describedby`.
+- Not a Tooltip for a preview with structure (a title, then status, project and priority), use HoverCard with the thing it previews as its link trigger: Tooltip is one line of plain text on an inverted background. See the Blocked badge in `issue-row.tsx`.
 - Not a `DialogTrigger` inside a menu item, keep a `confirming` state that the item's `onSelect` sets, and render `<Dialog open={confirming} onOpenChange={setConfirming}>` beside the Menu. The menu closes first, and the dialog outlives it.
 - Not a shortcut bound while it does nothing, pass `undefined` as `useShortcut`'s keys until it applies: Escape clears a selection only while rows are selected, so it never steals Escape from anything else.
 - Exceptions: the preview page in `src/routes/design-system.tsx` may show any variant.

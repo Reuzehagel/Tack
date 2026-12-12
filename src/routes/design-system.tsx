@@ -47,6 +47,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from '@/design-system/components/menu'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/design-system/components/hover-card'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
 import { SegmentedControl, SegmentedControlItem } from '@/design-system/components/segmented-control'
 import Select from '@/design-system/components/select'
@@ -240,7 +241,7 @@ function DesignSystem() {
           </Card>
         </Tile>
 
-        <Tile title="Menu, Popover and Tooltip" wide>
+        <Tile title="Menu, Popover, HoverCard and Tooltip" wide>
           <Menu>
             <MenuTrigger render={<Button />}>Actions</MenuTrigger>
             <MenuContent>
@@ -286,6 +287,14 @@ function DesignSystem() {
               <PopoverDescription>Created by Ada Lovelace two days ago.</PopoverDescription>
             </PopoverContent>
           </Popover>
+
+          <HoverCard>
+            <HoverCardTrigger render={<Button />}>Blocked</HoverCardTrigger>
+            <HoverCardContent className="flex flex-col gap-1">
+              <span className="text-sm text-fg-muted">Blocked by TCK-3</span>
+              <span className="font-medium">D1 schema and migrations for issues</span>
+            </HoverCardContent>
+          </HoverCard>
 
           <Tooltip shortcut="c">
             <TooltipTrigger render={<Button variant="ghost" aria-label="Create issue" />}>

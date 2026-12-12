@@ -6,10 +6,15 @@ import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
 import Combobox from '@/design-system/components/combobox'
 import Badge from '@/design-system/components/badge'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
-import { type Issue, type Priority, type Status, isCompleted, updateIssue, useIssues, usePeople } from '@/data/issues'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/design-system/components/hover-card'
+import Separator from '@/design-system/components/separator'
+import { FolderIcon } from '@heroicons/react/16/solid'
+import { Fragment } from 'react'
+import PriorityIcon from './priority-icon'
+import StatusIcon from './status-icon'
+import { type Issue, type Priority, type Status, isCompleted, updateIssue, useIssues, usePeople, useProjects } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
-import { priorityOptions, statusOptions } from './options'
+import { priorityLabels, priorityOptions, statusLabels, statusOptions } from './options'
 
 const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 
@@ -91,18 +96,22 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         {issue.title}
       </Link>
       {blockers.length > 0 && (
-        <Tooltip>
-          {/* Above the row's stretched link, so the pointer reaches it. */}
-          <TooltipTrigger render={<Badge tone="danger" className="relative z-10" />}>Blocked</TooltipTrigger>
-          <TooltipContent className="max-w-80 flex-col items-start gap-0.5">
-            <span className="font-normal text-fg-inverted-muted">Blocked by</span>
-            {blockers.map((blocker) => (
-              <span key={blocker.number} className="max-w-full truncate">
-                <span className="tabular-nums">{blocker.key}</span> {blocker.title}
-              </span>
+        <HoverCard>
+          {/* A link to the first blocker, above the row's stretched link so the pointer and Tab reach it. */}
+          <HoverCardTrigger
+            render={<Link to="/issues/$key" params={{ key: blockers[0]!.key }} className="relative z-10 rounded-md" />}
+          >
+            <Badge tone="danger">Blocked</Badge>
+          </HoverCardTrigger>
+          <HoverCardContent className="flex flex-col gap-3">
+            {blockers.map((blocker, index) => (
+              <Fragment key={blocker.number}>
+                {index > 0 && <Separator />}
+                <BlockerSummary issue={blocker} />
+              </Fragment>
             ))}
-          </TooltipContent>
-        </Tooltip>
+          </HoverCardContent>
+        </HoverCard>
       )}
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
@@ -120,5 +129,36 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         </time>
       )}
     </IssueMenu>
+  )
+}
+
+// One blocking issue in the Blocked badge's hover card: its key, title, status, project and priority.
+function BlockerSummary({ issue }: { issue: Issue }) {
+  const project = useProjects().find((one) => one.id === issue.projectId)
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm text-fg-muted">
+        Blocked by <span className="tabular-nums">{issue.key}</span>
+      </span>
+      <span className="font-medium text-pretty">{issue.title}</span>
+      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
+        <span className="flex items-center gap-1.5">
+          <StatusIcon status={issue.status} />
+          {statusLabels[issue.status]}
+        </span>
+        {project && (
+          <span className="flex items-center gap-1.5">
+            <FolderIcon aria-hidden="true" className="size-4" />
+            {project.name}
+          </span>
+        )}
+        {issue.priority !== 'none' && (
+          <span className="flex items-center gap-1.5">
+            <PriorityIcon priority={issue.priority} />
+            {priorityLabels[issue.priority]}
+          </span>
+        )}
+      </span>
+    </div>
   )
 }

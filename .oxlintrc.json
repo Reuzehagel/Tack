@@ -30,7 +30,8 @@
           "Menu": [["MenuTrigger", "MenuContextTrigger"], "MenuContent"],
           "Dialog": ["DialogContent", "DialogTitle"],
           "Tooltip": ["TooltipTrigger", "TooltipContent"],
-          "Popover": ["PopoverTrigger", "PopoverContent"]
+          "Popover": ["PopoverTrigger", "PopoverContent"],
+          "HoverCard": ["HoverCardTrigger", "HoverCardContent"]
         }
       }
     ]
