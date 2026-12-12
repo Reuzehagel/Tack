@@ -10,6 +10,7 @@ import {
   QueueListIcon,
   SunIcon,
   SwatchIcon,
+  UserIcon,
   UserCircleIcon,
 } from '@heroicons/react/16/solid'
 import { Link, type LinkProps, useNavigate } from '@tanstack/react-router'
@@ -64,6 +65,7 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
     if (action === 'design-system') navigate({ to: '/design-system' })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
+    if (action === 'account') navigate({ to: '/account' })
     if (action === 'sign-out') signOut()
   }
 
@@ -126,7 +128,10 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
           },
           {
             label: 'Account',
-            items: [{ value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon /> }],
+            items: [
+              { value: 'account', label: 'Go to account', icon: <UserIcon /> },
+              { value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon /> },
+            ],
           },
         ]}
       />
@@ -140,6 +145,7 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
 
       <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
         <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
+        <NavItem to="/account" icon={<UserIcon aria-hidden="true" />} label="Account" />
         <Button variant="ghost" onClick={signOut} className="w-full justify-start">
           <ArrowRightStartOnRectangleIcon aria-hidden="true" />
           <span>Sign out</span>

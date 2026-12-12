@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
 import { Route as AppDocumentsIndexRouteImport } from './routes/_app/documents.index'
@@ -38,6 +39,11 @@ const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
@@ -74,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
+  '/account': typeof AppAccountRoute
   '/inbox': typeof AppInboxRoute
   '/my-issues': typeof AppMyIssuesRoute
   '/documents/$id': typeof AppDocumentsIdRoute
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
+  '/account': typeof AppAccountRoute
   '/inbox': typeof AppInboxRoute
   '/my-issues': typeof AppMyIssuesRoute
   '/documents/$id': typeof AppDocumentsIdRoute
@@ -98,6 +106,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
+  '/_app/account': typeof AppAccountRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/my-issues': typeof AppMyIssuesRoute
   '/_app/documents/$id': typeof AppDocumentsIdRoute
@@ -111,6 +120,7 @@ export interface FileRouteTypes {
     | '/'
     | '/design-system'
     | '/login'
+    | '/account'
     | '/inbox'
     | '/my-issues'
     | '/documents/$id'
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
     | '/'
     | '/design-system'
     | '/login'
+    | '/account'
     | '/inbox'
     | '/my-issues'
     | '/documents/$id'
@@ -134,6 +145,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/design-system'
     | '/login'
+    | '/_app/account'
     | '/_app/inbox'
     | '/_app/my-issues'
     | '/_app/documents/$id'
@@ -178,6 +190,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/inbox': {
       id: '/_app/inbox'
@@ -225,6 +244,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAccountRoute: typeof AppAccountRoute
   AppInboxRoute: typeof AppInboxRoute
   AppMyIssuesRoute: typeof AppMyIssuesRoute
   AppDocumentsIdRoute: typeof AppDocumentsIdRoute
@@ -234,6 +254,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccountRoute: AppAccountRoute,
   AppInboxRoute: AppInboxRoute,
   AppMyIssuesRoute: AppMyIssuesRoute,
   AppDocumentsIdRoute: AppDocumentsIdRoute,

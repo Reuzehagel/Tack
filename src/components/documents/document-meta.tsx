@@ -22,14 +22,14 @@ function useNow() {
 export default function DocumentMeta({ document }: { document: Document }) {
   const now = useNow()
   const people = usePeople()
-  const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? 'Someone'
-  const owner = nameOf(document.authorId)
-  const editor = nameOf(document.lastEditedBy ?? document.authorId)
+  const personOf = (id: string) => people.find((person) => person.id === id) ?? { name: 'Someone', avatarUrl: null }
+  const owner = personOf(document.authorId)
+  const editor = personOf(document.lastEditedBy ?? document.authorId)
 
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2" />}>
-        <Avatar name={editor} size="sm" />
+        <Avatar name={editor.name} src={editor.avatarUrl} size="sm" />
         <span>
           Updated <time dateTime={document.updatedAt}>{timeAgo(document.updatedAt, now)}</time>
         </span>
@@ -39,13 +39,13 @@ export default function DocumentMeta({ document }: { document: Document }) {
         <dl className="grid grid-cols-[auto_auto_auto] items-center gap-x-4 gap-y-2.5 text-base">
           <dt className="text-fg-muted">Owned by</dt>
           <dd className="col-span-2 flex items-center gap-2">
-            <Avatar name={owner} size="sm" />
-            {owner}
+            <Avatar name={owner.name} src={owner.avatarUrl} size="sm" />
+            {owner.name}
           </dd>
           <dt className="text-fg-muted">Last edit by</dt>
           <dd className="flex items-center gap-2">
-            <Avatar name={editor} size="sm" />
-            {editor}
+            <Avatar name={editor.name} src={editor.avatarUrl} size="sm" />
+            {editor.name}
           </dd>
           <dd className="text-fg-muted tabular-nums">
             <time dateTime={document.updatedAt}>{fullDate.format(new Date(document.updatedAt))}</time>

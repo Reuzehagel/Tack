@@ -1,0 +1,13 @@
+import { api } from './api'
+import { reloadIssues } from './issues'
+import { type SignedInUser, setMe } from './session'
+
+// Saves your own name or picture. getMe() has it at once; the people list (assignees, avatars) reloads with the issues.
+export async function updateAccount(patch: Partial<Pick<SignedInUser, 'name' | 'avatarUrl'>>) {
+  setMe(await api<SignedInUser>('/api/account', { method: 'PATCH', body: JSON.stringify(patch) }))
+  await reloadIssues()
+}
+
+// Rejects with the server's message, such as a wrong current password.
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  api<null>('/api/account/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) })

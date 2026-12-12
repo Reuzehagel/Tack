@@ -7,7 +7,7 @@ import { api } from './api'
 // The Worker's lists are the source; worker/schema.test.ts checks them against the database's CHECKs.
 export type Status = (typeof statuses)[number]
 export type Priority = (typeof priorities)[number]
-export type Person = { id: string; name: string }
+export type Person = { id: string; name: string; avatarUrl: string | null }
 export type LabelColor = (typeof labelColors)[number]
 export type Label = { name: string; color: LabelColor }
 // How another issue relates to this one, read from this one.
@@ -173,3 +173,6 @@ export async function createLabel(name: string) {
   commit({ labels: [...state.labels, label].sort((a, b) => a.name.localeCompare(b.name)) })
   return label
 }
+
+// After someone's name or picture changes: the people come with the issues.
+export { load as reloadIssues }

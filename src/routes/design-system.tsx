@@ -210,6 +210,7 @@ function DesignSystem() {
         <Tile title="Avatar, Kbd and Separator">
           <Avatar name="Ada Lovelace" />
           <Avatar name="Grace Hopper" size="sm" />
+          <Avatar name="Alan Turing" size="lg" />
           <Separator orientation="vertical" className="h-5" />
           <span className="flex items-center gap-1 text-fg-muted">
             <Kbd>G</Kbd>

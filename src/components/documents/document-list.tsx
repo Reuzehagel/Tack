@@ -23,7 +23,7 @@ export default function DocumentList({ documents }: { documents: Document[] }) {
             >
               <DocumentIcon document={document} className="size-4" />
               <span className="min-w-0 flex-1 truncate">{document.title}</span>
-              {author && <Avatar name={author.name} size="sm" />}
+              {author && <Avatar name={author.name} src={author.avatarUrl} size="sm" />}
               <time dateTime={document.updatedAt} className="w-12 shrink-0 text-right text-sm text-fg-muted">
                 {shortDate.format(new Date(document.updatedAt))}
               </time>

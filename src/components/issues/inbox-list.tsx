@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
 import { issueKey, usePeople } from '@/data/issues'
 import { cn } from '@/design-system/cn'
-import Avatar from '@/design-system/components/avatar'
+import PersonAvatar from './person-avatar'
 import Button from '@/design-system/components/button'
 import { markdownText } from '@/design-system/markdown'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
@@ -29,7 +29,7 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
   return (
     <li className="group/row relative flex items-center gap-3 rounded-md px-2 py-2 transition-colors duration-100 ease-out hover:bg-hover">
       <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', unread && 'bg-accent')} />
-      <Avatar name={name(event.userId)} size="sm" />
+      <PersonAvatar id={event.userId} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Link
           to="/issues/$number"
