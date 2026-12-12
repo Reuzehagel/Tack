@@ -20,6 +20,7 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   documents: [],
   createdAt: `2026-12-0${number}T00:00:00.000Z`,
   updatedAt: `2026-12-0${number}T00:00:00.000Z`,
+  completedAt: null,
   ...patch,
 })
 
@@ -80,16 +81,19 @@ test('the due filters: overdue is open and due before today, today is due today 
   expect(due(['overdue', 'today'])).toEqual([1, 3, 4])
 })
 
-test('completed issues: all, the ones updated in the past week, or none', () => {
+test('completed issues: all, the ones finished in the past week, or none', () => {
   const now = Date.parse('2026-12-12T12:00:00.000Z')
   const issues = [
-    issue(1, { status: 'done', updatedAt: '2026-12-10T00:00:00.000Z' }),
-    issue(2, { status: 'canceled', updatedAt: '2026-12-01T00:00:00.000Z' }),
+    // Finished last month and edited yesterday: still not in the past week.
+    issue(1, { status: 'done', completedAt: '2026-11-10T00:00:00.000Z', updatedAt: '2026-12-11T00:00:00.000Z' }),
+    issue(2, { status: 'canceled', completedAt: '2026-12-10T00:00:00.000Z' }),
     issue(3, { updatedAt: '2026-11-01T00:00:00.000Z' }),
+    // Just moved to done, its save not back yet.
+    issue(4, { status: 'done' }),
   ]
   const shown = (completed: 'all' | 'week' | 'none') => numbers(visible(issues, { ...all, completed }, '2026-12-12', now))
-  expect(shown('all')).toEqual([1, 2, 3])
-  expect(shown('week')).toEqual([1, 3])
+  expect(shown('all')).toEqual([1, 2, 3, 4])
+  expect(shown('week')).toEqual([2, 3, 4])
   expect(shown('none')).toEqual([3])
 })
 

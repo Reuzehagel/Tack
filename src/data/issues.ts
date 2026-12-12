@@ -41,6 +41,8 @@ export type Issue = {
   sortOrder: number
   createdAt: string
   updatedAt: string
+  // When it was moved to done or canceled (issues.completed_at), null while open.
+  completedAt: string | null
 }
 
 export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId' | 'parentNumber' | 'projectId' | 'dueDate'>

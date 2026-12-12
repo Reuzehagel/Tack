@@ -44,6 +44,7 @@ type IssueRow = {
   key: string
   createdAt: string
   updatedAt: string
+  completedAt: string | null
   labels: string
   documents: string
   formerKeys: string
@@ -54,7 +55,7 @@ const keyOf = (issues: string) => `(SELECT key FROM projects WHERE id = ${issues
 
 const selectIssues = `
   SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
-    project_id AS projectId, sort_order AS sortOrder, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt,
+    project_id AS projectId, sort_order AS sortOrder, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt,
     (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
     (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents,
     (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys

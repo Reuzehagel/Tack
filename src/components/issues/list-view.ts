@@ -22,8 +22,10 @@ export function visible(issues: Issue[], view: Shown, day = today(), now = Date.
   const { status, priority, assignee, labels, project, due } = view.filters
   return issues.filter(
     (issue) =>
-      // shortcut: an issue's last update stands in for when it was finished; store completedAt if edits after finishing matter.
-      (!isCompleted(issue) || view.completed === 'all' || (view.completed === 'week' && now - Date.parse(issue.updatedAt) <= WEEK)) &&
+      // completedAt is null for a moment after a move to done, until the save returns it: that's just now.
+      (!isCompleted(issue) ||
+        view.completed === 'all' ||
+        (view.completed === 'week' && (issue.completedAt === null || now - Date.parse(issue.completedAt) <= WEEK))) &&
       (view.showSubIssues || issue.parentNumber === null) &&
       (status.length === 0 || status.includes(issue.status)) &&
       (priority.length === 0 || priority.includes(issue.priority)) &&

@@ -20,6 +20,7 @@ const issue = (key: string, title: string, patch: Partial<Issue> = {}): Issue =>
   documents: [],
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
+  completedAt: null,
   ...patch,
 })
 
