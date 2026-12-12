@@ -140,11 +140,62 @@ describe('signing in', () => {
   })
 
   test('GET /api/session is the signed-in user, and nobody once they are deleted', async () => {
-    expect((await call('GET', '/api/session')).body).toEqual({ id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace' })
+    expect((await call('GET', '/api/session')).body).toEqual({ id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace', avatarUrl: null })
     expect((await call('GET', '/api/session', undefined, { as: null })).status).toBe(401)
     expect((await call('GET', '/api/session', undefined, { cookie: `${SESSION_COOKIE}=ada.9999999999.forged` })).status).toBe(401)
     await rows("DELETE FROM users WHERE id = 'grace'")
     expect((await call('GET', '/api/session', undefined, { as: 'grace' })).status).toBe(401)
+  })
+})
+
+describe('your account', () => {
+  test('PATCH /api/account changes your own name and picture, and everyone sees them', async () => {
+    const saved = await call('PATCH', '/api/account', { name: '  Ada King ', avatarUrl: 'https://example.com/ada.png' })
+    expect(saved).toMatchObject({ status: 200, body: { id: 'ada', email: 'ada@tack.test', name: 'Ada King', avatarUrl: 'https://example.com/ada.png' } })
+    expect((await call('GET', '/api/session')).body).toMatchObject({ name: 'Ada King', avatarUrl: 'https://example.com/ada.png' })
+    expect((await call('GET', '/api/issues', undefined, { as: 'ada' })).body.users).toContainEqual({ id: 'ada', name: 'Ada King', avatarUrl: 'https://example.com/ada.png' })
+
+    // A field left out keeps its value; null takes the picture away.
+    expect((await call('PATCH', '/api/account', { avatarUrl: null })).body).toMatchObject({ name: 'Ada King', avatarUrl: null })
+    expect(await rows("SELECT name FROM users WHERE id = 'grace'")).toEqual([{ name: 'Grace Hopper' }])
+  })
+
+  test.each([
+    [{}],
+    [{ name: '   ' }],
+    [{ name: '​' }],
+    [{ name: 'a'.repeat(81) }],
+    [{ name: 42 }],
+    [{ avatarUrl: 'http://example.com/a.png' }],
+    [{ avatarUrl: 'javascript:alert(1)' }],
+    [{ avatarUrl: 'not a url' }],
+    [{ avatarUrl: `https://example.com/${'a'.repeat(2000)}` }],
+    [[]],
+  ])('PATCH /api/account refuses %j', async (body) => {
+    expect(await call('PATCH', '/api/account', body)).toMatchObject({ status: 400, body: { error: expect.any(String) } })
+    expect((await call('GET', '/api/session')).body).toMatchObject({ name: 'Ada Lovelace', avatarUrl: null })
+  })
+
+  test('POST /api/account/password needs the current password, and five tries a minute', async () => {
+    const change = (currentPassword: string, newPassword = 'a brand new passphrase') =>
+      call('POST', '/api/account/password', { currentPassword, newPassword })
+    expect(await change('wrong')).toMatchObject({ status: 403, body: { error: 'Your current password is wrong.' } })
+    expect((await change(PASSWORD, 'too short')).status).toBe(400)
+    expect((await change(PASSWORD)).status).toBe(204)
+
+    const login = (password: string) => call('POST', '/api/login', { email: 'ada@tack.test', password }, { as: null, ip: 'password-1' })
+    expect((await login(PASSWORD)).status).toBe(401)
+    expect((await login('a brand new passphrase')).status).toBe(200)
+
+    expect((await change('wrong')).status).toBe(403)
+    expect((await change('wrong')).status).toBe(403)
+    expect((await change('wrong')).status).toBe(429)
+  })
+
+  test("POST /api/account/password can't give a password to an account that has none", async () => {
+    const answer = await call('POST', '/api/account/password', { currentPassword: '', newPassword: 'a brand new passphrase' }, { as: 'grace' })
+    expect(answer.status).toBe(403)
+    expect(await rows("SELECT password_hash FROM users WHERE id = 'grace'")).toEqual([{ password_hash: null }])
   })
 })
 
@@ -173,9 +224,9 @@ describe('issues', () => {
     ])
     expect(body.labels).toEqual([{ name: 'Bug', color: 'red' }])
     expect(body.users).toEqual([
-      { id: 'ada', name: 'Ada Lovelace' },
-      { id: 'alan', name: 'Alan Turing' },
-      { id: 'grace', name: 'Grace Hopper' },
+      { id: 'ada', name: 'Ada Lovelace', avatarUrl: null },
+      { id: 'alan', name: 'Alan Turing', avatarUrl: null },
+      { id: 'grace', name: 'Grace Hopper', avatarUrl: null },
     ])
   })
 

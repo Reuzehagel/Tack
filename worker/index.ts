@@ -3,10 +3,12 @@ import {
   checkPassword,
   clearedSessionCookie,
   createSession,
+  hashPassword,
   readCookie,
   sessionCookie,
   verifySession,
 } from './auth'
+import { parseAccountPatch, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
 import { mentionedIds, parseInboxUpdate } from './inbox'
@@ -100,7 +102,8 @@ async function getIssue(db: D1Database, number: number) {
   return row && toIssue(row, relations!.results as RelationRow[])
 }
 
-type User = { id: string; email: string; name: string }
+type User = { id: string; email: string; name: string; avatarUrl: string | null }
+const userColumns = 'id, email, name, avatar_url AS avatarUrl'
 
 // Answers sign-in and sign-out, or returns the signed-in user for every other route (a Response when there is none).
 async function authenticate(request: Request, env: Env, path: string): Promise<Response | User> {
@@ -112,7 +115,7 @@ async function authenticate(request: Request, env: Env, path: string): Promise<R
     const { email, password } = body ?? {}
     if (typeof email !== 'string' || typeof password !== 'string') return error(400, 'email and password are required')
     const user = await db
-      .prepare('SELECT id, email, name, password_hash AS passwordHash FROM users WHERE email = ?')
+      .prepare(`SELECT ${userColumns}, password_hash AS passwordHash FROM users WHERE email = ?`)
       .bind(email.trim())
       .first<User & { passwordHash: string | null }>()
     if (!(await checkPassword(password, user?.passwordHash ?? null)) || !user) return error(401, 'Wrong email or password')
@@ -125,7 +128,7 @@ async function authenticate(request: Request, env: Env, path: string): Promise<R
   }
   const userId = await verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET)
   // Looked up on every request, so deleting a user signs them out at once.
-  const user = userId && (await db.prepare('SELECT id, email, name FROM users WHERE id = ?').bind(userId).first<User>())
+  const user = userId && (await db.prepare(`SELECT ${userColumns} FROM users WHERE id = ?`).bind(userId).first<User>())
   return user || (await devUser(request, env)) || error(401, 'Sign in first')
 }
 
@@ -136,7 +139,7 @@ async function devUser(request: Request, env: Env) {
   const host = new URL(request.url).hostname
   const local = host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]'
   if (!email || !local) return null
-  return env.DB.prepare('SELECT id, email, name FROM users WHERE email = ?').bind(email).first<User>()
+  return env.DB.prepare(`SELECT ${userColumns} FROM users WHERE email = ?`).bind(email).first<User>()
 }
 
 async function labelsExist(db: D1Database, names: string[]) {
@@ -192,11 +195,41 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
 
   if (path === '/api/session') return Response.json(user)
 
+  if (path === '/api/account' && request.method === 'PATCH') {
+    const parsed = parseAccountPatch(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const { name = user.name, avatarUrl = user.avatarUrl } = parsed.value
+    const updated = await db
+      .prepare(`UPDATE users SET name = ?, avatar_url = ? WHERE id = ? RETURNING ${userColumns}`)
+      .bind(name, avatarUrl, user.id)
+      .first<User>()
+    return Response.json(updated)
+  }
+
+  if (path === '/api/account/password' && request.method === 'POST') {
+    // Sign-in's limit, keyed by account: a stolen session can't guess the password faster than the login page can.
+    if (!(await env.LOGIN_LIMIT.limit({ key: `password:${user.id}` })).success) {
+      return error(429, 'Too many attempts. Wait a minute and try again.')
+    }
+    const parsed = parsePasswordChange(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const stored = await db
+      .prepare('SELECT password_hash AS passwordHash FROM users WHERE id = ?')
+      .bind(user.id)
+      .first<{ passwordHash: string | null }>()
+    // 403, not 401: the app treats any 401 as signed out.
+    if (!(await checkPassword(parsed.value.currentPassword, stored?.passwordHash ?? null))) {
+      return error(403, 'Your current password is wrong.')
+    }
+    await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(parsed.value.newPassword), user.id).run()
+    return new Response(null, { status: 204 })
+  }
+
   if (path === '/api/issues' && request.method === 'GET') {
     const [issues, labels, users, relations] = await db.batch<unknown>([
       db.prepare(`${selectIssues} ORDER BY number`),
       db.prepare('SELECT name, color FROM labels ORDER BY name'),
-      db.prepare('SELECT id, name FROM users ORDER BY name'),
+      db.prepare('SELECT id, name, avatar_url AS avatarUrl FROM users ORDER BY name'),
       db.prepare(selectRelations),
     ])
     const rows = relations!.results as RelationRow[]
