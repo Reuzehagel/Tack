@@ -57,7 +57,8 @@ export function load(json: string | null): ViewOptions {
   }
 }
 
-let view = load(localStorage.getItem(KEY))
+// No localStorage outside a browser, as in the node tests that import the issue store (it follows label renames here).
+let view = load(typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY))
 const listeners = new Set<() => void>()
 
 const subscribe = (listener: () => void) => {

@@ -12,6 +12,7 @@ import {
   QueueListIcon,
   SunIcon,
   SwatchIcon,
+  TagIcon,
   UserIcon,
   UserCircleIcon,
 } from '@heroicons/react/16/solid'
@@ -78,6 +79,7 @@ export default function AppSidebar({
       )
     }
     if (action === 'design-system') navigate({ to: '/design-system' })
+    if (action === 'labels') navigate({ to: '/labels' })
     if (action === 'create-project') setNewProject(true)
     if (action.startsWith('project:')) navigate({ to: '/projects/$key', params: { key: action.slice('project:'.length) } })
     if (action.startsWith('issue:')) navigate({ to: '/issues/$key', params: { key: action.slice('issue:'.length) } })
@@ -127,6 +129,7 @@ export default function AppSidebar({
               { value: 'issues', label: 'Go to all issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
               { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
               { value: 'documents', label: 'Go to documents', icon: <DocumentTextIcon />, keys: ['G', 'O'] },
+              { value: 'labels', label: 'Go to labels', icon: <TagIcon /> },
               { value: 'design-system', label: 'Go to design system', icon: <SwatchIcon />, keys: ['G', 'D'] },
             ],
           },
@@ -196,6 +199,7 @@ export default function AppSidebar({
       <NewProjectDialog open={newProject} onOpenChange={setNewProject} />
 
       <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
+        <NavItem to="/labels" icon={<TagIcon aria-hidden="true" />} label="Labels" />
         <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
         <NavItem to="/account" icon={<UserIcon aria-hidden="true" />} label="Account" />
         <Button variant="ghost" onClick={signOut} className="w-full justify-start">

@@ -21,6 +21,7 @@ import {
   parseIssuePatch,
   parseNewComment,
   parseNewIssue,
+  parseLabelPatch,
   parseNewLabel,
   parseNewProject,
   parseReaction,
@@ -595,6 +596,39 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       )?.color
     const created = await db.prepare('INSERT INTO labels (name, color) VALUES (?, ?) RETURNING name, color').bind(name, color).first()
     return Response.json(created, { status: 201 })
+  }
+
+  const labelPath = path.match(/^\/api\/labels\/([^/]+)$/)
+  if (labelPath && (request.method === 'PATCH' || request.method === 'DELETE')) {
+    let name = ''
+    try {
+      name = decodeURIComponent(labelPath[1]!)
+    } catch {}
+    const label = await db.prepare('SELECT name, color FROM labels WHERE name = ?').bind(name).first<{ name: string; color: string }>()
+    if (!label) return error(404, 'Label not found')
+    if (request.method === 'DELETE') {
+      // D1 enforces foreign keys, so issue_labels' ON DELETE CASCADE takes the label off its issues.
+      await db.prepare('DELETE FROM labels WHERE name = ?').bind(name).run()
+      return new Response(null, { status: 204 })
+    }
+    const parsed = parseLabelPatch(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const { name: to = name, color = label.color } = parsed.value
+    if (to !== name && (await db.prepare('SELECT 1 FROM labels WHERE name = ? COLLATE NOCASE AND name <> ?').bind(to, name).first())) {
+      return error(409, `There's already a label called ${to}`)
+    }
+    // labels.name is the key issue_labels points at, with no ON UPDATE, so a rename adds the new label, moves the links
+    // and drops the old one, in one batch. The activity's past label events keep the old name.
+    await db.batch(
+      to === name
+        ? [db.prepare('UPDATE labels SET color = ? WHERE name = ?').bind(color, name)]
+        : [
+            db.prepare('INSERT INTO labels (name, color) VALUES (?, ?)').bind(to, color),
+            db.prepare('UPDATE issue_labels SET label_name = ? WHERE label_name = ?').bind(to, name),
+            db.prepare('DELETE FROM labels WHERE name = ?').bind(name),
+          ],
+    )
+    return Response.json({ name: to, color })
   }
 
   if (path === '/api/projects' && request.method === 'POST') {

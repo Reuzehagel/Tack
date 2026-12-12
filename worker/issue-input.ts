@@ -38,6 +38,22 @@ export function parseNewLabel(body: unknown): Parsed<{ name: string; color?: (ty
   return { ok: true, value: { name: name.trim(), color } }
 }
 
+// A change to a label: a new name by the new label's rule, a color, or both. Only the fields present come back.
+export function parseLabelPatch(body: unknown): Parsed<{ name?: string; color?: (typeof labelColors)[number] }> {
+  if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
+  const value: { name?: string; color?: (typeof labelColors)[number] } = {}
+  if ('name' in body) {
+    if (!isLabelName(body.name)) return { ok: false, error: 'name must be 1 to 40 characters' }
+    value.name = body.name.trim()
+  }
+  if ('color' in body) {
+    if (!isOneOf(labelColors, body.color)) return { ok: false, error: `color must be one of ${labelColors.join(', ')}` }
+    value.color = body.color
+  }
+  if (!('name' in body) && !('color' in body)) return { ok: false, error: 'Nothing to update' }
+  return { ok: true, value }
+}
+
 // A comment on an issue: text with something to see, stored trimmed.
 export function parseComment(body: unknown): Parsed<string> {
   const text = typeof body === 'object' && body !== null && 'body' in body && typeof body.body === 'string' ? body.body.trim() : ''

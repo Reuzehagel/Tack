@@ -380,6 +380,41 @@ describe('issues', () => {
     expect(await call('POST', '/api/labels', { name: 'Docs', color: 'red' })).toMatchObject({ status: 201, body: { color: 'red' } })
     expect((await call('POST', '/api/labels', { name: 'bug' })).status).toBe(409)
   })
+
+  test('PATCH /api/labels/:name renames a label on its issues too, and changes its color', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('UI', 'orange'), ('A/B', 'gray')")
+    await newIssue({ labels: ['Bug', 'UI'] })
+    await newIssue({ labels: ['Bug'] })
+    expect(await call('PATCH', '/api/labels/Bug', { name: ' Defect ' })).toMatchObject({ status: 200, body: { name: 'Defect', color: 'red' } })
+    expect(await rows('SELECT issue_number, label_name FROM issue_labels ORDER BY issue_number, label_name')).toEqual([
+      { issue_number: 1, label_name: 'Defect' },
+      { issue_number: 1, label_name: 'UI' },
+      { issue_number: 2, label_name: 'Defect' },
+    ])
+    expect(await call('PATCH', '/api/labels/Defect', { color: 'blue' })).toMatchObject({ status: 200, body: { name: 'Defect', color: 'blue' } })
+    // A case-only rename is the same label; a name another label has, in any case, is taken.
+    expect(await call('PATCH', '/api/labels/Defect', { name: 'DEFECT', color: 'green' })).toMatchObject({ status: 200, body: { name: 'DEFECT', color: 'green' } })
+    expect((await call('PATCH', '/api/labels/DEFECT', { name: 'ui' })).status).toBe(409)
+    expect(await call('PATCH', `/api/labels/${encodeURIComponent('A/B')}`, { name: 'AB' })).toMatchObject({ status: 200, body: { name: 'AB' } })
+    expect((await call('GET', '/api/issues')).body.labels).toEqual([
+      { name: 'AB', color: 'gray' },
+      { name: 'DEFECT', color: 'green' },
+      { name: 'UI', color: 'orange' },
+    ])
+    expect((await call('PATCH', '/api/labels/Nope', { color: 'red' })).status).toBe(404)
+    expect((await call('PATCH', '/api/labels/%E0', { color: 'red' })).status).toBe(404)
+    expect((await call('PATCH', '/api/labels/UI', { color: 'pink' })).status).toBe(400)
+    expect((await call('PATCH', '/api/labels/UI', {})).status).toBe(400)
+  })
+
+  test('DELETE /api/labels/:name deletes a label and takes it off its issues', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('UI', 'orange')")
+    await newIssue({ labels: ['Bug', 'UI'] })
+    expect((await call('DELETE', '/api/labels/Bug')).status).toBe(204)
+    expect(await rows('SELECT label_name FROM issue_labels')).toEqual([{ label_name: 'UI' }])
+    expect((await call('GET', '/api/issues')).body.labels).toEqual([{ name: 'UI', color: 'orange' }])
+    expect((await call('DELETE', '/api/labels/Bug')).status).toBe(404)
+  })
 })
 
 describe('comments', () => {
