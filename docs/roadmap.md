@@ -22,7 +22,7 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 
 Unfinished work found along the way, written here when it comes up and struck off when it lands.
 
-- **First deploy**: set the `GITHUB_WEBHOOK_SECRET` secret, `pnpm run deploy` (it migrates first), `pnpm add-user --remote`, then add the webhook on GitHub (setup in `docs/data.md`). The Cloudflare database is migrated through 0022 and empty.
+- **First deploy**: Tack has never been deployed. Set the `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` secrets, `pnpm run deploy` (it checks and migrates first), `pnpm add-user --remote`, then add the webhook on GitHub (setup in `docs/data.md`). The Cloudflare database is migrated through 0022 and empty. Once the URL exists, end `deploy` with a `curl -fsS <url>/api/health` so a broken deploy shows at once.
 
 ## Fragile spots
 

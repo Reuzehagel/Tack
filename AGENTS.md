@@ -8,7 +8,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - `pnpm check`: typecheck, lint (warnings fail it) and tests (Vitest, `src/**/*.test.ts(x)` and `worker/**/*.test.ts`). `pnpm oracles`: the oracle gap check. The pre-commit hook runs both (the oracles only when a `--source` file, an oracle test or the script changed) and refuses changes to committed migrations, and a Claude hook lints every file you edit.
 - `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after. `pnpm dev` then signs you in as Ada with no login page (`DEV_AUTO_SIGN_IN` in `cloudflare.config.ts`, development mode and localhost only); set it to `''` to test signing in.
 - `pnpm add-user [--remote]`: prompts for email, name and password and adds the account to the local (or Cloudflare) database. The same email again sets a new name and password.
-- `pnpm build` / `pnpm run deploy` (migrates Cloudflare's database, then deploys; bare `pnpm deploy` is pnpm's own workspace command)
+- `pnpm build` / `pnpm run deploy` (runs `pnpm check`, migrates Cloudflare's database, then deploys; bare `pnpm deploy` is pnpm's own workspace command)
 - `docs/roadmap.md`: what's built, dropped and still to do; add a Follow-ups line for unfinished work you leave.
 
 ## App
