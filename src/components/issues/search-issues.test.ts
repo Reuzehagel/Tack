@@ -39,6 +39,11 @@ test('a bare number finds that number in every project, and a key prefix its lon
   expect(keys(searchIssues(issues, 'web1'))).toEqual(['WEB-12'])
 })
 
+test("a project's key alone lists its issues, open ones first", () => {
+  expect(keys(searchIssues(issues, 'web'))).toEqual(['WEB-12', 'WEB-3'])
+  expect(keys(searchIssues(issues, 'API'))).toEqual(['API-3', 'API-1'])
+})
+
 test('title matches list open issues before done and canceled ones', () => {
   expect(keys(searchIssues(issues, 'LOGIN'))).toEqual(['WEB-12', 'API-3', 'WEB-3'])
 })

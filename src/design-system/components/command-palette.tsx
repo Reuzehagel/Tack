@@ -10,6 +10,7 @@ import {
   CommandList,
 } from '@ui-sdk/react/command'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
+import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { type ReactElement, type ReactNode, useState } from 'react'
 import Kbd from './kbd'
 
@@ -45,6 +46,11 @@ export default function CommandPalette({
 }: CommandPaletteProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  // Bound here, not on the trigger: a trigger's shortcut sleeps while it's hidden, as the sidebar is below md.
+  useShortcut(shortcut, () => {
+    setQuery('')
+    setOpen(true)
+  })
 
   return (
     <Dialog
@@ -54,8 +60,11 @@ export default function CommandPalette({
         if (next) setQuery('')
       }}
     >
-      <DialogTrigger shortcut={shortcut} render={trigger} />
-      <DialogContent className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99">
+      <DialogTrigger render={trigger} />
+      {/* In the body, not beside the trigger: the sidebar holding it is hidden below md. */}
+      <DialogContent
+        container={document.body}
+        className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <Command
           query={query}
@@ -103,7 +112,7 @@ export default function CommandPalette({
               </CommandGroup>
             ))}
           </CommandList>
-          <div className="flex h-10 items-center gap-4 border-t border-edge bg-panel px-4 text-sm text-fg-muted">
+          <div className="flex h-10 items-center gap-4 border-t border-edge bg-panel px-4 text-sm text-fg-muted pointer-coarse:hidden">
             <span className="flex items-center gap-1.5">
               <Kbd>↑</Kbd>
               <Kbd>↓</Kbd>

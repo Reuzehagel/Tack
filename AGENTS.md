@@ -62,7 +62,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 - Badge: a short label for status, priority or a tag. `tone` neutral, accent, danger, warning, success. Not clickable: use Button for that. `@/design-system/components/badge`
 - Avatar: a person's picture (`src`, a URL or null), or their initials when there's none or it fails to load. `size` sm, md, lg (the account page). `@/design-system/components/avatar`
 - Markdown: Markdown shown read-only, styled like RichTextEditor's content, built as React elements so nothing runs as HTML; a newline is a line break. `highlight` sets texts off in the accent color, like the people a comment mentions. Images show only when uploaded to Tack (`trustedImage`); another site's image is a link to it, as in RichTextEditor. Use RichTextEditor to edit formatted text. `@/design-system/components/markdown`
-- Kbd: one key of a keyboard shortcut. Take the keys from `useShortcutHint`, never a hard-coded ⌘, so Windows shows Ctrl. `@/design-system/components/kbd`
+- Kbd: one key of a keyboard shortcut, hidden on touch screens (`pointer-coarse`). Take the keys from `useShortcutHint`, never a hard-coded ⌘, so Windows shows Ctrl. `@/design-system/components/kbd`
 
 ### Foundations
 

@@ -5,12 +5,13 @@ export const searchLimit = 8
 
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-// How well an issue matches: 0 its key (WEB-3, web3), 1 its number (3) or the start of its key (web1 for WEB-12),
-// 2 its title holding the text. Undefined when it doesn't match.
+// How well an issue matches: 0 its key (WEB-3, web3), 1 its number (3), the start of its key (web1 for WEB-12) or its
+// project's key alone (web), 2 its title holding the text. Undefined when it doesn't match.
 function rank(issue: Issue, query: string): number | undefined {
   const typed = squash(query)
   const keys = [issue.key, ...issue.formerKeys].map(squash)
   if (typed && keys.includes(typed)) return 0
+  if (typed && squash(issue.key.split('-')[0]!) === typed) return 1
   if (/\d/.test(typed) && (issue.key.split('-')[1] === typed || keys.some((key) => key.startsWith(typed)))) return 1
   if (issue.title.toLowerCase().includes(query.trim().toLowerCase())) return 2
   return undefined
