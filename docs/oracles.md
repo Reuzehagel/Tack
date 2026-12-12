@@ -77,6 +77,6 @@ optimization project.
 - Lint: not available here (typescript-eslint, which the oracle lint needs, does not support TypeScript 7 yet).
 - Typecheck each oracle file after you edit it (Vitest strips types without
   checking them).
-- Oracle files: `worker/*.oracle.test.ts`, and `src/components/documents/document-icon.oracle.test.tsx` for the icon a document shows, and `src/data/issues.oracle.test.ts` for the issue store's update queue and reload. Gap check: `pnpm oracles`, two runs (the Worker on `tsconfig.worker.json`, the icon and the store on `tsconfig.app.json`; the sources are listed in `package.json`).
+- Oracle files: `worker/*.oracle.test.ts` for the Worker's request-body parsers (issues, comments, the Inbox, documents, relations and the account), and `src/components/documents/document-icon.oracle.test.tsx` for the icon a document shows, and `src/data/issues.oracle.test.ts` for the issue store's update queue and reload. Gap check: `pnpm oracles`, two runs (the Worker on `tsconfig.worker.json`, the icon and the store on `tsconfig.app.json`; the sources are listed in `package.json`).
 
 <!-- END @tanstack/oracles -->
