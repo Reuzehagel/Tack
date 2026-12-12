@@ -1,10 +1,10 @@
 /*
 This oracle owns the Worker's promise about issue, label and project request
 bodies: every body that `POST /api/issues`, `PATCH /api/issues/:number`,
-`POST /api/labels` or `POST /api/projects` receives is either turned into what
-the database stores, or refused with a message naming the field. It owns
-`parseNewIssue`, `parseIssuePatch`, `parseNewLabel` and `parseNewProject` in
-`worker/issue-input.ts`.
+`POST /api/labels`, `PATCH /api/labels/:name` or `POST /api/projects` receives is
+either turned into what the database stores, or refused with a message naming
+the field. It owns `parseNewIssue`, `parseIssuePatch`, `parseNewLabel`,
+`parseLabelPatch` and `parseNewProject` in `worker/issue-input.ts`.
 
 ```ts
 parseNewIssue({ title: '  Fix it  ', status: 'todo', priority: 'high' })
@@ -20,6 +20,7 @@ parseIssuePatch({ title: '😀'.repeat(200) }) // → ok: an emoji is one charac
 parseIssuePatch({ title: '\u200B' }) // → refused: nothing to see
 parseNewLabel({ name: ' Docs ' }) // → ok, { name: 'Docs', color: undefined }: the Worker picks the color
 parseNewLabel({ name: 'Docs', color: null }) // → refused: color must be one of red, orange, green, blue, purple, gray
+parseLabelPatch({ color: 'blue' }) // → ok, { color: 'blue' }: the name stays; a patch holds only what it changes
 parseIssuePatch({ projectId: 2 }) // → ok, { projectId: 2 }: move it to project 2
 parseNewProject({ name: ' Website ', key: ' web ' }) // → ok, { name: 'Website', key: 'WEB' }
 parseNewProject({ name: 'Website', key: 'W' }) // → refused: a key is 2 to 5 letters or digits
@@ -60,6 +61,13 @@ issue. Nick decided two more questions on 2026-12-11: a label name is trimmed
 with JavaScript's trim, so an invisible character at an end stays, and a null
 color is refused, not read as absent.
 
+For every JSON body, `parseLabelPatch` accepts exactly a plain object holding a
+name, a color or both, each following the new label's rule; it returns only the
+fields present, the name trimmed and the color as sent. Decision by Nick (GitHub
+Reuzehagel), 2026-12-12: a null name or color is refused, not read as absent, and
+a body with only unknown fields is refused with Nothing to update. A patch that
+filled in an absent color would recolor every renamed label.
+
 The model reads the history's fields, never the parsed object, and predicts the
 set of allowed outcomes. The driver builds the request text the way a client
 would, parses it with `JSON.parse` as `request.json()` does (text that is not
@@ -90,7 +98,7 @@ keys are not generated.
 */
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, violation, type Observation, type Verdict } from '@tanstack/oracles'
-import { parseIssuePatch, parseNewIssue, parseNewLabel, parseNewProject } from './issue-input'
+import { parseIssuePatch, parseLabelPatch, parseNewIssue, parseNewLabel, parseNewProject } from './issue-input'
 
 type Json = string | number | boolean | null | Array<string | number>
 // undefined: the key is absent from the body
@@ -791,6 +799,77 @@ oracleProperty({
   calibrations: [
     { name: 'patch trims the end again', law: ROUND_TRIP_LAW, history: { constructed: 'invisible character at the end' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { labels: ['Docs'] } })) },
     { name: 'patch refuses the name', law: ROUND_TRIP_LAW, history: { constructed: 'forty emoji' }, corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.labels })) },
+  ],
+})
+
+// Label changes. The same bodies as a new label: here the name is optional too, and a body must change something.
+const LABEL_PATCH_LAW = 'label patch body'
+function labelPatchModel(history: LabelHistory): Expected {
+  if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }] }
+  const { name, color } = history
+  const nameOk = name === undefined || (typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40)
+  const colorOk = color === undefined || (typeof color === 'string' && LABEL_COLORS.includes(color))
+  if (!nameOk || !colorOk) {
+    return { allowed: [...(nameOk ? [] : [{ ok: false as const, error: LABEL_ERR.name }]), ...(colorOk ? [] : [{ ok: false as const, error: LABEL_ERR.color }])] }
+  }
+  if (name === undefined && color === undefined) return { allowed: [{ ok: false, error: ERR.nothing }] }
+  // Only the fields the body holds: a patch that names no color leaves the color alone.
+  return { allowed: [{ ok: true, value: { ...(name === undefined ? {} : { name: (name as string).trim() }), ...(color === undefined ? {} : { color }) } }] }
+}
+
+oracleProperty({
+  id: 'issue-input/label-patch',
+  owns: ['worker/issue-input.ts#parseLabelPatch'],
+  law: {
+    statement:
+      'For every JSON body, parseLabelPatch accepts exactly a plain object whose name, when present, is a string with something to see and at most 40 code points once trimmed, whose color, when present, is one of red, orange, green, blue, purple, gray, and which holds at least one of the two; it returns only the fields present, the name trimmed and the color as sent, ignores other fields, refuses the rest with Body must be a JSON object, Nothing to update or the message of one invalid field, and never throws.',
+    authority:
+      "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a label patch takes the new label's name rule and colors; a null name or color is refused, not read as absent; a body with only unknown fields is Nothing to update. The labels.color CHECK in migrations/0001_issues.sql; worker/issue-input.ts error messages; docs/data.md ('PATCH /api/labels/:name renames it or changes its color')",
+    limits: 'Which invalid field a refusal names is open. Whether the label exists, and whether another label already has the new name (COLLATE NOCASE), are checked by the Worker. Lone surrogates count as visible and as one character.',
+  },
+  histories: {
+    arbitrary: labelArbitrary,
+    runs: 300,
+    fixedSeeds: [20261212],
+    states: ['accepted', 'trimmed', 'name-only', 'color-only', 'nothing', 'field-invalid', 'not-an-object'],
+    constructed: [
+      { name: 'padded name only', enters: ['accepted', 'trimmed', 'name-only'], build: () => label(' Docs ') },
+      { name: 'forty emoji', enters: ['accepted', 'name-only'], build: () => label('😀'.repeat(40)) },
+      { name: 'color only', enters: ['accepted', 'color-only'], build: () => label(undefined, 'blue') },
+      { name: 'name and color', enters: ['accepted', 'trimmed'], build: () => label(` ${'x'.repeat(40)} `, 'gray') },
+      { name: 'an unknown field only', enters: ['nothing'], build: (): LabelHistory => ({ kind: 'object', name: undefined, color: undefined, extra: 'id' }) },
+      { name: 'a null name', enters: ['field-invalid'], build: () => label(null, 'red') },
+      { name: 'a null color', enters: ['field-invalid'], build: () => label(undefined, null) },
+      { name: 'forty-one emoji', enters: ['field-invalid'], build: () => label('😀'.repeat(41)) },
+      { name: 'an invisible name and a capitalized color', enters: ['field-invalid'], build: () => label(' ​ ', 'Red') },
+      { name: 'not JSON', enters: ['not-an-object'], build: (): LabelHistory => ({ kind: 'other', value: undefined }) },
+    ],
+  },
+  model: labelPatchModel,
+  reached: (history: LabelHistory, _trace, expected: Expected) => {
+    if (history.kind === 'other') return ['not-an-object']
+    const outcome = expected.allowed[0]!
+    if (!outcome.ok) return ['error' in outcome && outcome.error === ERR.nothing ? 'nothing' : 'field-invalid']
+    const states = ['accepted']
+    if (typeof history.name === 'string' && history.name !== history.name.trim()) states.push('trimmed')
+    if (history.color === undefined) states.push('name-only')
+    if (history.name === undefined) states.push('color-only')
+    return states
+  },
+  driver: (history: LabelHistory, observe) => {
+    const text = labelText(history)
+    try {
+      observe('result', parseLabelPatch(text === undefined ? undefined : JSON.parse(text)))
+    } catch (error) {
+      observe('result', { threw: String(error) })
+    }
+  },
+  check: check(LABEL_PATCH_LAW),
+  calibrations: [
+    { name: 'name stored untrimmed', law: LABEL_PATCH_LAW, history: { constructed: 'padded name only' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Docs ' } })) },
+    { name: 'absent color filled in', law: LABEL_PATCH_LAW, history: { constructed: 'padded name only' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Docs', color: 'gray' } })) },
+    { name: 'empty patch accepted', law: LABEL_PATCH_LAW, history: { constructed: 'an unknown field only' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })) },
+    { name: 'null name read as absent', law: LABEL_PATCH_LAW, history: { constructed: 'a null name' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { color: 'red' } })) },
   ],
 })
 
