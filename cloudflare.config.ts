@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from 'cf/config'
+import { bindings, defineConfig, triggers } from 'cf/config'
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 
 export default defineConfig(({ mode }) => ({
@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => ({
     compatibilityDate: '2026-12-01',
     // Workers Logs: console output and each request, queryable in the dashboard.
     observability: { enabled: true },
+    // Daily at 03:00 UTC: deletes uploads no text has used for two days (worker/sweep-uploads.ts).
+    triggers: [triggers.scheduled({ schedule: '0 3 * * *' })],
     assets: {
       notFoundHandling: 'single-page-application',
       runWorkerFirst: ['/api/*'],

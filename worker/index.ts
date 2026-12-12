@@ -14,7 +14,8 @@ import type { EventKind } from './events'
 import { parsePullRequestEvent, verifySignature } from './github'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
-import { MAX_UPLOAD_BYTES, imageType } from './uploads'
+import { sweepUploads } from './sweep-uploads'
+import { MAX_UPLOAD_BYTES, checkUpload } from './uploads'
 import {
   type IssueInput,
   labelColors,
@@ -793,12 +794,19 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/uploads' && request.method === 'POST') {
     if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
     const bytes = new Uint8Array(await request.arrayBuffer())
-    if (bytes.length > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
-    const contentType = imageType(bytes)
-    if (!contentType) return error(415, 'Only PNG, JPEG, GIF and WebP images can be uploaded')
+    const checked = checkUpload(bytes)
+    if (!checked.ok) return error(checked.status, checked.error)
     const id = crypto.randomUUID()
-    await env.UPLOADS.put(id, bytes, { httpMetadata: { contentType }, customMetadata: { uploadedBy: user.id } })
+    // The row first: a row whose file never arrived is swept like any other, a file with no row would never be.
+    await db.prepare('INSERT INTO uploads (id, uploaded_by) VALUES (?, ?)').bind(id, user.id).run()
+    await env.UPLOADS.put(id, bytes, { httpMetadata: { contentType: checked.type }, customMetadata: { uploadedBy: user.id } })
     return Response.json({ url: `/api/uploads/${id}` }, { status: 201 })
+  }
+
+  // `cf dev` has no way to fire the Cron Trigger, so under `pnpm dev` on localhost this runs the sweep now. Elsewhere
+  // it's a 404 like any unknown route.
+  if (path === '/api/dev/sweep-uploads' && request.method === 'POST' && (await devUser(request, env))) {
+    return Response.json({ deleted: await sweepUploads(env, Date.now()) })
   }
 
   // Private like every other route: only signed-in people see uploads. An id never changes what it holds.
@@ -867,5 +875,8 @@ export default {
       console.error(`${request.method} ${path} failed`, cause)
       return error(500, 'Something went wrong on the server. Try again.')
     }
+  },
+  async scheduled(controller, env) {
+    await sweepUploads(env, controller.scheduledTime)
   },
 } satisfies ExportedHandler<Env>

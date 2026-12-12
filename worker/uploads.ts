@@ -13,4 +13,11 @@ const signatures: [type: string, matches: (bytes: Uint8Array) => boolean][] = [
 
 const ascii = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to))
 
-export const imageType = (bytes: Uint8Array) => signatures.find(([, matches]) => matches(bytes))?.[0] ?? null
+export type UploadCheck = { ok: true; type: string } | { ok: false; status: 413 | 415; error: string }
+
+// The size is answered before the type, so a large file of any kind reads "too large".
+export function checkUpload(bytes: Uint8Array): UploadCheck {
+  if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, status: 413, error: 'Images can be up to 10 MB' }
+  const type = signatures.find(([, matches]) => matches(bytes))?.[0]
+  return type ? { ok: true, type } : { ok: false, status: 415, error: 'Only PNG, JPEG, GIF and WebP images can be uploaded' }
+}

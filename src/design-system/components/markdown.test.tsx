@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
-import { markdownText } from '../markdown'
+import { markdownText, parseMarkdown } from '../markdown'
 import Markdown from './markdown'
 
 const html = (markdown: string, highlight?: string[]) => renderToStaticMarkup(<Markdown highlight={highlight}>{markdown}</Markdown>)
@@ -24,7 +24,8 @@ test('links only to web, mail and in-app addresses; HTML stays text', () => {
 
 test('shows uploaded images; an image from elsewhere is a link, an unsafe one its alt text', () => {
   const uploaded = html('See ![the bug](/api/uploads/0b7c2f4e-1d2a-4c3b-9e8f-112233445566) here')
-  expect(uploaded).toContain('<p class="text-pretty">See <img src="/api/uploads/0b7c2f4e-1d2a-4c3b-9e8f-112233445566" alt="the bug" loading="lazy"/> here</p>')
+  // In a button that opens it full size, so it's reachable from the keyboard.
+  expect(uploaded).toMatch(/<p class="text-pretty">See <button [^>]*aria-label="Open the bug"[^>]*><img src="\/api\/uploads\/0b7c2f4e-1d2a-4c3b-9e8f-112233445566" alt="the bug" loading="lazy"\/><\/button> here<\/p>/)
 
   const elsewhere = html('![pixel](https://tracker.example/p.gif)')
   expect(elsewhere).not.toContain('<img')
@@ -36,6 +37,17 @@ test('shows uploaded images; an image from elsewhere is a link, an unsafe one it
     expect(out).not.toContain('javascript:')
     expect(out).not.toContain('data:')
   }
+})
+
+test('an image alone on its line stays in a paragraph, where the editor can hold it', () => {
+  const src = '/api/uploads/0b7c2f4e-1d2a-4c3b-9e8f-112233445566'
+  const doc = parseMarkdown(`Reference:\n\n![shot](${src})\n\n> ![quoted](${src})`)
+  expect(doc.content?.map((node) => [node.type, node.content?.map((child) => child.type)])).toEqual([
+    ['paragraph', ['text']],
+    ['paragraph', ['image']],
+    ['blockquote', ['paragraph']],
+  ])
+  expect(doc.content?.[2]?.content?.[0]?.content?.[0]?.type).toBe('image')
 })
 
 test('highlights the given texts, longest first, in any case', () => {

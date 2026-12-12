@@ -1,6 +1,6 @@
 # Oracles
 
-The oracle files hold the Worker's request-body parsers to laws Nick approved. The block below is written by `@tanstack/oracles`' setup: on an upgrade, replace everything between its markers here, not in AGENTS.md.
+The oracle files hold the Worker's request-body parsers and its upload check (`worker/uploads.ts`) to laws Nick approved. The block below is written by `@tanstack/oracles`' setup: on an upgrade, replace everything between its markers here, not in AGENTS.md.
 
 In Claude Code, start the gap check with `run_in_background` and read its log when it finishes: the app refuses `sleep` loops, so "read the new lines every few seconds" means checking the log whenever you are already waiting on something else.
 

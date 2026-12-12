@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/react'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { cn } from '../cn'
 import { parseMarkdown, safeHref, trustedImage } from '../markdown'
+import ImageDialog from './image-dialog'
 
 export type MarkdownProps = {
   children: string
@@ -45,7 +46,13 @@ function renderNode(node: JSONContent, key: number, pattern: RegExp | null): Rea
     case 'image': {
       // As the editor shows it: an image from elsewhere is a link to it.
       const { src, alt, title } = node.attrs ?? {}
-      if (trustedImage(src)) return <img key={key} src={src} alt={alt ?? ''} title={title ?? undefined} loading="lazy" />
+      if (trustedImage(src)) {
+        return (
+          <ImageDialog key={key} src={src} alt={alt ?? ''}>
+            <img src={src} alt={alt ?? ''} title={title ?? undefined} loading="lazy" />
+          </ImageDialog>
+        )
+      }
       const href = safeHref(src)
       return href ? (
         <a key={key} href={href} target="_blank" rel="noreferrer">

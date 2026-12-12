@@ -12,6 +12,8 @@ const sizes = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
   lg: 'max-w-2xl',
+  // As large as the picture it shows (ImageDialog), up to 1rem from the viewport's edges.
+  image: 'inset-4 w-fit p-3',
 }
 
 export function DialogContent({
