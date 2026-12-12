@@ -264,6 +264,7 @@ const groupingOptions: { value: Grouping; label: string }[] = [
 const subGroupingOptions = [...groupingOptions.slice(0, -1), { value: 'none', label: 'None' }]
 
 const orderingOptions: { value: Ordering; label: string }[] = [
+  { value: 'manual', label: 'Manual' },
   { value: 'priority', label: 'Priority' },
   { value: 'updated', label: 'Last updated' },
   { value: 'created', label: 'Created' },

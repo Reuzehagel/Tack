@@ -1,4 +1,4 @@
-import { ArrowTopRightOnSquareIcon, ArrowTurnLeftUpIcon, CalendarIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { ArrowDownIcon, ArrowTopRightOnSquareIcon, ArrowTurnLeftUpIcon, ArrowUpIcon, CalendarIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
 import { type ComponentProps, type ReactNode, useState } from 'react'
 import {
   Menu,
@@ -100,11 +100,13 @@ export function LabelItems({ issues }: { issues: Issue[] }) {
 }
 
 // Right-click (or Shift+F10, or a long press) anywhere in `children` for the issue's actions. When the issue is part of
-// a selection, pass the selection as `issues`: the field pickers then change all of them.
+// a selection, pass the selection as `issues`: the field pickers then change all of them. `move` adds Move up and Move
+// down (Manual ordering, the keyboard's way to drag), each disabled when it's undefined.
 export default function IssueMenu({
   issue,
   issues = [issue],
   selected,
+  move,
   className,
   children,
   ...props
@@ -112,6 +114,7 @@ export default function IssueMenu({
   issue: Issue
   issues?: Issue[]
   selected?: boolean
+  move?: { up?: () => void; down?: () => void }
   className: string
   children: ReactNode
 }) {
@@ -176,6 +179,19 @@ export default function IssueMenu({
               <DueDateItems issues={issues} />
             </MenuSubContent>
           </MenuSub>
+          {move && (
+            <>
+              <MenuSeparator />
+              <MenuItem disabled={!move.up} onSelect={move.up}>
+                <ArrowUpIcon aria-hidden="true" />
+                Move up
+              </MenuItem>
+              <MenuItem disabled={!move.down} onSelect={move.down}>
+                <ArrowDownIcon aria-hidden="true" />
+                Move down
+              </MenuItem>
+            </>
+          )}
           {issues.length === 1 && (
             <>
               <MenuSeparator />

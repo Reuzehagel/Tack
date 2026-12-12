@@ -4,18 +4,19 @@ import { type MouseEvent, type PointerEvent as ReactPointerEvent, useRef, useSta
 export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y: number }; over: T | undefined }
 
 // Dragging with pointer events, shared by the board's cards and the list's rows. `find` names the drop target under the
-// pointer (alt: whether Alt is held), and is asked again when Alt is pressed or let go mid-drag. Spread
-// `handlers(item, onDrop)` on the item: `onDrop` gets what the release was over. Give `follow` as the ref of anything
-// that moves with the pointer, placed where the drag started: it's moved by its `translate`.
+// pointer (alt: whether Alt is held; y: the pointer's height, to tell which half of an item it's over), and is asked
+// again when Alt is pressed or let go mid-drag. Spread `handlers(item, onDrop)` on the item: `onDrop` gets what the
+// release was over. Give `follow` as the ref of anything that moves with the pointer, placed where the drag started:
+// it's moved by its `translate`.
 //
-// React state changes only when the drop target does. The pointer's position goes straight to the followers once a
+// React state changes only when what `find` returns does, so it names a slot (an item and a half), never a position. The pointer's position goes straight to the followers once a
 // frame, since a render per pointer move redraws every row and makes the drag lag.
 //
 // The listeners sit on window, so a fast move or a release outside the item still counts. A press that moves under 4px
 // stays a click, and the click that follows a drop is swallowed. A press on a button inside the item stays the
 // button's. Escape cancels, and nothing else hears it. Touch never drags: it scrolls, and a long press opens the item's
 // menu, which holds the same changes.
-export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean) => T | undefined, onMove?: (x: number, y: number) => void) {
+export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean, y: number) => T | undefined, onMove?: (x: number, y: number) => void) {
   const [drag, setDrag] = useState<PointerDrag<I, T> | null>(null)
   const justDragged = useRef(false)
   const followers = useRef(new Set<HTMLElement>())
@@ -46,7 +47,7 @@ export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean)
         frame = 0
         offset.current = `${latest.x - start.x}px ${latest.y - start.y}px`
         followers.current.forEach((element) => (element.style.translate = offset.current))
-        const over = find(document.elementFromPoint(latest.x, latest.y), latest.alt)
+        const over = find(document.elementFromPoint(latest.x, latest.y), latest.alt, latest.y)
         const key = JSON.stringify(over ?? null)
         if (key === shown) return
         shown = key
@@ -77,7 +78,7 @@ export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean)
       const end = (ended: PointerEvent) => {
         const dropped = dragging && ended.type === 'pointerup'
         stop()
-        const over = dropped ? find(document.elementFromPoint(ended.clientX, ended.clientY), ended.altKey) : undefined
+        const over = dropped ? find(document.elementFromPoint(ended.clientX, ended.clientY), ended.altKey, ended.clientY) : undefined
         if (over !== undefined) onDrop(over)
       }
       const key = (pressed: KeyboardEvent) => {

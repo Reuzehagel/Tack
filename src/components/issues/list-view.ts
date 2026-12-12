@@ -54,6 +54,7 @@ export function nest<G extends { id: string; issues: Issue[]; defaults: object }
 
 export function ordered(issues: Issue[], ordering: ViewOptions['ordering']) {
   return [...issues].sort((a, b) => {
+    if (ordering === 'manual') return a.sortOrder - b.sortOrder || b.number - a.number
     if (ordering === 'priority') return priorityRank(a.priority) - priorityRank(b.priority) || b.number - a.number
     if (ordering === 'created') return b.createdAt.localeCompare(a.createdAt)
     return b.updatedAt.localeCompare(a.updatedAt)

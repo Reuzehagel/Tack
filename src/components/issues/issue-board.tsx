@@ -10,6 +10,8 @@ import { type DisplayProperty, useView } from '@/data/view'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
+import { moveActions, savePlaces } from './list-drag'
+import { type Side, dropInto } from './manual-order'
 import { useNewIssue } from './new-issue'
 import { statusOptions, statusTints } from './options'
 import PriorityIcon from './priority-icon'
@@ -53,9 +55,14 @@ type IssueBoardProps = {
   children?: ReactNode
 }
 
-// One column per status. Dragging a card with a mouse or pen to another column sets its status (`usePointerDrag`);
-// touch, keyboard and screen-reader users do it from the card's menu (long press, right-click or Shift+F10), whose
-// Status items the list rows share.
+type Dragged = { issue: Issue; moving: Issue[] }
+// side: which half of the card the pointer is on, or, off the cards, 'top' over the column's band and 'end' below.
+type Over = { column: Status; card?: number; side: Side | 'top' | 'end' }
+
+// One column per status. Dragging a card with a mouse or pen to another column sets its status (`usePointerDrag`), and
+// in Manual ordering it lands in the gap the pointer is nearest, in its own column or another. A selected card moves
+// the whole selection, in its order. Touch, keyboard and screen-reader users do the same from the card's menu (long
+// press, right-click or Shift+F10): its Status items, shared with the list rows, and Move up and Move down.
 export default function IssueBoard({ issues, picked, selection, children }: IssueBoardProps) {
   const view = useView()
   const newIssue = useNewIssue()
@@ -71,12 +78,38 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
     else if (x > box.right - 48) scroller.scrollLeft += 16
   }
 
-  const { drag, handlers, follow } = usePointerDrag<Issue, Status>(
-    (under) => under?.closest<HTMLElement>('[data-column]')?.dataset.column as Status | undefined,
-    scrollNearEdge,
-  )
+  const manual = view.ordering === 'manual'
+  const { drag, handlers, follow } = usePointerDrag<Dragged, Over>((under, _, y) => {
+    const column = under?.closest<HTMLElement>('[data-column]')?.dataset.column as Status | undefined
+    if (!column) return undefined
+    // Only Manual ordering cares which card and which half; elsewhere the column alone is the target.
+    if (!manual) return { column, side: 'end' }
+    const card = under?.closest<HTMLElement>('[data-issue]')
+    const box = card?.getBoundingClientRect()
+    const side = box ? (y < box.top + box.height / 2 ? 'before' : 'after') : under?.closest('[data-band]') ? 'top' : 'end'
+    return { column, card: card ? Number(card.dataset.issue) : undefined, side }
+  }, scrollNearEdge)
 
-  const card = (issue: Issue) => {
+  // What a drop does: the column it changes the cards to (none when they're already there), the line showing where they
+  // land, and the change.
+  const plan = ({ issue, moving }: Dragged, over: Over | undefined) => {
+    if (!over) return undefined
+    const status = over.column
+    const cards = issues.filter((one) => one.status === status)
+    if (!manual) {
+      return status === issue.status ? undefined : { column: status, apply: () => moving.forEach((one) => updateIssue(one.number, { status })) }
+    }
+    const drop = dropInto(cards, moving, over.card, over.side)
+    if (!drop) return undefined
+    return {
+      column: moving.every((one) => one.status === status) ? undefined : status,
+      line: drop.line,
+      apply: () => savePlaces(drop.changes, cards, { status }),
+    }
+  }
+  const current = drag && plan(drag.item, drag.over)
+
+  const card = (issue: Issue, _: number, cards: Issue[]) => {
     const selected = picked.includes(issue.number)
     const moving = selected ? selection : [issue]
     return (
@@ -85,14 +118,16 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
         issue={issue}
         issues={moving}
         selected={selected}
-        data-dragging={drag?.item.number === issue.number || undefined}
+        move={moveActions(cards, moving, view.ordering)}
+        data-dragging={drag?.item.moving.some((one) => one.number === issue.number) || undefined}
+        // A line in the gap above or below this card: where a drop now would put the dragged card.
+        data-drop-line={current?.line?.row === issue.number ? current.line.side : undefined}
         className={cn(
           cardLook,
           'shrink-0 transition-[background-color,opacity] duration-100 ease-out select-none hover:bg-control-hover data-dragging:opacity-40 data-open:bg-control-hover data-selected:bg-selected',
+          'before:pointer-events-none before:absolute before:inset-x-1 before:hidden before:h-0.5 before:rounded-full before:bg-accent data-[drop-line=after]:before:-bottom-1.25 data-[drop-line=after]:before:block data-[drop-line=before]:before:-top-1.25 data-[drop-line=before]:before:block',
         )}
-        {...handlers(issue, (status) => {
-          if (status !== issue.status) moving.forEach((one) => updateIssue(one.number, { status }))
-        })}
+        {...handlers({ issue, moving }, (over) => plan({ issue, moving }, over)?.apply())}
       >
         <CardBody
           issue={issue}
@@ -126,11 +161,13 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             <section
               key={status}
               data-column={status}
-              data-over={(drag?.over === status && drag.item.status !== status) || undefined}
+              data-over={(current?.column === status) || undefined}
               aria-labelledby={`column-${status}`}
               className="flex max-w-96 min-w-64 flex-1 basis-0 snap-start flex-col gap-1 rounded-lg transition-colors duration-100 ease-out data-over:bg-accent-subtle max-sm:flex-none max-sm:basis-4/5"
             >
               <div
+                // A card dropped on the band goes to the top of the column, in Manual ordering.
+                data-band
                 className={cn(
                   'flex h-9 shrink-0 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg select-none',
                   tint && 'bg-linear-to-r to-60%',
@@ -160,7 +197,11 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             style={{ left: drag.from.left, top: drag.from.top, width: drag.from.width }}
             className={cn(cardLook, 'pointer-events-none fixed z-50 shadow-lg motion-safe:rotate-2')}
           >
-            <CardBody issue={drag.item} properties={view.properties} title={<span className="line-clamp-3 text-pretty text-fg">{drag.item.title}</span>} />
+            <CardBody
+              issue={drag.item.issue}
+              properties={view.properties}
+              title={<span className="line-clamp-3 text-pretty text-fg">{drag.item.issue.title}</span>}
+            />
           </div>,
           document.body,
         )}
