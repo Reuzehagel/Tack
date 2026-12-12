@@ -21,6 +21,10 @@ type EventFields = EveryKind<{
   parent: { from: number | null; to: number | null }
   // The relation before and after, read from this issue; null when there was none, or is none now.
   relation: { from: Relation | null; to: Relation | null }
+  // Days written YYYY-MM-DD; null is no due date.
+  'due-date': { from: string | null; to: string | null }
+  // The due date the issue reached. Recorded with no user, when its assignee's Inbox loads on or after that day.
+  due: { to: string }
 }>
 
 // One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null for issues

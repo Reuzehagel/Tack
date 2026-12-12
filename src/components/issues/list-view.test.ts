@@ -13,6 +13,7 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   priority: 'none',
   assigneeId: null,
   parentNumber: null,
+  dueDate: null,
   relations: [],
   labels: [],
   documents: [],
@@ -21,7 +22,7 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   ...patch,
 })
 
-const noFilters = { priority: [], assignee: [], labels: [] }
+const noFilters = { priority: [], assignee: [], labels: [], due: [] }
 const numbers = (issues: Issue[]) => issues.map((i) => i.number)
 
 test('hiding completed issues drops done and canceled', () => {
@@ -36,7 +37,7 @@ test('filters are OR within a field and AND across fields', () => {
     issue(2, { priority: 'urgent', labels: ['Feature'] }),
     issue(3, { priority: 'high', labels: ['Feature'] }),
   ]
-  const filters = { priority: ['high' as const, 'urgent' as const], assignee: [], labels: ['Feature'] }
+  const filters = { ...noFilters, priority: ['high' as const, 'urgent' as const], labels: ['Feature'] }
   expect(numbers(visible(issues, { filters, showCompleted: true }))).toEqual([2, 3])
 })
 
@@ -55,4 +56,19 @@ test('date orderings put the most recent first', () => {
   const issues = [issue(1), issue(3), issue(2)]
   expect(numbers(ordered(issues, 'created'))).toEqual([3, 2, 1])
   expect(numbers(ordered(issues, 'updated'))).toEqual([3, 2, 1])
+})
+
+test('the due filters: overdue is open and due before today, today is due today whatever its status', () => {
+  const issues = [
+    issue(1, { dueDate: '2026-12-11' }),
+    issue(2, { dueDate: '2026-12-11', status: 'done' }),
+    issue(3, { dueDate: '2026-12-12' }),
+    issue(4, { dueDate: '2026-12-12', status: 'canceled' }),
+    issue(5, { dueDate: '2026-12-13' }),
+    issue(6),
+  ]
+  const due = (filter: ('overdue' | 'today')[]) => numbers(visible(issues, { filters: { ...noFilters, due: filter }, showCompleted: true }, '2026-12-12'))
+  expect(due(['overdue'])).toEqual([1])
+  expect(due(['today'])).toEqual([3, 4])
+  expect(due(['overdue', 'today'])).toEqual([1, 3, 4])
 })

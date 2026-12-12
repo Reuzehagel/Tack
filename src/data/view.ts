@@ -4,7 +4,9 @@ import type { Priority } from './issues'
 export type Layout = 'list' | 'board'
 export type Grouping = 'status' | 'priority' | 'assignee' | 'none'
 export type Ordering = 'priority' | 'updated' | 'created'
-export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'assignee' | 'updated'
+export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'due' | 'assignee' | 'updated'
+// Overdue: still open with its due date before today. Today: due today, whatever its status.
+export type DueFilter = 'overdue' | 'today'
 
 export type ViewOptions = {
   // The board always groups by status, so it ignores grouping and collapsed.
@@ -13,17 +15,19 @@ export type ViewOptions = {
   ordering: Ordering
   showCompleted: boolean
   properties: DisplayProperty[]
-  filters: { priority: Priority[]; assignee: string[]; labels: string[] }
+  filters: { priority: Priority[]; assignee: string[]; labels: string[]; due: DueFilter[] }
   collapsed: string[]
 }
+
+export const noFilters: ViewOptions['filters'] = { priority: [], assignee: [], labels: [], due: [] }
 
 const defaults: ViewOptions = {
   layout: 'list',
   grouping: 'status',
   ordering: 'priority',
   showCompleted: true,
-  properties: ['priority', 'id', 'status', 'labels', 'assignee', 'updated'],
-  filters: { priority: [], assignee: [], labels: [] },
+  properties: ['priority', 'id', 'status', 'labels', 'due', 'assignee', 'updated'],
+  filters: noFilters,
   collapsed: [],
 }
 
@@ -32,6 +36,8 @@ const KEY = 'tack-view'
 function load(): ViewOptions {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ViewOptions>
+    // A view saved before due dates existed has no due filter: show them, as a new view does.
+    if (saved.properties && saved.filters && !('due' in saved.filters)) saved.properties = [...saved.properties, 'due']
     return { ...defaults, ...saved, filters: { ...defaults.filters, ...saved.filters } }
   } catch {
     return defaults
@@ -58,8 +64,7 @@ export function setView(update: (current: ViewOptions) => ViewOptions) {
 export const toggleIn = <T>(list: T[], item: T) =>
   list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item]
 
-export const filterCount = (options: ViewOptions) =>
-  options.filters.priority.length + options.filters.assignee.length + options.filters.labels.length
+export const filterCount = (options: ViewOptions) => Object.values(options.filters).reduce((count, list) => count + list.length, 0)
 
 // The issue numbers the last list showed, top to bottom, so an issue page can step to the one above or below.
 let listOrder: number[] = []

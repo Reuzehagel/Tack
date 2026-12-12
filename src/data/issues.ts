@@ -33,11 +33,13 @@ export type Issue = {
   // Ids of the documents linked to it.
   documents: number[]
   relations: Relation[]
+  // A day written YYYY-MM-DD, with no time or time zone, or null for none.
+  dueDate: string | null
   createdAt: string
   updatedAt: string
 }
 
-export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId' | 'parentNumber' | 'projectId'>
+export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId' | 'parentNumber' | 'projectId' | 'dueDate'>
 
 export const statusOrder: Status[] = ['in-review', 'in-progress', 'todo', 'backlog', 'done', 'canceled']
 

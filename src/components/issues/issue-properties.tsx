@@ -8,7 +8,9 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/desig
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
 import { type Issue, type Priority, type Status, createLabel, updateIssue, useIssues, useProjects, withSubIssues } from '@/data/issues'
-import { setView } from '@/data/view'
+import { noFilters, setView } from '@/data/view'
+import { DueDatePicker } from './due-date'
+import { dueState } from './list-view'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useIssueOptions, useLabelColor, useLabelOptions } from './options'
 
 const NO_PARENT = 'none'
@@ -36,7 +38,7 @@ function LabelPill({ issue, name }: { issue: Issue; name: string }) {
       <MenuContent>
         <MenuItem
           onSelect={() => {
-            setView((current) => ({ ...current, filters: { priority: [], assignee: [], labels: [name] } }))
+            setView((current) => ({ ...current, filters: { ...noFilters, labels: [name] } }))
             navigate({ to: '/issues' })
           }}
         >
@@ -107,6 +109,12 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
             value={issue.parentNumber === null ? NO_PARENT : String(issue.parentNumber)}
             onValueChange={(value) => updateIssue(issue.number, { parentNumber: value === NO_PARENT ? null : Number(value) })}
             emptyText="No issues match"
+          />
+          <DueDatePicker
+            variant="ghost"
+            value={issue.dueDate}
+            state={dueState(issue)}
+            onChange={(dueDate) => updateIssue(issue.number, { dueDate })}
           />
         </div>
       </Section>

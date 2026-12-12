@@ -72,3 +72,10 @@ test('an issue is numbered in its project, and a move keeps its old key and neve
   expect(keys()).toEqual(['TCK-3', 'WEB-1', 'WEB-2', 'TCK-2', 'WEB-4'])
   expect(db.prepare('SELECT key FROM issue_former_keys WHERE issue_number = 1 ORDER BY key').all().map((row) => row.key)).toEqual(['TCK-1', 'WEB-3'])
 })
+
+test('a due date is a day SQLite writes back the same, or NULL', () => {
+  const db = migrated()
+  const add = db.prepare("INSERT INTO issues (title, status, priority, due_date) VALUES ('x', 'todo', 'none', ?)")
+  for (const day of [null, '2026-12-31', '2028-02-29', '0001-01-01']) add.run(day)
+  for (const day of ['2026-02-30', '1900-02-29', '2026-12-31T00:00', ' 2026-12-31', '2026-1-31', '']) expect(() => add.run(day)).toThrow()
+})

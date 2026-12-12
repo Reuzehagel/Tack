@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { IssueEvent } from './activity'
+import { today } from '@/design-system/day'
 import { api } from './api'
 import type { Status } from './issues'
 
@@ -45,7 +46,8 @@ let changes = 0
 async function load() {
   const seen = changes
   try {
-    const loaded = await api<Notification[]>('/api/inbox')
+    // The browser's own day, so an issue assigned to you that's due today shows up as due on your calendar.
+    const loaded = await api<Notification[]>(`/api/inbox?today=${today()}`)
     if (seen === changes) set(loaded)
   } catch (error) {
     toast("Couldn't load your inbox", { description: (error as Error).message })

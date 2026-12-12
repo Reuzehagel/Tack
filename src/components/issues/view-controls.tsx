@@ -1,4 +1,4 @@
-import { AdjustmentsHorizontalIcon, FunnelIcon, ListBulletIcon, PlusIcon, UserCircleIcon, ViewColumnsIcon } from '@heroicons/react/16/solid'
+import { AdjustmentsHorizontalIcon, CalendarIcon, ExclamationCircleIcon, FunnelIcon, ListBulletIcon, PlusIcon, UserCircleIcon, ViewColumnsIcon } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
@@ -21,11 +21,13 @@ import Switch from '@/design-system/components/switch'
 import { type Priority, useIssues, usePeople } from '@/data/issues'
 import {
   type DisplayProperty,
+  type DueFilter,
   type Grouping,
   type Layout,
   type Ordering,
   type ViewOptions,
   filterCount,
+  noFilters,
   setView,
   toggleIn,
   useView,
@@ -36,6 +38,11 @@ import { cn } from '@/design-system/cn'
 import PriorityIcon from './priority-icon'
 
 const priorities: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
+
+const dueFilters: { value: DueFilter; label: string; icon: ReactNode }[] = [
+  { value: 'overdue', label: 'Overdue', icon: <ExclamationCircleIcon aria-hidden="true" className="text-fg-danger" /> },
+  { value: 'today', label: 'Due today', icon: <CalendarIcon aria-hidden="true" /> },
+]
 
 const toggleFilter = (key: keyof ViewOptions['filters'], value: string) =>
   setView((current) => ({
@@ -93,6 +100,22 @@ function FilterMenu() {
         </MenuGroup>
         <MenuSeparator />
         <MenuGroup>
+          <MenuGroupLabel>Due date</MenuGroupLabel>
+          {dueFilters.map(({ value, label, icon }) => (
+            <MenuCheckboxItem
+              key={value}
+              value={`due-${value}`}
+              closeOnSelect={false}
+              checked={view.filters.due.includes(value)}
+              onCheckedChange={() => toggleFilter('due', value)}
+            >
+              {icon}
+              {label}
+            </MenuCheckboxItem>
+          ))}
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
           <MenuGroupLabel>Labels</MenuGroupLabel>
           {labels.map((label) => (
             <MenuCheckboxItem
@@ -112,7 +135,7 @@ function FilterMenu() {
             <MenuSeparator />
             <MenuItem
               value="clear"
-              onSelect={() => setView((current) => ({ ...current, filters: { priority: [], assignee: [], labels: [] } }))}
+              onSelect={() => setView((current) => ({ ...current, filters: noFilters }))}
             >
               Clear filters
             </MenuItem>
@@ -141,6 +164,7 @@ const propertyLabels: Record<DisplayProperty, string> = {
   id: 'ID',
   status: 'Status',
   labels: 'Labels',
+  due: 'Due date',
   assignee: 'Assignee',
   updated: 'Updated',
 }
