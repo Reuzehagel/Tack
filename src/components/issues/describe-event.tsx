@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { timeAgo } from '@/design-system/time-ago'
 import { type RelationType, issueKey } from '@/data/issues'
+import { dayLabel } from '@/design-system/day'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import { priorityLabels, statusLabels } from './options'
 
@@ -82,5 +83,14 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
         </>
       )
     }
+    case 'due-date': {
+      const day = (value: string) => <Value>{dayLabel(value)}</Value>
+      if (event.to === null) return event.from === null ? null : <>removed the due date {day(event.from)}</>
+      if (event.from === null) return <>set the due date to {day(event.to)}</>
+      return <>changed the due date from {day(event.from)} to {day(event.to)}</>
+    }
+    // Recorded with no user, so it reads on its own.
+    case 'due':
+      return <>Due date reached: <Value>{dayLabel(event.to)}</Value></>
   }
 }

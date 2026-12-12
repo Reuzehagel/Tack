@@ -1,4 +1,4 @@
-import { EnvelopeIcon, EnvelopeOpenIcon } from '@heroicons/react/16/solid'
+import { CalendarIcon, EnvelopeIcon, EnvelopeOpenIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
@@ -29,7 +29,11 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
   return (
     <li className="group/row relative flex items-center gap-3 rounded-md px-2 py-2 transition-colors duration-100 ease-out hover:bg-hover">
       <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', unread && 'bg-accent')} />
-      <PersonAvatar id={event.userId} />
+      {event.userId ? (
+        <PersonAvatar id={event.userId} />
+      ) : (
+        <CalendarIcon aria-hidden="true" className="size-5 shrink-0 p-0.5 text-fg-muted" />
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Link
           to="/issues/$key"
@@ -45,7 +49,8 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
         {/* The time sits under the title, not beside it, so the title gets the width on a phone. */}
         <div className="flex min-w-0 items-baseline gap-2 text-sm text-fg-muted">
           <p className="min-w-0 flex-1 truncate">
-            <Value>{name(event.userId)}</Value> {whatHappened(latest, name)}
+            {/* A due date reached has no one behind it. */}
+            {event.userId && <Value>{name(event.userId)}</Value>} {whatHappened(latest, name)}
           </p>
           <span className="relative z-10 shrink-0">
             <Time iso={event.createdAt} />

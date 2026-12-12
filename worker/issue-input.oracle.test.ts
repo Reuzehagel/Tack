@@ -8,7 +8,7 @@ the database stores, or refused with a message naming the field. It owns
 
 ```ts
 parseNewIssue({ title: '  Fix it  ', status: 'todo', priority: 'high' })
-// → ok, { title: 'Fix it', description: '', status: 'todo', priority: 'high', assigneeId: null, parentNumber: null }
+// → ok, { title: 'Fix it', description: '', status: 'todo', priority: 'high', assigneeId: null, parentNumber: null, dueDate: null }
 parseNewIssue({ title: 'Fix it', status: 'todo', priority: 'high', labels: [' Bug', 'Bug'], documents: [2, 2] })
 // → ok, { ...the same, labels: ['Bug'], documents: [2] }: kept, as a patch keeps them
 parseNewIssue({ title: 'Fix it', status: 'todo' }) // → refused: title, status and priority are required
@@ -23,6 +23,8 @@ parseNewLabel({ name: 'Docs', color: null }) // → refused: color must be one o
 parseIssuePatch({ projectId: 2 }) // → ok, { projectId: 2 }: move it to project 2
 parseNewProject({ name: ' Website ', key: ' web ' }) // → ok, { name: 'Website', key: 'WEB' }
 parseNewProject({ name: 'Website', key: 'W' }) // → refused: a key is 2 to 5 letters or digits
+parseIssuePatch({ dueDate: '2028-02-29' }) // → ok, { dueDate: '2028-02-29' }: a day, kept as sent
+parseIssuePatch({ dueDate: '2026-02-30' }) // → refused: no such day
 ```
 
 Nick (GitHub Reuzehagel) decided five questions on 2026-12-11: the 200 limit is
@@ -36,8 +38,8 @@ does, rather than checking them and dropping them; and an issue's parent,
 Three parts decide each answer. The body gate: anything that is not a plain JSON
 object is refused. The field rules: a field that is present must be valid, and an
 absent one says nothing. The fill: a new issue needs title, status and priority,
-gets an empty description, no assignee and no parent, and keeps any labels and
-documents; a patch needs one known field.
+gets an empty description, no assignee, no parent and no due date, and keeps
+any labels and documents; a patch needs one known field.
 
 For every JSON body, `parseNewIssue` returns one of the outcomes the field rules,
 the body gate and the fill allow, and never throws. For every JSON body,
@@ -72,6 +74,14 @@ trimmed and uppercased, is a letter followed by 1 to 4 letters or digits (A to Z
 0 to 9); it returns the trimmed name and that key. Both are Nick's decisions of
 2026-12-12.
 
+An issue's due date, `dueDate`, is null or a day written YYYY-MM-DD that exists in
+the Gregorian calendar, any year from 0001: Feb 29 only in leap years, so
+2000-02-29 is a day and 1900-02-29 is not. It is kept exactly as sent, with no
+trimming, time or time zone, so `2026-12-31T00:00` and a padded day are refused; a
+past day is fine. A new issue without one has none. Decision by Nick (GitHub
+Reuzehagel), 2026-12-12. The model counts the days in a month itself, never
+through `Date`, which rolls 2026-02-30 over to March 2.
+
 Limits. The 64-unit limit on `assigneeId`, and an empty
 `assigneeId` being refused, come only from the code. Whether `assigneeId` names a
 user, and whether `parentNumber` names an issue other than the issue itself and
@@ -96,13 +106,14 @@ type ObjectBody = {
   documents: Slot
   parentNumber: Slot
   projectId: Slot
+  dueDate: Slot
   extra: string | undefined
 }
 // value undefined: the request text is not JSON at all
 type OtherBody = { kind: 'other'; value: Json | undefined }
 type History = ObjectBody | OtherBody
 
-const FIELDS = ['title', 'description', 'status', 'priority', 'assigneeId', 'labels', 'documents', 'parentNumber', 'projectId'] as const
+const FIELDS = ['title', 'description', 'status', 'priority', 'assigneeId', 'labels', 'documents', 'parentNumber', 'projectId', 'dueDate'] as const
 type Field = (typeof FIELDS)[number]
 
 // From migrations/0003_in_review_status.sql, not from production.
@@ -122,6 +133,7 @@ const ERR = {
   documents: 'documents must be a list of up to 20 document ids',
   parentNumber: 'parentNumber must be an issue number or null',
   projectId: 'projectId must be a project id',
+  dueDate: 'dueDate must be a date like 2026-12-31, or null',
   required: 'title, status and priority are required',
   nothing: 'Nothing to update',
 }
@@ -157,6 +169,24 @@ const parentSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '1
 // Project ids: whole numbers from 1, and the near misses around them, null included: an issue always has a project.
 const projectSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 }), jsonValue), { nil: undefined, freq: 4 })
 const labelSlot = fc.option(fc.oneof(labelList, jsonValue), { nil: undefined, freq: 4 })
+// Due dates: days at the calendar's edges (leap days in 2000, 1900 and 2026, month ends, year 0000 and 9999), and the
+// shapes around a day: a time, padding, other separators, digits outside ASCII, no dashes.
+const edgeDays = [
+  '2026-12-31', '2028-02-29', '2000-02-29', '2024-02-29', '1900-02-29', '2026-02-29', '2100-02-29', '2026-02-28', '2026-04-30', '2026-04-31',
+  '2026-01-31', '2026-06-31', '0001-01-01', '0000-12-31', '9999-12-31', '2026-13-01', '2026-00-10', '2026-01-00', '2026-1-01', '2026-01-1',
+  '2026-12-31T00:00', ' 2026-12-31', '2026-12-31 ', '2026-12-31\n', '20261231', '2026/12/31', '+02026-12-31', '٢٠٢٦-١٢-٣١', '2026-12-3１', '',
+]
+// Any year, month and day number, written the way a day is: four digits (five past 9999), two, two.
+const pad = (n: number, width: number) => String(n).padStart(width, '0')
+const writtenDay = fc.tuple(fc.integer({ min: 0, max: 10_000 }), fc.integer({ min: 0, max: 13 }), fc.integer({ min: 0, max: 32 })).map(
+  ([year, month, day]) => `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`,
+  (value) => {
+    const match = typeof value === 'string' ? /^(\d{4,5})-(\d{2})-(\d{2})$/.exec(value) : null
+    if (!match || `${pad(Number(match[1]), 4)}-${match[2]}-${match[3]}` !== value) throw new Error('not a written day')
+    return [Number(match[1]), Number(match[2]), Number(match[3])] as [number, number, number]
+  },
+)
+const dueSlot = fc.option(fc.oneof(fc.constantFrom<Json>(...edgeDays, null, 20261231), writtenDay, jsonValue), { nil: undefined, freq: 4 })
 
 const arbitrary = fc.oneof(
   {
@@ -171,6 +201,7 @@ const arbitrary = fc.oneof(
       documents: documentSlot,
       parentNumber: parentSlot,
       projectId: projectSlot,
+      dueDate: dueSlot,
       // '__proto__' and 'toString' are keys a body can carry that shadow prototype names.
       extra: fc.option(fc.constantFrom('number', '__proto__', 'toString', 'id'), { nil: undefined }),
     }),
@@ -205,6 +236,16 @@ const within = (length: number, limit: number, errorText: string, value: unknown
 // Text with nothing to see, by Unicode property: spaces, control, format and default-ignorable characters.
 const blank = (text: string) => /^[\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*$/u.test(text)
 
+// A day that exists, counted by hand: Feb 29 only in years divisible by 4, except centuries not divisible by 400.
+const leap = (year: number) => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+const daysIn = (year: number, month: number) => [31, leap(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!
+const isWrittenDay = (raw: Json) => {
+  const match = typeof raw === 'string' ? /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(raw) : null
+  if (!match) return false
+  const [year, month, day] = match.slice(1).map(Number) as [number, number, number]
+  return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= daysIn(year, month)
+}
+
 // The field rules: what each present field may become.
 function fieldOptions(field: Field, raw: Json): Option[] {
   switch (field) {
@@ -234,6 +275,9 @@ function fieldOptions(field: Field, raw: Json): Option[] {
     case 'projectId':
       // Decision by Nick, 2026-12-12: a project id is a whole number from 1, never null, since an issue always has a project.
       return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? [{ value: raw }] : [{ error: ERR.projectId }]
+    case 'dueDate':
+      // Decision by Nick, 2026-12-12: no due date, or a day written YYYY-MM-DD that exists, kept as sent.
+      return raw === null || isWrittenDay(raw) ? [{ value: raw }] : [{ error: ERR.dueDate }]
     case 'labels': {
       // Up to 20 names of 1 to 40 visible characters; stored trimmed, each name once.
       const isName = (name: unknown) => typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40
@@ -267,7 +311,7 @@ function model(call: 'new' | 'patch', history: History): Expected {
       errors.forEach((error) => add({ ok: false, error }))
       if (call === 'new' && !(['title', 'status', 'priority'] as const).every((field) => history[field] !== undefined)) add({ ok: false, error: ERR.required })
     } else if (call === 'new') {
-      add(missing ? { ok: false, error: ERR.required } : { ok: true, value: { description: '', assigneeId: null, parentNumber: null, ...values } })
+      add(missing ? { ok: false, error: ERR.required } : { ok: true, value: { description: '', assigneeId: null, parentNumber: null, dueDate: null, ...values } })
     } else {
       add(choice.length === 0 ? { ok: false, error: ERR.nothing } : { ok: true, value: values })
     }
@@ -311,7 +355,7 @@ function check(law: string) {
 }
 
 const only = (fields: Partial<ObjectBody>): History => ({
-  kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined, ...fields,
+  kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined, ...fields,
 })
 const twenty = [' Bug ', 'Bug', 'x'.repeat(40), '😀'.repeat(40), ...Array.from({ length: 16 }, (_, i) => `L${i}`)]
 
@@ -324,9 +368,9 @@ oracleProperty({
   owns: ['worker/issue-input.ts#parseNewIssue'],
   law: {
     statement:
-      'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId and parentNumber to null; labels and documents kept, without repeats; projectId a whole number from 1, kept when present and absent otherwise; title, status and priority required), and never throws.',
+      'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId and parentNumber to null; labels and documents kept, without repeats; projectId a whole number from 1, kept when present and absent otherwise; dueDate null or a day written YYYY-MM-DD that exists, kept as sent, and null when absent; title, status and priority required), and never throws.',
     authority:
-      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1; a new issue without one goes to the first project. CHECKs in migrations/0003_in_review_status.sql; docs/data.md 'validates every issue, label, comment and reaction body'",
+      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1; a new issue without one goes to the first project. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone; a new issue without one has none. CHECKs in migrations/0003_in_review_status.sql; docs/data.md 'validates every issue, label, comment and reaction body'",
     limits:
       'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
   },
@@ -339,22 +383,22 @@ oracleProperty({
       {
         name: 'padded title with an unknown field',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: '  Fix it  ', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: 'number' }),
+        build: (): History => ({ kind: 'object', title: '  Fix it  ', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: 'number' }),
       },
       {
         name: 'title padded to one over the limit',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: 'x'.repeat(200) + '\n', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'x'.repeat(200) + '\n', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined }),
       },
       {
         name: 'invisible title',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: '\u200B', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: '\u200B', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined }),
       },
       {
         name: 'priority missing',
         enters: ['missing-required'],
-        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'todo', priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'todo', priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined }),
       },
       {
         name: 'title missing',
@@ -364,7 +408,7 @@ oracleProperty({
       {
         name: 'status the database refuses',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'archived', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'archived', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined }),
       },
       // A new issue keeps labels and documents as a patch does: deduplicated, the labels trimmed. An empty list is kept too.
       {
@@ -377,6 +421,8 @@ oracleProperty({
       { name: 'a new issue in a project', enters: ['accepted'], build: () => only({ title: 'a', status: 'todo', priority: 'none', projectId: 2 }) },
       { name: 'a new issue with a null project', enters: ['field-invalid'], build: () => only({ title: 'a', status: 'todo', priority: 'none', projectId: null }) },
       { name: 'empty labels on a new issue', enters: ['accepted'], build: () => only({ title: '!', status: 'backlog', priority: 'none', labels: [] }) },
+      { name: 'a new issue due on a leap day', enters: ['accepted'], build: () => only({ title: 'a', status: 'todo', priority: 'none', dueDate: '2028-02-29' }) },
+      { name: 'a new issue due on a day that does not exist', enters: ['field-invalid'], build: () => only({ title: 'a', status: 'todo', priority: 'none', dueDate: '2026-02-30' }) },
       {
         name: 'array body',
         enters: ['not-an-object'],
@@ -431,6 +477,19 @@ oracleProperty({
         }),
     },
     {
+      name: 'due date dropped from a new issue',
+      law: NEW_LAW,
+      history: { constructed: 'a new issue due on a leap day' },
+      corrupt: (trace) => withResult(trace, (value) => (value.ok ? { ok: true, value: { ...value.value, dueDate: null } } : value)),
+    },
+    {
+      name: 'a day that does not exist rolled over',
+      law: NEW_LAW,
+      history: { constructed: 'a new issue due on a day that does not exist' },
+      corrupt: (trace) =>
+        withResult(trace, () => ({ ok: true, value: { title: 'a', description: '', status: 'todo', priority: 'none', assigneeId: null, parentNumber: null, dueDate: '2026-03-02' } })),
+    },
+    {
       name: 'missing priority accepted',
       law: NEW_LAW,
       history: { constructed: 'priority missing' },
@@ -446,9 +505,9 @@ oracleProperty({
   owns: ['worker/issue-input.ts#parseIssuePatch'],
   law: {
     statement:
-      'For every JSON body, parseIssuePatch returns one of the outcomes allowed by the body gate and the field rules, holding exactly the known fields that were present (title trimmed; projectId a whole number from 1), refuses a body with no known field, and never throws.',
+      'For every JSON body, parseIssuePatch returns one of the outcomes allowed by the body gate and the field rules, holding exactly the known fields that were present (title trimmed; projectId a whole number from 1; dueDate null or a day written YYYY-MM-DD that exists, kept as sent), refuses a body with no known field, and never throws.',
     authority:
-      "worker/issue-input.ts comment 'Unknown fields are ignored; a field that is present must be valid' and its error messages ('Nothing to update'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1, never null. CHECKs in migrations/0003_in_review_status.sql",
+      "worker/issue-input.ts comment 'Unknown fields are ignored; a field that is present must be valid' and its error messages ('Nothing to update'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1, never null. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone. CHECKs in migrations/0003_in_review_status.sql",
     limits:
       'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
   },
@@ -461,28 +520,28 @@ oracleProperty({
       {
         name: 'unassign with an unknown field',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: null, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: 'number' }),
+        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: null, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: 'number' }),
       },
       {
         name: 'only an unknown field',
         enters: ['nothing-to-update'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: '__proto__' }),
+        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: '__proto__' }),
       },
       {
         name: 'title one over the limit',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: 'x'.repeat(201), description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: 'x'.repeat(201), description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined }),
       },
       // Alone, so no other invalid field's message can stand in for this one.
       {
         name: 'description one over the limit',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: undefined, description: 'x'.repeat(10_001), status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: undefined, description: 'x'.repeat(10_001), status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined }),
       },
       {
         name: 'assignee id at the limit',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: 'x'.repeat(64), labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, extra: undefined }),
+        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: 'x'.repeat(64), labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, extra: undefined }),
       },
       {
         name: 'null body',
@@ -514,6 +573,23 @@ oracleProperty({
       { name: 'project id as text', enters: ['field-invalid'], build: () => only({ projectId: '2' }) },
       { name: 'assignee id one over the limit', enters: ['field-invalid'], build: () => only({ assigneeId: 'x'.repeat(65) }) },
       { name: 'empty assignee id', enters: ['field-invalid'], build: () => only({ assigneeId: '' }) },
+      // Each due date case alone, so no other field's message can stand in for it.
+      { name: 'set the due date', enters: ['accepted'], build: () => only({ dueDate: '2026-12-31' }) },
+      { name: 'take the due date off', enters: ['accepted'], build: () => only({ dueDate: null }) },
+      { name: 'due on a leap day in a century divisible by 400', enters: ['accepted'], build: () => only({ dueDate: '2000-02-29' }) },
+      { name: 'due in year 0001', enters: ['accepted'], build: () => only({ dueDate: '0001-01-01' }) },
+      { name: 'due on Feb 29 of a century not divisible by 400', enters: ['field-invalid'], build: () => only({ dueDate: '1900-02-29' }) },
+      { name: 'due on Feb 29 of a common year', enters: ['field-invalid'], build: () => only({ dueDate: '2026-02-29' }) },
+      { name: 'due on April 31', enters: ['field-invalid'], build: () => only({ dueDate: '2026-04-31' }) },
+      { name: 'due in year 0000', enters: ['field-invalid'], build: () => only({ dueDate: '0000-12-31' }) },
+      { name: 'due in month 13', enters: ['field-invalid'], build: () => only({ dueDate: '2026-13-01' }) },
+      { name: 'due on day 00', enters: ['field-invalid'], build: () => only({ dueDate: '2026-01-00' }) },
+      { name: 'a due date with a time', enters: ['field-invalid'], build: () => only({ dueDate: '2026-12-31T00:00' }) },
+      { name: 'a padded due date', enters: ['field-invalid'], build: () => only({ dueDate: ' 2026-12-31' }) },
+      { name: 'a due date ending in a newline', enters: ['field-invalid'], build: () => only({ dueDate: '2026-12-31\n' }) },
+      { name: 'a due date with one-digit month', enters: ['field-invalid'], build: () => only({ dueDate: '2026-1-01' }) },
+      { name: 'a due date in Arabic digits', enters: ['field-invalid'], build: () => only({ dueDate: '٢٠٢٦-١٢-٣١' }) },
+      { name: 'a due date as a number', enters: ['field-invalid'], build: () => only({ dueDate: 20261231 }) },
     ],
   },
   model: (history) => model('patch', history),
@@ -544,6 +620,18 @@ oracleProperty({
       law: PATCH_LAW,
       history: { constructed: 'take the project off' },
       corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { projectId: null } })),
+    },
+    {
+      name: 'Feb 29 of 1900 accepted',
+      law: PATCH_LAW,
+      history: { constructed: 'due on Feb 29 of a century not divisible by 400' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { dueDate: '1900-02-29' } })),
+    },
+    {
+      name: 'a due date with a time cut to its day',
+      law: PATCH_LAW,
+      history: { constructed: 'a due date with a time' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { dueDate: '2026-12-31' } })),
     },
     {
       name: 'empty patch accepted',

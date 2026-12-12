@@ -1,4 +1,4 @@
-import { ArrowTopRightOnSquareIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { ArrowTopRightOnSquareIcon, CalendarIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
 import type { ComponentProps, ReactNode } from 'react'
 import {
   Menu,
@@ -15,6 +15,7 @@ import {
 } from '@/design-system/components/menu'
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
 import { copy } from './copy'
+import { DueDateItems } from './due-date'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions, useLabelOptions } from './options'
@@ -159,6 +160,15 @@ export default function IssueMenu({
             </MenuSubContent>
           </MenuSub>
         )}
+        <MenuSub>
+          <MenuSubTrigger>
+            <CalendarIcon aria-hidden="true" />
+            Due date
+          </MenuSubTrigger>
+          <MenuSubContent>
+            <DueDateItems issues={issues} />
+          </MenuSubContent>
+        </MenuSub>
         {issues.length === 1 && (
           <>
             <MenuSeparator />

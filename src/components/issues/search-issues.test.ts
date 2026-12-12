@@ -13,6 +13,7 @@ const issue = (key: string, title: string, patch: Partial<Issue> = {}): Issue =>
   priority: 'none',
   assigneeId: null,
   parentNumber: null,
+  dueDate: null,
   relations: [],
   labels: [],
   documents: [],

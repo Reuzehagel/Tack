@@ -10,9 +10,10 @@ import { toast } from '@/design-system/components/toast'
 import { type Priority, type Status, createIssue, issueKey, useProjects } from '@/data/issues'
 import { uploadImage } from '@/data/uploads'
 import type { NewIssueDefaults } from './new-issue'
+import { DueDatePicker } from './due-date'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
 
-const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED, parentNumber: null as number | null, projectId: 1 }
+const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED, parentNumber: null as number | null, projectId: 1, dueDate: null as string | null }
 
 export default function NewIssueDialog({
   open,
@@ -45,6 +46,7 @@ export default function NewIssueDialog({
         assigneeId: draft.assignee === UNASSIGNED ? null : draft.assignee,
         parentNumber: draft.parentNumber,
         projectId: draft.projectId,
+        dueDate: draft.dueDate,
       })
     } catch (error) {
       // The dialog stays open with the draft, so nothing typed is lost.
@@ -120,6 +122,7 @@ export default function NewIssueDialog({
               onValueChange={(assignee) => set({ assignee })}
               className="w-44"
             />
+            <DueDatePicker variant="secondary" value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
           </div>
           <div className="mt-2 flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>

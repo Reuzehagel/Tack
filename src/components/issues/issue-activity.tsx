@@ -1,5 +1,6 @@
 import {
   ArrowUpIcon,
+  CalendarIcon,
   ChevronUpDownIcon,
   ClipboardIcon,
   EllipsisHorizontalIcon,
@@ -64,7 +65,7 @@ function blocks(events: IssueEvent[]): Block[] {
 
 // "Show 7 events: changed status, priority and labels"
 function summary(changes: Change[]) {
-  const fields = [...new Set(changes.flatMap((change) => (change.kind === 'created' ? [] : [change.kind])))]
+  const fields = [...new Set(changes.flatMap((change) => (change.kind === 'created' || change.kind === 'due' ? [] : [change.kind.replace('-', ' ')])))]
   const what = [changes.some((change) => change.kind === 'created') && 'created the issue', fields.length > 0 && `changed ${list.format(fields)}`]
   return `Show ${changes.length} events: ${list.format(what.filter((part) => typeof part === 'string'))}`
 }
@@ -80,6 +81,8 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
       <StatusIcon status={event.to} />
     ) : event.kind === 'priority' ? (
       <PriorityIcon priority={event.to} />
+    ) : event.kind === 'due' ? (
+      <CalendarIcon aria-hidden="true" className="size-3.5 text-fg-muted" />
     ) : event.userId ? (
       <PersonAvatar id={event.userId} />
     ) : (

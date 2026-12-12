@@ -7,6 +7,7 @@ import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { type Issue, type Status, isCompleted, updateIssue, usePeople } from '@/data/issues'
 import { type DisplayProperty, useView } from '@/data/view'
+import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
 import { useNewIssue } from './new-issue'
@@ -26,6 +27,7 @@ function CardBody({ issue, properties, title }: { issue: Issue; properties: Disp
       <div className="flex h-5 items-center gap-2">
         {show('priority') && <PriorityIcon priority={issue.priority} />}
         {show('id') && <span className="text-sm text-fg-muted tabular-nums">{issue.key}</span>}
+        {show('due') && <DueDate issue={issue} />}
         {show('assignee') && assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" className="ml-auto" />}
       </div>
       {title}

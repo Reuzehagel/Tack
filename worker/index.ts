@@ -34,6 +34,7 @@ type IssueRow = {
   priority: string
   assigneeId: string | null
   parentNumber: number | null
+  dueDate: string | null
   projectId: number
   key: string
   createdAt: string
@@ -47,7 +48,7 @@ type IssueRow = {
 const keyOf = (issues: string) => `(SELECT key FROM projects WHERE id = ${issues}.project_id) || '-' || ${issues}.key_number`
 
 const selectIssues = `
-  SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber,
+  SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
     project_id AS projectId, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt,
     (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
     (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents,
@@ -64,10 +65,17 @@ const columns: Record<keyof IssueInput, string> = {
   priority: 'priority',
   assigneeId: 'assignee_id',
   parentNumber: 'parent_number',
+  dueDate: 'due_date',
 }
 
 // The changes an issue's activity records, by field, with the event kind each becomes.
-const trackedFields: Partial<Record<keyof IssueInput, EventKind>> ={ status: 'status', priority: 'priority', assigneeId: 'assignee', parentNumber: 'parent' }
+const trackedFields: Partial<Record<keyof IssueInput, EventKind>> = {
+  status: 'status',
+  priority: 'priority',
+  assigneeId: 'assignee',
+  parentNumber: 'parent',
+  dueDate: 'due-date',
+}
 
 // A comment's reactions, oldest first, as a JSON list of { emoji, userId }.
 const reactionsOf = (id: string) =>
@@ -269,7 +277,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/issues' && request.method === 'POST') {
     const parsed = parseNewIssue(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { title, description, status, priority, assigneeId, parentNumber, projectId, labels = [], documents = [] } = parsed.value
+    const { title, description, status, priority, assigneeId, parentNumber, dueDate, projectId, labels = [], documents = [] } = parsed.value
     if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
     if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
     const parentError = await parentProblem(db, parentNumber)
@@ -282,10 +290,10 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     const [created] = await db.batch<{ number: number }>([
       db
         .prepare(
-          `INSERT INTO issues (title, description, status, priority, assignee_id, parent_number, project_id)
-           VALUES (?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects))) RETURNING number`,
+          `INSERT INTO issues (title, description, status, priority, assignee_id, parent_number, due_date, project_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects))) RETURNING number`,
         )
-        .bind(title, description, status, priority, assigneeId, parentNumber, projectId ?? null),
+        .bind(title, description, status, priority, assigneeId, parentNumber, dueDate, projectId ?? null),
       db.prepare(`INSERT INTO issue_events (issue_number, user_id, kind) VALUES (${newest}, ?, 'created')`).bind(user.id),
       ...labels.map((name) => db.prepare(`INSERT INTO issue_labels (issue_number, label_name) VALUES (${newest}, ?)`).bind(name)),
       ...documents.map((id) => db.prepare(`INSERT INTO issue_documents (issue_number, document_id) VALUES (${newest}, ?)`).bind(id)),
@@ -491,6 +499,23 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
 
   // Your notifications, newest first, each with its event and the issue it's on. The client groups them by issue.
   if (path === '/api/inbox' && request.method === 'GET') {
+    // ?today= is the browser's own day: Tack stores no time zone, so only the caller knows which day it is for them.
+    // Each open issue assigned to you that is due by then records, once per due date, that it reached it; the
+    // notify_event trigger puts that in your Inbox. Asking again records nothing new.
+    const day = new URL(request.url).searchParams.get('today')
+    if (day !== null) {
+      // The same days a due date can be.
+      if (!parseIssuePatch({ dueDate: day }).ok) return error(400, 'today must be a date like 2026-12-31')
+      await db
+        .prepare(
+          `INSERT INTO issue_events (issue_number, kind, to_value)
+           SELECT number, 'due', due_date FROM issues
+           WHERE assignee_id = ? AND due_date <= ? AND status NOT IN ('done', 'canceled')
+             AND NOT EXISTS (SELECT 1 FROM issue_events WHERE issue_number = issues.number AND kind = 'due' AND to_value = issues.due_date)`,
+        )
+        .bind(user.id, day)
+        .run()
+    }
     const { results } = await db
       .prepare(
         `SELECT notifications.id AS notificationId, reason, read_at AS readAt, ${keyOf('issues')} AS issueKey, issues.title AS issueTitle,

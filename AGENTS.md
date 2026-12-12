@@ -71,6 +71,7 @@ Icons are Heroicons 16px solid: `import { InboxIcon } from '@heroicons/react/16/
 - color-scheme: the light, dark or system choice. `useColorScheme()` reads it, `colorScheme.set()` changes it. `@/design-system/color-scheme`
 - shortcuts: `useShortcut("c", fn)` for one key, `useKeySequences({ "g i": fn })` for two-key sequences, `useShortcutHint` for the platform's key label. `@/design-system/shortcuts`
 - styles: class strings that popups, popup items and field triggers share. Use them only inside primitives. `@/design-system/styles`
+- day: days written YYYY-MM-DD with no time zone, like a due date. `today()` on this device's calendar, `fromToday(n)`, `dayLabel(day)` ("Dec 31", with the year when it isn't this one). `@/design-system/day`
 - time-ago: `timeAgo(iso)` says how long ago a time was: "just now", "2m ago", "yesterday". `@/design-system/time-ago`
 - markdown: `parseMarkdown(text)` reads Markdown into Tiptap JSON with no editor, the way RichTextEditor and Markdown do; `markdownText(text)` is its words on one line, for previews. `ImageNode` is the image both read and render, `trustedImage(src)` says whether it shows as a picture, `safeHref(href)` whether a link is one. `@/design-system/markdown`
 - cn: joins class names with tailwind-merge, so the last class for a property wins. `@/design-system/cn`
