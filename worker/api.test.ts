@@ -1,5 +1,5 @@
 // The Worker's routes against a real local D1. Miniflare, the engine `cf dev` runs, holds the database (every
-// migration applied) and the login rate limit; the Worker's fetch runs here in Node with those bindings.
+// migration applied), the uploads bucket and the login rate limit; the Worker's fetch runs here in Node with those bindings.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Miniflare } from 'miniflare'
@@ -43,12 +43,13 @@ beforeAll(async () => {
           env: {
             DB: { type: 'd1', id: 'tack-test' },
             LOGIN_LIMIT: { type: 'rate-limit', namespace: '1001', simple: { limit: 5, period: 60 } },
+            UPLOADS: { type: 'r2', name: 'tack-test-uploads' },
           },
         },
       },
     ],
   })
-  const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT'>>()
+  const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS'>>()
   env = { ...bindings, SESSION_SECRET: SECRET, DEV_AUTO_SIGN_IN: '' } as Env
   const folder = join(import.meta.dirname, '../migrations')
   for (const file of readdirSync(folder).sort()) {
@@ -442,5 +443,52 @@ describe('failures', () => {
       await env.DB.prepare('ALTER TABLE labels_gone RENAME TO labels').run()
       log.mockRestore()
     }
+  })
+})
+
+describe('uploads', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+  const send = async (request: Request, as: string | null) => {
+    if (as) request.headers.set('cookie', `${SESSION_COOKIE}=${await createSession(as, SECRET)}`)
+    return worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env)
+  }
+  const upload = async (body: BodyInit, { as = 'ada' as string | null, type = 'image/png' } = {}) => {
+    const response = await send(new Request('https://tack.test/api/uploads', { method: 'POST', headers: { 'content-type': type }, body }), as)
+    return { status: response.status, body: (await response.json()) as { url?: string; error?: string } }
+  }
+  const download = (path: string, as: string | null = 'ada') => send(new Request(`https://tack.test${path}`), as)
+  const stored = async () => (await env.UPLOADS.list()).objects.length
+
+  test('POST /api/uploads stores an image and GET serves it back to signed-in people only', async () => {
+    // The claimed type doesn't count: the bytes say PNG.
+    const created = await upload(png, { type: 'text/html' })
+    expect(created.status).toBe(201)
+    expect(created.body.url).toMatch(/^\/api\/uploads\/[0-9a-f-]{36}$/)
+
+    const served = await download(created.body.url!, 'grace')
+    expect(served.status).toBe(200)
+    expect(served.headers.get('content-type')).toBe('image/png')
+    expect(served.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(served.headers.get('cache-control')).toMatch(/^private/)
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(png)
+
+    expect((await download(created.body.url!, null)).status).toBe(401)
+    expect((await download('/api/uploads/00000000-0000-0000-0000-000000000000')).status).toBe(404)
+  })
+
+  test('POST /api/uploads takes PNG, JPEG, GIF and WebP only, up to 10 MB, from signed-in people', async () => {
+    const before = await stored()
+    expect((await upload(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).status).toBe(201)
+    expect((await upload(new TextEncoder().encode('GIF89a...'))).status).toBe(201)
+    expect((await upload(new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 '))).status).toBe(201)
+
+    const svg = await upload('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', { type: 'image/svg+xml' })
+    expect(svg).toMatchObject({ status: 415, body: { error: expect.any(String) } })
+    expect((await upload(new Uint8Array())).status).toBe(415)
+    const big = new Uint8Array(10 * 1024 * 1024 + 1)
+    big.set(png)
+    expect((await upload(big)).status).toBe(413)
+    expect((await upload(png, { as: null })).status).toBe(401)
+    expect(await stored()).toBe(before + 3)
   })
 })
