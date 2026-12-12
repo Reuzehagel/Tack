@@ -1,10 +1,10 @@
 /*
 This oracle owns the Worker's promise about issue, label and project request
 bodies: every body that `POST /api/issues`, `PATCH /api/issues/:number`,
-`POST /api/labels` or `POST /api/projects` receives is either turned into what
-the database stores, or refused with a message naming the field. It owns
-`parseNewIssue`, `parseIssuePatch`, `parseNewLabel` and `parseNewProject` in
-`worker/issue-input.ts`.
+`POST /api/labels`, `POST /api/projects` or `PATCH /api/projects/:id` receives
+is either turned into what the database stores, or refused with a message
+naming the field. It owns `parseNewIssue`, `parseIssuePatch`, `parseNewLabel`,
+`parseNewProject` and `parseProjectPatch` in `worker/issue-input.ts`.
 
 ```ts
 parseNewIssue({ title: '  Fix it  ', status: 'todo', priority: 'high' })
@@ -23,6 +23,8 @@ parseNewLabel({ name: 'Docs', color: null }) // → refused: color must be one o
 parseIssuePatch({ projectId: 2 }) // → ok, { projectId: 2 }: move it to project 2
 parseNewProject({ name: ' Website ', key: ' web ' }) // → ok, { name: 'Website', key: 'WEB' }
 parseNewProject({ name: 'Website', key: 'W' }) // → refused: a key is 2 to 5 letters or digits
+parseProjectPatch({ key: ' web ', archived: true }) // → ok, { key: 'WEB', archived: true }: only what was sent
+parseProjectPatch({ archived: null }) // → refused: archived must be true or false
 parseIssuePatch({ dueDate: '2028-02-29' }) // → ok, { dueDate: '2028-02-29' }: a day, kept as sent
 parseIssuePatch({ dueDate: '2026-02-30' }) // → refused: no such day
 ```
@@ -74,6 +76,15 @@ trimmed and uppercased, is a letter followed by 1 to 4 letters or digits (A to Z
 0 to 9); it returns the trimmed name and that key. Both are Nick's decisions of
 2026-12-12.
 
+A project patch renames, rekeys, archives or unarchives a project. For every
+JSON body, `parseProjectPatch` accepts exactly a plain object holding at least
+one of `name`, `key` and `archived`, each one present valid: name and key by the
+new-project rules, archived true or false. It returns exactly the present ones
+as stored, so a rename never sends `archived: false` along and unarchives
+nothing. A null `archived` is refused rather than read as absent, and a body
+with none of the three is "Nothing to update", as an issue patch is. Decision
+by Nick (GitHub Reuzehagel), 2026-12-12.
+
 An issue's due date, `dueDate`, is null or a day written YYYY-MM-DD that exists in
 the Gregorian calendar, any year from 0001: Feb 29 only in leap years, so
 2000-02-29 is a day and 1900-02-29 is not. It is kept exactly as sent, with no
@@ -90,7 +101,7 @@ keys are not generated.
 */
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, violation, type Observation, type Verdict } from '@tanstack/oracles'
-import { parseIssuePatch, parseNewIssue, parseNewLabel, parseNewProject } from './issue-input'
+import { parseIssuePatch, parseNewIssue, parseNewLabel, parseNewProject, parseProjectPatch } from './issue-input'
 
 type Json = string | number | boolean | null | Array<string | number>
 // undefined: the key is absent from the body
@@ -899,5 +910,130 @@ oracleProperty({
     { name: 'key kept lowercase', law: PROJECT_LAW, history: { constructed: 'padded name and lowercase key' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Website', key: 'web' } })) },
     { name: 'name stored untrimmed', law: PROJECT_LAW, history: { constructed: 'padded name and lowercase key' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Website ', key: 'WEB' } })) },
     { name: 'one-character key accepted', law: PROJECT_LAW, history: { constructed: 'one character' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Website', key: 'W' } })) },
+  ],
+})
+
+// Project patches: any of name, key and archived, or anything else. Names and keys come from the new-project lists.
+type ProjectPatchHistory = { kind: 'object'; name: Slot; key: Slot; archived: Slot; extra: string | undefined } | OtherBody
+const PATCH_FIELDS = ['name', 'key', 'archived'] as const
+const ARCHIVED_ERR = 'archived must be true or false'
+const projectPatchArbitrary = fc.oneof(
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('object' as const),
+      name: fc.option(fc.oneof({ arbitrary: fc.constantFrom<Json>(...labelNames, ' Website ', 'Website', 'Straße'), weight: 4 }, { arbitrary: fc.constantFrom<Json>(42, null), weight: 1 }), { nil: undefined, freq: 2 }),
+      key: fc.option(
+        fc.oneof({ arbitrary: fc.constantFrom<Json>(...projectKeys), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 6 }), weight: 2 }, { arbitrary: fc.constantFrom<Json>(42, null, ['WEB']), weight: 1 }),
+        { nil: undefined, freq: 2 },
+      ),
+      // Booleans, and the near misses a client could send for them.
+      archived: fc.option(fc.constantFrom<Json>(true, false, null, 0, 1, 'true', 'false', []), { nil: undefined, freq: 2 }),
+      extra: fc.option(fc.constantFrom('id', '__proto__', 'toString', 'formerKeys'), { nil: undefined }),
+    }),
+    weight: 6,
+  },
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('other' as const),
+      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), { nil: undefined }),
+    }),
+    weight: 1,
+  },
+) as fc.Arbitrary<ProjectPatchHistory>
+
+function projectPatchText(history: ProjectPatchHistory): string | undefined {
+  if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
+  const entries = PATCH_FIELDS.filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
+  return `{${entries.join(',')}}`
+}
+
+// Each present field's rule: name and key as a new project's (Nick's decision, 2026-12-12), archived a boolean. A
+// field that is present must be valid; one or more invalid allow any of their messages; none present is nothing to
+// update; otherwise exactly the present fields, as stored.
+function projectPatchModel(history: ProjectPatchHistory): Expected {
+  if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }] }
+  const rule = (field: (typeof PATCH_FIELDS)[number], raw: Json): Option => {
+    if (field === 'name') return typeof raw === 'string' && !blank(raw.trim()) && codePoints(raw.trim()) <= 40 ? { value: raw.trim() } : { error: PROJECT_ERR.name }
+    if (field === 'key') {
+      const stored = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
+      return /^[A-Z][A-Z0-9]{1,4}$/.test(stored) ? { value: stored } : { error: PROJECT_ERR.key }
+    }
+    return typeof raw === 'boolean' ? { value: raw } : { error: ARCHIVED_ERR }
+  }
+  const present = PATCH_FIELDS.flatMap((field) => (history[field] === undefined ? [] : [[field, rule(field, history[field])] as const]))
+  if (present.length === 0) return { allowed: [{ ok: false, error: ERR.nothing }] }
+  const errors = present.flatMap(([, option]) => ('error' in option ? [{ ok: false as const, error: option.error }] : []))
+  if (errors.length > 0) return { allowed: errors }
+  return { allowed: [{ ok: true, value: Object.fromEntries(present.map(([field, option]) => [field, (option as { value: unknown }).value])) }] }
+}
+function projectPatchReached(history: ProjectPatchHistory, expected: Expected): string[] {
+  if (history.kind === 'other') return ['not-an-object']
+  const outcome = expected.allowed[0]!
+  if (outcome.ok) return ['accepted', ...PATCH_FIELDS.filter((field) => field in outcome.value).map((field) => `${field}-set`)]
+  return [outcome.error === ERR.nothing ? 'nothing' : 'field-invalid']
+}
+
+function projectPatchDriver(history: ProjectPatchHistory, observe: (checkpoint: string, value: unknown) => void) {
+  const text = projectPatchText(history)
+  try {
+    observe('result', parseProjectPatch(text === undefined ? undefined : JSON.parse(text)))
+  } catch (error) {
+    observe('result', { threw: String(error) })
+  }
+}
+
+const projectPatch = (fields: Partial<Record<(typeof PATCH_FIELDS)[number], Slot>> & { extra?: string }): ProjectPatchHistory => ({
+  kind: 'object', name: undefined, key: undefined, archived: undefined, extra: undefined, ...fields,
+})
+
+const PROJECT_PATCH_LAW = 'project patch body'
+oracleProperty({
+  id: 'issue-input/project-patch',
+  owns: ['worker/issue-input.ts#parseProjectPatch'],
+  law: {
+    statement:
+      "For every JSON body, parseProjectPatch accepts exactly a plain object holding at least one of name, key and archived, each one present valid: name and key by parseNewProject's rules (name trimmed, something to see and at most 40 code points; key trimmed and uppercased, a letter A to Z then 1 to 4 letters A to Z or digits), archived true or false. It returns exactly the present ones as stored, ignores other fields, refuses a body with none of them with 'Nothing to update', refuses an invalid one with the message of one invalid field, and never throws.",
+    authority:
+      "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a project patch renames, rekeys, archives or unarchives a project; name and key follow parseNewProject's rules; archived is a boolean, null refused; a patch with none of them is 'Nothing to update', as an issue patch is",
+    limits:
+      'Which invalid field a refusal names is open. Whether the key is taken, and whether the project may be archived (the last open one may not), are checked by the Worker after parsing, in worker/api.test.ts.',
+  },
+  histories: {
+    arbitrary: projectPatchArbitrary,
+    runs: 300,
+    fixedSeeds: [20261212],
+    states: ['accepted', 'name-set', 'key-set', 'archived-set', 'field-invalid', 'nothing', 'not-an-object'],
+    constructed: [
+      { name: 'a padded name', enters: ['accepted', 'name-set'], build: () => projectPatch({ name: ' Website ' }) },
+      { name: 'a lowercase padded key', enters: ['accepted', 'key-set'], build: () => projectPatch({ key: ' web ' }) },
+      { name: 'archive', enters: ['accepted', 'archived-set'], build: () => projectPatch({ archived: true }) },
+      { name: 'unarchive', enters: ['accepted', 'archived-set'], build: () => projectPatch({ archived: false }) },
+      { name: 'all three', enters: ['accepted', 'name-set', 'key-set', 'archived-set'], build: () => projectPatch({ name: 'Website', key: 'OP', archived: false }) },
+      { name: 'archived null', enters: ['field-invalid'], build: () => projectPatch({ archived: null }) },
+      { name: 'archived as text', enters: ['field-invalid'], build: () => projectPatch({ archived: 'true' }) },
+      { name: 'archived as a number', enters: ['field-invalid'], build: () => projectPatch({ archived: 1 }) },
+      { name: 'a one-character key', enters: ['field-invalid'], build: () => projectPatch({ key: 'W' }) },
+      { name: 'a key starting with a digit', enters: ['field-invalid'], build: () => projectPatch({ key: '1AB' }) },
+      { name: 'an invisible name', enters: ['field-invalid'], build: () => projectPatch({ name: ' ​ ' }) },
+      { name: 'a forty-one character name', enters: ['field-invalid'], build: () => projectPatch({ name: 'x'.repeat(41) }) },
+      { name: 'a good name and a bad key', enters: ['field-invalid'], build: () => projectPatch({ name: 'Website', key: 'WEBSIT' }) },
+      { name: 'only an unknown field', enters: ['nothing'], build: () => projectPatch({ extra: 'id' }) },
+      { name: 'an empty object', enters: ['nothing'], build: () => projectPatch({}) },
+      { name: 'an unknown field beside a name', enters: ['accepted', 'name-set'], build: () => projectPatch({ name: 'Website', extra: '__proto__' }) },
+      { name: 'a null body', enters: ['not-an-object'], build: (): ProjectPatchHistory => ({ kind: 'other', value: null }) },
+      { name: 'text that is not JSON', enters: ['not-an-object'], build: (): ProjectPatchHistory => ({ kind: 'other', value: undefined }) },
+    ],
+  },
+  model: projectPatchModel,
+  reached: (history, _trace, expected) => projectPatchReached(history, expected),
+  driver: projectPatchDriver,
+  check: check(PROJECT_PATCH_LAW),
+  calibrations: [
+    { name: 'archived null read as absent', law: PROJECT_PATCH_LAW, history: { constructed: 'archived null' }, corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.nothing })) },
+    { name: 'archived text accepted', law: PROJECT_PATCH_LAW, history: { constructed: 'archived as text' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { archived: true } })) },
+    { name: 'absent fields filled in', law: PROJECT_PATCH_LAW, history: { constructed: 'archive' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { archived: true, key: 'TCK' } })) },
+    { name: 'key kept lowercase', law: PROJECT_PATCH_LAW, history: { constructed: 'a lowercase padded key' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { key: 'web' } })) },
+    { name: 'empty patch accepted', law: PROJECT_PATCH_LAW, history: { constructed: 'an empty object' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })) },
   ],
 })

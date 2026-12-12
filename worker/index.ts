@@ -23,6 +23,7 @@ import {
   parseNewIssue,
   parseNewLabel,
   parseNewProject,
+  parseProjectPatch,
   parseReaction,
 } from './issue-input'
 
@@ -623,6 +624,35 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   }
 
   const projectPath = path.match(/^\/api\/projects\/(\d+)$/)
+  // Renames, rekeys, archives or unarchives a project. A new key renames its issues' keys too (they're built from it),
+  // so their old keys and its own go to the former keys that keep old links working; taking an old key back drops
+  // those that are current again.
+  if (projectPath && request.method === 'PATCH') {
+    const parsed = parseProjectPatch(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const id = Number(projectPath[1])
+    const project = await getProject(db, id)
+    if (!project) return error(404, 'No such project')
+    const { name, key, archived } = parsed.value
+    const rekey = key !== undefined && key !== project.key
+    if (rekey && (await keyTaken(db, key, id))) return error(409, keyTakenMessage(key))
+    if (archived && !project.archived && (await lastOpenProject(db, id))) return error(409, "The last open project can't be archived")
+    await db.batch([
+      ...(rekey
+        ? [
+            db.prepare("INSERT OR REPLACE INTO issue_former_keys (key, issue_number) SELECT ? || '-' || key_number, number FROM issues WHERE project_id = ?").bind(project.key, id),
+            db.prepare('INSERT OR REPLACE INTO project_former_keys (key, project_id) VALUES (?, ?)').bind(project.key, id),
+            db.prepare('DELETE FROM project_former_keys WHERE key = ?').bind(key),
+            db.prepare("DELETE FROM issue_former_keys WHERE key IN (SELECT ? || '-' || key_number FROM issues WHERE project_id = ?)").bind(key, id),
+          ]
+        : []),
+      db
+        .prepare('UPDATE projects SET name = coalesce(?, name), key = coalesce(?, key), archived = coalesce(?, archived) WHERE id = ?')
+        .bind(name ?? null, key ?? null, archived === undefined ? null : Number(archived), id),
+    ])
+    return Response.json(await getProject(db, id))
+  }
+
   // Only a project with no issues can go; one with issues can be archived instead. Keys its issues had before they
   // moved away stay in issue_former_keys, so keyTaken keeps those reserved.
   if (projectPath && request.method === 'DELETE') {

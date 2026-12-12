@@ -153,13 +153,42 @@ export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {
   if (parsed.ok && Object.keys(parsed.value).length === 0) return { ok: false, error: 'Nothing to update' }
   return parsed
 }
+// A project: a name like a label's, and the key its issues' keys start with (WEB-1), stored uppercase. Each rule gives
+// what's stored, or undefined when the value breaks it.
+const projectName = (name: unknown) => (isLabelName(name) ? name.trim() : undefined)
+const projectKey = (key: unknown) => {
+  const stored = typeof key === 'string' ? key.trim().toUpperCase() : ''
+  return /^[A-Z][A-Z0-9]{1,4}$/.test(stored) ? stored : undefined
+}
+const PROJECT_NAME_ERROR = 'name must be 1 to 40 characters'
+const PROJECT_KEY_ERROR = 'key must be 2 to 5 letters or digits, starting with a letter'
 
-// A project: a name like a label's, and the key its issues' keys start with (WEB-1), stored uppercase.
 export function parseNewProject(body: unknown): Parsed<{ name: string; key: string }> {
   if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
-  const { name, key } = body
-  if (!isLabelName(name)) return { ok: false, error: 'name must be 1 to 40 characters' }
-  const stored = typeof key === 'string' ? key.trim().toUpperCase() : ''
-  if (!/^[A-Z][A-Z0-9]{1,4}$/.test(stored)) return { ok: false, error: 'key must be 2 to 5 letters or digits, starting with a letter' }
-  return { ok: true, value: { name: name.trim(), key: stored } }
+  const name = projectName(body.name)
+  if (name === undefined) return { ok: false, error: PROJECT_NAME_ERROR }
+  const key = projectKey(body.key)
+  if (key === undefined) return { ok: false, error: PROJECT_KEY_ERROR }
+  return { ok: true, value: { name, key } }
+}
+
+export type ProjectPatch = { name?: string; key?: string; archived?: boolean }
+
+// Renames, rekeys, archives or unarchives a project: only the fields sent, so a rename never unarchives it.
+export function parseProjectPatch(body: unknown): Parsed<ProjectPatch> {
+  if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
+  const value: ProjectPatch = {}
+  if ('name' in body) {
+    value.name = projectName(body.name)
+    if (value.name === undefined) return { ok: false, error: PROJECT_NAME_ERROR }
+  }
+  if ('key' in body) {
+    value.key = projectKey(body.key)
+    if (value.key === undefined) return { ok: false, error: PROJECT_KEY_ERROR }
+  }
+  if ('archived' in body) {
+    if (typeof body.archived !== 'boolean') return { ok: false, error: 'archived must be true or false' }
+    value.archived = body.archived
+  }
+  return Object.keys(value).length === 0 ? { ok: false, error: 'Nothing to update' } : { ok: true, value }
 }
