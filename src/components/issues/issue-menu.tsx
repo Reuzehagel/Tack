@@ -19,7 +19,7 @@ import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions, useLabelOptions } from './options'
 
-const issueUrl = (issue: Issue) => new URL(`/issues/${issue.number}`, window.location.origin).href
+const issueUrl = (issue: Issue) => new URL(`/issues/${issue.key.toLowerCase()}`, window.location.origin).href
 
 
 // One value when every issue shares it; '' (no option) when they differ.

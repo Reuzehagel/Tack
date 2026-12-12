@@ -3,21 +3,33 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem as SegmentedControlItemBase,
 } from '@ui-sdk/react/segmented-control'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
 
 export function SegmentedControl({
   className,
   children,
+  onValueChange,
   ...props
 }: Omit<Placed<typeof SegmentedControlBase>, 'children'> & { children: ReactNode }) {
+  // The indicator is measured some frames after it mounts, so it would slide in from the left on every page that renders one: slide only once someone picks.
+  const [picked, setPicked] = useState(false)
   return (
     <SegmentedControlBase
       {...props}
+      onValueChange={(...args: Parameters<NonNullable<typeof onValueChange>>) => {
+        setPicked(true)
+        onValueChange?.(...args)
+      }}
       className={cn('relative inline-flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-sunken p-0.5', className)}
     >
-      <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-0 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) translate-x-(--segmented-control-indicator-left) rounded-md bg-control shadow-sm duration-400 ease-spring not-data-visible:invisible motion-safe:transition-[translate,width]" />
+      <SegmentedControlIndicator
+        className={cn(
+          'absolute top-(--segmented-control-indicator-top) left-0 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) translate-x-(--segmented-control-indicator-left) rounded-md bg-control shadow-sm not-data-visible:invisible',
+          picked && 'duration-400 ease-spring motion-safe:transition-[translate,width]',
+        )}
+      />
       {children}
     </SegmentedControlBase>
   )

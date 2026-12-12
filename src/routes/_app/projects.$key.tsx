@@ -1,10 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { keyParams } from './-key-params'
 import IssueList from '@/components/issues/issue-list'
 import PageHeader from '@/components/issues/page-header'
 import ViewControls from '@/components/issues/view-controls'
 import { useIssues, useIssuesStatus, useProjects } from '@/data/issues'
 
-export const Route = createFileRoute('/_app/projects/$key')({ component: ProjectIssues })
+export const Route = createFileRoute('/_app/projects/$key')({ params: keyParams, component: ProjectIssues })
 
 function ProjectIssues() {
   const { key } = Route.useParams()

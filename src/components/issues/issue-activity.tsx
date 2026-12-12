@@ -12,7 +12,7 @@ import {
 } from '@heroicons/react/16/solid'
 import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { type IssueEvent, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
-import { type Issue, usePeople } from '@/data/issues'
+import { type Issue, issueKey, usePeople } from '@/data/issues'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
 import PersonAvatar from './person-avatar'
@@ -255,7 +255,7 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
                 Copy text
               </MenuItem>
               <MenuItem
-                onSelect={() => copy(new URL(`/issues/${number}#comment-${comment.id}`, window.location.origin).href, 'link to comment')}
+                onSelect={() => copy(new URL(`/issues/${issueKey(number).toLowerCase()}#comment-${comment.id}`, window.location.origin).href, 'link to comment')}
               >
                 <LinkIcon aria-hidden="true" />
                 Copy link to comment

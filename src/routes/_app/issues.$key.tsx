@@ -13,8 +13,9 @@ import { markRead, useInbox } from '@/data/inbox'
 import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
 import { uploadImage } from '@/data/uploads'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
+import { keyParams } from './-key-params'
 
-export const Route = createFileRoute('/_app/issues/$key')({ component: IssueDetail })
+export const Route = createFileRoute('/_app/issues/$key')({ params: keyParams, component: IssueDetail })
 
 function IssueDetail() {
   const { key } = Route.useParams()
