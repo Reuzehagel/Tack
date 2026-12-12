@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/d
 import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
 import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-issue'
 import NewIssueDialog from '@/components/issues/new-issue-dialog'
+import { searchIssues } from '@/components/issues/search-issues'
+import StatusIcon from '@/components/issues/status-icon'
 import AppSidebar from '@/components/shell/app-sidebar'
 
 export const Route = createFileRoute('/_app')({
@@ -39,6 +41,24 @@ function AppLayout() {
     setDialog((current) => ({ open: true, key: current.key + 1, defaults: { projectId, ...defaults } }))
   // Below md the sidebar lives in a dialog behind the menu button, so the page keeps the full width.
   const [navOpen, setNavOpen] = useState(false)
+  const issues = useIssues()
+  const search = (query: string) => {
+    const found = searchIssues(issues, query)
+    return found.length === 0
+      ? []
+      : [
+          {
+            label: 'Issues',
+            items: found.map((issue) => ({
+              value: `issue:${issue.key}`,
+              prefix: issue.key,
+              label: issue.title,
+              keywords: issue.formerKeys,
+              icon: <StatusIcon status={issue.status} />,
+            })),
+          },
+        ]
+  }
 
   useShortcut('c', () => openNewIssue(), { description: 'Create issue' })
   useKeySequences({
@@ -52,7 +72,7 @@ function AppLayout() {
   return (
     <NewIssueContext.Provider value={openNewIssue}>
       <div className="flex h-dvh">
-        <AppSidebar onNewIssue={() => openNewIssue()} className="hidden md:flex" />
+        <AppSidebar onNewIssue={() => openNewIssue()} search={search} className="hidden md:flex" />
         <Card variant="panel" padding="none" className="my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col md:ml-0">
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2 font-semibold md:hidden">
             <Button variant="ghost" aria-label="Open navigation" onClick={() => setNavOpen(true)}>
@@ -74,6 +94,7 @@ function AppLayout() {
                   setNavOpen(false)
                   openNewIssue()
                 }}
+                search={search}
                 className="w-full p-0"
               />
             </div>

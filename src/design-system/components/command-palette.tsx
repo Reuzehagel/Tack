@@ -14,13 +14,23 @@ import { type ReactElement, type ReactNode, useState } from 'react'
 import Kbd from './kbd'
 
 // `keys` only shows the hint: bind the keys themselves with useShortcut or useKeySequences.
-export type CommandPaletteItem = { value: string; label: string; icon?: ReactNode; keys?: string[] }
+// `prefix` is muted text before the label, like an issue's key; the search matches it too, and `keywords`.
+export type CommandPaletteItem = {
+  value: string
+  label: string
+  prefix?: string
+  keywords?: string[]
+  icon?: ReactNode
+  keys?: string[]
+}
 export type CommandPaletteGroup = { label: string; items: CommandPaletteItem[] }
 
 export type CommandPaletteProps = {
   trigger: ReactElement
   groups: CommandPaletteGroup[]
   onAction: (value: string) => void
+  // Results for the search text, listed after `groups` in the order given: the caller filters and ranks them.
+  search?: (query: string) => CommandPaletteGroup[]
   shortcut?: string
   placeholder?: string
 }
@@ -29,17 +39,27 @@ export default function CommandPalette({
   trigger,
   groups,
   onAction,
+  search,
   shortcut = 'mod+k',
   placeholder = 'Type a command or search…',
 }: CommandPaletteProps) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) setQuery('')
+      }}
+    >
       <DialogTrigger shortcut={shortcut} render={trigger} />
       <DialogContent className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <Command
+          query={query}
+          onQueryChange={setQuery}
           onAction={(value) => {
             setOpen(false)
             onAction(String(value))
@@ -55,19 +75,22 @@ export default function CommandPalette({
           </div>
           <CommandEmpty className="px-4 pt-2 pb-6 text-center text-fg-muted not-data-empty:hidden">No results</CommandEmpty>
           <CommandList className="max-h-96 overflow-y-auto px-2 pb-2">
-            {groups.map((group) => (
+            {[...groups, ...(search?.(query) ?? [])].map((group) => (
               <CommandGroup key={group.label}>
                 <CommandGroupLabel className="px-2 pt-3 pb-1.5 text-sm text-fg-muted">{group.label}</CommandGroupLabel>
                 {group.items.map((item) => (
                   <CommandItem
                     key={item.value}
                     value={item.value}
+                    label={item.prefix ? `${item.prefix} ${item.label}` : item.label}
+                    keywords={item.keywords}
                     className="flex h-9 cursor-default items-center gap-3 rounded-lg px-2 text-base select-none data-disabled:opacity-50 data-highlighted:bg-hover"
                   >
                     {item.icon && (
                       <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>
                     )}
-                    {item.label}
+                    {item.prefix && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{item.prefix}</span>}
+                    <span className="min-w-0 truncate">{item.label}</span>
                     {item.keys && (
                       <span className="ml-auto flex gap-1">
                         {item.keys.map((key, index) => (

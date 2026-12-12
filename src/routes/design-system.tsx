@@ -98,6 +98,16 @@ const commands = [
   },
 ]
 
+// Search results the caller filters itself, shown after the actions while something is typed.
+const searchable = [
+  { value: 'TCK-11', prefix: 'TCK-11', label: 'Fix login redirect loop' },
+  { value: 'TCK-12', prefix: 'TCK-12', label: 'Add keyboard shortcuts to the board' },
+]
+const searchCommands = (query: string) => {
+  const items = searchable.filter((item) => `${item.prefix} ${item.label}`.toLowerCase().includes(query.trim().toLowerCase()))
+  return query.trim() && items.length ? [{ label: 'Issues', items }] : []
+}
+
 function Tile({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
     <Card padding="lg" className={wide ? 'flex flex-col gap-4 sm:col-span-2' : 'flex flex-col gap-4'}>
@@ -156,6 +166,7 @@ function DesignSystem() {
         <Tile title="Command palette">
           <CommandPalette
             groups={commands}
+            search={searchCommands}
             onAction={(value) => toast(`Ran “${value}”`)}
             trigger={
               <Button aria-keyshortcuts={searchHint.ariaKeyshortcuts}>

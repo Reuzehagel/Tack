@@ -19,7 +19,7 @@ import { Link, type LinkProps, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
-import CommandPalette from '@/design-system/components/command-palette'
+import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
 import { useShortcutHint } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
@@ -46,7 +46,16 @@ function NavItem({ icon, label, count, ...link }: LinkProps & { icon: ReactNode;
 }
 
 // className places it: the shell hides it below md and shows it in a dialog instead.
-export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () => void; className?: string }) {
+// `search` lists results under the palette's actions; the route builds them, as the sidebar holds no issue parts.
+export default function AppSidebar({
+  onNewIssue,
+  search,
+  className,
+}: {
+  onNewIssue: () => void
+  search?: (query: string) => CommandPaletteGroup[]
+  className?: string
+}) {
   const navigate = useNavigate()
   const searchHint = useShortcutHint('mod+k')
   const issues = useIssues()
@@ -71,6 +80,7 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
     if (action === 'design-system') navigate({ to: '/design-system' })
     if (action === 'create-project') setNewProject(true)
     if (action.startsWith('project:')) navigate({ to: '/projects/$key', params: { key: action.slice('project:'.length) } })
+    if (action.startsWith('issue:')) navigate({ to: '/issues/$key', params: { key: action.slice('issue:'.length) } })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
     if (action === 'account') navigate({ to: '/account' })
@@ -97,6 +107,7 @@ export default function AppSidebar({ onNewIssue, className }: { onNewIssue: () =
 
       <CommandPalette
         onAction={run}
+        search={search}
         trigger={
           <Button className="w-full justify-start" aria-keyshortcuts={searchHint.ariaKeyshortcuts}>
             <MagnifyingGlassIcon aria-hidden="true" />
