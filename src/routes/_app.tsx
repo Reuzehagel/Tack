@@ -48,7 +48,7 @@ function AppLayout() {
       ? []
       : [
           {
-            label: 'Issues',
+            label: 'Search results',
             items: found.map((issue) => ({
               value: `issue:${issue.key}`,
               prefix: issue.key,

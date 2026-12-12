@@ -105,7 +105,7 @@ const searchable = [
 ]
 const searchCommands = (query: string) => {
   const items = searchable.filter((item) => `${item.prefix} ${item.label}`.toLowerCase().includes(query.trim().toLowerCase()))
-  return query.trim() && items.length ? [{ label: 'Issues', items }] : []
+  return query.trim() && items.length ? [{ label: 'Search results', items }] : []
 }
 
 function Tile({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
