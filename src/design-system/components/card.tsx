@@ -22,7 +22,5 @@ export type CardProps = Placed<'div'> & {
 }
 
 export default function Card({ variant = 'card', padding = 'md', className, ...props }: CardProps) {
-  return (
-    <div {...props} className={cn('bg-panel text-fg shadow-sm', variants[variant], paddings[padding], className)} />
-  )
+  return <div {...props} className={cn('bg-panel text-fg shadow-sm', variants[variant], paddings[padding], className)} />
 }

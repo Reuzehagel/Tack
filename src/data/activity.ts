@@ -83,7 +83,10 @@ export async function addComment(number: number, body: string, parentId: number 
 export async function editComment(number: number, id: number, body: string) {
   try {
     const saved = await api<IssueEvent>(`/api/issues/${number}/comments/${id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
-    set(number, (feeds.get(number) ?? []).map((event) => (event.id === id ? saved : event)))
+    set(
+      number,
+      (feeds.get(number) ?? []).map((event) => (event.id === id ? saved : event)),
+    )
     return true
   } catch (error) {
     toast("Couldn't save the comment", { description: (error as Error).message })
@@ -95,7 +98,12 @@ export async function editComment(number: number, id: number, body: string) {
 // says so and reloads the feed.
 export async function toggleReaction(number: number, id: number, emoji: string, userId: string) {
   const withReactions = (change: (reactions: Reaction[]) => Reaction[]) =>
-    set(number, (feeds.get(number) ?? []).map((event) => (event.id === id && event.kind === 'comment' ? { ...event, reactions: change(event.reactions) } : event)))
+    set(
+      number,
+      (feeds.get(number) ?? []).map((event) =>
+        event.id === id && event.kind === 'comment' ? { ...event, reactions: change(event.reactions) } : event,
+      ),
+    )
   withReactions((reactions) => {
     const mine = (reaction: Reaction) => reaction.emoji === emoji && reaction.userId === userId
     return reactions.some(mine) ? reactions.filter((reaction) => !mine(reaction)) : [...reactions, { emoji, userId }]
@@ -111,7 +119,10 @@ export async function toggleReaction(number: number, id: number, emoji: string, 
 
 // Removes it and its replies at once; if the server refuses, says so and reloads the feed.
 export async function deleteComment(number: number, id: number) {
-  set(number, (feeds.get(number) ?? []).filter((event) => event.id !== id && !(event.kind === 'comment' && event.parentId === id)))
+  set(
+    number,
+    (feeds.get(number) ?? []).filter((event) => event.id !== id && !(event.kind === 'comment' && event.parentId === id)),
+  )
   try {
     await api<null>(`/api/issues/${number}/comments/${id}`, { method: 'DELETE' })
   } catch (error) {

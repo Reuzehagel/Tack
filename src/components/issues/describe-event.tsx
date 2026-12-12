@@ -27,7 +27,7 @@ export const Time = ({ iso }: { iso: string }) => (
   </Tooltip>
 )
 
-export const Value =({ children }: { children: ReactNode }) => <span className="font-medium text-fg">{children}</span>
+export const Value = ({ children }: { children: ReactNode }) => <span className="font-medium text-fg">{children}</span>
 
 // A project's current name; a deleted one had no issues left, but its moves stay in their activity.
 function ProjectName({ id }: { id: number }) {
@@ -51,16 +51,36 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
         </>
       )
     case 'priority':
-      if (event.from === 'none') return <>set priority to <Value>{priorityLabels[event.to]}</Value></>
-      if (event.to === 'none') return <>removed priority <Value>{priorityLabels[event.from]}</Value></>
+      if (event.from === 'none')
+        return (
+          <>
+            set priority to <Value>{priorityLabels[event.to]}</Value>
+          </>
+        )
+      if (event.to === 'none')
+        return (
+          <>
+            removed priority <Value>{priorityLabels[event.from]}</Value>
+          </>
+        )
       return (
         <>
           changed priority from <Value>{priorityLabels[event.from]}</Value> to <Value>{priorityLabels[event.to]}</Value>
         </>
       )
     case 'assignee':
-      if (!event.to) return <>unassigned <Value>{name(event.from)}</Value></>
-      if (!event.from) return <>assigned the issue to <Value>{name(event.to)}</Value></>
+      if (!event.to)
+        return (
+          <>
+            unassigned <Value>{name(event.from)}</Value>
+          </>
+        )
+      if (!event.from)
+        return (
+          <>
+            assigned the issue to <Value>{name(event.to)}</Value>
+          </>
+        )
       return (
         <>
           reassigned the issue from <Value>{name(event.from)}</Value> to <Value>{name(event.to)}</Value>
@@ -69,16 +89,35 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
     case 'labels': {
       const { added, removed } = labelDiff(event)
       const word = (labels: string[]) => (labels.length === 1 ? 'label' : 'labels')
-      if (added.length && removed.length) return <>added {names(added)} and removed {names(removed)}</>
-      if (added.length) return <>added {word(added)} {names(added)}</>
-      if (removed.length) return <>removed {word(removed)} {names(removed)}</>
+      if (added.length && removed.length)
+        return (
+          <>
+            added {names(added)} and removed {names(removed)}
+          </>
+        )
+      if (added.length)
+        return (
+          <>
+            added {word(added)} {names(added)}
+          </>
+        )
+      if (removed.length)
+        return (
+          <>
+            removed {word(removed)} {names(removed)}
+          </>
+        )
       return null
     }
     case 'parent': {
       const key = (number: number) => <Value>{issueKey(number)}</Value>
       if (event.to === null) return event.from === null ? null : <>removed the parent issue {key(event.from)}</>
       if (event.from === null) return <>made this a sub-issue of {key(event.to)}</>
-      return <>moved this from {key(event.from)} to {key(event.to)}</>
+      return (
+        <>
+          moved this from {key(event.from)} to {key(event.to)}
+        </>
+      )
     }
     case 'relation': {
       const relation = event.to ?? event.from
@@ -93,7 +132,11 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
       const day = (value: string) => <Value>{dayLabel(value)}</Value>
       if (event.to === null) return event.from === null ? null : <>removed the due date {day(event.from)}</>
       if (event.from === null) return <>set the due date to {day(event.to)}</>
-      return <>changed the due date from {day(event.from)} to {day(event.to)}</>
+      return (
+        <>
+          changed the due date from {day(event.from)} to {day(event.to)}
+        </>
+      )
     }
     case 'project':
       return (
@@ -103,12 +146,16 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
       )
     // Recorded with no user, so it reads on its own.
     case 'due':
-      return <>Due date reached: <Value>{dayLabel(event.to)}</Value></>
+      return (
+        <>
+          Due date reached: <Value>{dayLabel(event.to)}</Value>
+        </>
+      )
     case 'pr-merged':
       return (
         <>
-          GitHub moved this from <Value>{statusLabels[event.from]}</Value> to <Value>Done</Value> when pull request{' '}
-          <Value>#{event.to.number}</Value> merged
+          GitHub moved this from <Value>{statusLabels[event.from]}</Value> to <Value>Done</Value> when pull request <Value>#{event.to.number}</Value>{' '}
+          merged
         </>
       )
   }

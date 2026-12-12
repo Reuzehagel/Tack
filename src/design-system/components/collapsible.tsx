@@ -1,8 +1,5 @@
 import { ChevronRightIcon } from '@heroicons/react/16/solid'
-import {
-  CollapsiblePanel as CollapsiblePanelBase,
-  CollapsibleTrigger as CollapsibleTriggerBase,
-} from '@ui-sdk/react/collapsible'
+import { CollapsiblePanel as CollapsiblePanelBase, CollapsibleTrigger as CollapsibleTriggerBase } from '@ui-sdk/react/collapsible'
 import type { ReactNode } from 'react'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
@@ -23,10 +20,7 @@ export function CollapsibleTrigger({
         data-slot="collapsible-chevron"
         className="-m-1 flex size-5.5 shrink-0 items-center justify-center text-fg-subtle transition-colors duration-100 ease-out hover:text-fg"
       >
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-3.5 duration-150 ease-out group-data-open:rotate-90 motion-safe:transition-transform"
-        />
+        <ChevronRightIcon aria-hidden="true" className="size-3.5 duration-150 ease-out group-data-open:rotate-90 motion-safe:transition-transform" />
       </span>
       {children}
     </CollapsibleTriggerBase>

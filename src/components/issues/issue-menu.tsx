@@ -1,4 +1,13 @@
-import { ArrowDownIcon, ArrowTopRightOnSquareIcon, ArrowTurnLeftUpIcon, ArrowUpIcon, CalendarIcon, ClipboardIcon, TagIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import {
+  ArrowDownIcon,
+  ArrowTopRightOnSquareIcon,
+  ArrowTurnLeftUpIcon,
+  ArrowUpIcon,
+  CalendarIcon,
+  ClipboardIcon,
+  TagIcon,
+  UserCircleIcon,
+} from '@heroicons/react/16/solid'
 import { type ComponentProps, type ReactNode, useState } from 'react'
 import {
   Menu,
@@ -22,7 +31,6 @@ import StatusIcon from './status-icon'
 import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions, useLabelOptions } from './options'
 
 const issueUrl = (issue: Issue) => new URL(`/issues/${issue.key.toLowerCase()}`, window.location.origin).href
-
 
 // One value when every issue shares it; '' (no option) when they differ.
 const shared = <T extends string>(values: T[]) => (values.every((value) => value === values[0]) ? (values[0] ?? '') : '')
@@ -86,9 +94,7 @@ export function LabelItems({ issues }: { issues: Issue[] }) {
       onCheckedChange={(checked) =>
         issues.forEach((issue) =>
           updateIssue(issue.number, {
-            labels: checked
-              ? [...new Set([...issue.labels, option.value])]
-              : issue.labels.filter((name) => name !== option.value),
+            labels: checked ? [...new Set([...issue.labels, option.value])] : issue.labels.filter((name) => name !== option.value),
           }),
         )
       }

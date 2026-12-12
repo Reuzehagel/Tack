@@ -46,9 +46,16 @@ describe('signing in', () => {
 describe('your account', () => {
   test('PATCH /api/account changes your own name and picture, and everyone sees them', async () => {
     const saved = await call('PATCH', '/api/account', { name: '  Ada King ', avatarUrl: 'https://example.com/ada.png' })
-    expect(saved).toMatchObject({ status: 200, body: { id: 'ada', email: 'ada@tack.test', name: 'Ada King', avatarUrl: 'https://example.com/ada.png' } })
+    expect(saved).toMatchObject({
+      status: 200,
+      body: { id: 'ada', email: 'ada@tack.test', name: 'Ada King', avatarUrl: 'https://example.com/ada.png' },
+    })
     expect((await call('GET', '/api/session')).body).toMatchObject({ name: 'Ada King', avatarUrl: 'https://example.com/ada.png' })
-    expect((await call('GET', '/api/issues', undefined, { as: 'ada' })).body.users).toContainEqual({ id: 'ada', name: 'Ada King', avatarUrl: 'https://example.com/ada.png' })
+    expect((await call('GET', '/api/issues', undefined, { as: 'ada' })).body.users).toContainEqual({
+      id: 'ada',
+      name: 'Ada King',
+      avatarUrl: 'https://example.com/ada.png',
+    })
 
     // A field left out keeps its value; null takes the picture away.
     expect((await call('PATCH', '/api/account', { avatarUrl: null })).body).toMatchObject({ name: 'Ada King', avatarUrl: null })

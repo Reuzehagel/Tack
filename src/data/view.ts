@@ -75,8 +75,7 @@ export function setView(update: (current: ViewOptions) => ViewOptions) {
   listeners.forEach((listener) => listener())
 }
 
-export const toggleIn = <T>(list: T[], item: T) =>
-  list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item]
+export const toggleIn = <T>(list: T[], item: T) => (list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item])
 
 export const filterCount = (options: ViewOptions) => Object.values(options.filters).reduce((count, list) => count + list.length, 0)
 

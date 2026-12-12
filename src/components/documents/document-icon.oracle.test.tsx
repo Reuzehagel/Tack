@@ -56,13 +56,63 @@ them (`worker/document-input.oracle.test.ts`). Only the color classes of the
 svg's class list are compared; the rest is layout.
 */
 import {
-  AcademicCapIcon, BeakerIcon, BoltIcon, BookOpenIcon, BookmarkIcon, BriefcaseIcon, BugAntIcon, CalendarIcon, CameraIcon,
-  ChartBarIcon, ChatBubbleLeftRightIcon, CheckCircleIcon, ClipboardIcon, CloudIcon, CodeBracketIcon, Cog6ToothIcon,
-  CommandLineIcon, CubeIcon, CurrencyDollarIcon, DocumentTextIcon, EnvelopeIcon, FilmIcon, FireIcon, FlagIcon, GiftIcon,
-  GlobeAltIcon, HeartIcon, HomeIcon, InboxIcon, KeyIcon, LightBulbIcon, LinkIcon, LockClosedIcon, MapIcon, MapPinIcon,
-  MegaphoneIcon, MoonIcon, MusicalNoteIcon, NewspaperIcon, PaintBrushIcon, PencilIcon, PhotoIcon, PuzzlePieceIcon,
-  RocketLaunchIcon, ScaleIcon, ServerIcon, ShieldCheckIcon, ShoppingCartIcon, SparklesIcon, Squares2X2Icon, StarIcon,
-  SunIcon, TagIcon, TrophyIcon, TruckIcon, UserGroupIcon, WrenchIcon,
+  AcademicCapIcon,
+  BeakerIcon,
+  BoltIcon,
+  BookOpenIcon,
+  BookmarkIcon,
+  BriefcaseIcon,
+  BugAntIcon,
+  CalendarIcon,
+  CameraIcon,
+  ChartBarIcon,
+  ChatBubbleLeftRightIcon,
+  CheckCircleIcon,
+  ClipboardIcon,
+  CloudIcon,
+  CodeBracketIcon,
+  Cog6ToothIcon,
+  CommandLineIcon,
+  CubeIcon,
+  CurrencyDollarIcon,
+  DocumentTextIcon,
+  EnvelopeIcon,
+  FilmIcon,
+  FireIcon,
+  FlagIcon,
+  GiftIcon,
+  GlobeAltIcon,
+  HeartIcon,
+  HomeIcon,
+  InboxIcon,
+  KeyIcon,
+  LightBulbIcon,
+  LinkIcon,
+  LockClosedIcon,
+  MapIcon,
+  MapPinIcon,
+  MegaphoneIcon,
+  MoonIcon,
+  MusicalNoteIcon,
+  NewspaperIcon,
+  PaintBrushIcon,
+  PencilIcon,
+  PhotoIcon,
+  PuzzlePieceIcon,
+  RocketLaunchIcon,
+  ScaleIcon,
+  ServerIcon,
+  ShieldCheckIcon,
+  ShoppingCartIcon,
+  SparklesIcon,
+  Squares2X2Icon,
+  StarIcon,
+  SunIcon,
+  TagIcon,
+  TrophyIcon,
+  TruckIcon,
+  UserGroupIcon,
+  WrenchIcon,
 } from '@heroicons/react/16/solid'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
 import fc from 'fast-check'
@@ -71,24 +121,73 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 // The list as of 2026-12-11 (Nick's decision: a name the app offers keeps its icon). Change it only on purpose.
 const LIST = new Map<string, ComponentType>([
-  ['document', DocumentTextIcon], ['book', BookOpenIcon], ['bookmark', BookmarkIcon], ['newspaper', NewspaperIcon],
-  ['pencil', PencilIcon], ['clipboard', ClipboardIcon], ['inbox', InboxIcon], ['envelope', EnvelopeIcon],
-  ['chat', ChatBubbleLeftRightIcon], ['megaphone', MegaphoneIcon], ['calendar', CalendarIcon], ['check-circle', CheckCircleIcon],
-  ['flag', FlagIcon], ['star', StarIcon], ['sparkles', SparklesIcon], ['light-bulb', LightBulbIcon],
-  ['rocket-launch', RocketLaunchIcon], ['bolt', BoltIcon], ['fire', FireIcon], ['trophy', TrophyIcon], ['heart', HeartIcon],
-  ['gift', GiftIcon], ['chart-bar', ChartBarIcon], ['currency-dollar', CurrencyDollarIcon], ['scale', ScaleIcon],
-  ['briefcase', BriefcaseIcon], ['shopping-cart', ShoppingCartIcon], ['truck', TruckIcon], ['user-group', UserGroupIcon],
-  ['academic-cap', AcademicCapIcon], ['code-bracket', CodeBracketIcon], ['command-line', CommandLineIcon],
-  ['server', ServerIcon], ['cloud', CloudIcon], ['bug', BugAntIcon], ['beaker', BeakerIcon], ['cog', Cog6ToothIcon],
-  ['wrench', WrenchIcon], ['key', KeyIcon], ['lock', LockClosedIcon], ['shield', ShieldCheckIcon], ['link', LinkIcon],
-  ['cube', CubeIcon], ['puzzle', PuzzlePieceIcon], ['squares', Squares2X2Icon], ['paint-brush', PaintBrushIcon],
-  ['photo', PhotoIcon], ['camera', CameraIcon], ['film', FilmIcon], ['musical-note', MusicalNoteIcon], ['tag', TagIcon],
-  ['home', HomeIcon], ['globe', GlobeAltIcon], ['map', MapIcon], ['map-pin', MapPinIcon], ['sun', SunIcon], ['moon', MoonIcon],
+  ['document', DocumentTextIcon],
+  ['book', BookOpenIcon],
+  ['bookmark', BookmarkIcon],
+  ['newspaper', NewspaperIcon],
+  ['pencil', PencilIcon],
+  ['clipboard', ClipboardIcon],
+  ['inbox', InboxIcon],
+  ['envelope', EnvelopeIcon],
+  ['chat', ChatBubbleLeftRightIcon],
+  ['megaphone', MegaphoneIcon],
+  ['calendar', CalendarIcon],
+  ['check-circle', CheckCircleIcon],
+  ['flag', FlagIcon],
+  ['star', StarIcon],
+  ['sparkles', SparklesIcon],
+  ['light-bulb', LightBulbIcon],
+  ['rocket-launch', RocketLaunchIcon],
+  ['bolt', BoltIcon],
+  ['fire', FireIcon],
+  ['trophy', TrophyIcon],
+  ['heart', HeartIcon],
+  ['gift', GiftIcon],
+  ['chart-bar', ChartBarIcon],
+  ['currency-dollar', CurrencyDollarIcon],
+  ['scale', ScaleIcon],
+  ['briefcase', BriefcaseIcon],
+  ['shopping-cart', ShoppingCartIcon],
+  ['truck', TruckIcon],
+  ['user-group', UserGroupIcon],
+  ['academic-cap', AcademicCapIcon],
+  ['code-bracket', CodeBracketIcon],
+  ['command-line', CommandLineIcon],
+  ['server', ServerIcon],
+  ['cloud', CloudIcon],
+  ['bug', BugAntIcon],
+  ['beaker', BeakerIcon],
+  ['cog', Cog6ToothIcon],
+  ['wrench', WrenchIcon],
+  ['key', KeyIcon],
+  ['lock', LockClosedIcon],
+  ['shield', ShieldCheckIcon],
+  ['link', LinkIcon],
+  ['cube', CubeIcon],
+  ['puzzle', PuzzlePieceIcon],
+  ['squares', Squares2X2Icon],
+  ['paint-brush', PaintBrushIcon],
+  ['photo', PhotoIcon],
+  ['camera', CameraIcon],
+  ['film', FilmIcon],
+  ['musical-note', MusicalNoteIcon],
+  ['tag', TagIcon],
+  ['home', HomeIcon],
+  ['globe', GlobeAltIcon],
+  ['map', MapIcon],
+  ['map-pin', MapPinIcon],
+  ['sun', SunIcon],
+  ['moon', MoonIcon],
 ])
 // From src/design-system/tokens.css: each color's class, gray (text-fg-muted) for none.
 type Color = 'blue' | 'purple' | 'green' | 'orange' | 'red' | null
 const COLOR_CLASS = new Map<Color, string>([
-  [null, 'text-fg-muted'], ['blue', 'text-doc-blue'], ['purple', 'text-doc-purple'], ['green', 'text-doc-green'], ['orange', 'text-doc-orange'], ['red', 'text-doc-red'],
+  [null, 'text-fg-muted'],
+  ['blue', 'text-doc-blue'],
+  ['purple', 'text-doc-purple'],
+  ['green', 'text-doc-green'],
+  ['orange', 'text-doc-orange'],
+  ['red', 'text-doc-red'],
 ])
 
 type History = { icon: string | null; color: Color }
@@ -118,7 +217,12 @@ function model(history: History): Expected {
   const icon = history.icon === null ? undefined : LIST.get(history.icon)
   const states = [history.icon === null ? 'no-icon' : icon ? 'listed' : 'unlisted', history.color === null ? 'gray' : 'colored']
   if (history.icon !== null && prototypeNames.includes(history.icon)) states.push('prototype-name')
-  return { drawing: icon ? drawing(renderToStaticMarkup(createElement(icon))) : plainPage, colors: [COLOR_CLASS.get(history.color)!], offered: [...LIST.keys()].sort(), states }
+  return {
+    drawing: icon ? drawing(renderToStaticMarkup(createElement(icon))) : plainPage,
+    colors: [COLOR_CLASS.get(history.color)!],
+    offered: [...LIST.keys()].sort(),
+    states,
+  }
 }
 
 async function driver(history: History, observe: (checkpoint: string, value: unknown) => void) {
@@ -136,7 +240,8 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
 
 const LAW = 'icon by name'
 const COLOR_LAW = 'icon in its color'
-const observed = (observations: ReadonlyArray<Observation>, checkpoint: string) => observations.find((observation) => observation.checkpoint === checkpoint)?.value
+const observed = (observations: ReadonlyArray<Observation>, checkpoint: string) =>
+  observations.find((observation) => observation.checkpoint === checkpoint)?.value
 const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value: unknown) =>
   trace.map((observation) => (observation.checkpoint === checkpoint ? { ...observation, value } : observation))
 
@@ -147,7 +252,11 @@ const histories = {
   states: ['listed', 'unlisted', 'prototype-name', 'no-icon', 'gray', 'colored'],
   // Every listed name once, so removing or renaming any of them is seen; then the edges.
   constructed: [
-    ...listed.map((icon, i) => ({ name: `listed: ${icon}`, enters: ['listed', i % 6 === 0 ? 'gray' : 'colored'], build: (): History => ({ icon, color: [...COLOR_CLASS.keys()][i % 6]! }) })),
+    ...listed.map((icon, i) => ({
+      name: `listed: ${icon}`,
+      enters: ['listed', i % 6 === 0 ? 'gray' : 'colored'],
+      build: (): History => ({ icon, color: [...COLOR_CLASS.keys()][i % 6]! }),
+    })),
     { name: 'an unknown name', enters: ['unlisted', 'gray'], build: (): History => ({ icon: 'not-a-known-icon', color: null }) },
     { name: 'constructor', enters: ['unlisted', 'prototype-name', 'gray'], build: (): History => ({ icon: 'constructor', color: null }) },
     { name: 'no icon, red', enters: ['no-icon', 'colored'], build: (): History => ({ icon: null, color: 'red' }) },
@@ -169,11 +278,28 @@ oracleProperty({
   reached: (_history, _trace, expected) => expected.states,
   driver,
   check: (_history, observations, expected): Verdict =>
-    differs('drawing', LAW, observed(observations, 'drawing'), expected.drawing) ?? differs('offered', LAW, observed(observations, 'offered'), expected.offered) ?? pass,
+    differs('drawing', LAW, observed(observations, 'drawing'), expected.drawing) ??
+    differs('offered', LAW, observed(observations, 'offered'), expected.offered) ??
+    pass,
   calibrations: [
-    { name: 'unknown name crashes', law: LAW, history: { constructed: 'constructor' }, corrupt: (trace) => withValue(trace, 'drawing', { threw: 'Error: Objects are not valid as a React child' }) },
-    { name: 'listed icon shown as the plain page', law: LAW, history: { constructed: 'listed: book' }, corrupt: (trace) => withValue(trace, 'drawing', plainPage) },
-    { name: 'the plain page dropped from the list', law: LAW, history: { constructed: 'listed: book' }, corrupt: (trace) => withValue(trace, 'offered', listed.filter((name) => name !== 'document').sort()) },
+    {
+      name: 'unknown name crashes',
+      law: LAW,
+      history: { constructed: 'constructor' },
+      corrupt: (trace) => withValue(trace, 'drawing', { threw: 'Error: Objects are not valid as a React child' }),
+    },
+    {
+      name: 'listed icon shown as the plain page',
+      law: LAW,
+      history: { constructed: 'listed: book' },
+      corrupt: (trace) => withValue(trace, 'drawing', plainPage),
+    },
+    {
+      name: 'the plain page dropped from the list',
+      law: LAW,
+      history: { constructed: 'listed: book' },
+      corrupt: (trace) => withValue(trace, 'offered', listed.filter((name) => name !== 'document').sort()),
+    },
   ],
 })
 
@@ -181,7 +307,8 @@ oracleProperty({
   id: 'document-icon/color',
   owns: ['src/components/documents/document-icon.tsx#DocumentIcon'],
   law: {
-    statement: 'For every color the Worker accepts, and for none, DocumentIcon draws the icon in that color’s class, and in gray (text-fg-muted) for none.',
+    statement:
+      'For every color the Worker accepts, and for none, DocumentIcon draws the icon in that color’s class, and in gray (text-fg-muted) for none.',
     authority:
       "src/components/documents/document-icon.tsx comment ('A document's own icon in its own color'); src/design-system/tokens.css ('Document icons, in the color a person picks for them. Gray is text-fg-muted'); worker/document-input.ts ('null is gray'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: a document's icon is drawn in its own color, gray when it has none",
     limits: 'Only the text-* classes on the svg are compared.',
@@ -192,7 +319,12 @@ oracleProperty({
   driver,
   check: (_history, observations, expected): Verdict => differs('colors', COLOR_LAW, observed(observations, 'colors'), expected.colors) ?? pass,
   calibrations: [
-    { name: 'blue drawn gray', law: COLOR_LAW, history: { constructed: 'listed: book' }, corrupt: (trace) => withValue(trace, 'colors', ['text-fg-muted']) },
+    {
+      name: 'blue drawn gray',
+      law: COLOR_LAW,
+      history: { constructed: 'listed: book' },
+      corrupt: (trace) => withValue(trace, 'colors', ['text-fg-muted']),
+    },
     { name: 'no color class', law: COLOR_LAW, history: { constructed: 'no icon, red' }, corrupt: (trace) => withValue(trace, 'colors', []) },
   ],
 })
@@ -209,7 +341,8 @@ oracleProperty({
   law: {
     statement:
       'For every color a document can have, no color first and then the Worker’s colors in their order, the picker offers exactly one swatch, labelled with the color’s name capitalized (Gray for none) and drawn in that color’s class.',
-    authority: 'Decision by Nick (GitHub Reuzehagel), 2026-12-11: one swatch per color, no color first then the Worker’s order, each labelled with its color’s name capitalized and Gray for none',
+    authority:
+      'Decision by Nick (GitHub Reuzehagel), 2026-12-11: one swatch per color, no color first then the Worker’s order, each labelled with its color’s name capitalized and Gray for none',
     limits: 'The list is the same for every history; the histories only vary what else the file renders.',
   },
   histories,
@@ -218,14 +351,33 @@ oracleProperty({
   driver: async (_history: History, observe: (checkpoint: string, value: unknown) => void) => {
     try {
       const { documentColors } = await import('./document-icons')
-      observe('swatches', documentColors.map(({ value, label, className }) => ({ value, label, className })))
+      observe(
+        'swatches',
+        documentColors.map(({ value, label, className }) => ({ value, label, className })),
+      )
     } catch (error) {
       observe('swatches', { threw: String(error) })
     }
   },
-  check: (_history, observations, expected): Verdict => differs('swatches', PICKER_LAW, observed(observations, 'swatches'), expected.swatches) ?? pass,
+  check: (_history, observations, expected): Verdict =>
+    differs('swatches', PICKER_LAW, observed(observations, 'swatches'), expected.swatches) ?? pass,
   calibrations: [
-    { name: 'grey spelled grey', law: PICKER_LAW, history: { constructed: 'an unknown name' }, corrupt: (trace) => withValue(trace, 'swatches', swatches.map((s) => (s.value === null ? { ...s, label: 'Grey' } : s))) },
-    { name: 'gray last', law: PICKER_LAW, history: { constructed: 'an unknown name' }, corrupt: (trace) => withValue(trace, 'swatches', [...swatches.slice(1), swatches[0]]) },
+    {
+      name: 'grey spelled grey',
+      law: PICKER_LAW,
+      history: { constructed: 'an unknown name' },
+      corrupt: (trace) =>
+        withValue(
+          trace,
+          'swatches',
+          swatches.map((s) => (s.value === null ? { ...s, label: 'Grey' } : s)),
+        ),
+    },
+    {
+      name: 'gray last',
+      law: PICKER_LAW,
+      history: { constructed: 'an unknown name' },
+      corrupt: (trace) => withValue(trace, 'swatches', [...swatches.slice(1), swatches[0]]),
+    },
   ],
 })

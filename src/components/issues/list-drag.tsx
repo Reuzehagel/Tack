@@ -13,7 +13,15 @@ type Dragged = { issue: Issue; moving: Issue[] }
 // side: which half of the row the pointer is on, or, off the rows, 'top' over the group's band and 'end' below it.
 type Over = { group?: string; row?: number; side: Side | 'top' | 'end'; alt: boolean }
 // What a drop does: its words for the hint, the change and where it lands.
-type Plan = { says?: string; note?: string; altHint?: boolean; group?: string; parent?: number; line?: { row: number; side: Side }; apply?: () => void }
+type Plan = {
+  says?: string
+  note?: string
+  altHint?: boolean
+  group?: string
+  parent?: number
+  line?: { row: number; side: Side }
+  apply?: () => void
+}
 
 export type RowDrag = ReturnType<ReturnType<typeof useListDrag>['row']>
 
@@ -22,9 +30,7 @@ const orderedBy: Record<Exclude<Ordering, 'manual'>, string> = { priority: 'prio
 // Saves new Manual ordering places from `dropInto` or `step`; the issues that come from another group also take
 // `patch`, the value of the group `into` they land in.
 export function savePlaces(changes: { number: number; sortOrder: number }[], into: Issue[], patch: Patch = {}) {
-  changes.forEach(({ number, sortOrder }) =>
-    updateIssue(number, into.some((one) => one.number === number) ? { sortOrder } : { ...patch, sortOrder }),
-  )
+  changes.forEach(({ number, sortOrder }) => updateIssue(number, into.some((one) => one.number === number) ? { sortOrder } : { ...patch, sortOrder }))
 }
 
 // Move up and Move down for an issue's menu in Manual ordering: `moving` passes the nearest issue of `group` above or
@@ -52,7 +58,8 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     if (!group && !row) return undefined
     const box = row?.getBoundingClientRect()
     // Only Manual ordering cares which half; leaving it out elsewhere keeps the drag from redrawing at each row's middle.
-    const side = ordering !== 'manual' ? 'end' : box ? (y < box.top + box.height / 2 ? 'before' : 'after') : under?.closest('[data-band]') ? 'top' : 'end'
+    const side =
+      ordering !== 'manual' ? 'end' : box ? (y < box.top + box.height / 2 ? 'before' : 'after') : under?.closest('[data-band]') ? 'top' : 'end'
     return { group, row: row ? Number(row.dataset.issue) : undefined, side, alt }
   })
 
@@ -75,8 +82,12 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     if (!target) return {}
     const inTarget = (one: Issue) => target.issues.some((other) => other.number === one.number)
     const says = moving.every(inTarget)
-      ? moving.length > 1 ? `Move ${moving.length} issues here` : 'Move here'
-      : moving.length > 1 ? `Move ${moving.length} issues to ${target.label}` : `Move to ${target.label}`
+      ? moving.length > 1
+        ? `Move ${moving.length} issues here`
+        : 'Move here'
+      : moving.length > 1
+        ? `Move ${moving.length} issues to ${target.label}`
+        : `Move to ${target.label}`
     if (ordering === 'manual') {
       const drop = dropInto(target.issues, moving, over.row, over.side)
       if (!drop) return { altHint: !!parent }

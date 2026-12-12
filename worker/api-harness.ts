@@ -71,7 +71,9 @@ beforeEach(async () => {
     ...results.map(({ name }) => env.DB.prepare(`DELETE FROM ${name}`)),
     env.DB.prepare('DELETE FROM sqlite_sequence'),
     env.DB.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?)").bind(await passwordHash),
-    env.DB.prepare("INSERT INTO users (id, email, name) VALUES ('grace', 'grace@tack.test', 'Grace Hopper'), ('alan', 'alan@tack.test', 'Alan Turing')"),
+    env.DB.prepare(
+      "INSERT INTO users (id, email, name) VALUES ('grace', 'grace@tack.test', 'Grace Hopper'), ('alan', 'alan@tack.test', 'Alan Turing')",
+    ),
     // Migration 0013's first project, which issues without one go to.
     env.DB.prepare("INSERT INTO projects (id, name, key) VALUES (1, 'Tack', 'TCK')"),
   ])
@@ -88,7 +90,12 @@ export async function signedIn(as: string) {
 export const cookieFrom = (answer: Answer) => answer.headers.get('set-cookie')!.split(';')[0]!
 
 // Calls the Worker as a signed-in person (or nobody, with as: null), the way the app does.
-export async function call(method: string, path: string, body?: unknown, { as = 'ada' as string | null, cookie = '', ip = '' } = {}): Promise<Answer> {
+export async function call(
+  method: string,
+  path: string,
+  body?: unknown,
+  { as = 'ada' as string | null, cookie = '', ip = '' } = {},
+): Promise<Answer> {
   const headers = new Headers({ 'content-type': 'application/json' })
   const session = cookie || (as && (await signedIn(as)))
   if (session) headers.set('cookie', session)
@@ -100,7 +107,12 @@ export async function call(method: string, path: string, body?: unknown, { as = 
   return { status: response.status, body: text ? JSON.parse(text) : null, headers: response.headers }
 }
 
-export const rows = async (sql: string, ...params: unknown[]) => (await env.DB.prepare(sql).bind(...params).all()).results
+export const rows = async (sql: string, ...params: unknown[]) =>
+  (
+    await env.DB.prepare(sql)
+      .bind(...params)
+      .all()
+  ).results
 
 export const notifications = (eventId?: number) =>
   rows(
@@ -111,7 +123,15 @@ export const notifications = (eventId?: number) =>
 export async function newIssue(fields: Record<string, unknown> = {}, as = 'ada') {
   const created = await call('POST', '/api/issues', { title: 'An issue', status: 'todo', priority: 'none', ...fields }, { as })
   expect(created.status).toBe(201)
-  return created.body as { number: number; key: string; projectId: number; labels: string[]; documents: number[]; assigneeId: string | null; dueDate: string | null }
+  return created.body as {
+    number: number
+    key: string
+    projectId: number
+    labels: string[]
+    documents: number[]
+    assigneeId: string | null
+    dueDate: string | null
+  }
 }
 
 export async function comment(issue: number, body: string, { as = 'ada', parentId }: { as?: string; parentId?: number } = {}) {
@@ -120,4 +140,5 @@ export async function comment(issue: number, body: string, { as = 'ada', parentI
   return created.body as { id: number; mentions: string[]; parentId: number | null }
 }
 
-export const activity = async (issue: number) => (await call('GET', `/api/issues/${issue}/activity`)).body as { id: number; kind: string; from: unknown; to: unknown }[]
+export const activity = async (issue: number) =>
+  (await call('GET', `/api/issues/${issue}/activity`)).body as { id: number; kind: string; from: unknown; to: unknown }[]

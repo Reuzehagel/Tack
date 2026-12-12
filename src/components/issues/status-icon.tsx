@@ -28,9 +28,7 @@ export default function StatusIcon({ status }: { status: Status }) {
       {status === 'done' && (
         <path d="m5.5 8.2 1.7 1.7 3.3-3.6" stroke="var(--color-knob)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       )}
-      {status === 'canceled' && (
-        <path d="m6 6 4 4m0-4-4 4" stroke="var(--color-knob)" strokeWidth="1.5" strokeLinecap="round" />
-      )}
+      {status === 'canceled' && <path d="m6 6 4 4m0-4-4 4" stroke="var(--color-knob)" strokeWidth="1.5" strokeLinecap="round" />}
     </svg>
   )
 }

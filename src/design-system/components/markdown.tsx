@@ -14,7 +14,15 @@ export type MarkdownProps = {
 function splitHighlights(text: string, pattern: RegExp | null): ReactNode {
   if (!pattern) return text
   // The capture group keeps each match in split's result, at the odd indexes.
-  return text.split(pattern).map((part, index) => (index % 2 === 1 ? <span key={index} className="font-medium text-fg-accent">{part}</span> : part))
+  return text.split(pattern).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className="font-medium text-fg-accent">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  )
 }
 
 function renderText(node: JSONContent, pattern: RegExp | null): ReactNode {
@@ -63,7 +71,11 @@ function renderNode(node: JSONContent, key: number, pattern: RegExp | null): Rea
       )
     }
     case 'paragraph':
-      return <p key={key} className="text-pretty">{children}</p>
+      return (
+        <p key={key} className="text-pretty">
+          {children}
+        </p>
+      )
     case 'heading': {
       const Heading = `h${Math.min(Math.max(Number(node.attrs?.level) || 1, 1), 3)}` as 'h1' | 'h2' | 'h3'
       return <Heading key={key}>{children}</Heading>

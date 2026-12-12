@@ -20,7 +20,12 @@ export async function verifySignature(secret: string, body: Uint8Array, header: 
   const hex = header?.match(/^sha256=([0-9a-f]{64})$/)?.[1]
   if (!secret || !hex) return false
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
-  return crypto.subtle.verify('HMAC', key, Uint8Array.from(hex.match(/../g)!, (pair) => parseInt(pair, 16)), body)
+  return crypto.subtle.verify(
+    'HMAC',
+    key,
+    Uint8Array.from(hex.match(/../g)!, (pair) => parseInt(pair, 16)),
+    body,
+  )
 }
 
 // A project key, a hyphen and a number with no leading zero, with no letter or digit touching either end. Only ASCII

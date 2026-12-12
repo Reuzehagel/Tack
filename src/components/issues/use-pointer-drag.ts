@@ -16,7 +16,10 @@ export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y:
 // stays a click, and the click that follows a drop is swallowed. A press on a button inside the item stays the
 // button's. Escape cancels, and nothing else hears it. Touch never drags: it scrolls, and a long press opens the item's
 // menu, which holds the same changes.
-export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean, y: number) => T | undefined, onMove?: (x: number, y: number) => void) {
+export function usePointerDrag<I, T>(
+  find: (under: Element | null, alt: boolean, y: number) => T | undefined,
+  onMove?: (x: number, y: number) => void,
+) {
   const [drag, setDrag] = useState<PointerDrag<I, T> | null>(null)
   const justDragged = useRef(false)
   const followers = useRef(new Set<HTMLElement>())

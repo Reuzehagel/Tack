@@ -1,9 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": [
-    "./node_modules/outtrue/configs/all.json",
-    "./node_modules/outtrue/configs/code-all.json"
-  ],
+  "extends": ["./node_modules/outtrue/configs/all.json", "./node_modules/outtrue/configs/code-all.json"],
   "plugins": ["react", "typescript", "oxc"],
   "ignorePatterns": ["src/routeTree.gen.ts", ".claude/**", ".oracle-gaps-*/**"],
   "settings": {
@@ -17,10 +14,7 @@
     "outtrue/no-comments": "off",
     "outtrue/logical-properties": "off",
     "react/only-export-components": ["warn", { "allowConstantExport": true }],
-    "design-system/one-way-imports": [
-      "error",
-      { "layers": ["src/design-system", "src/components", "src/routes"] }
-    ],
+    "design-system/one-way-imports": ["error", { "layers": ["src/design-system", "src/components", "src/routes"] }],
     "design-system/index-in-sync": ["error", { "index": ".claude/skills/design-system/SKILL.md" }],
     "design-system/wrapped-libraries": ["error", { "libraries": ["@ui-sdk/react", "@ui-sdk/core"] }],
     "design-system/complete-composition": [

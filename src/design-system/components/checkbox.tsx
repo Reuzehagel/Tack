@@ -15,13 +15,7 @@ export default function Checkbox({ className, ...props }: CheckboxProps) {
       )}
     >
       <CheckboxIndicator className="flex">
-        {(state) =>
-          state.indeterminate ? (
-            <MinusIcon aria-hidden="true" className="size-3" />
-          ) : (
-            <CheckIcon aria-hidden="true" className="size-3" />
-          )
-        }
+        {(state) => (state.indeterminate ? <MinusIcon aria-hidden="true" className="size-3" /> : <CheckIcon aria-hidden="true" className="size-3" />)}
       </CheckboxIndicator>
     </CheckboxBase>
   )

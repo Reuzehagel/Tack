@@ -122,7 +122,14 @@ describe('the Inbox', () => {
     await comment(1, 'Ping @Grace Hopper', { as: 'alan' })
     const { status, body } = await call('GET', '/api/inbox')
     expect(status).toBe(200)
-    expect(body.map((entry: { reason: string; readAt: unknown; issue: unknown; event: { kind: string } }) => [entry.reason, entry.readAt, entry.issue, entry.event.kind])).toEqual([
+    expect(
+      body.map((entry: { reason: string; readAt: unknown; issue: unknown; event: { kind: string } }) => [
+        entry.reason,
+        entry.readAt,
+        entry.issue,
+        entry.event.kind,
+      ]),
+    ).toEqual([
       ['activity', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'comment'],
       ['mention', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'comment'],
       ['assigned', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'created'],
@@ -136,14 +143,24 @@ describe('the Inbox', () => {
     await newIssue({ title: 'Done', assigneeId: 'ada', dueDate: '2026-12-01', status: 'done' }, 'grace')
     await newIssue({ title: "Grace's", assigneeId: 'grace', dueDate: '2026-12-01' })
     await newIssue({ title: 'No due date', assigneeId: 'ada' }, 'grace')
-    const dueEvents = () => rows("SELECT issue_number AS issue, user_id AS who, to_value AS day FROM issue_events WHERE kind = 'due' ORDER BY issue_number")
+    const dueEvents = () =>
+      rows("SELECT issue_number AS issue, user_id AS who, to_value AS day FROM issue_events WHERE kind = 'due' ORDER BY issue_number")
 
     const { body } = await call('GET', '/api/inbox?today=2026-12-12')
     expect(await dueEvents()).toEqual([
       { issue: 1, who: null, day: '2026-12-11' },
       { issue: 2, who: null, day: '2026-12-12' },
     ])
-    expect(body.filter((entry: { event: { kind: string } }) => entry.event.kind === 'due').map((entry: { reason: string; issue: { number: number }; event: { to: string; userId: null } }) => [entry.reason, entry.issue.number, entry.event.to, entry.event.userId])).toEqual([
+    expect(
+      body
+        .filter((entry: { event: { kind: string } }) => entry.event.kind === 'due')
+        .map((entry: { reason: string; issue: { number: number }; event: { to: string; userId: null } }) => [
+          entry.reason,
+          entry.issue.number,
+          entry.event.to,
+          entry.event.userId,
+        ]),
+    ).toEqual([
       ['activity', 2, '2026-12-12', null],
       ['activity', 1, '2026-12-11', null],
     ])
@@ -164,7 +181,7 @@ describe('the Inbox', () => {
     expect(await call('GET', '/api/inbox?today=2026-02-30')).toMatchObject({ status: 400, body: { error: 'today must be a date like 2026-12-31' } })
   })
 
-  test('PATCH /api/inbox marks your notifications on those issues read or unread, and no one else\'s', async () => {
+  test("PATCH /api/inbox marks your notifications on those issues read or unread, and no one else's", async () => {
     await newIssue({ assigneeId: 'ada' }, 'grace')
     await newIssue({ assigneeId: 'ada' }, 'grace')
     await rows("UPDATE issues SET assignee_id = 'grace'")

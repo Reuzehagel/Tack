@@ -25,7 +25,10 @@ describe('GitHub webhook', () => {
     const text = JSON.stringify(payload)
     const headers = new Headers({ 'content-type': 'application/json', 'x-github-event': event })
     if (secret !== null) headers.set('x-hub-signature-256', `sha256=${createHmac('sha256', secret).update(sign(text)).digest('hex')}`)
-    const response = await worker.fetch(new Request('https://tack.test/api/github/webhook', { method: 'POST', headers, body: text }) as Request<unknown, IncomingRequestCfProperties>, env)
+    const response = await worker.fetch(
+      new Request('https://tack.test/api/github/webhook', { method: 'POST', headers, body: text }) as Request<unknown, IncomingRequestCfProperties>,
+      env,
+    )
     const answer = await response.text()
     return { status: response.status, body: answer ? JSON.parse(answer) : null }
   }
@@ -40,7 +43,14 @@ describe('GitHub webhook', () => {
     expect(await pullRequests(1)).toEqual([])
     expect(await deliver(payload)).toMatchObject({ status: 200, body: { linked: 1, done: 0 } })
     expect(await pullRequests(1)).toEqual([
-      { repo: 'Reuzehagel/Tack', number: 42, title: 'Fix TCK-1', url: 'https://github.com/Reuzehagel/Tack/pull/42', state: 'open', author: 'octocat' },
+      {
+        repo: 'Reuzehagel/Tack',
+        number: 42,
+        title: 'Fix TCK-1',
+        url: 'https://github.com/Reuzehagel/Tack/pull/42',
+        state: 'open',
+        author: 'octocat',
+      },
     ])
   })
 
@@ -57,7 +67,10 @@ describe('GitHub webhook', () => {
     expect((await deliver({ zen: 'Keep it simple.' }, { event: 'ping' })).status).toBe(204)
     expect((await deliver(pullRequest('opened', { title: 'TCK-1' }), { event: 'issues' })).status).toBe(204)
     expect((await deliver(pullRequest('synchronize', { title: 'TCK-1' }))).status).toBe(204)
-    expect(await deliver(pullRequest('opened', { title: 'TCK-1', html_url: 'javascript:alert(1)' }))).toMatchObject({ status: 400, body: { error: expect.any(String) } })
+    expect(await deliver(pullRequest('opened', { title: 'TCK-1', html_url: 'javascript:alert(1)' }))).toMatchObject({
+      status: 400,
+      body: { error: expect.any(String) },
+    })
     expect(await rows('SELECT * FROM pull_requests')).toEqual([])
   })
 
@@ -88,7 +101,12 @@ describe('GitHub webhook', () => {
     expect(await pullRequests(1)).toMatchObject([{ state: 'merged' }])
 
     const merged = (await activity(1)).at(-1)!
-    expect(merged).toMatchObject({ kind: 'pr-merged', userId: null, from: 'in-progress', to: { repo: 'Reuzehagel/Tack', number: 42, title: 'TCK-1 TCK-2 TCK-3', url: 'https://github.com/Reuzehagel/Tack/pull/42' } })
+    expect(merged).toMatchObject({
+      kind: 'pr-merged',
+      userId: null,
+      from: 'in-progress',
+      to: { repo: 'Reuzehagel/Tack', number: 42, title: 'TCK-1 TCK-2 TCK-3', url: 'https://github.com/Reuzehagel/Tack/pull/42' },
+    })
     expect(await notifications(merged.id)).toEqual([{ who: 'grace', reason: 'activity' }])
 
     // GitHub redelivers: nothing moves or is recorded twice. Closing without merging moves nothing either.

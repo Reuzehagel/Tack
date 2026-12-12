@@ -14,7 +14,9 @@ const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Ar
 const email = 'ada@tack.test'
 const password = random(12)
 
-if (runSql('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE email = ?', [await hashPassword(password), email]) === 0) {
+if (
+  runSql('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE email = ?', [await hashPassword(password), email]) === 0
+) {
   console.error(`No ${email} in the local database. Run pnpm db:migrate and pnpm db:seed first.`)
   process.exit(1)
 }

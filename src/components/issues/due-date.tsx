@@ -18,7 +18,11 @@ export function DueDate({ issue, row = false }: { issue: Issue; row?: boolean })
   const state = dueState(issue)
   return (
     <span
-      className={cn('flex shrink-0 items-center gap-1 text-sm tabular-nums', state ? dueText[state] : 'text-fg-muted', row && !state && 'max-md:hidden')}
+      className={cn(
+        'flex shrink-0 items-center gap-1 text-sm tabular-nums',
+        state ? dueText[state] : 'text-fg-muted',
+        row && !state && 'max-md:hidden',
+      )}
     >
       <CalendarIcon aria-hidden="true" className={cn('size-3.5', row && 'max-sm:hidden')} />
       <time dateTime={issue.dueDate}>{dayLabel(issue.dueDate)}</time>

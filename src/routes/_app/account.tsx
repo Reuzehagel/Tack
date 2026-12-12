@@ -107,10 +107,7 @@ function Profile() {
   const ids = useId()
   const [name, setName] = useState(me.name)
   const [avatarUrl, setAvatarUrl] = useState(me.avatarUrl ?? '')
-  const { error, pending, submit } = useSubmit(
-    () => updateAccount({ name, avatarUrl: avatarUrl.trim() || null }),
-    'Profile saved',
-  )
+  const { error, pending, submit } = useSubmit(() => updateAccount({ name, avatarUrl: avatarUrl.trim() || null }), 'Profile saved')
 
   return (
     <Section

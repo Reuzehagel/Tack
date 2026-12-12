@@ -90,10 +90,23 @@ type History = { head: string; fill: number; length: { near: 'start'; at: number
 const arbitrary: fc.Arbitrary<History> = fc.record({
   head: fc.oneof({ arbitrary: fc.constantFrom(...HEADS), weight: 4 }, { arbitrary: fc.stringMatching(/^(?:[0-9a-f]{2}){0,12}$/), weight: 1 }),
   fill: fc.integer({ min: 0, max: 255 }),
-  length: fc.oneof({ arbitrary: fc.record({ near: fc.constant<'start'>('start'), at: fc.integer({ min: 0, max: 32 }) }, { requiredKeys: ['near', 'at'] }), weight: 5 }, { arbitrary: fc.record({ near: fc.constant<'limit'>('limit'), delta: fc.integer({ min: -2, max: 2 }) }, { requiredKeys: ['near', 'delta'] }), weight: 1 }),
+  length: fc.oneof(
+    {
+      arbitrary: fc.record({ near: fc.constant<'start'>('start'), at: fc.integer({ min: 0, max: 32 }) }, { requiredKeys: ['near', 'at'] }),
+      weight: 5,
+    },
+    {
+      arbitrary: fc.record({ near: fc.constant<'limit'>('limit'), delta: fc.integer({ min: -2, max: 2 }) }, { requiredKeys: ['near', 'delta'] }),
+      weight: 1,
+    },
+  ),
 })
 type Plan = { head: string; fill: number; length: number }
-const resolve = (history: History): Plan => ({ head: history.head, fill: history.fill, length: history.length.near === 'start' ? history.length.at : LIMIT + history.length.delta })
+const resolve = (history: History): Plan => ({
+  head: history.head,
+  fill: history.fill,
+  length: history.length.near === 'start' ? history.length.at : LIMIT + history.length.delta,
+})
 
 // The file's first bytes, as hex: the head, then the fill, cut at the length.
 const firstBytes = (plan: Plan) => (plan.head + plan.fill.toString(16).padStart(2, '0').repeat(12)).slice(0, Math.min(plan.length, 12) * 2)
@@ -119,7 +132,8 @@ function driver(plan: Plan, observe: (checkpoint: string, value: unknown) => voi
   }
 }
 
-const withValue = (trace: ReadonlyArray<Observation>, value: unknown) => trace.map((observation) => (observation.checkpoint === 'result' ? { ...observation, value } : observation))
+const withValue = (trace: ReadonlyArray<Observation>, value: unknown) =>
+  trace.map((observation) => (observation.checkpoint === 'result' ? { ...observation, value } : observation))
 const observed = (observations: ReadonlyArray<Observation>) => observations.find((observation) => observation.checkpoint === 'result')?.value
 const small = (head: string, at = 24): History => ({ head, fill: 0x41, length: { near: 'start', at } })
 const nearLimit = (head: string, delta: number): History => ({ head, fill: 0, length: { near: 'limit', delta } })
@@ -129,8 +143,10 @@ oracleProperty({
   id: 'uploads/type',
   owns: ['worker/uploads.ts#checkUpload', 'worker/uploads.ts#ascii'],
   law: {
-    statement: 'For every byte sequence of at most 10 × 1024 × 1024 bytes, checkUpload accepts it with the type whose signature it starts with (PNG, JPEG FF D8 FF, GIF87a or GIF89a, RIFF then four bytes then WEBP), whatever follows, refuses every other with 415 "Only PNG, JPEG, GIF and WebP images can be uploaded", and never throws.',
-    authority: "docs/data.md ('tells the type from the first bytes, whatever the request claims: PNG, JPEG, GIF or WebP, never SVG'); worker/api-uploads.test.ts 'POST /api/uploads takes PNG, JPEG, GIF and WebP only'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: a file counts as its type once it starts with the whole signature, even if nothing follows",
+    statement:
+      'For every byte sequence of at most 10 × 1024 × 1024 bytes, checkUpload accepts it with the type whose signature it starts with (PNG, JPEG FF D8 FF, GIF87a or GIF89a, RIFF then four bytes then WEBP), whatever follows, refuses every other with 415 "Only PNG, JPEG, GIF and WebP images can be uploaded", and never throws.',
+    authority:
+      "docs/data.md ('tells the type from the first bytes, whatever the request claims: PNG, JPEG, GIF or WebP, never SVG'); worker/api-uploads.test.ts 'POST /api/uploads takes PNG, JPEG, GIF and WebP only'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: a file counts as its type once it starts with the whole signature, even if nothing follows",
     limits: 'Bytes after the first twelve are one repeated value. Lengths between 32 bytes and two below the limit are not generated.',
   },
   histories: {
@@ -161,9 +177,24 @@ oracleProperty({
   driver,
   check: (_plan, observations, expected): Verdict => differs('result', TYPE_LAW, observed(observations), expected.result) ?? pass,
   calibrations: [
-    { name: 'GIF88a accepted', law: TYPE_LAW, history: { constructed: 'GIF88a' }, corrupt: (trace) => withValue(trace, { ok: true, type: 'image/gif' }) },
-    { name: 'an SVG accepted', law: TYPE_LAW, history: { constructed: 'an SVG' }, corrupt: (trace) => withValue(trace, { ok: true, type: 'image/svg+xml' }) },
-    { name: 'a GIF read by what follows it', law: TYPE_LAW, history: { constructed: 'a GIF89a with an SVG after it' }, corrupt: (trace) => withValue(trace, NOT_AN_IMAGE) },
+    {
+      name: 'GIF88a accepted',
+      law: TYPE_LAW,
+      history: { constructed: 'GIF88a' },
+      corrupt: (trace) => withValue(trace, { ok: true, type: 'image/gif' }),
+    },
+    {
+      name: 'an SVG accepted',
+      law: TYPE_LAW,
+      history: { constructed: 'an SVG' },
+      corrupt: (trace) => withValue(trace, { ok: true, type: 'image/svg+xml' }),
+    },
+    {
+      name: 'a GIF read by what follows it',
+      law: TYPE_LAW,
+      history: { constructed: 'a GIF89a with an SVG after it' },
+      corrupt: (trace) => withValue(trace, NOT_AN_IMAGE),
+    },
   ],
 })
 
@@ -172,8 +203,10 @@ oracleProperty({
   id: 'uploads/size',
   owns: ['worker/uploads.ts#checkUpload', 'worker/uploads.ts#ascii'],
   law: {
-    statement: 'For every byte sequence over 10 × 1024 × 1024 bytes, checkUpload refuses it with 413 "Images can be up to 10 MB", whatever its first bytes; at or under that it never answers 413.',
-    authority: "docs/data.md ('up to 10 MB'); worker/api-uploads.test.ts 'up to 10 MB'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: 10 MB is 10 × 1024 × 1024 bytes, a file of exactly that size is allowed, and a file over it is refused for its size before its type is looked at",
+    statement:
+      'For every byte sequence over 10 × 1024 × 1024 bytes, checkUpload refuses it with 413 "Images can be up to 10 MB", whatever its first bytes; at or under that it never answers 413.',
+    authority:
+      "docs/data.md ('up to 10 MB'); worker/api-uploads.test.ts 'up to 10 MB'; decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: 10 MB is 10 × 1024 × 1024 bytes, a file of exactly that size is allowed, and a file over it is refused for its size before its type is looked at",
     limits: 'Lengths between 32 bytes and two below the limit are not generated.',
   },
   histories: {
@@ -193,8 +226,23 @@ oracleProperty({
   driver,
   check: (_plan, observations, expected): Verdict => differs('result', SIZE_LAW, observed(observations), expected.result) ?? pass,
   calibrations: [
-    { name: 'a byte over accepted', law: SIZE_LAW, history: { constructed: 'a PNG one byte over' }, corrupt: (trace) => withValue(trace, { ok: true, type: 'image/png' }) },
-    { name: 'text over the limit refused for its type', law: SIZE_LAW, history: { constructed: 'text one byte over' }, corrupt: (trace) => withValue(trace, NOT_AN_IMAGE) },
-    { name: 'exactly 10 MB refused', law: SIZE_LAW, history: { constructed: 'a GIF of exactly 10 MB' }, corrupt: (trace) => withValue(trace, TOO_LARGE) },
+    {
+      name: 'a byte over accepted',
+      law: SIZE_LAW,
+      history: { constructed: 'a PNG one byte over' },
+      corrupt: (trace) => withValue(trace, { ok: true, type: 'image/png' }),
+    },
+    {
+      name: 'text over the limit refused for its type',
+      law: SIZE_LAW,
+      history: { constructed: 'text one byte over' },
+      corrupt: (trace) => withValue(trace, NOT_AN_IMAGE),
+    },
+    {
+      name: 'exactly 10 MB refused',
+      law: SIZE_LAW,
+      history: { constructed: 'a GIF of exactly 10 MB' },
+      corrupt: (trace) => withValue(trace, TOO_LARGE),
+    },
   ],
 })

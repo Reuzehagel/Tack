@@ -85,16 +85,57 @@ const ERR = {
 
 const family = '👨‍👩‍👧'
 const titles = [
-  '', ' ', '\t\n', '​', ' ​ ', 'ㅤ', '­', '️', '\u0085', '​a', '\ud800', '  Roadmap ', 'Notes',
-  'x'.repeat(200), 'x'.repeat(201), ` ${'x'.repeat(200)} `, '😀'.repeat(200), '😀'.repeat(201), family.repeat(40), family.repeat(41),
+  '',
+  ' ',
+  '\t\n',
+  '​',
+  ' ​ ',
+  'ㅤ',
+  '­',
+  '️',
+  '\u0085',
+  '​a',
+  '\ud800',
+  '  Roadmap ',
+  'Notes',
+  'x'.repeat(200),
+  'x'.repeat(201),
+  ` ${'x'.repeat(200)} `,
+  '😀'.repeat(200),
+  '😀'.repeat(201),
+  family.repeat(40),
+  family.repeat(41),
 ]
 const contents = ['', '   ', '​', '  pad  ', '# Plan', 'x'.repeat(100_000), 'x'.repeat(100_001), '😀'.repeat(100_000), '😀'.repeat(100_001)]
-const icons = ['rocket-launch', 'document', 'not-a-known-icon', '-', '0', 'x'.repeat(40), 'x'.repeat(41), 'constructor', '', 'Rocket', 'rocket launch', 'rocket_launch', 'rocket-launch\n', 'é', '__proto__']
+const icons = [
+  'rocket-launch',
+  'document',
+  'not-a-known-icon',
+  '-',
+  '0',
+  'x'.repeat(40),
+  'x'.repeat(41),
+  'constructor',
+  '',
+  'Rocket',
+  'rocket launch',
+  'rocket_launch',
+  'rocket-launch\n',
+  'é',
+  '__proto__',
+]
 // One shared empty list: fc.constantFrom takes an object back only as the same reference.
 const EMPTY: string[] = []
 const otherJson = fc.constantFrom<Json>(null, true, 0, 42, ['blue'], EMPTY)
 const slot = (values: Json[]) =>
-  fc.option(fc.oneof({ arbitrary: fc.constantFrom(...values), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 4 }), weight: 1 }, { arbitrary: otherJson, weight: 1 }), { nil: undefined, freq: 3 })
+  fc.option(
+    fc.oneof(
+      { arbitrary: fc.constantFrom(...values), weight: 4 },
+      { arbitrary: fc.string({ unit: 'binary', maxLength: 4 }), weight: 1 },
+      { arbitrary: otherJson, weight: 1 },
+    ),
+    { nil: undefined, freq: 3 },
+  )
 
 const arbitrary = fc.oneof(
   {
@@ -109,7 +150,13 @@ const arbitrary = fc.oneof(
     }),
     weight: 6,
   },
-  { arbitrary: fc.record({ kind: fc.constant('other' as const), value: fc.option(fc.constantFrom<Json>(null, 'x', 42, true, EMPTY), { nil: undefined }) }), weight: 1 },
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('other' as const),
+      value: fc.option(fc.constantFrom<Json>(null, 'x', 42, true, EMPTY), { nil: undefined }),
+    }),
+    weight: 1,
+  },
 ) as fc.Arbitrary<History>
 
 // The request text a client sends. Built by hand so '__proto__' stays an own key, as JSON.parse keeps it.
@@ -128,7 +175,8 @@ const codePoints = (text: string) => [...text].length
 // Text with nothing to see, by Unicode property: spaces, control, format and default-ignorable characters.
 const blank = (text: string) => /^[\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*$/u.test(text)
 // An icon name, by Nick's decision: 1 to 40 lowercase letters, digits and hyphens, known to the app or not.
-const isIconName = (name: string) => name.length >= 1 && name.length <= 40 && [...name].every((c) => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c === '-')
+const isIconName = (name: string) =>
+  name.length >= 1 && name.length <= 40 && [...name].every((c) => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c === '-')
 
 // The field rules: what each present field becomes.
 function fieldOption(field: Field, raw: Json): Option {
@@ -147,13 +195,20 @@ function fieldOption(field: Field, raw: Json): Option {
 }
 
 function model(call: 'new' | 'patch', history: History): Expected {
-  if (history.kind === 'other' && !(call === 'new' && history.value === undefined)) return { allowed: [{ ok: false, error: ERR.body }], states: ['not-an-object'] }
-  const fields = history.kind === 'object' ? FIELDS.filter((field) => history[field] !== undefined).map((field) => [field, fieldOption(field, history[field] as Json)] as const) : []
+  if (history.kind === 'other' && !(call === 'new' && history.value === undefined))
+    return { allowed: [{ ok: false, error: ERR.body }], states: ['not-an-object'] }
+  const fields =
+    history.kind === 'object'
+      ? FIELDS.filter((field) => history[field] !== undefined).map((field) => [field, fieldOption(field, history[field] as Json)] as const)
+      : []
   const errors = fields.flatMap(([, option]) => ('error' in option ? [option.error] : []))
   // Which invalid field a refusal names is open (Nick's decision), so each is allowed.
   if (errors.length > 0) return { allowed: [...new Set(errors)].map((error) => ({ ok: false, error })), states: ['field-invalid'] }
   const value = Object.fromEntries(fields.map(([field, option]) => [field, (option as { value: unknown }).value]))
-  if (call === 'patch') return fields.length === 0 ? { allowed: [{ ok: false, error: ERR.nothing }], states: ['nothing-to-update'] } : { allowed: [{ ok: true, value }], states: ['accepted'] }
+  if (call === 'patch')
+    return fields.length === 0
+      ? { allowed: [{ ok: false, error: ERR.nothing }], states: ['nothing-to-update'] }
+      : { allowed: [{ ok: true, value }], states: ['accepted'] }
   const states = history.kind === 'other' ? ['no-body', 'accepted'] : fields.length < FIELDS.length ? ['filled', 'accepted'] : ['accepted']
   return { allowed: [{ ok: true, value: { title: 'Untitled', content: '', icon: null, color: null, ...value } }], states }
 }
@@ -182,7 +237,15 @@ function check(law: string) {
   }
 }
 
-const only = (fields: Partial<ObjectBody>): History => ({ kind: 'object', title: undefined, content: undefined, icon: undefined, color: undefined, extra: undefined, ...fields })
+const only = (fields: Partial<ObjectBody>): History => ({
+  kind: 'object',
+  title: undefined,
+  content: undefined,
+  icon: undefined,
+  color: undefined,
+  extra: undefined,
+  ...fields,
+})
 const withResult = (trace: ReadonlyArray<Observation>, value: Outcome) =>
   trace.map((observation) => (observation.checkpoint === 'result' ? { ...observation, value } : observation))
 
@@ -195,7 +258,8 @@ oracleProperty({
       'For every JSON body, parseDocumentPatch returns exactly the known fields that were present (title trimmed) when all of them pass the field rules and there is at least one, refuses the rest with the body message, Nothing to update, or the message of one invalid field, and never throws.',
     authority:
       "worker/document-input.ts comments ('Unknown fields are ignored; a field that is present must be valid', 'one it doesn't know shows as the plain page', 'null is gray') and error messages; migrations/0005_document_icon_and_editor.sql color CHECK ('NULL is gray'); worker/text.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: limits count code points; a title with nothing to see is refused; titles are trimmed with JavaScript's trim; an icon name is 1 to 40 of a-z, 0-9 and '-', known or not; any invalid field's message may come back",
-    limits: 'Lone surrogates count as visible and as one character. Whether the app lists the icon name is the icon oracle’s concern. Duplicate keys are not generated.',
+    limits:
+      'Lone surrogates count as visible and as one character. Whether the app lists the icon name is the icon oracle’s concern. Duplicate keys are not generated.',
   },
   histories: {
     arbitrary,
@@ -228,11 +292,36 @@ oracleProperty({
   driver: driver('patch'),
   check: check(PATCH_LAW),
   calibrations: [
-    { name: 'title stored untrimmed', law: PATCH_LAW, history: { constructed: 'padded title' }, corrupt: (trace) => withResult(trace, { ok: true, value: { title: '  Roadmap ' } }) },
-    { name: 'unknown field kept', law: PATCH_LAW, history: { constructed: 'empty content with an unknown field' }, corrupt: (trace) => withResult(trace, { ok: true, value: { content: '', authorId: 99 } }) },
-    { name: 'limit counted in UTF-16 units', law: PATCH_LAW, history: { constructed: 'two hundred emoji' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.titleLength }) },
-    { name: 'empty patch accepted', law: PATCH_LAW, history: { constructed: 'only an unknown field' }, corrupt: (trace) => withResult(trace, { ok: true, value: {} }) },
-    { name: 'gray stored by name', law: PATCH_LAW, history: { constructed: 'gray by name' }, corrupt: (trace) => withResult(trace, { ok: true, value: { color: 'gray' } }) },
+    {
+      name: 'title stored untrimmed',
+      law: PATCH_LAW,
+      history: { constructed: 'padded title' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { title: '  Roadmap ' } }),
+    },
+    {
+      name: 'unknown field kept',
+      law: PATCH_LAW,
+      history: { constructed: 'empty content with an unknown field' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { content: '', authorId: 99 } }),
+    },
+    {
+      name: 'limit counted in UTF-16 units',
+      law: PATCH_LAW,
+      history: { constructed: 'two hundred emoji' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.titleLength }),
+    },
+    {
+      name: 'empty patch accepted',
+      law: PATCH_LAW,
+      history: { constructed: 'only an unknown field' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: {} }),
+    },
+    {
+      name: 'gray stored by name',
+      law: PATCH_LAW,
+      history: { constructed: 'gray by name' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { color: 'gray' } }),
+    },
   ],
 })
 
@@ -244,7 +333,7 @@ oracleProperty({
     statement:
       "For every JSON body or none, parseNewDocument returns the fields a patch would return, with title 'Untitled', empty content, no icon and no color for those left out; it refuses a body that is not a plain object (JSON null included) or has an invalid field, as the patch would, and never throws.",
     authority:
-      "worker/document-input.ts comment ('A new document may come with nothing: it starts as \"Untitled\", empty, with the plain page icon'); docs/app.md ('A new document starts as \"Untitled\"'); the document patch law; Decision by Nick (GitHub Reuzehagel), 2026-12-11: a JSON null body is refused, only a missing body makes an empty document",
+      'worker/document-input.ts comment (\'A new document may come with nothing: it starts as "Untitled", empty, with the plain page icon\'); docs/app.md (\'A new document starts as "Untitled"\'); the document patch law; Decision by Nick (GitHub Reuzehagel), 2026-12-11: a JSON null body is refused, only a missing body makes an empty document',
     limits: 'Text that is not JSON reaches the parser as no body, as readJson gives it. Lone surrogates count as visible and as one character.',
   },
   histories: {
@@ -258,7 +347,11 @@ oracleProperty({
       { name: 'a text body', enters: ['not-an-object'], build: (): History => ({ kind: 'other', value: 'x' }) },
       { name: 'only an unknown field', enters: ['filled', 'accepted'], build: () => only({ extra: 'id' }) },
       { name: 'a padded title and a color', enters: ['filled', 'accepted'], build: () => only({ title: '  Roadmap ', color: 'blue' }) },
-      { name: 'every field given', enters: ['accepted'], build: () => only({ title: 'Notes', content: '# Plan', icon: 'rocket-launch', color: 'red' }) },
+      {
+        name: 'every field given',
+        enters: ['accepted'],
+        build: () => only({ title: 'Notes', content: '# Plan', icon: 'rocket-launch', color: 'red' }),
+      },
       { name: 'icon and color cleared', enters: ['filled', 'accepted'], build: () => only({ icon: null, color: null }) },
       { name: 'a null title', enters: ['field-invalid'], build: () => only({ title: null }) },
     ],
@@ -268,8 +361,23 @@ oracleProperty({
   driver: driver('new'),
   check: check(NEW_LAW),
   calibrations: [
-    { name: 'null body makes a document', law: NEW_LAW, history: { constructed: 'a null body' }, corrupt: (trace) => withResult(trace, { ok: true, value: { title: 'Untitled', content: '', icon: null, color: null } }) },
-    { name: 'no body refused', law: NEW_LAW, history: { constructed: 'no body' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.body }) },
-    { name: 'color left out of the fill', law: NEW_LAW, history: { constructed: 'only an unknown field' }, corrupt: (trace) => withResult(trace, { ok: true, value: { title: 'Untitled', content: '', icon: null } }) },
+    {
+      name: 'null body makes a document',
+      law: NEW_LAW,
+      history: { constructed: 'a null body' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { title: 'Untitled', content: '', icon: null, color: null } }),
+    },
+    {
+      name: 'no body refused',
+      law: NEW_LAW,
+      history: { constructed: 'no body' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.body }),
+    },
+    {
+      name: 'color left out of the fill',
+      law: NEW_LAW,
+      history: { constructed: 'only an unknown field' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { title: 'Untitled', content: '', icon: null } }),
+    },
   ],
 })

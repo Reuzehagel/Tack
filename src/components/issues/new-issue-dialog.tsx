@@ -13,7 +13,16 @@ import type { NewIssueDefaults } from './new-issue'
 import { DueDatePicker } from './due-date'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
 
-const blank = { title: '', description: '', status: 'todo' as Status, priority: 'none' as Priority, assignee: UNASSIGNED, parentNumber: null as number | null, projectId: 1, dueDate: null as string | null }
+const blank = {
+  title: '',
+  description: '',
+  status: 'todo' as Status,
+  priority: 'none' as Priority,
+  assignee: UNASSIGNED,
+  parentNumber: null as number | null,
+  projectId: 1,
+  dueDate: null as string | null,
+}
 
 export default function NewIssueDialog({
   open,

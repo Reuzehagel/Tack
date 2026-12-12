@@ -58,5 +58,7 @@ export function reposition(group: Placed[], moving: Placed[], before: number | n
 
   // There's no room only between two issues that stay, so rest isn't empty.
   const start = Math.floor(Math.min(...rest.map((issue) => issue.sortOrder)))
-  return order.flatMap((issue, index) => (issue.sortOrder === start + index && !leaving.has(issue.number) ? [] : [{ number: issue.number, sortOrder: start + index }]))
+  return order.flatMap((issue, index) =>
+    issue.sortOrder === start + index && !leaving.has(issue.number) ? [] : [{ number: issue.number, sortOrder: start + index }],
+  )
 }

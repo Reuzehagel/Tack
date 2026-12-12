@@ -9,8 +9,7 @@
       // Applies the saved color scheme before first paint; keep the key in step with src/design-system/color-scheme.tsx.
       try {
         var scheme = localStorage.getItem('tack-color-scheme')
-        if (scheme === 'dark' || scheme === 'light' || scheme === 'system')
-          document.documentElement.setAttribute('data-color-scheme', scheme)
+        if (scheme === 'dark' || scheme === 'light' || scheme === 'system') document.documentElement.setAttribute('data-color-scheme', scheme)
       } catch (e) {}
     </script>
   </head>

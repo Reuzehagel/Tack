@@ -8,10 +8,7 @@ export default function Separator({ className, ...props }: SeparatorProps) {
   return (
     <SeparatorBase
       {...props}
-      className={cn(
-        'shrink-0 self-stretch bg-edge data-[orientation=horizontal]:h-px data-[orientation=vertical]:w-px',
-        className,
-      )}
+      className={cn('shrink-0 self-stretch bg-edge data-[orientation=horizontal]:h-px data-[orientation=vertical]:w-px', className)}
     />
   )
 }

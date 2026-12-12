@@ -46,7 +46,11 @@ export function markdownText(markdown: string): string {
   // Text inside a paragraph, heading or code block runs on; blocks are separate words.
   const inline = new Set(['paragraph', 'heading', 'codeBlock'])
   const words = (node: JSONContent): string =>
-    node.type === 'text' ? (node.text ?? '') : node.type === 'hardBreak' ? ' ' : (node.content ?? []).map(words).join(inline.has(node.type ?? '') ? '' : ' ')
+    node.type === 'text'
+      ? (node.text ?? '')
+      : node.type === 'hardBreak'
+        ? ' '
+        : (node.content ?? []).map(words).join(inline.has(node.type ?? '') ? '' : ' ')
   return words(parseMarkdown(markdown)).replace(/\s+/g, ' ').trim()
 }
 

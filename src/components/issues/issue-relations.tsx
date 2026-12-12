@@ -55,7 +55,13 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
           <ul className="-mx-2 flex flex-col">
             {numbers(type).map((number) => {
               const other = issues.find((candidate) => candidate.number === number)
-              return other && <li key={number}><IssueLink issue={other} /></li>
+              return (
+                other && (
+                  <li key={number}>
+                    <IssueLink issue={other} />
+                  </li>
+                )
+              )
             })}
           </ul>
         </div>

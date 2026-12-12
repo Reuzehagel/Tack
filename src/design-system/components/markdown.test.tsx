@@ -25,7 +25,9 @@ test('links only to web, mail and in-app addresses; HTML stays text', () => {
 test('shows uploaded images; an image from elsewhere is a link, an unsafe one its alt text', () => {
   const uploaded = html('See ![the bug](/api/uploads/0b7c2f4e-1d2a-4c3b-9e8f-112233445566) here')
   // In a button that opens it full size, so it's reachable from the keyboard.
-  expect(uploaded).toMatch(/See <button [^>]*aria-label="Open the bug"[^>]*><img src="\/api\/uploads\/0b7c2f4e-1d2a-4c3b-9e8f-112233445566" alt="the bug"[^>]*\/><\/button> here/)
+  expect(uploaded).toMatch(
+    /See <button [^>]*aria-label="Open the bug"[^>]*><img src="\/api\/uploads\/0b7c2f4e-1d2a-4c3b-9e8f-112233445566" alt="the bug"[^>]*\/><\/button> here/,
+  )
 
   const elsewhere = html('![pixel](https://tracker.example/p.gif)')
   expect(elsewhere).not.toContain('<img')

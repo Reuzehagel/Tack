@@ -4,7 +4,10 @@ import { call, rows, notifications, newIssue } from './api-harness'
 
 describe('projects and labels', () => {
   test('POST /api/projects adds a project, and refuses a key twice', async () => {
-    expect(await call('POST', '/api/projects', { name: ' Website ', key: 'web' })).toMatchObject({ status: 201, body: { id: 2, name: 'Website', key: 'WEB' } })
+    expect(await call('POST', '/api/projects', { name: ' Website ', key: 'web' })).toMatchObject({
+      status: 201,
+      body: { id: 2, name: 'Website', key: 'WEB' },
+    })
     expect((await call('POST', '/api/projects', { name: 'Another', key: 'WEB' })).status).toBe(409)
     expect((await call('POST', '/api/projects', { name: 'Website', key: 'W' })).status).toBe(400)
   })
@@ -12,7 +15,10 @@ describe('projects and labels', () => {
   test('DELETE /api/projects/:id deletes only a project with no issues, and never the last open one', async () => {
     await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
     await newIssue({ projectId: 2 })
-    expect(await call('DELETE', '/api/projects/2')).toMatchObject({ status: 409, body: { error: 'Only a project with no issues can be deleted; archive it instead' } })
+    expect(await call('DELETE', '/api/projects/2')).toMatchObject({
+      status: 409,
+      body: { error: 'Only a project with no issues can be deleted; archive it instead' },
+    })
     await call('PATCH', '/api/issues/1', { projectId: 1 })
     expect((await call('DELETE', '/api/projects/2')).status).toBe(204)
     expect((await call('GET', '/api/issues')).body.projects.map((project: { key: string }) => project.key)).toEqual(['TCK'])
@@ -24,9 +30,15 @@ describe('projects and labels', () => {
 
   test('PATCH /api/projects/:id renames a project, and refuses a bad body or a missing project', async () => {
     await newIssue()
-    expect(await call('PATCH', '/api/projects/1', { name: ' Tack app ' })).toMatchObject({ status: 200, body: { id: 1, name: 'Tack app', key: 'TCK', archived: false } })
+    expect(await call('PATCH', '/api/projects/1', { name: ' Tack app ' })).toMatchObject({
+      status: 200,
+      body: { id: 1, name: 'Tack app', key: 'TCK', archived: false },
+    })
     expect((await call('GET', '/api/issues')).body.issues[0].key).toBe('TCK-1')
-    expect(await call('PATCH', '/api/projects/1', { archived: null })).toMatchObject({ status: 400, body: { error: 'archived must be true or false' } })
+    expect(await call('PATCH', '/api/projects/1', { archived: null })).toMatchObject({
+      status: 400,
+      body: { error: 'archived must be true or false' },
+    })
     expect((await call('PATCH', '/api/projects/1', { id: 2 })).status).toBe(400)
     expect((await call('PATCH', '/api/projects/9', { name: 'x' })).status).toBe(404)
   })
@@ -62,7 +74,10 @@ describe('projects and labels', () => {
     await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
     expect((await call('PATCH', '/api/projects/1', { archived: true })).body).toMatchObject({ archived: true })
     expect(await newIssue()).toMatchObject({ projectId: 2, key: 'WEB-1' })
-    expect(await call('PATCH', '/api/projects/2', { archived: true })).toMatchObject({ status: 409, body: { error: "The last open project can't be archived" } })
+    expect(await call('PATCH', '/api/projects/2', { archived: true })).toMatchObject({
+      status: 409,
+      body: { error: "The last open project can't be archived" },
+    })
     // It can still be renamed or unarchived.
     expect((await call('PATCH', '/api/projects/1', { name: 'Old Tack' })).body).toMatchObject({ name: 'Old Tack', archived: true })
     expect((await call('PATCH', '/api/projects/1', { archived: false })).body).toMatchObject({ archived: false })
@@ -132,7 +147,10 @@ describe('projects and labels', () => {
     ])
     expect(await call('PATCH', '/api/labels/Defect', { color: 'blue' })).toMatchObject({ status: 200, body: { name: 'Defect', color: 'blue' } })
     // A case-only rename is the same label; a name another label has, in any case, is taken.
-    expect(await call('PATCH', '/api/labels/Defect', { name: 'DEFECT', color: 'green' })).toMatchObject({ status: 200, body: { name: 'DEFECT', color: 'green' } })
+    expect(await call('PATCH', '/api/labels/Defect', { name: 'DEFECT', color: 'green' })).toMatchObject({
+      status: 200,
+      body: { name: 'DEFECT', color: 'green' },
+    })
     expect((await call('PATCH', '/api/labels/DEFECT', { name: 'ui' })).status).toBe(409)
     expect(await call('PATCH', `/api/labels/${encodeURIComponent('A/B')}`, { name: 'AB' })).toMatchObject({ status: 200, body: { name: 'AB' } })
     expect((await call('GET', '/api/issues')).body.labels).toEqual([

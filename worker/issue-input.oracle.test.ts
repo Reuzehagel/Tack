@@ -144,7 +144,19 @@ type ObjectBody = {
 type OtherBody = { kind: 'other'; value: Json | undefined }
 type History = ObjectBody | OtherBody
 
-const FIELDS = ['title', 'description', 'status', 'priority', 'assigneeId', 'labels', 'documents', 'parentNumber', 'projectId', 'dueDate', 'sortOrder'] as const
+const FIELDS = [
+  'title',
+  'description',
+  'status',
+  'priority',
+  'assigneeId',
+  'labels',
+  'documents',
+  'parentNumber',
+  'projectId',
+  'dueDate',
+  'sortOrder',
+] as const
 type Field = (typeof FIELDS)[number]
 
 // From migrations/0003_in_review_status.sql, not from production.
@@ -172,10 +184,41 @@ const ERR = {
 
 // Boundary strings: each limit at, under and over, padded, astral, blank and invisible.
 const edgeStrings = [
-  '', ' ', '\t', '\n', ' ', '​', 'ㅤ', '\u0085', '\ud800', 'a', '  Fix it  ', 'Todo', 'archived', 'ada', '  ada',
-  'x'.repeat(199), 'x'.repeat(200), 'x'.repeat(201), ' ' + 'x'.repeat(200), 'x'.repeat(200) + '\n', ' ' + 'x'.repeat(199),
-  '😀'.repeat(100), '😀'.repeat(101), '😀'.repeat(200), '😀'.repeat(201), '\u00AD', '\uFE0F', ' \u200B ', 'x'.repeat(64), 'x'.repeat(65), '😀'.repeat(33),
-  'x'.repeat(10_000), 'x'.repeat(10_001), '😀'.repeat(5_000), '😀'.repeat(5_001),
+  '',
+  ' ',
+  '\t',
+  '\n',
+  ' ',
+  '​',
+  'ㅤ',
+  '\u0085',
+  '\ud800',
+  'a',
+  '  Fix it  ',
+  'Todo',
+  'archived',
+  'ada',
+  '  ada',
+  'x'.repeat(199),
+  'x'.repeat(200),
+  'x'.repeat(201),
+  ' ' + 'x'.repeat(200),
+  'x'.repeat(200) + '\n',
+  ' ' + 'x'.repeat(199),
+  '😀'.repeat(100),
+  '😀'.repeat(101),
+  '😀'.repeat(200),
+  '😀'.repeat(201),
+  '\u00AD',
+  '\uFE0F',
+  ' \u200B ',
+  'x'.repeat(64),
+  'x'.repeat(65),
+  '😀'.repeat(33),
+  'x'.repeat(10_000),
+  'x'.repeat(10_001),
+  '😀'.repeat(5_000),
+  '😀'.repeat(5_001),
 ]
 const jsonValue: fc.Arbitrary<Json> = fc.oneof(
   { arbitrary: fc.constantFrom(...STATUSES, ...PRIORITIES), weight: 3 },
@@ -188,7 +231,20 @@ const slot = fc.option(jsonValue, { nil: undefined, freq: 4 })
 // Label names at, under and over the 40 limit, padded, repeated, blank, invisible and not text.
 const labelList = fc.array(
   fc.oneof(
-    fc.constantFrom<string | number>('Bug', ' Bug ', 'Design', '', ' ', '\u200B', ' \u200B ', 'x'.repeat(40), 'x'.repeat(41), '😀'.repeat(40), '😀'.repeat(41), 42),
+    fc.constantFrom<string | number>(
+      'Bug',
+      ' Bug ',
+      'Design',
+      '',
+      ' ',
+      '\u200B',
+      ' \u200B ',
+      'x'.repeat(40),
+      'x'.repeat(41),
+      '😀'.repeat(40),
+      '😀'.repeat(41),
+      42,
+    ),
     fc.string({ maxLength: 3 }),
   ),
   { maxLength: 21 },
@@ -197,16 +253,49 @@ const labelList = fc.array(
 const documentList = fc.array(fc.oneof(fc.constantFrom<string | number>(0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 })), { maxLength: 21 })
 const documentSlot = fc.option(fc.oneof(documentList, jsonValue), { nil: undefined, freq: 4 })
 // Parent numbers: none, whole numbers from 1, and the near misses around them.
-const parentSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 }), jsonValue), { nil: undefined, freq: 4 })
+const parentSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 }), jsonValue), {
+  nil: undefined,
+  freq: 4,
+})
 // Project ids: whole numbers from 1, and the near misses around them, null included: an issue always has a project.
-const projectSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 }), jsonValue), { nil: undefined, freq: 4 })
+const projectSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '1'), fc.integer({ min: 1, max: 30 }), jsonValue), {
+  nil: undefined,
+  freq: 4,
+})
 const labelSlot = fc.option(fc.oneof(labelList, jsonValue), { nil: undefined, freq: 4 })
 // Due dates: days at the calendar's edges (leap days in 2000, 1900 and 2026, month ends, year 0000 and 9999), and the
 // shapes around a day: a time, padding, other separators, digits outside ASCII, no dashes.
 const edgeDays = [
-  '2026-12-31', '2028-02-29', '2000-02-29', '2024-02-29', '1900-02-29', '2026-02-29', '2100-02-29', '2026-02-28', '2026-04-30', '2026-04-31',
-  '2026-01-31', '2026-06-31', '0001-01-01', '0000-12-31', '9999-12-31', '2026-13-01', '2026-00-10', '2026-01-00', '2026-1-01', '2026-01-1',
-  '2026-12-31T00:00', ' 2026-12-31', '2026-12-31 ', '2026-12-31\n', '20261231', '2026/12/31', '+02026-12-31', '٢٠٢٦-١٢-٣١', '2026-12-3１', '',
+  '2026-12-31',
+  '2028-02-29',
+  '2000-02-29',
+  '2024-02-29',
+  '1900-02-29',
+  '2026-02-29',
+  '2100-02-29',
+  '2026-02-28',
+  '2026-04-30',
+  '2026-04-31',
+  '2026-01-31',
+  '2026-06-31',
+  '0001-01-01',
+  '0000-12-31',
+  '9999-12-31',
+  '2026-13-01',
+  '2026-00-10',
+  '2026-01-00',
+  '2026-1-01',
+  '2026-01-1',
+  '2026-12-31T00:00',
+  ' 2026-12-31',
+  '2026-12-31 ',
+  '2026-12-31\n',
+  '20261231',
+  '2026/12/31',
+  '+02026-12-31',
+  '٢٠٢٦-١٢-٣١',
+  '2026-12-3１',
+  '',
 ]
 // Any year, month and day number, written the way a day is: four digits (five past 9999), two, two.
 const pad = (n: number, width: number) => String(n).padStart(width, '0')
@@ -343,7 +432,10 @@ function combinations(lists: Array<[Field, Option[]]>): Array<Array<[Field, Opti
 
 function model(call: 'new' | 'patch', history: History): Expected {
   if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }] }
-  const present = FIELDS.filter((field) => history[field] !== undefined).map((field): [Field, Option[]] => [field, fieldOptions(field, history[field] as Json)])
+  const present = FIELDS.filter((field) => history[field] !== undefined).map((field): [Field, Option[]] => [
+    field,
+    fieldOptions(field, history[field] as Json),
+  ])
   const allowed: Outcome[] = []
   const add = (outcome: Outcome) => {
     if (!allowed.some((known) => differs('result', 'model', known, outcome) === undefined)) allowed.push(outcome)
@@ -355,9 +447,14 @@ function model(call: 'new' | 'patch', history: History): Expected {
     // Which invalid field a refusal names is not stated, so each is allowed; a missing required field may be named instead.
     if (errors.length > 0) {
       errors.forEach((error) => add({ ok: false, error }))
-      if (call === 'new' && !(['title', 'status', 'priority'] as const).every((field) => history[field] !== undefined)) add({ ok: false, error: ERR.required })
+      if (call === 'new' && !(['title', 'status', 'priority'] as const).every((field) => history[field] !== undefined))
+        add({ ok: false, error: ERR.required })
     } else if (call === 'new') {
-      add(missing ? { ok: false, error: ERR.required } : { ok: true, value: { description: '', assigneeId: null, parentNumber: null, dueDate: null, ...values } })
+      add(
+        missing
+          ? { ok: false, error: ERR.required }
+          : { ok: true, value: { description: '', assigneeId: null, parentNumber: null, dueDate: null, ...values } },
+      )
     } else {
       add(choice.length === 0 ? { ok: false, error: ERR.nothing } : { ok: true, value: values })
     }
@@ -401,7 +498,20 @@ function check(law: string) {
 }
 
 const only = (fields: Partial<ObjectBody>): History => ({
-  kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined, ...fields,
+  kind: 'object',
+  title: undefined,
+  description: undefined,
+  status: undefined,
+  priority: undefined,
+  assigneeId: undefined,
+  labels: undefined,
+  documents: undefined,
+  parentNumber: undefined,
+  projectId: undefined,
+  dueDate: undefined,
+  sortOrder: undefined,
+  extra: undefined,
+  ...fields,
 })
 const twenty = [' Bug ', 'Bug', 'x'.repeat(40), '😀'.repeat(40), ...Array.from({ length: 16 }, (_, i) => `L${i}`)]
 
@@ -429,22 +539,78 @@ oracleProperty({
       {
         name: 'padded title with an unknown field',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: '  Fix it  ', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: 'number' }),
+        build: (): History => ({
+          kind: 'object',
+          title: '  Fix it  ',
+          description: undefined,
+          status: 'todo',
+          priority: 'high',
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: 'number',
+        }),
       },
       {
         name: 'title padded to one over the limit',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: 'x'.repeat(200) + '\n', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined }),
+        build: (): History => ({
+          kind: 'object',
+          title: 'x'.repeat(200) + '\n',
+          description: undefined,
+          status: 'todo',
+          priority: 'high',
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: undefined,
+        }),
       },
       {
         name: 'invisible title',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: '\u200B', description: undefined, status: 'todo', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined }),
+        build: (): History => ({
+          kind: 'object',
+          title: '\u200B',
+          description: undefined,
+          status: 'todo',
+          priority: 'high',
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: undefined,
+        }),
       },
       {
         name: 'priority missing',
         enters: ['missing-required'],
-        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'todo', priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined }),
+        build: (): History => ({
+          kind: 'object',
+          title: 'a',
+          description: undefined,
+          status: 'todo',
+          priority: undefined,
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: undefined,
+        }),
       },
       {
         name: 'title missing',
@@ -454,23 +620,66 @@ oracleProperty({
       {
         name: 'status the database refuses',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: 'a', description: undefined, status: 'archived', priority: 'high', assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined }),
+        build: (): History => ({
+          kind: 'object',
+          title: 'a',
+          description: undefined,
+          status: 'archived',
+          priority: 'high',
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: undefined,
+        }),
       },
       // A new issue keeps labels and documents as a patch does: deduplicated, the labels trimmed. An empty list is kept too.
       {
         name: 'labels and documents on a new issue',
         enters: ['accepted'],
-        build: () => only({ title: 'a', status: 'todo', priority: 'high', labels: twenty, documents: [...Array.from({ length: 19 }, (_, i) => i + 1), 3] }),
+        build: () =>
+          only({ title: 'a', status: 'todo', priority: 'high', labels: twenty, documents: [...Array.from({ length: 19 }, (_, i) => i + 1), 3] }),
       },
       { name: 'a sub-issue', enters: ['accepted'], build: () => only({ title: 'a', status: 'todo', priority: 'none', parentNumber: 3 }) },
-      { name: 'a parent number as text', enters: ['field-invalid'], build: () => only({ title: 'a', status: 'todo', priority: 'none', parentNumber: '3' }) },
+      {
+        name: 'a parent number as text',
+        enters: ['field-invalid'],
+        build: () => only({ title: 'a', status: 'todo', priority: 'none', parentNumber: '3' }),
+      },
       { name: 'a new issue in a project', enters: ['accepted'], build: () => only({ title: 'a', status: 'todo', priority: 'none', projectId: 2 }) },
-      { name: 'a new issue with a null project', enters: ['field-invalid'], build: () => only({ title: 'a', status: 'todo', priority: 'none', projectId: null }) },
-      { name: 'empty labels on a new issue', enters: ['accepted'], build: () => only({ title: '!', status: 'backlog', priority: 'none', labels: [] }) },
-      { name: 'a new issue due on a leap day', enters: ['accepted'], build: () => only({ title: 'a', status: 'todo', priority: 'none', dueDate: '2028-02-29' }) },
-      { name: 'a new issue due on a day that does not exist', enters: ['field-invalid'], build: () => only({ title: 'a', status: 'todo', priority: 'none', dueDate: '2026-02-30' }) },
-      { name: 'a new issue at a chosen place', enters: ['accepted'], build: () => only({ title: 'a', status: 'todo', priority: 'none', sortOrder: 0.25 }) },
-      { name: 'a new issue with a null place', enters: ['field-invalid'], build: () => only({ title: 'a', status: 'todo', priority: 'none', sortOrder: null }) },
+      {
+        name: 'a new issue with a null project',
+        enters: ['field-invalid'],
+        build: () => only({ title: 'a', status: 'todo', priority: 'none', projectId: null }),
+      },
+      {
+        name: 'empty labels on a new issue',
+        enters: ['accepted'],
+        build: () => only({ title: '!', status: 'backlog', priority: 'none', labels: [] }),
+      },
+      {
+        name: 'a new issue due on a leap day',
+        enters: ['accepted'],
+        build: () => only({ title: 'a', status: 'todo', priority: 'none', dueDate: '2028-02-29' }),
+      },
+      {
+        name: 'a new issue due on a day that does not exist',
+        enters: ['field-invalid'],
+        build: () => only({ title: 'a', status: 'todo', priority: 'none', dueDate: '2026-02-30' }),
+      },
+      {
+        name: 'a new issue at a chosen place',
+        enters: ['accepted'],
+        build: () => only({ title: 'a', status: 'todo', priority: 'none', sortOrder: 0.25 }),
+      },
+      {
+        name: 'a new issue with a null place',
+        enters: ['field-invalid'],
+        build: () => only({ title: 'a', status: 'todo', priority: 'none', sortOrder: null }),
+      },
       {
         name: 'array body',
         enters: ['not-an-object'],
@@ -535,7 +744,10 @@ oracleProperty({
       law: NEW_LAW,
       history: { constructed: 'a new issue due on a day that does not exist' },
       corrupt: (trace) =>
-        withResult(trace, () => ({ ok: true, value: { title: 'a', description: '', status: 'todo', priority: 'none', assigneeId: null, parentNumber: null, dueDate: '2026-03-02' } })),
+        withResult(trace, () => ({
+          ok: true,
+          value: { title: 'a', description: '', status: 'todo', priority: 'none', assigneeId: null, parentNumber: null, dueDate: '2026-03-02' },
+        })),
     },
     {
       name: 'place dropped from a new issue',
@@ -579,28 +791,98 @@ oracleProperty({
       {
         name: 'unassign with an unknown field',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: null, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: 'number' }),
+        build: (): History => ({
+          kind: 'object',
+          title: undefined,
+          description: undefined,
+          status: undefined,
+          priority: undefined,
+          assigneeId: null,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: 'number',
+        }),
       },
       {
         name: 'only an unknown field',
         enters: ['nothing-to-update'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: '__proto__' }),
+        build: (): History => ({
+          kind: 'object',
+          title: undefined,
+          description: undefined,
+          status: undefined,
+          priority: undefined,
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: '__proto__',
+        }),
       },
       {
         name: 'title one over the limit',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: 'x'.repeat(201), description: undefined, status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined }),
+        build: (): History => ({
+          kind: 'object',
+          title: 'x'.repeat(201),
+          description: undefined,
+          status: undefined,
+          priority: undefined,
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: undefined,
+        }),
       },
       // Alone, so no other invalid field's message can stand in for this one.
       {
         name: 'description one over the limit',
         enters: ['field-invalid'],
-        build: (): History => ({ kind: 'object', title: undefined, description: 'x'.repeat(10_001), status: undefined, priority: undefined, assigneeId: undefined, labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined }),
+        build: (): History => ({
+          kind: 'object',
+          title: undefined,
+          description: 'x'.repeat(10_001),
+          status: undefined,
+          priority: undefined,
+          assigneeId: undefined,
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: undefined,
+        }),
       },
       {
         name: 'assignee id at the limit',
         enters: ['accepted'],
-        build: (): History => ({ kind: 'object', title: undefined, description: undefined, status: undefined, priority: undefined, assigneeId: 'x'.repeat(64), labels: undefined, documents: undefined, parentNumber: undefined, projectId: undefined, dueDate: undefined, sortOrder: undefined, extra: undefined }),
+        build: (): History => ({
+          kind: 'object',
+          title: undefined,
+          description: undefined,
+          status: undefined,
+          priority: undefined,
+          assigneeId: 'x'.repeat(64),
+          labels: undefined,
+          documents: undefined,
+          parentNumber: undefined,
+          projectId: undefined,
+          dueDate: undefined,
+          sortOrder: undefined,
+          extra: undefined,
+        }),
       },
       {
         name: 'null body',
@@ -614,7 +896,11 @@ oracleProperty({
       { name: 'an invisible label', enters: ['field-invalid'], build: () => only({ labels: [' \u200B '] }) },
       { name: 'a label that is a number', enters: ['field-invalid'], build: () => only({ labels: [42] }) },
       { name: 'labels that are not a list', enters: ['field-invalid'], build: () => only({ labels: 'Bug' }) },
-      { name: 'twenty documents, repeated', enters: ['accepted'], build: () => only({ documents: [...Array.from({ length: 19 }, (_, i) => i + 1), 3] }) },
+      {
+        name: 'twenty documents, repeated',
+        enters: ['accepted'],
+        build: () => only({ documents: [...Array.from({ length: 19 }, (_, i) => i + 1), 3] }),
+      },
       { name: 'twenty-one documents', enters: ['field-invalid'], build: () => only({ documents: Array.from({ length: 21 }, (_, i) => i + 1) }) },
       { name: 'document id zero', enters: ['field-invalid'], build: () => only({ documents: [0] }) },
       { name: 'document id with a fraction', enters: ['field-invalid'], build: () => only({ documents: [1.5] }) },
@@ -726,13 +1012,40 @@ type LabelHistory = { kind: 'object'; name: Slot; color: Slot; extra: string | u
 // From migrations/0001_issues.sql's CHECK on labels.color, not from production.
 const LABEL_COLORS = ['red', 'orange', 'green', 'blue', 'purple', 'gray']
 const LABEL_ERR = { name: 'name must be 1 to 40 characters', color: `color must be one of ${LABEL_COLORS.join(', ')}` }
-const labelNames = ['Docs', ' Docs ', 'Bug', '', ' ', '​', ' ​ ', 'ㅤ', 'Docs​', '\u0085Docs', '\ud800', 'x'.repeat(40), ` ${'x'.repeat(40)} `, 'x'.repeat(41), '😀'.repeat(40), '😀'.repeat(41)]
+const labelNames = [
+  'Docs',
+  ' Docs ',
+  'Bug',
+  '',
+  ' ',
+  '​',
+  ' ​ ',
+  'ㅤ',
+  'Docs​',
+  '\u0085Docs',
+  '\ud800',
+  'x'.repeat(40),
+  ` ${'x'.repeat(40)} `,
+  'x'.repeat(41),
+  '😀'.repeat(40),
+  '😀'.repeat(41),
+]
 const labelArbitrary = fc.oneof(
   {
     arbitrary: fc.record({
       kind: fc.constant('object' as const),
-      name: fc.option(fc.oneof({ arbitrary: fc.constantFrom<Json>(...labelNames), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 4 }), weight: 1 }, { arbitrary: fc.constantFrom<Json>(42, null, ['Docs']), weight: 1 }), { nil: undefined, freq: 8 }),
-      color: fc.option(fc.oneof(fc.constantFrom<Json>(...LABEL_COLORS), fc.constantFrom<Json>('pink', 'Red', '', null, 3)), { nil: undefined, freq: 2 }),
+      name: fc.option(
+        fc.oneof(
+          { arbitrary: fc.constantFrom<Json>(...labelNames), weight: 4 },
+          { arbitrary: fc.string({ unit: 'binary', maxLength: 4 }), weight: 1 },
+          { arbitrary: fc.constantFrom<Json>(42, null, ['Docs']), weight: 1 },
+        ),
+        { nil: undefined, freq: 8 },
+      ),
+      color: fc.option(fc.oneof(fc.constantFrom<Json>(...LABEL_COLORS), fc.constantFrom<Json>('pink', 'Red', '', null, 3)), {
+        nil: undefined,
+        freq: 2,
+      }),
       extra: fc.option(fc.constantFrom('id', '__proto__', 'toString'), { nil: undefined }),
     }),
     weight: 6,
@@ -740,7 +1053,9 @@ const labelArbitrary = fc.oneof(
   {
     arbitrary: fc.record({
       kind: fc.constant('other' as const),
-      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), { nil: undefined }),
+      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), {
+        nil: undefined,
+      }),
     }),
     weight: 1,
   },
@@ -748,7 +1063,9 @@ const labelArbitrary = fc.oneof(
 
 function labelText(history: LabelHistory): string | undefined {
   if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
-  const entries = (['name', 'color'] as const).filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  const entries = (['name', 'color'] as const)
+    .filter((field) => history[field] !== undefined)
+    .map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
   if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
   return `{${entries.join(',')}}`
 }
@@ -761,7 +1078,12 @@ function labelModel(history: LabelHistory): Expected & { name?: string } {
   const nameOk = typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40
   const colorOk = color === undefined || (typeof color === 'string' && LABEL_COLORS.includes(color))
   if (nameOk && colorOk) return { allowed: [{ ok: true, value: { name: name.trim(), color } }], name: name.trim() }
-  return { allowed: [...(nameOk ? [] : [{ ok: false as const, error: LABEL_ERR.name }]), ...(colorOk ? [] : [{ ok: false as const, error: LABEL_ERR.color }])] }
+  return {
+    allowed: [
+      ...(nameOk ? [] : [{ ok: false as const, error: LABEL_ERR.name }]),
+      ...(colorOk ? [] : [{ ok: false as const, error: LABEL_ERR.color }]),
+    ],
+  }
 }
 function labelReached(history: LabelHistory, expected: Expected): string[] {
   if (history.kind === 'other') return ['not-an-object']
@@ -792,7 +1114,8 @@ oracleProperty({
       'For every JSON body, parseNewLabel accepts exactly a plain object whose name is a string with something to see and at most 40 code points once trimmed, and whose color is absent or one of red, orange, green, blue, purple, gray; it returns the trimmed name and the color as sent, ignores other fields, refuses the rest with the message of one invalid part, and never throws.',
     authority:
       "worker/issue-input.test.ts 'a new label needs a name; its color is optional but must be known'; worker/issue-input.ts error messages; the labels.color CHECK in migrations/0001_issues.sql; docs/data.md ('a new label takes the least-used color unless one is given', 'limits count characters as people do'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the name is trimmed with JavaScript's trim, so invisible characters at its ends stay; a null color is refused, not read as absent",
-    limits: 'Which invalid part a refusal names is open. Whether a name is already taken (COLLATE NOCASE) is checked by the Worker. Lone surrogates count as visible and as one character. color: undefined is compared as a value, not as a missing key.',
+    limits:
+      'Which invalid part a refusal names is open. Whether a name is already taken (COLLATE NOCASE) is checked by the Worker. Lone surrogates count as visible and as one character. color: undefined is compared as a value, not as a missing key.',
   },
   histories: {
     arbitrary: labelArbitrary,
@@ -819,9 +1142,24 @@ oracleProperty({
   driver: labelDriver,
   check: check(LABEL_LAW),
   calibrations: [
-    { name: 'name stored untrimmed', law: LABEL_LAW, history: { constructed: 'padded name, no color' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Docs ', color: undefined } })) },
-    { name: 'null color read as absent', law: LABEL_LAW, history: { constructed: 'a null color' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Docs', color: null } })) },
-    { name: 'limit counted in UTF-16 units', law: LABEL_LAW, history: { constructed: 'forty emoji' }, corrupt: (trace) => withResult(trace, () => ({ ok: false, error: LABEL_ERR.name })) },
+    {
+      name: 'name stored untrimmed',
+      law: LABEL_LAW,
+      history: { constructed: 'padded name, no color' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Docs ', color: undefined } })),
+    },
+    {
+      name: 'null color read as absent',
+      law: LABEL_LAW,
+      history: { constructed: 'a null color' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Docs', color: null } })),
+    },
+    {
+      name: 'limit counted in UTF-16 units',
+      law: LABEL_LAW,
+      history: { constructed: 'forty emoji' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: false, error: LABEL_ERR.name })),
+    },
   ],
 })
 
@@ -832,7 +1170,8 @@ oracleProperty({
   owns: ['worker/issue-input.ts#parseNewLabel', 'worker/issue-input.ts#parseIssuePatch'],
   law: {
     statement: 'For every body parseNewLabel accepts, parseIssuePatch({ labels: [name] }) accepts the returned name and keeps it unchanged.',
-    authority: "src/components/issues/issue-properties.tsx (creates the label, then sets the issue's labels to [...issue.labels, label.name]); the issue patch body law",
+    authority:
+      "src/components/issues/issue-properties.tsx (creates the label, then sets the issue's labels to [...issue.labels, label.name]); the issue patch body law",
     limits: 'Only one new name is set at a time, as the client does; the patch law covers lists of names.',
   },
   histories: {
@@ -864,12 +1203,25 @@ oracleProperty({
   },
   check: (_history, observations, expected) => {
     const result = observations.find((observation) => observation.checkpoint === 'result')
-    if (expected.allowed.length === 0) return result === undefined ? pass : violation('result', 'a refused label was set on an issue', ROUND_TRIP_LAW, { actual: result.value, expected: "no patch" })
+    if (expected.allowed.length === 0)
+      return result === undefined
+        ? pass
+        : violation('result', 'a refused label was set on an issue', ROUND_TRIP_LAW, { actual: result.value, expected: 'no patch' })
     return differs('result', ROUND_TRIP_LAW, result?.value, expected.allowed[0]) ?? pass
   },
   calibrations: [
-    { name: 'patch trims the end again', law: ROUND_TRIP_LAW, history: { constructed: 'invisible character at the end' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { labels: ['Docs'] } })) },
-    { name: 'patch refuses the name', law: ROUND_TRIP_LAW, history: { constructed: 'forty emoji' }, corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.labels })) },
+    {
+      name: 'patch trims the end again',
+      law: ROUND_TRIP_LAW,
+      history: { constructed: 'invisible character at the end' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { labels: ['Docs'] } })),
+    },
+    {
+      name: 'patch refuses the name',
+      law: ROUND_TRIP_LAW,
+      history: { constructed: 'forty emoji' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.labels })),
+    },
   ],
 })
 
@@ -881,11 +1233,18 @@ function labelPatchModel(history: LabelHistory): Expected {
   const nameOk = name === undefined || (typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40)
   const colorOk = color === undefined || (typeof color === 'string' && LABEL_COLORS.includes(color))
   if (!nameOk || !colorOk) {
-    return { allowed: [...(nameOk ? [] : [{ ok: false as const, error: LABEL_ERR.name }]), ...(colorOk ? [] : [{ ok: false as const, error: LABEL_ERR.color }])] }
+    return {
+      allowed: [
+        ...(nameOk ? [] : [{ ok: false as const, error: LABEL_ERR.name }]),
+        ...(colorOk ? [] : [{ ok: false as const, error: LABEL_ERR.color }]),
+      ],
+    }
   }
   if (name === undefined && color === undefined) return { allowed: [{ ok: false, error: ERR.nothing }] }
   // Only the fields the body holds: a patch that names no color leaves the color alone.
-  return { allowed: [{ ok: true, value: { ...(name === undefined ? {} : { name: (name as string).trim() }), ...(color === undefined ? {} : { color }) } }] }
+  return {
+    allowed: [{ ok: true, value: { ...(name === undefined ? {} : { name: (name as string).trim() }), ...(color === undefined ? {} : { color }) } }],
+  }
 }
 
 oracleProperty({
@@ -896,7 +1255,8 @@ oracleProperty({
       'For every JSON body, parseLabelPatch accepts exactly a plain object whose name, when present, is a string with something to see and at most 40 code points once trimmed, whose color, when present, is one of red, orange, green, blue, purple, gray, and which holds at least one of the two; it returns only the fields present, the name trimmed and the color as sent, ignores other fields, refuses the rest with Body must be a JSON object, Nothing to update or the message of one invalid field, and never throws.',
     authority:
       "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a label patch takes the new label's name rule and colors; a null name or color is refused, not read as absent; a body with only unknown fields is Nothing to update. The labels.color CHECK in migrations/0001_issues.sql; worker/issue-input.ts error messages; docs/data.md ('PATCH /api/labels/:name renames it ... or changes its color')",
-    limits: 'Which invalid field a refusal names is open. Whether the label exists, and whether another label already has the new name (COLLATE NOCASE), are checked by the Worker. Lone surrogates count as visible and as one character.',
+    limits:
+      'Which invalid field a refusal names is open. Whether the label exists, and whether another label already has the new name (COLLATE NOCASE), are checked by the Worker. Lone surrogates count as visible and as one character.',
   },
   histories: {
     arbitrary: labelArbitrary,
@@ -908,7 +1268,11 @@ oracleProperty({
       { name: 'forty emoji', enters: ['accepted', 'name-only'], build: () => label('😀'.repeat(40)) },
       { name: 'color only', enters: ['accepted', 'color-only'], build: () => label(undefined, 'blue') },
       { name: 'name and color', enters: ['accepted', 'trimmed'], build: () => label(` ${'x'.repeat(40)} `, 'gray') },
-      { name: 'an unknown field only', enters: ['nothing'], build: (): LabelHistory => ({ kind: 'object', name: undefined, color: undefined, extra: 'id' }) },
+      {
+        name: 'an unknown field only',
+        enters: ['nothing'],
+        build: (): LabelHistory => ({ kind: 'object', name: undefined, color: undefined, extra: 'id' }),
+      },
       { name: 'a null name', enters: ['field-invalid'], build: () => label(null, 'red') },
       { name: 'a null color', enters: ['field-invalid'], build: () => label(undefined, null) },
       { name: 'forty-one emoji', enters: ['field-invalid'], build: () => label('😀'.repeat(41)) },
@@ -937,10 +1301,30 @@ oracleProperty({
   },
   check: check(LABEL_PATCH_LAW),
   calibrations: [
-    { name: 'name stored untrimmed', law: LABEL_PATCH_LAW, history: { constructed: 'padded name only' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Docs ' } })) },
-    { name: 'absent color filled in', law: LABEL_PATCH_LAW, history: { constructed: 'padded name only' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Docs', color: 'gray' } })) },
-    { name: 'empty patch accepted', law: LABEL_PATCH_LAW, history: { constructed: 'an unknown field only' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })) },
-    { name: 'null name read as absent', law: LABEL_PATCH_LAW, history: { constructed: 'a null name' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { color: 'red' } })) },
+    {
+      name: 'name stored untrimmed',
+      law: LABEL_PATCH_LAW,
+      history: { constructed: 'padded name only' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Docs ' } })),
+    },
+    {
+      name: 'absent color filled in',
+      law: LABEL_PATCH_LAW,
+      history: { constructed: 'padded name only' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Docs', color: 'gray' } })),
+    },
+    {
+      name: 'empty patch accepted',
+      law: LABEL_PATCH_LAW,
+      history: { constructed: 'an unknown field only' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })),
+    },
+    {
+      name: 'null name read as absent',
+      law: LABEL_PATCH_LAW,
+      history: { constructed: 'a null name' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { color: 'red' } })),
+    },
   ],
 })
 
@@ -949,14 +1333,45 @@ type ProjectHistory = { kind: 'object'; name: Slot; key: Slot; extra: string | u
 const PROJECT_ERR = { name: 'name must be 1 to 40 characters', key: 'key must be 2 to 5 letters or digits, starting with a letter' }
 // Keys at, under and over the length limit, padded, lowercase, starting with a digit, with a dash, and letters whose
 // uppercase is ASCII ('ß' is 'SS', 'ı' is 'I') or isn't ('é').
-const projectKeys = ['WEB', 'web', ' web ', ' Web ', 'W', 'WE', 'OP', 'TCK1', 'TCK12', 'WEBSI', 'WEBSIT', '1AB', 'A-B', 'A B', 'ß', 'ıb', 'éa', '', ' ', 'WEB\n']
+const projectKeys = [
+  'WEB',
+  'web',
+  ' web ',
+  ' Web ',
+  'W',
+  'WE',
+  'OP',
+  'TCK1',
+  'TCK12',
+  'WEBSI',
+  'WEBSIT',
+  '1AB',
+  'A-B',
+  'A B',
+  'ß',
+  'ıb',
+  'éa',
+  '',
+  ' ',
+  'WEB\n',
+]
 const projectArbitrary = fc.oneof(
   {
     arbitrary: fc.record({
       kind: fc.constant('object' as const),
-      name: fc.option(fc.oneof({ arbitrary: fc.constantFrom<Json>(...labelNames, ' Website ', 'Website', 'Tack', 'Ops', 'Straße'), weight: 4 }, { arbitrary: fc.constantFrom<Json>(42, null), weight: 1 }), { nil: undefined, freq: 8 }),
+      name: fc.option(
+        fc.oneof(
+          { arbitrary: fc.constantFrom<Json>(...labelNames, ' Website ', 'Website', 'Tack', 'Ops', 'Straße'), weight: 4 },
+          { arbitrary: fc.constantFrom<Json>(42, null), weight: 1 },
+        ),
+        { nil: undefined, freq: 8 },
+      ),
       key: fc.option(
-        fc.oneof({ arbitrary: fc.constantFrom<Json>(...projectKeys), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 6 }), weight: 2 }, { arbitrary: fc.constantFrom<Json>(42, null, ['WEB']), weight: 1 }),
+        fc.oneof(
+          { arbitrary: fc.constantFrom<Json>(...projectKeys), weight: 4 },
+          { arbitrary: fc.string({ unit: 'binary', maxLength: 6 }), weight: 2 },
+          { arbitrary: fc.constantFrom<Json>(42, null, ['WEB']), weight: 1 },
+        ),
         { nil: undefined, freq: 8 },
       ),
       extra: fc.option(fc.constantFrom('id', '__proto__', 'toString'), { nil: undefined }),
@@ -966,7 +1381,9 @@ const projectArbitrary = fc.oneof(
   {
     arbitrary: fc.record({
       kind: fc.constant('other' as const),
-      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), { nil: undefined }),
+      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), {
+        nil: undefined,
+      }),
     }),
     weight: 1,
   },
@@ -974,7 +1391,9 @@ const projectArbitrary = fc.oneof(
 
 function projectText(history: ProjectHistory): string | undefined {
   if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
-  const entries = (['name', 'key'] as const).filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  const entries = (['name', 'key'] as const)
+    .filter((field) => history[field] !== undefined)
+    .map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
   if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
   return `{${entries.join(',')}}`
 }
@@ -988,7 +1407,12 @@ function projectModel(history: ProjectHistory): Expected {
   const stored = typeof key === 'string' ? key.trim().toUpperCase() : undefined
   const keyOk = stored !== undefined && /^[A-Z][A-Z0-9]{1,4}$/.test(stored)
   if (nameOk && keyOk) return { allowed: [{ ok: true, value: { name: name.trim(), key: stored } }] }
-  return { allowed: [...(nameOk ? [] : [{ ok: false as const, error: PROJECT_ERR.name }]), ...(keyOk ? [] : [{ ok: false as const, error: PROJECT_ERR.key }])] }
+  return {
+    allowed: [
+      ...(nameOk ? [] : [{ ok: false as const, error: PROJECT_ERR.name }]),
+      ...(keyOk ? [] : [{ ok: false as const, error: PROJECT_ERR.key }]),
+    ],
+  }
 }
 function projectReached(history: ProjectHistory, expected: Expected): string[] {
   if (history.kind === 'other') return ['not-an-object']
@@ -1015,10 +1439,11 @@ oracleProperty({
   owns: ['worker/issue-input.ts#parseNewProject'],
   law: {
     statement:
-      "For every JSON body, parseNewProject accepts exactly a plain object whose name is a string with something to see and at most 40 code points once trimmed, and whose key is a string that, trimmed and uppercased, is a letter A to Z followed by 1 to 4 letters A to Z or digits; it returns the trimmed name and that key, ignores other fields, refuses the rest with the message of one invalid part, and never throws.",
+      'For every JSON body, parseNewProject accepts exactly a plain object whose name is a string with something to see and at most 40 code points once trimmed, and whose key is a string that, trimmed and uppercased, is a letter A to Z followed by 1 to 4 letters A to Z or digits; it returns the trimmed name and that key, ignores other fields, refuses the rest with the message of one invalid part, and never throws.',
     authority:
-      "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a project has a name and a 2 to 5 letter key, its key trimmed and uppercased then a letter followed by 1 to 4 letters or digits; the name follows the label name rule (worker/issue-input.ts parseNewLabel)",
-    limits: 'Which invalid part a refusal names is open. Whether a key is already taken is checked by the Worker (the projects.key UNIQUE constraint).',
+      'Decision by Nick (GitHub Reuzehagel), 2026-12-12: a project has a name and a 2 to 5 letter key, its key trimmed and uppercased then a letter followed by 1 to 4 letters or digits; the name follows the label name rule (worker/issue-input.ts parseNewLabel)',
+    limits:
+      'Which invalid part a refusal names is open. Whether a key is already taken is checked by the Worker (the projects.key UNIQUE constraint).',
   },
   histories: {
     arbitrary: projectArbitrary,
@@ -1046,9 +1471,24 @@ oracleProperty({
   driver: projectDriver,
   check: check(PROJECT_LAW),
   calibrations: [
-    { name: 'key kept lowercase', law: PROJECT_LAW, history: { constructed: 'padded name and lowercase key' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Website', key: 'web' } })) },
-    { name: 'name stored untrimmed', law: PROJECT_LAW, history: { constructed: 'padded name and lowercase key' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Website ', key: 'WEB' } })) },
-    { name: 'one-character key accepted', law: PROJECT_LAW, history: { constructed: 'one character' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Website', key: 'W' } })) },
+    {
+      name: 'key kept lowercase',
+      law: PROJECT_LAW,
+      history: { constructed: 'padded name and lowercase key' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Website', key: 'web' } })),
+    },
+    {
+      name: 'name stored untrimmed',
+      law: PROJECT_LAW,
+      history: { constructed: 'padded name and lowercase key' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: ' Website ', key: 'WEB' } })),
+    },
+    {
+      name: 'one-character key accepted',
+      law: PROJECT_LAW,
+      history: { constructed: 'one character' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { name: 'Website', key: 'W' } })),
+    },
   ],
 })
 
@@ -1060,9 +1500,19 @@ const projectPatchArbitrary = fc.oneof(
   {
     arbitrary: fc.record({
       kind: fc.constant('object' as const),
-      name: fc.option(fc.oneof({ arbitrary: fc.constantFrom<Json>(...labelNames, ' Website ', 'Website', 'Straße'), weight: 4 }, { arbitrary: fc.constantFrom<Json>(42, null), weight: 1 }), { nil: undefined, freq: 2 }),
+      name: fc.option(
+        fc.oneof(
+          { arbitrary: fc.constantFrom<Json>(...labelNames, ' Website ', 'Website', 'Straße'), weight: 4 },
+          { arbitrary: fc.constantFrom<Json>(42, null), weight: 1 },
+        ),
+        { nil: undefined, freq: 2 },
+      ),
       key: fc.option(
-        fc.oneof({ arbitrary: fc.constantFrom<Json>(...projectKeys), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 6 }), weight: 2 }, { arbitrary: fc.constantFrom<Json>(42, null, ['WEB']), weight: 1 }),
+        fc.oneof(
+          { arbitrary: fc.constantFrom<Json>(...projectKeys), weight: 4 },
+          { arbitrary: fc.string({ unit: 'binary', maxLength: 6 }), weight: 2 },
+          { arbitrary: fc.constantFrom<Json>(42, null, ['WEB']), weight: 1 },
+        ),
         { nil: undefined, freq: 2 },
       ),
       // Booleans, and the near misses a client could send for them.
@@ -1074,7 +1524,9 @@ const projectPatchArbitrary = fc.oneof(
   {
     arbitrary: fc.record({
       kind: fc.constant('other' as const),
-      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), { nil: undefined }),
+      value: fc.option(fc.oneof(fc.constantFrom<Json>(null, true, 0, 'x'), fc.array(fc.constantFrom('todo', 'x'), { maxLength: 2 })), {
+        nil: undefined,
+      }),
     }),
     weight: 1,
   },
@@ -1082,7 +1534,9 @@ const projectPatchArbitrary = fc.oneof(
 
 function projectPatchText(history: ProjectPatchHistory): string | undefined {
   if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
-  const entries = PATCH_FIELDS.filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  const entries = PATCH_FIELDS.filter((field) => history[field] !== undefined).map(
+    (field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`,
+  )
   if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
   return `{${entries.join(',')}}`
 }
@@ -1093,7 +1547,8 @@ function projectPatchText(history: ProjectPatchHistory): string | undefined {
 function projectPatchModel(history: ProjectPatchHistory): Expected {
   if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }] }
   const rule = (field: (typeof PATCH_FIELDS)[number], raw: Json): Option => {
-    if (field === 'name') return typeof raw === 'string' && !blank(raw.trim()) && codePoints(raw.trim()) <= 40 ? { value: raw.trim() } : { error: PROJECT_ERR.name }
+    if (field === 'name')
+      return typeof raw === 'string' && !blank(raw.trim()) && codePoints(raw.trim()) <= 40 ? { value: raw.trim() } : { error: PROJECT_ERR.name }
     if (field === 'key') {
       const stored = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
       return /^[A-Z][A-Z0-9]{1,4}$/.test(stored) ? { value: stored } : { error: PROJECT_ERR.key }
@@ -1123,7 +1578,12 @@ function projectPatchDriver(history: ProjectPatchHistory, observe: (checkpoint: 
 }
 
 const projectPatch = (fields: Partial<Record<(typeof PATCH_FIELDS)[number], Slot>> & { extra?: string }): ProjectPatchHistory => ({
-  kind: 'object', name: undefined, key: undefined, archived: undefined, extra: undefined, ...fields,
+  kind: 'object',
+  name: undefined,
+  key: undefined,
+  archived: undefined,
+  extra: undefined,
+  ...fields,
 })
 
 const PROJECT_PATCH_LAW = 'project patch body'
@@ -1148,7 +1608,11 @@ oracleProperty({
       { name: 'a lowercase padded key', enters: ['accepted', 'key-set'], build: () => projectPatch({ key: ' web ' }) },
       { name: 'archive', enters: ['accepted', 'archived-set'], build: () => projectPatch({ archived: true }) },
       { name: 'unarchive', enters: ['accepted', 'archived-set'], build: () => projectPatch({ archived: false }) },
-      { name: 'all three', enters: ['accepted', 'name-set', 'key-set', 'archived-set'], build: () => projectPatch({ name: 'Website', key: 'OP', archived: false }) },
+      {
+        name: 'all three',
+        enters: ['accepted', 'name-set', 'key-set', 'archived-set'],
+        build: () => projectPatch({ name: 'Website', key: 'OP', archived: false }),
+      },
       { name: 'archived null', enters: ['field-invalid'], build: () => projectPatch({ archived: null }) },
       { name: 'archived as text', enters: ['field-invalid'], build: () => projectPatch({ archived: 'true' }) },
       { name: 'archived as a number', enters: ['field-invalid'], build: () => projectPatch({ archived: 1 }) },
@@ -1159,7 +1623,11 @@ oracleProperty({
       { name: 'a good name and a bad key', enters: ['field-invalid'], build: () => projectPatch({ name: 'Website', key: 'WEBSIT' }) },
       { name: 'only an unknown field', enters: ['nothing'], build: () => projectPatch({ extra: 'id' }) },
       { name: 'an empty object', enters: ['nothing'], build: () => projectPatch({}) },
-      { name: 'an unknown field beside a name', enters: ['accepted', 'name-set'], build: () => projectPatch({ name: 'Website', extra: '__proto__' }) },
+      {
+        name: 'an unknown field beside a name',
+        enters: ['accepted', 'name-set'],
+        build: () => projectPatch({ name: 'Website', extra: '__proto__' }),
+      },
       { name: 'a null body', enters: ['not-an-object'], build: (): ProjectPatchHistory => ({ kind: 'other', value: null }) },
       { name: 'text that is not JSON', enters: ['not-an-object'], build: (): ProjectPatchHistory => ({ kind: 'other', value: undefined }) },
     ],
@@ -1169,10 +1637,35 @@ oracleProperty({
   driver: projectPatchDriver,
   check: check(PROJECT_PATCH_LAW),
   calibrations: [
-    { name: 'archived null read as absent', law: PROJECT_PATCH_LAW, history: { constructed: 'archived null' }, corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.nothing })) },
-    { name: 'archived text accepted', law: PROJECT_PATCH_LAW, history: { constructed: 'archived as text' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { archived: true } })) },
-    { name: 'absent fields filled in', law: PROJECT_PATCH_LAW, history: { constructed: 'archive' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { archived: true, key: 'TCK' } })) },
-    { name: 'key kept lowercase', law: PROJECT_PATCH_LAW, history: { constructed: 'a lowercase padded key' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { key: 'web' } })) },
-    { name: 'empty patch accepted', law: PROJECT_PATCH_LAW, history: { constructed: 'an empty object' }, corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })) },
+    {
+      name: 'archived null read as absent',
+      law: PROJECT_PATCH_LAW,
+      history: { constructed: 'archived null' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.nothing })),
+    },
+    {
+      name: 'archived text accepted',
+      law: PROJECT_PATCH_LAW,
+      history: { constructed: 'archived as text' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { archived: true } })),
+    },
+    {
+      name: 'absent fields filled in',
+      law: PROJECT_PATCH_LAW,
+      history: { constructed: 'archive' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { archived: true, key: 'TCK' } })),
+    },
+    {
+      name: 'key kept lowercase',
+      law: PROJECT_PATCH_LAW,
+      history: { constructed: 'a lowercase padded key' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { key: 'web' } })),
+    },
+    {
+      name: 'empty patch accepted',
+      law: PROJECT_PATCH_LAW,
+      history: { constructed: 'an empty object' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })),
+    },
   ],
 })

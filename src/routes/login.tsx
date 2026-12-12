@@ -44,22 +44,12 @@ function Login() {
           }}
         >
           <div className="flex items-center gap-2">
-            <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">
-              T
-            </span>
+            <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">T</span>
             <h1 className="text-lg font-semibold text-balance">Sign in to Tack</h1>
           </div>
           <label className="flex flex-col gap-1.5">
             <span className="text-sm text-fg-muted">Email</span>
-            <Input
-              type="email"
-              autoComplete="username"
-              autoFocus
-              required
-              value={email}
-              onValueChange={setEmail}
-              className="w-full"
-            />
+            <Input type="email" autoComplete="username" autoFocus required value={email} onValueChange={setEmail} className="w-full" />
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="text-sm text-fg-muted">Password</span>

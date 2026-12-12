@@ -70,9 +70,7 @@ function DocumentPage() {
       >
         <Dialog>
           <Tooltip>
-            <TooltipTrigger
-              render={<DialogTrigger render={<Button variant="ghost" size="sm" aria-label="Delete document" />} />}
-            >
+            <TooltipTrigger render={<DialogTrigger render={<Button variant="ghost" size="sm" aria-label="Delete document" />} />}>
               <TrashIcon aria-hidden="true" />
             </TooltipTrigger>
             <TooltipContent>Delete document</TooltipContent>

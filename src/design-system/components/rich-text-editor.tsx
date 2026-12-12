@@ -129,7 +129,11 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
     files.forEach((file, index) => {
       const preview = URL.createObjectURL(file)
       const node = { type: 'image', attrs: { src: preview, alt: altText(file), uploading: true } }
-      editor.chain().focus().insertContentAt(index === 0 && at !== undefined ? at : editor.state.selection, node).run()
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(index === 0 && at !== undefined ? at : editor.state.selection, node)
+        .run()
       uploads.current++
       const settle = (src: string | null) => {
         uploads.current--
@@ -138,7 +142,9 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
         editor.state.doc.descendants((found, pos) => {
           if (found.type.name !== 'image' || found.attrs.src !== preview) return
           const { tr } = editor.state
-          editor.view.dispatch(src ? tr.setNodeMarkup(pos, undefined, { ...found.attrs, src, uploading: false }) : tr.delete(pos, pos + found.nodeSize))
+          editor.view.dispatch(
+            src ? tr.setNodeMarkup(pos, undefined, { ...found.attrs, src, uploading: false }) : tr.delete(pos, pos + found.nodeSize),
+          )
           return false
         })
         // Focus already left, so no blur will save it, and leaving the page before the autosave would lose the image.
@@ -179,7 +185,12 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
       // Ctrl+S (⌘S on a Mac) saves now instead of opening the browser's save dialog.
       handleKeyDown: (view, event) => {
         const { selection } = view.state
-        if (event.key === 'Enter' && selection instanceof NodeSelection && selection.node.type.name === 'image' && trustedImage(selection.node.attrs.src)) {
+        if (
+          event.key === 'Enter' &&
+          selection instanceof NodeSelection &&
+          selection.node.type.name === 'image' &&
+          trustedImage(selection.node.attrs.src)
+        ) {
           setViewing({ src: selection.node.attrs.src, alt: selection.node.attrs.alt ?? '', open: true })
           return true
         }
@@ -291,8 +302,7 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
     const show = () => setVisible(true)
     const hideIfOutside = (event: Event) => {
       const target = event.target
-      const inside =
-        target instanceof Element && (editor.view.dom.contains(target) || target.closest('[data-formatting-toolbar]'))
+      const inside = target instanceof Element && (editor.view.dom.contains(target) || target.closest('[data-formatting-toolbar]'))
       if (!inside) setVisible(false)
     }
     editor.on('focus', show)
@@ -320,9 +330,30 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
   // `keys` only labels the tooltip; Tiptap's own keymap binds these.
   const marks = [
     { key: 'bold', label: 'Bold', keys: 'mod+b', icon: <BoldIcon />, pressed: active.bold, run: () => editor.chain().focus().toggleBold().run() },
-    { key: 'italic', label: 'Italic', keys: 'mod+i', icon: <ItalicIcon />, pressed: active.italic, run: () => editor.chain().focus().toggleItalic().run() },
-    { key: 'strike', label: 'Strikethrough', keys: 'mod+shift+s', icon: <StrikethroughIcon />, pressed: active.strike, run: () => editor.chain().focus().toggleStrike().run() },
-    { key: 'code', label: 'Code', keys: 'mod+e', icon: <CodeBracketIcon />, pressed: active.code, run: () => editor.chain().focus().toggleCode().run() },
+    {
+      key: 'italic',
+      label: 'Italic',
+      keys: 'mod+i',
+      icon: <ItalicIcon />,
+      pressed: active.italic,
+      run: () => editor.chain().focus().toggleItalic().run(),
+    },
+    {
+      key: 'strike',
+      label: 'Strikethrough',
+      keys: 'mod+shift+s',
+      icon: <StrikethroughIcon />,
+      pressed: active.strike,
+      run: () => editor.chain().focus().toggleStrike().run(),
+    },
+    {
+      key: 'code',
+      label: 'Code',
+      keys: 'mod+e',
+      icon: <CodeBracketIcon />,
+      pressed: active.code,
+      run: () => editor.chain().focus().toggleCode().run(),
+    },
   ]
   const lists = blocks.filter((block) => ['bullets', 'numbers', 'tasks'].includes(block.value))
   const style = textStyles.find((s) => s.level === active.level)!
@@ -345,17 +376,10 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
       options={{ placement: 'top-start', offset: 8 }}
       shouldShow={({ editor, state }) => !state.selection.empty && !editor.isActive('codeBlock')}
     >
-      <Toolbar
-        data-formatting-toolbar=""
-        aria-label="Formatting"
-        hidden={!visible}
-        className={cn(popup, 'flex items-center gap-0.5 p-1 shadow-md')}
-      >
+      <Toolbar data-formatting-toolbar="" aria-label="Formatting" hidden={!visible} className={cn(popup, 'flex items-center gap-0.5 p-1 shadow-md')}>
         <Menu>
           <Hint label="Text style">
-            <TooltipTrigger
-              render={<MenuTrigger render={<ToolbarButton aria-label={`Text style: ${style.label}`} className={toolbarButton} />} />}
-            >
+            <TooltipTrigger render={<MenuTrigger render={<ToolbarButton aria-label={`Text style: ${style.label}`} className={toolbarButton} />} />}>
               {style.icon}
               <ChevronDownIcon aria-hidden="true" />
             </TooltipTrigger>
@@ -365,9 +389,7 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
               <MenuItem
                 key={s.level}
                 onClick={() =>
-                  s.level === 0
-                    ? editor.chain().focus().setParagraph().run()
-                    : editor.chain().focus().setHeading({ level: s.level }).run()
+                  s.level === 0 ? editor.chain().focus().setParagraph().run() : editor.chain().focus().setHeading({ level: s.level }).run()
                 }
               >
                 {s.icon}
@@ -402,11 +424,7 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
         <ToolbarSeparator className="mx-0.5 h-4 w-px bg-edge-strong" />
         {marks.map((mark) => (
           <Hint key={mark.key} label={mark.label} keys={mark.keys}>
-            <TooltipTrigger
-              render={
-                <Toggle aria-label={mark.label} pressed={mark.pressed} onPressedChange={mark.run} className={toolbarButton} />
-              }
-            >
+            <TooltipTrigger render={<Toggle aria-label={mark.label} pressed={mark.pressed} onPressedChange={mark.run} className={toolbarButton} />}>
               {mark.icon}
             </TooltipTrigger>
           </Hint>
@@ -472,7 +490,12 @@ function LinkButton({ editor, active }: { editor: Editor; active: boolean }) {
           onSubmit={(event) => {
             event.preventDefault()
             const url = href.trim()
-            if (url) editor.chain().focus().setLink({ href: /^[a-z]+:/i.test(url) ? url : `https://${url}` }).run()
+            if (url)
+              editor
+                .chain()
+                .focus()
+                .setLink({ href: /^[a-z]+:/i.test(url) ? url : `https://${url}` })
+                .run()
             setOpen(false)
           }}
         >

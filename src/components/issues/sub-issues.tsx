@@ -36,7 +36,12 @@ export default function SubIssues({ issue }: { issue: Issue }) {
           </ul>
         </>
       )}
-      <Button variant="ghost" size="sm" onClick={() => newIssue({ parentNumber: issue.number, projectId: issue.projectId })} className="-mx-2 self-start">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => newIssue({ parentNumber: issue.number, projectId: issue.projectId })}
+        className="-mx-2 self-start"
+      >
         <PlusIcon aria-hidden="true" />
         Add sub-issue
       </Button>

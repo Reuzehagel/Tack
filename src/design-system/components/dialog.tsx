@@ -1,8 +1,4 @@
-import {
-  DialogContent as DialogContentBase,
-  DialogDescription as DialogDescriptionBase,
-  DialogTitle as DialogTitleBase,
-} from '@ui-sdk/react/dialog'
+import { DialogContent as DialogContentBase, DialogDescription as DialogDescriptionBase, DialogTitle as DialogTitleBase } from '@ui-sdk/react/dialog'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
 
@@ -16,11 +12,7 @@ const sizes = {
   image: 'inset-4 w-fit p-3',
 }
 
-export function DialogContent({
-  size = 'md',
-  className,
-  ...props
-}: Placed<typeof DialogContentBase> & { size?: keyof typeof sizes }) {
+export function DialogContent({ size = 'md', className, ...props }: Placed<typeof DialogContentBase> & { size?: keyof typeof sizes }) {
   return (
     <DialogContentBase
       {...props}

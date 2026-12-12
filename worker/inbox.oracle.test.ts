@@ -75,13 +75,66 @@ type Plan = { names: string[]; body: string }
 type Expected = { ids: string[]; states: string[] }
 
 // Letters with tricky case partners, accents, digits and punctuation: user names and mentions are drawn from these.
-const letters = ['a', 'A', 'd', 's', 'S', 'ſ', 'k', 'K', 'K', 'ß', 'ẞ', 'σ', 'ς', 'Σ', 'i', 'I', 'İ', 'ı', 'µ', 'μ', 'Μ', 'é', '́', '1', '_', '.', '-', '😀']
+const letters = [
+  'a',
+  'A',
+  'd',
+  's',
+  'S',
+  'ſ',
+  'k',
+  'K',
+  'K',
+  'ß',
+  'ẞ',
+  'σ',
+  'ς',
+  'Σ',
+  'i',
+  'I',
+  'İ',
+  'ı',
+  'µ',
+  'μ',
+  'Μ',
+  'é',
+  '́',
+  '1',
+  '_',
+  '.',
+  '-',
+  '😀',
+]
 const unit = fc.constantFrom(...letters)
 const knownNames = ['Ada', 'Ada Lovelace', 'ada lovelace', 'Grace Hopper', 'Sam', 'Νίκος', 'İlker', 'Ilker', 'Kim', 'J. (Doe)', 'Ada @Sam', 'é']
 const name = fc.oneof(fc.constantFrom(...knownNames), fc.string({ unit, minLength: 1, maxLength: 4 }))
 const pieces = [
-  '@Ada', '@ADA', '@ada lovelace', '@Ada Lovelace', '@Ada Lovelaces', '@Ada Love', '@ſam', '@SAM', '@νίκοσ', '@ΝΊΚΟΣ', '@İlker', '@ilker', '@ılker',
-  '@Kim', '@Adá', 'é@Ada', 'grace@Grace Hopper', '@Grace Hopper,', '@J. (Doe)x', '@J. (Doe).', '@Ada @Sam', '@é', ' ', '.', ' ', '@',
+  '@Ada',
+  '@ADA',
+  '@ada lovelace',
+  '@Ada Lovelace',
+  '@Ada Lovelaces',
+  '@Ada Love',
+  '@ſam',
+  '@SAM',
+  '@νίκοσ',
+  '@ΝΊΚΟΣ',
+  '@İlker',
+  '@ilker',
+  '@ılker',
+  '@Kim',
+  '@Adá',
+  'é@Ada',
+  'grace@Grace Hopper',
+  '@Grace Hopper,',
+  '@J. (Doe)x',
+  '@J. (Doe).',
+  '@Ada @Sam',
+  '@é',
+  ' ',
+  '.',
+  ' ',
+  '@',
 ]
 const mention = fc.record({
   user: fc.nat({ max: 3 }),
@@ -96,7 +149,10 @@ const part: fc.Arbitrary<string | Mention> = fc.oneof(
   { arbitrary: fc.string({ unit, maxLength: 4 }), weight: 1 },
   { arbitrary: fc.string({ unit: 'binary', minLength: 1, maxLength: 1 }), weight: 1 },
 )
-const arbitrary: fc.Arbitrary<History> = fc.record({ names: fc.array(name, { maxLength: 4 }), parts: fc.array(part, { maxLength: 64, size: 'small' }) })
+const arbitrary: fc.Arbitrary<History> = fc.record({
+  names: fc.array(name, { maxLength: 4 }),
+  parts: fc.array(part, { maxLength: 64, size: 'small' }),
+})
 const literal = (names: string[], body: string): History => ({ names, parts: [...body] })
 
 const isWordPart = (letter: string | undefined) => letter !== undefined && /[\p{L}\p{M}\p{N}]/u.test(letter)
@@ -117,7 +173,9 @@ const lettersFit = (name: string[], text: string[], start: number) =>
 
 // The grammar's resolver, not the model: spells each mention part out of its user's name.
 const partners = (letter: string) =>
-  [...new Set([letter, letter.toLowerCase(), letter.toUpperCase(), ...letters])].filter((other) => [...other].length === 1 && sameLetter(letter, other))
+  [...new Set([letter, letter.toLowerCase(), letter.toUpperCase(), ...letters])].filter(
+    (other) => [...other].length === 1 && sameLetter(letter, other),
+  )
 function resolve(history: History): Plan {
   const body = history.parts.map((part) => {
     if (typeof part === 'string') return part
@@ -207,12 +265,24 @@ oracleProperty({
     states: ['mentioned', 'case-folded', 'same-name', 'shorter-name-fallback', 'mark-after-name', 'word-before-at'],
     measured: ['nobody'],
     constructed: [
-      { name: 'two names in other cases', enters: ['mentioned', 'case-folded'], build: (): History => literal(['Ada Lovelace', 'Grace Hopper'], 'cc @grace hopper, @ADA LOVELACE.') },
+      {
+        name: 'two names in other cases',
+        enters: ['mentioned', 'case-folded'],
+        build: (): History => literal(['Ada Lovelace', 'Grace Hopper'], 'cc @grace hopper, @ADA LOVELACE.'),
+      },
       { name: 'long s', enters: ['mentioned', 'case-folded'], build: (): History => literal(['Sam'], '@ſam') },
       { name: 'final sigma typed as sigma', enters: ['mentioned', 'case-folded'], build: (): History => literal(['Νίκος'], '@νίκοσ hi') },
       { name: 'dotted capital I as stored', enters: ['mentioned'], build: (): History => literal(['İlker'], '@İlker') },
-      { name: 'two users with one name', enters: ['mentioned', 'same-name', 'case-folded'], build: (): History => literal(['Ada Lovelace', 'ada lovelace'], '@Ada Lovelace') },
-      { name: 'longer name does not end a word', enters: ['mentioned', 'shorter-name-fallback'], build: (): History => literal(['Ada Lovelace', 'Ada'], '@Ada Lovelaces') },
+      {
+        name: 'two users with one name',
+        enters: ['mentioned', 'same-name', 'case-folded'],
+        build: (): History => literal(['Ada Lovelace', 'ada lovelace'], '@Ada Lovelace'),
+      },
+      {
+        name: 'longer name does not end a word',
+        enters: ['mentioned', 'shorter-name-fallback'],
+        build: (): History => literal(['Ada Lovelace', 'Ada'], '@Ada Lovelaces'),
+      },
       { name: 'accent after the name', enters: ['mark-after-name'], build: (): History => literal(['Ada'], '@Adá hi') },
       { name: 'accent before the at', enters: ['word-before-at'], build: (): History => literal(['Ada'], 'josé@Ada') },
       { name: 'an address', enters: ['word-before-at'], build: (): History => literal(['Grace Hopper'], 'mail grace@Grace Hopper') },
@@ -228,10 +298,25 @@ oracleProperty({
   check,
   calibrations: [
     { name: 'a case variant comes back as null', law: LAW, history: { constructed: 'long s' }, corrupt: (trace) => withMentions(trace, [null]) },
-    { name: 'only the last of two same-named users', law: LAW, history: { constructed: 'two users with one name' }, corrupt: (trace) => withMentions(trace, ['u1']) },
+    {
+      name: 'only the last of two same-named users',
+      law: LAW,
+      history: { constructed: 'two users with one name' },
+      corrupt: (trace) => withMentions(trace, ['u1']),
+    },
     { name: 'the accent ignored', law: LAW, history: { constructed: 'accent after the name' }, corrupt: (trace) => withMentions(trace, ['u0']) },
-    { name: 'mention order lost', law: LAW, history: { constructed: 'two names in other cases' }, corrupt: (trace) => withMentions(trace, ['u0', 'u1']) },
-    { name: 'a mention read twice', law: LAW, history: { constructed: 'a name holding a mention' }, corrupt: (trace) => withMentions(trace, ['u0', 'u1', 'u1']) },
+    {
+      name: 'mention order lost',
+      law: LAW,
+      history: { constructed: 'two names in other cases' },
+      corrupt: (trace) => withMentions(trace, ['u0', 'u1']),
+    },
+    {
+      name: 'a mention read twice',
+      law: LAW,
+      history: { constructed: 'a name holding a mention' },
+      corrupt: (trace) => withMentions(trace, ['u0', 'u1', 'u1']),
+    },
   ],
 })
 
@@ -240,25 +325,49 @@ type UpdateJson = string | number | boolean | null | Array<string | number | boo
 type UpdateHistory =
   | { kind: 'object'; issues: UpdateJson | undefined; read: UpdateJson | undefined; extra: string | undefined }
   | { kind: 'other'; value: UpdateJson | undefined }
-const UPDATE_ERR = { body: 'Body must be a JSON object', issues: 'issues must be a list of 1 to 500 issue numbers', read: 'read must be true or false' }
+const UPDATE_ERR = {
+  body: 'Body must be a JSON object',
+  issues: 'issues must be a list of 1 to 500 issue numbers',
+  read: 'read must be true or false',
+}
 // Issue numbers: whole numbers from 1 (repeats likely), and the near misses around them.
-const issueNumber = fc.oneof({ arbitrary: fc.integer({ min: 1, max: 6 }), weight: 6 }, { arbitrary: fc.constantFrom<string | number | boolean | null>(0, -1, 1.5, '1', null, true, 1e21), weight: 1 })
+const issueNumber = fc.oneof(
+  { arbitrary: fc.integer({ min: 1, max: 6 }), weight: 6 },
+  { arbitrary: fc.constantFrom<string | number | boolean | null>(0, -1, 1.5, '1', null, true, 1e21), weight: 1 },
+)
 const updateArbitrary = fc.oneof(
   {
     arbitrary: fc.record({
       kind: fc.constant('object' as const),
-      issues: fc.option(fc.oneof({ arbitrary: fc.array(issueNumber, { maxLength: 501, size: 'small' }), weight: 6 }, { arbitrary: fc.constantFrom<UpdateJson>(1, 'x', null, true), weight: 1 }), { nil: undefined, freq: 8 }),
-      read: fc.option(fc.oneof({ arbitrary: fc.boolean(), weight: 6 }, { arbitrary: fc.constantFrom<UpdateJson>('true', 1, null, 'x'), weight: 1 }), { nil: undefined, freq: 8 }),
+      issues: fc.option(
+        fc.oneof(
+          { arbitrary: fc.array(issueNumber, { maxLength: 501, size: 'small' }), weight: 6 },
+          { arbitrary: fc.constantFrom<UpdateJson>(1, 'x', null, true), weight: 1 },
+        ),
+        { nil: undefined, freq: 8 },
+      ),
+      read: fc.option(fc.oneof({ arbitrary: fc.boolean(), weight: 6 }, { arbitrary: fc.constantFrom<UpdateJson>('true', 1, null, 'x'), weight: 1 }), {
+        nil: undefined,
+        freq: 8,
+      }),
       extra: fc.option(fc.constantFrom('id', '__proto__', 'toString'), { nil: undefined }),
     }),
     weight: 6,
   },
-  { arbitrary: fc.record({ kind: fc.constant('other' as const), value: fc.option(fc.constantFrom<UpdateJson>(null, 'x', 0, [1]), { nil: undefined }) }), weight: 1 },
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('other' as const),
+      value: fc.option(fc.constantFrom<UpdateJson>(null, 'x', 0, [1]), { nil: undefined }),
+    }),
+    weight: 1,
+  },
 ) as fc.Arbitrary<UpdateHistory>
 
 function updateText(history: UpdateHistory): string | undefined {
   if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
-  const entries = (['issues', 'read'] as const).filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  const entries = (['issues', 'read'] as const)
+    .filter((field) => history[field] !== undefined)
+    .map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
   if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
   return `{${entries.join(',')}}`
 }
@@ -277,7 +386,10 @@ function updateModel(history: UpdateHistory): { allowed: UpdateOutcome[]; states
     for (const n of issues as number[]) if (!once.includes(n)) once.push(n)
     return { allowed: [{ ok: true, value: { issues: once, read } }], states: once.length < issues.length ? ['accepted', 'repeats'] : ['accepted'] }
   }
-  const allowed: UpdateOutcome[] = [...(issuesOk ? [] : [{ ok: false as const, error: UPDATE_ERR.issues }]), ...(readOk ? [] : [{ ok: false as const, error: UPDATE_ERR.read }])]
+  const allowed: UpdateOutcome[] = [
+    ...(issuesOk ? [] : [{ ok: false as const, error: UPDATE_ERR.issues }]),
+    ...(readOk ? [] : [{ ok: false as const, error: UPDATE_ERR.read }]),
+  ]
   return { allowed, states: [...(issuesOk ? [] : ['issues-invalid']), ...(readOk ? [] : ['read-invalid'])] }
 }
 
@@ -295,7 +407,8 @@ oracleProperty({
       'For every JSON body, parseInboxUpdate accepts exactly a plain object whose issues is a list of 1 to 500 whole numbers from 1 and whose read is true or false; it returns the issues once each, in order of first appearance, and read, ignores other fields, refuses the rest with the message of one invalid field, and never throws.',
     authority:
       "worker/inbox.ts comment on parseInboxUpdate ('marks everything you were told about these issues read, or unread') and its error messages; worker/inbox.test.ts; src/data/inbox.ts (sends { issues, read }); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the 500 cap counts the list as sent, repeats included",
-    limits: 'Which invalid field a refusal names is open. Whether the issues exist is not checked: the update touches only rows that do. Numbers above 2^53 are accepted.',
+    limits:
+      'Which invalid field a refusal names is open. Whether the issues exist is not checked: the update touches only rows that do. Numbers above 2^53 are accepted.',
   },
   histories: {
     arbitrary: updateArbitrary,
@@ -335,9 +448,29 @@ oracleProperty({
       : violation('result', 'the result is none of the allowed outcomes', UPDATE_LAW, { actual: result, expected: expected.allowed })
   },
   calibrations: [
-    { name: 'repeats kept', law: UPDATE_LAW, history: { constructed: 'repeats kept once, in order' }, corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [3, 1, 3], read: true } }) },
-    { name: 'order lost', law: UPDATE_LAW, history: { constructed: 'repeats kept once, in order' }, corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [1, 3], read: true } }) },
-    { name: 'cap counts distinct issues', law: UPDATE_LAW, history: { constructed: 'five hundred and one repeats' }, corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [1, 2, 3, 4, 5, 6], read: true } }) },
-    { name: 'read as text accepted', law: UPDATE_LAW, history: { constructed: 'read as text' }, corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [1], read: true } }) },
+    {
+      name: 'repeats kept',
+      law: UPDATE_LAW,
+      history: { constructed: 'repeats kept once, in order' },
+      corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [3, 1, 3], read: true } }),
+    },
+    {
+      name: 'order lost',
+      law: UPDATE_LAW,
+      history: { constructed: 'repeats kept once, in order' },
+      corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [1, 3], read: true } }),
+    },
+    {
+      name: 'cap counts distinct issues',
+      law: UPDATE_LAW,
+      history: { constructed: 'five hundred and one repeats' },
+      corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [1, 2, 3, 4, 5, 6], read: true } }),
+    },
+    {
+      name: 'read as text accepted',
+      law: UPDATE_LAW,
+      history: { constructed: 'read as text' },
+      corrupt: (trace) => withUpdate(trace, { ok: true, value: { issues: [1], read: true } }),
+    },
   ],
 })

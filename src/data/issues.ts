@@ -55,7 +55,7 @@ export const isCompleted = (issue: Pick<Issue, 'status'>) => issue.status === 'd
 // The issue and every issue below it, its sub-issues' sub-issues included: none of them can be its parent.
 export function withSubIssues(issues: Issue[], number: number) {
   const below = new Set([number])
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false
     for (const issue of issues) {
       if (issue.parentNumber !== null && below.has(issue.parentNumber) && !below.has(issue.number)) {
@@ -84,7 +84,7 @@ const commit = (patch: Partial<State>) => {
 function load() {
   loading ??= (async () => {
     // A save answered while the issues were on their way may be newer than the copy the server read: read again.
-    for (let seen = -1; seen !== saves; ) {
+    for (let seen = -1; seen !== saves;) {
       seen = saves
       const { issues, labels, users, projects } = await api<{ issues: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }>('/api/issues')
       if (seen === saves) commit({ status: 'ready', issues, labels, people: users, projects })

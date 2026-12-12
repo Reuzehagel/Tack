@@ -64,7 +64,8 @@ export default function CommandPalette({
       {/* In the body, not beside the trigger: the sidebar holding it is hidden below md. */}
       <DialogContent
         container={document.body}
-        className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99">
+        className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99"
+      >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <Command
           query={query}
@@ -95,9 +96,7 @@ export default function CommandPalette({
                     keywords={item.keywords}
                     className="flex h-9 cursor-default items-center gap-3 rounded-lg px-2 text-base select-none data-disabled:opacity-50 data-highlighted:bg-hover"
                   >
-                    {item.icon && (
-                      <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>
-                    )}
+                    {item.icon && <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>}
                     {item.prefix && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{item.prefix}</span>}
                     <span className="min-w-0 truncate">{item.label}</span>
                     {item.keys && (

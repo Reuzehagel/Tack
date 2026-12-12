@@ -65,7 +65,10 @@ describe('issues', () => {
       ['2028-03-01', null],
     ])
     expect((await newIssue()).dueDate).toBeNull()
-    expect(await call('PATCH', `/api/issues/${number}`, { dueDate: '2026-02-30' })).toMatchObject({ status: 400, body: { error: 'dueDate must be a date like 2026-12-31, or null' } })
+    expect(await call('PATCH', `/api/issues/${number}`, { dueDate: '2026-02-30' })).toMatchObject({
+      status: 400,
+      body: { error: 'dueDate must be a date like 2026-12-31, or null' },
+    })
   })
 
   test('a new issue goes above every other, and PATCH sortOrder moves one without counting as an edit', async () => {
@@ -87,9 +90,15 @@ describe('issues', () => {
     expect((await activity(first.number)).map((event) => event.kind)).toEqual(['created'])
 
     // Moved into another group: its value changes too, and that is an edit.
-    expect((await call('PATCH', `/api/issues/${first.number}`, { status: 'done', sortOrder: 1.5 })).body).toMatchObject({ status: 'done', sortOrder: 1.5 })
+    expect((await call('PATCH', `/api/issues/${first.number}`, { status: 'done', sortOrder: 1.5 })).body).toMatchObject({
+      status: 'done',
+      sortOrder: 1.5,
+    })
     expect((await activity(first.number)).map((event) => event.kind)).toEqual(['created', 'status'])
-    expect(await call('PATCH', `/api/issues/${first.number}`, { sortOrder: null })).toMatchObject({ status: 400, body: { error: 'sortOrder must be a number' } })
+    expect(await call('PATCH', `/api/issues/${first.number}`, { sortOrder: null })).toMatchObject({
+      status: 400,
+      body: { error: 'sortOrder must be a number' },
+    })
   })
 
   test('PATCH /api/issues/:number links documents', async () => {
@@ -104,7 +113,10 @@ describe('issues', () => {
     await newIssue()
     const set = await call('PUT', '/api/issues/1/relations/2', { type: 'blocked-by' })
     expect(set.status).toBe(200)
-    expect(set.body.map((issue: { relations: unknown }) => issue.relations)).toEqual([[{ type: 'blocked-by', number: 2 }], [{ type: 'blocks', number: 1 }]])
+    expect(set.body.map((issue: { relations: unknown }) => issue.relations)).toEqual([
+      [{ type: 'blocked-by', number: 2 }],
+      [{ type: 'blocks', number: 1 }],
+    ])
     expect((await call('PUT', '/api/issues/1/relations/2', { type: 'blocked-by' })).status).toBe(200)
 
     const removed = await call('DELETE', '/api/issues/2/relations/1')
@@ -122,7 +134,7 @@ describe('issues', () => {
     expect((await call('PUT', '/api/issues/1/relations/9', { type: 'related' })).status).toBe(404)
   })
 
-  test('GET /api/issues/:number/activity is the issue\'s events, oldest first', async () => {
+  test("GET /api/issues/:number/activity is the issue's events, oldest first", async () => {
     await newIssue()
     await newIssue()
     await comment(1, 'Hello')

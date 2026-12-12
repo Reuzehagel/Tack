@@ -115,7 +115,13 @@ export function MultiCombobox({
       >
         {children}
       </ComboboxTrigger>
-      <ComboboxContent anchor={anchor ?? button} side={anchor ? 'left' : 'bottom'} align="start" sideOffset={anchor ? 12 : 4} className={cn(popup, 'w-64')}>
+      <ComboboxContent
+        anchor={anchor ?? button}
+        side={anchor ? 'left' : 'bottom'}
+        align="start"
+        sideOffset={anchor ? 12 : 4}
+        className={cn(popup, 'w-64')}
+      >
         <div className="flex h-9 items-center gap-2 border-b border-edge px-3">
           <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
           <ComboboxInput

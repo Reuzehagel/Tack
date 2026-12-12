@@ -52,6 +52,7 @@ Setting it up, at deploy time:
    - Events: "Let me select individual events", then only **Pull requests**.
 
    GitHub sends a ping when the webhook is saved, and Tack answers it with a 204.
+
 3. To test without GitHub, sign a body yourself and post it with its `X-GitHub-Event: pull_request` and `X-Hub-Signature-256` headers. `worker/api-github.test.ts` shows the payload's shape.
 
 ## Projects

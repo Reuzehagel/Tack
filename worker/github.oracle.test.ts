@@ -60,11 +60,13 @@ import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
 import { parsePullRequestEvent, verifySignature } from './github'
 
-const DECISION = 'Decision by Nick (GitHub Reuzehagel), 2026-12-12: the signature, key, ignored actions, fields and keys laws, uppercase hex refused, merged: true alone means merged'
+const DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-12: the signature, key, ignored actions, fields and keys laws, uppercase hex refused, merged: true alone means merged'
 
 const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value: unknown) =>
   trace.map((observation) => (observation.checkpoint === checkpoint ? { ...observation, value } : observation))
-const observed = (observations: ReadonlyArray<Observation>, checkpoint: string) => observations.find((observation) => observation.checkpoint === checkpoint)?.value
+const observed = (observations: ReadonlyArray<Observation>, checkpoint: string) =>
+  observations.find((observation) => observation.checkpoint === checkpoint)?.value
 
 // How the header is formed from the digest. The driver builds it, since the digest is async; the model never sees
 // the form, only the header the driver sent.
@@ -130,7 +132,11 @@ oracleProperty({
     constructed: [
       { name: 'right', enters: ['accepted'], build: (): SignatureHistory => ({ secret: 's3cret', body: '{"action":"opened"}', form: 'right' }) },
       { name: 'uppercase hex', enters: ['wrong-header'], build: (): SignatureHistory => ({ secret: 's3cret', body: '{"a":1}', form: 'upper' }) },
-      { name: 'another secret', enters: ['wrong-header'], build: (): SignatureHistory => ({ secret: 's3cret', body: '{"a":1}', form: 'other-secret' }) },
+      {
+        name: 'another secret',
+        enters: ['wrong-header'],
+        build: (): SignatureHistory => ({ secret: 's3cret', body: '{"a":1}', form: 'other-secret' }),
+      },
       { name: 'another body', enters: ['wrong-header'], build: (): SignatureHistory => ({ secret: 's3cret', body: '{"a":1}', form: 'other-body' }) },
       { name: 'a trailing newline', enters: ['wrong-header'], build: (): SignatureHistory => ({ secret: 's3cret', body: 'x', form: 'newline' }) },
       { name: 'one digit short', enters: ['wrong-header'], build: (): SignatureHistory => ({ secret: 's3cret', body: 'x', form: 'cut' }) },
@@ -162,7 +168,12 @@ oracleProperty({
   },
   check: (_history, observations, expected): Verdict => differs('result', SIGNATURE_LAW, observed(observations, 'result'), expected.valid) ?? pass,
   calibrations: [
-    { name: 'uppercase accepted', law: SIGNATURE_LAW, history: { constructed: 'uppercase hex' }, corrupt: (trace) => withValue(trace, 'result', true) },
+    {
+      name: 'uppercase accepted',
+      law: SIGNATURE_LAW,
+      history: { constructed: 'uppercase hex' },
+      corrupt: (trace) => withValue(trace, 'result', true),
+    },
     { name: 'no secret accepted', law: SIGNATURE_LAW, history: { constructed: 'no secret' }, corrupt: (trace) => withValue(trace, 'result', true) },
     { name: 'right refused', law: SIGNATURE_LAW, history: { constructed: 'right' }, corrupt: (trace) => withValue(trace, 'result', false) },
   ],
@@ -196,7 +207,8 @@ oracleProperty({
   id: 'github/key',
   owns: ['worker/github.ts#verifySignature'],
   law: {
-    statement: 'For every secret, body and header, every key verifySignature imports is an HMAC-SHA256 key that is not extractable and whose only use is verify.',
+    statement:
+      'For every secret, body and header, every key verifySignature imports is an HMAC-SHA256 key that is not extractable and whose only use is verify.',
     authority: DECISION,
     limits: 'Observed through crypto.subtle.importKey; a key made another way is not seen.',
   },
@@ -206,7 +218,9 @@ oracleProperty({
     fixedSeeds: [20261212],
     states: ['imported'],
     measured: ['none-imported'],
-    constructed: [{ name: 'right', enters: ['imported'], build: (): SignatureHistory => ({ secret: 's3cret', body: '{"action":"opened"}', form: 'right' }) }],
+    constructed: [
+      { name: 'right', enters: ['imported'], build: (): SignatureHistory => ({ secret: 's3cret', body: '{"action":"opened"}', form: 'right' }) },
+    ],
   },
   model: () => ({ allowed: VERIFY_KEY }),
   reached: (_history, trace) => {
@@ -232,8 +246,18 @@ oracleProperty({
     return pass
   },
   calibrations: [
-    { name: 'an extractable key', law: KEY_LAW, history: { constructed: 'right' }, corrupt: (trace) => withValue(trace, 'imports', [{ ...VERIFY_KEY, extractable: true }]) },
-    { name: 'a key that can sign', law: KEY_LAW, history: { constructed: 'right' }, corrupt: (trace) => withValue(trace, 'imports', [{ ...VERIFY_KEY, usages: ['sign', 'verify'] }]) },
+    {
+      name: 'an extractable key',
+      law: KEY_LAW,
+      history: { constructed: 'right' },
+      corrupt: (trace) => withValue(trace, 'imports', [{ ...VERIFY_KEY, extractable: true }]),
+    },
+    {
+      name: 'a key that can sign',
+      law: KEY_LAW,
+      history: { constructed: 'right' },
+      corrupt: (trace) => withValue(trace, 'imports', [{ ...VERIFY_KEY, usages: ['sign', 'verify'] }]),
+    },
   ],
 })
 
@@ -265,25 +289,52 @@ const text = fc.string({ unit: 'binary', maxLength: 12 })
 const field = <T extends Json>(right: fc.Arbitrary<T>, wrong: Json[]) =>
   fc.oneof({ arbitrary: right as fc.Arbitrary<Json>, weight: 12 }, { arbitrary: fc.constantFrom<Json>(...wrong), weight: 1 })
 const bodyArbitrary: fc.Arbitrary<BodyHistory> = fc.record({
-  shape: fc.oneof({ arbitrary: fc.constant('object' as const), weight: 30 }, { arbitrary: fc.constantFrom('array' as const, 'null' as const, 'string' as const), weight: 1 }),
+  shape: fc.oneof(
+    { arbitrary: fc.constant('object' as const), weight: 30 },
+    { arbitrary: fc.constantFrom('array' as const, 'null' as const, 'string' as const), weight: 1 },
+  ),
   action: fc.oneof(
     { arbitrary: fc.constantFrom<Json>(...READ_ACTIONS), weight: 10 },
-    { arbitrary: fc.constantFrom<Json>('synchronize', 'labeled', 'assigned', 'ready_for_review', 'Opened', 'merged', 'toString', '__proto__', ''), weight: 3 },
+    {
+      arbitrary: fc.constantFrom<Json>('synchronize', 'labeled', 'assigned', 'ready_for_review', 'Opened', 'merged', 'toString', '__proto__', ''),
+      weight: 3,
+    },
     { arbitrary: fc.constantFrom<Json>(undefined, null, 42, ['opened']), weight: 1 },
   ),
   protoAction: fc.boolean(),
-  pullRequest: fc.oneof({ arbitrary: fc.constant('object' as const), weight: 30 }, { arbitrary: fc.constantFrom('missing' as const, 'array' as const, 'string' as const), weight: 1 }),
+  pullRequest: fc.oneof(
+    { arbitrary: fc.constant('object' as const), weight: 30 },
+    { arbitrary: fc.constantFrom('missing' as const, 'array' as const, 'string' as const), weight: 1 },
+  ),
   number: field(fc.integer({ min: 1, max: 100000 }), [0, -3, 1.5, '42', null, undefined, 2 ** 53, 1e21]),
   title: field(text, [null, 5, undefined, ['x']]),
   body: field(fc.option(text, { nil: null }), [undefined, 5, false]),
-  url: field(fc.constantFrom('https://github.com/Reuzehagel/Tack/pull/7', 'https://x'), ['http://github.com/pull/7', 'javascript:alert(1)', ' https://x', 'HTTPS://x', 'https:/x', '', 5, undefined]),
+  url: field(fc.constantFrom('https://github.com/Reuzehagel/Tack/pull/7', 'https://x'), [
+    'http://github.com/pull/7',
+    'javascript:alert(1)',
+    ' https://x',
+    'HTTPS://x',
+    'https:/x',
+    '',
+    5,
+    undefined,
+  ]),
   state: field(fc.constantFrom('open', 'closed'), ['merged', 'Open', '', null, undefined, 1]),
   merged: fc.constantFrom<Json>(true, false, null, undefined, 'true', 1),
-  user: fc.oneof({ arbitrary: fc.constant('object' as const), weight: 30 }, { arbitrary: fc.constantFrom('missing' as const, 'string' as const), weight: 1 }),
+  user: fc.oneof(
+    { arbitrary: fc.constant('object' as const), weight: 30 },
+    { arbitrary: fc.constantFrom('missing' as const, 'string' as const), weight: 1 },
+  ),
   login: field(fc.constantFrom('octocat', 'Reuzehagel', 'a'), ['', 5, null, undefined]),
-  head: fc.oneof({ arbitrary: fc.constant('object' as const), weight: 30 }, { arbitrary: fc.constantFrom('missing' as const, 'null' as const), weight: 1 }),
+  head: fc.oneof(
+    { arbitrary: fc.constant('object' as const), weight: 30 },
+    { arbitrary: fc.constantFrom('missing' as const, 'null' as const), weight: 1 },
+  ),
   ref: field(text, [5, null, undefined]),
-  repository: fc.oneof({ arbitrary: fc.constant('object' as const), weight: 30 }, { arbitrary: fc.constantFrom('missing' as const, 'null' as const), weight: 1 }),
+  repository: fc.oneof(
+    { arbitrary: fc.constant('object' as const), weight: 30 },
+    { arbitrary: fc.constantFrom('missing' as const, 'null' as const), weight: 1 },
+  ),
   repo: field(fc.constantFrom('Reuzehagel/Tack', 'a/b'), ['', 5, null, undefined]),
 })
 
@@ -314,26 +365,58 @@ function bodyModel(h: BodyHistory): { outcome: BodyOutcome; states: string[] } {
   if (!READ_ACTIONS.includes(h.action)) return { outcome: { ok: true, value: null }, states: ['ignored'] }
   const fieldsRight =
     h.pullRequest === 'object' &&
-    typeof h.number === 'number' && Number.isInteger(h.number) && h.number >= 1 &&
+    typeof h.number === 'number' &&
+    Number.isInteger(h.number) &&
+    h.number >= 1 &&
     isText(h.title) &&
     (isText(h.body) || h.body === null) &&
-    isText(h.url) && h.url.startsWith('https://') &&
+    isText(h.url) &&
+    h.url.startsWith('https://') &&
     (h.state === 'open' || h.state === 'closed') &&
-    h.user === 'object' && isText(h.login) && h.login !== '' &&
-    h.head === 'object' && isText(h.ref) &&
-    h.repository === 'object' && isText(h.repo) && h.repo !== ''
+    h.user === 'object' &&
+    isText(h.login) &&
+    h.login !== '' &&
+    h.head === 'object' &&
+    isText(h.ref) &&
+    h.repository === 'object' &&
+    isText(h.repo) &&
+    h.repo !== ''
   if (!fieldsRight) return refused('refused-field')
   const state = h.merged === true ? 'merged' : (h.state as string)
   return {
-    outcome: { ok: true, value: { action: h.action, repo: h.repo as string, number: h.number as number, title: h.title as string, url: h.url as string, state, author: h.login as string } },
+    outcome: {
+      ok: true,
+      value: {
+        action: h.action,
+        repo: h.repo as string,
+        number: h.number as number,
+        title: h.title as string,
+        url: h.url as string,
+        state,
+        author: h.login as string,
+      },
+    },
     states: [`accepted-${state}`],
   }
 }
 
 const right: BodyHistory = {
-  shape: 'object', action: 'opened', protoAction: false, pullRequest: 'object', number: 7, title: 'Fix login', body: null,
-  url: 'https://github.com/Reuzehagel/Tack/pull/7', state: 'open', merged: false, user: 'object', login: 'octocat', head: 'object', ref: 'main',
-  repository: 'object', repo: 'Reuzehagel/Tack',
+  shape: 'object',
+  action: 'opened',
+  protoAction: false,
+  pullRequest: 'object',
+  number: 7,
+  title: 'Fix login',
+  body: null,
+  url: 'https://github.com/Reuzehagel/Tack/pull/7',
+  state: 'open',
+  merged: false,
+  user: 'object',
+  login: 'octocat',
+  head: 'object',
+  ref: 'main',
+  repository: 'object',
+  repo: 'Reuzehagel/Tack',
 }
 const bodyDriver = (h: BodyHistory, observe: (checkpoint: string, value: unknown) => void) => {
   try {
@@ -351,7 +434,8 @@ oracleProperty({
   id: 'github/ignored-actions',
   owns: ['worker/github.ts#parsePullRequestEvent'],
   law: {
-    statement: 'For every object body whose action is a string other than opened, edited, reopened and closed, parsePullRequestEvent answers ignored (ok, null), whatever the rest of the body holds.',
+    statement:
+      'For every object body whose action is a string other than opened, edited, reopened and closed, parsePullRequestEvent answers ignored (ok, null), whatever the rest of the body holds.',
     authority: `GitHub docs, pull_request webhook ("action" names the activity); ${DECISION}`,
     limits: 'Bodies are bounded mutations of one payload shape.',
   },
@@ -364,16 +448,27 @@ oracleProperty({
     constructed: [
       { name: 'synchronize', enters: ['ignored'], build: (): BodyHistory => ({ ...right, action: 'synchronize' }) },
       { name: 'a prototype name', enters: ['ignored'], build: (): BodyHistory => ({ ...right, action: 'toString' }) },
-      { name: 'ignored with broken fields', enters: ['ignored'], build: (): BodyHistory => ({ ...right, action: 'labeled', number: '42', pullRequest: 'missing', repository: 'null' }) },
+      {
+        name: 'ignored with broken fields',
+        enters: ['ignored'],
+        build: (): BodyHistory => ({ ...right, action: 'labeled', number: '42', pullRequest: 'missing', repository: 'null' }),
+      },
     ],
   },
   model: (h) => bodyModel(h),
   reached: (_h, _trace, expected) => expected.states,
   driver: bodyDriver,
   check: (_h, observations, expected): Verdict =>
-    expected.states.includes('ignored') ? (differs('result', IGNORED_LAW, withoutKeys(observed(observations, 'result')), expected.outcome) ?? pass) : pass,
+    expected.states.includes('ignored')
+      ? (differs('result', IGNORED_LAW, withoutKeys(observed(observations, 'result')), expected.outcome) ?? pass)
+      : pass,
   calibrations: [
-    { name: 'ignored as refused', law: IGNORED_LAW, history: { constructed: 'ignored with broken fields' }, corrupt: (trace) => withValue(trace, 'result', { ok: false, error: ERR }) },
+    {
+      name: 'ignored as refused',
+      law: IGNORED_LAW,
+      history: { constructed: 'ignored with broken fields' },
+      corrupt: (trace) => withValue(trace, 'result', { ok: false, error: ERR }),
+    },
   ],
 })
 
@@ -395,9 +490,17 @@ oracleProperty({
     measured: ['ignored'],
     constructed: [
       { name: 'opened', enters: ['accepted-open'], build: (): BodyHistory => right },
-      { name: 'closed unmerged', enters: ['accepted-closed'], build: (): BodyHistory => ({ ...right, action: 'closed', state: 'closed', merged: false, body: 'text' }) },
+      {
+        name: 'closed unmerged',
+        enters: ['accepted-closed'],
+        build: (): BodyHistory => ({ ...right, action: 'closed', state: 'closed', merged: false, body: 'text' }),
+      },
       { name: 'merged', enters: ['accepted-merged'], build: (): BodyHistory => ({ ...right, action: 'closed', state: 'closed', merged: true }) },
-      { name: 'merged says true as text', enters: ['accepted-closed'], build: (): BodyHistory => ({ ...right, action: 'closed', state: 'closed', merged: 'true' }) },
+      {
+        name: 'merged says true as text',
+        enters: ['accepted-closed'],
+        build: (): BodyHistory => ({ ...right, action: 'closed', state: 'closed', merged: 'true' }),
+      },
       { name: 'an http url', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, url: 'http://github.com/pull/7' }) },
       { name: 'a number as text', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, number: '42' }) },
       { name: 'no body field', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, body: undefined }) },
@@ -413,10 +516,46 @@ oracleProperty({
   reached: (_h, _trace, expected) => expected.states,
   driver: bodyDriver,
   check: (_h, observations, expected): Verdict =>
-    expected.states.includes('ignored') ? pass : (differs('result', FIELDS_LAW, withoutKeys(observed(observations, 'result')), expected.outcome) ?? pass),
+    expected.states.includes('ignored')
+      ? pass
+      : (differs('result', FIELDS_LAW, withoutKeys(observed(observations, 'result')), expected.outcome) ?? pass),
   calibrations: [
-    { name: 'merged read from state', law: FIELDS_LAW, history: { constructed: 'merged' }, corrupt: (trace) => withValue(trace, 'result', { ok: true, value: { action: 'closed', repo: 'Reuzehagel/Tack', number: 7, title: 'Fix login', url: 'https://github.com/Reuzehagel/Tack/pull/7', state: 'closed', author: 'octocat' } }) },
-    { name: 'http accepted', law: FIELDS_LAW, history: { constructed: 'an http url' }, corrupt: (trace) => withValue(trace, 'result', { ok: true, value: { action: 'opened', repo: 'Reuzehagel/Tack', number: 7, title: 'Fix login', url: 'http://github.com/pull/7', state: 'open', author: 'octocat' } }) },
+    {
+      name: 'merged read from state',
+      law: FIELDS_LAW,
+      history: { constructed: 'merged' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            action: 'closed',
+            repo: 'Reuzehagel/Tack',
+            number: 7,
+            title: 'Fix login',
+            url: 'https://github.com/Reuzehagel/Tack/pull/7',
+            state: 'closed',
+            author: 'octocat',
+          },
+        }),
+    },
+    {
+      name: 'http accepted',
+      law: FIELDS_LAW,
+      history: { constructed: 'an http url' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            action: 'opened',
+            repo: 'Reuzehagel/Tack',
+            number: 7,
+            title: 'Fix login',
+            url: 'http://github.com/pull/7',
+            state: 'open',
+            author: 'octocat',
+          },
+        }),
+    },
   ],
 })
 
@@ -439,7 +578,13 @@ const tokenArbitrary = fc.oneof(
   },
   // Around a key: separators, letters and digits that touch it (é, an Arabic-Indic three, an astral letter, the
   // Kelvin sign and the long s, which case-insensitive matching reads as k and s).
-  { arbitrary: fc.record({ kind: fc.constant('text' as const), text: fc.constantFrom(' ', '-', '_', '/', '.', '\n', 'a', 'X', '9', 'é', '٣', '𝐀', 'K', 'ſ', 'TCK', 'fix ', 'login') }), weight: 4 },
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('text' as const),
+      text: fc.constantFrom(' ', '-', '_', '/', '.', '\n', 'a', 'X', '9', 'é', '٣', '𝐀', 'K', 'ſ', 'TCK', 'fix ', 'login'),
+    }),
+    weight: 4,
+  },
 ) as fc.Arbitrary<KeyToken>
 type KeysHistory = { projects: string[]; title: KeyToken[]; body: KeyToken[] | null; branch: KeyToken[] }
 const tokens = fc.array(tokenArbitrary, { maxLength: 6 })
@@ -452,7 +597,11 @@ const keysArbitrary: fc.Arbitrary<KeysHistory> = fc.record({
 const render = (token: KeyToken) => {
   if (token.kind === 'text') return token.text
   const project =
-    token.letterCase === 'upper' ? token.project : token.letterCase === 'lower' ? token.project.toLowerCase() : [...token.project].map((c, i) => (i % 2 ? c.toLowerCase() : c)).join('')
+    token.letterCase === 'upper'
+      ? token.project
+      : token.letterCase === 'lower'
+        ? token.project.toLowerCase()
+        : [...token.project].map((c, i) => (i % 2 ? c.toLowerCase() : c)).join('')
   return `${project}${token.sep}${token.number}`
 }
 type KeysPlan = { projects: string[]; title: string; body: string | null; branch: string }
@@ -497,7 +646,13 @@ function keysModel(plan: KeysPlan) {
   return { keys: [...new Set(all)].sort(), states }
 }
 
-const key = (project: string, number: string, letterCase: 'upper' | 'lower' | 'mixed' = 'upper'): KeyToken => ({ kind: 'key', project, letterCase, sep: '-', number })
+const key = (project: string, number: string, letterCase: 'upper' | 'lower' | 'mixed' = 'upper'): KeyToken => ({
+  kind: 'key',
+  project,
+  letterCase,
+  sep: '-',
+  number,
+})
 const word = (text: string): KeyToken => ({ kind: 'text', text })
 
 const KEYS_LAW = 'keys'
@@ -516,13 +671,61 @@ oracleProperty({
     fixedSeeds: [20261212],
     states: ['title', 'body', 'branch', 'repeated', 'none', 'near-miss'],
     constructed: [
-      { name: 'a lowercase key in the title', enters: ['title'], build: (): KeysHistory => ({ projects: ['TCK'], title: [word('fix '), key('TCK', '12', 'lower')], body: null, branch: [] }) },
-      { name: 'a branch name', enters: ['branch'], build: (): KeysHistory => ({ projects: ['TCK'], title: [], body: null, branch: [key('TCK', '12', 'lower'), word('-'), word('fix '), word('login')] }) },
-      { name: 'the same key twice', enters: ['title', 'body', 'repeated'], build: (): KeysHistory => ({ projects: ['TCK', 'WEB'], title: [key('TCK', '7')], body: [key('TCK', '7', 'mixed'), word('/'), key('WEB', '1')], branch: [] }) },
-      { name: 'a longer number', enters: ['branch'], build: (): KeysHistory => ({ projects: ['TCK'], title: [], body: null, branch: [key('TCK', '123', 'lower'), word('-'), word('login')] }) },
-      { name: 'letters touching', enters: ['near-miss', 'none'], build: (): KeysHistory => ({ projects: ['TCK'], title: [word('X'), key('TCK', '12')], body: [key('TCK', '12'), word('a')], branch: [key('TCK', '012')] }) },
-      { name: 'the Kelvin sign', enters: ['near-miss', 'none'], build: (): KeysHistory => ({ projects: ['TCK'], title: [key('TC', '12')], body: [word(' '), word('X'), word('K')], branch: [word('TCK'), word('-'), word('9')] }) },
-      { name: 'no such project', enters: ['none'], build: (): KeysHistory => ({ projects: ['TCK'], title: [key('XYZ', '1')], body: null, branch: [key('AB', '1')] }) },
+      {
+        name: 'a lowercase key in the title',
+        enters: ['title'],
+        build: (): KeysHistory => ({ projects: ['TCK'], title: [word('fix '), key('TCK', '12', 'lower')], body: null, branch: [] }),
+      },
+      {
+        name: 'a branch name',
+        enters: ['branch'],
+        build: (): KeysHistory => ({
+          projects: ['TCK'],
+          title: [],
+          body: null,
+          branch: [key('TCK', '12', 'lower'), word('-'), word('fix '), word('login')],
+        }),
+      },
+      {
+        name: 'the same key twice',
+        enters: ['title', 'body', 'repeated'],
+        build: (): KeysHistory => ({
+          projects: ['TCK', 'WEB'],
+          title: [key('TCK', '7')],
+          body: [key('TCK', '7', 'mixed'), word('/'), key('WEB', '1')],
+          branch: [],
+        }),
+      },
+      {
+        name: 'a longer number',
+        enters: ['branch'],
+        build: (): KeysHistory => ({ projects: ['TCK'], title: [], body: null, branch: [key('TCK', '123', 'lower'), word('-'), word('login')] }),
+      },
+      {
+        name: 'letters touching',
+        enters: ['near-miss', 'none'],
+        build: (): KeysHistory => ({
+          projects: ['TCK'],
+          title: [word('X'), key('TCK', '12')],
+          body: [key('TCK', '12'), word('a')],
+          branch: [key('TCK', '012')],
+        }),
+      },
+      {
+        name: 'the Kelvin sign',
+        enters: ['near-miss', 'none'],
+        build: (): KeysHistory => ({
+          projects: ['TCK'],
+          title: [key('TC', '12')],
+          body: [word(' '), word('X'), word('K')],
+          branch: [word('TCK'), word('-'), word('9')],
+        }),
+      },
+      {
+        name: 'no such project',
+        enters: ['none'],
+        build: (): KeysHistory => ({ projects: ['TCK'], title: [key('XYZ', '1')], body: null, branch: [key('AB', '1')] }),
+      },
     ],
   },
   resolve: resolveKeys,
@@ -531,7 +734,16 @@ oracleProperty({
   driver: (plan, observe) => {
     const event = {
       action: 'opened',
-      pull_request: { number: 1, title: plan.title, body: plan.body, html_url: 'https://github.com/a/b/pull/1', state: 'open', merged: false, user: { login: 'a' }, head: { ref: plan.branch } },
+      pull_request: {
+        number: 1,
+        title: plan.title,
+        body: plan.body,
+        html_url: 'https://github.com/a/b/pull/1',
+        state: 'open',
+        merged: false,
+        user: { login: 'a' },
+        head: { ref: plan.branch },
+      },
       repository: { full_name: 'a/b' },
     }
     try {
@@ -547,8 +759,23 @@ oracleProperty({
     return differs('keys', KEYS_LAW, Array.isArray(keys) ? [...(keys as string[])].sort() : keys, expected.keys) ?? pass
   },
   calibrations: [
-    { name: 'TCK-12 found in TCK-123', law: KEYS_LAW, history: { constructed: 'a longer number' }, corrupt: (trace) => withValue(trace, 'keys', ['TCK-12']) },
-    { name: 'a repeat kept', law: KEYS_LAW, history: { constructed: 'the same key twice' }, corrupt: (trace) => withValue(trace, 'keys', ['TCK-7', 'TCK-7', 'WEB-1']) },
-    { name: 'lowercase kept', law: KEYS_LAW, history: { constructed: 'a lowercase key in the title' }, corrupt: (trace) => withValue(trace, 'keys', ['tck-12']) },
+    {
+      name: 'TCK-12 found in TCK-123',
+      law: KEYS_LAW,
+      history: { constructed: 'a longer number' },
+      corrupt: (trace) => withValue(trace, 'keys', ['TCK-12']),
+    },
+    {
+      name: 'a repeat kept',
+      law: KEYS_LAW,
+      history: { constructed: 'the same key twice' },
+      corrupt: (trace) => withValue(trace, 'keys', ['TCK-7', 'TCK-7', 'WEB-1']),
+    },
+    {
+      name: 'lowercase kept',
+      law: KEYS_LAW,
+      history: { constructed: 'a lowercase key in the title' },
+      corrupt: (trace) => withValue(trace, 'keys', ['tck-12']),
+    },
   ],
 })

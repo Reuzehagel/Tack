@@ -36,13 +36,7 @@ export default function DocumentIconPicker({ document }: { document: Document })
             </Button>
           ))}
         </div>
-        <Input
-          aria-label="Search icons"
-          placeholder="Search icons…"
-          value={query}
-          onValueChange={setQuery}
-          className="w-full"
-        />
+        <Input aria-label="Search icons" placeholder="Search icons…" value={query} onValueChange={setQuery} className="w-full" />
         {matches.length === 0 ? (
           <p className="py-4 text-center text-fg-muted">No icons match.</p>
         ) : (

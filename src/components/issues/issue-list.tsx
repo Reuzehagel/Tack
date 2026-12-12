@@ -65,8 +65,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
 }
 
 const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
-const onChevron = (target: EventTarget | null) =>
-  target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
+const onChevron = (target: EventTarget | null) => target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
 
 export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: string }) {
   const view = useView()
@@ -80,7 +79,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const nested = view.subGrouping !== 'none' && view.subGrouping !== view.grouping
   // An empty group shows only when asked for, and never a done or canceled one while completed issues are hidden.
   const keep = (group: Group) =>
-    group.issues.length > 0 || (view.showEmptyGroups && !(view.completed === 'none' && group.defaults.status && isCompleted({ status: group.defaults.status })))
+    group.issues.length > 0 ||
+    (view.showEmptyGroups && !(view.completed === 'none' && group.defaults.status && isCompleted({ status: group.defaults.status })))
   const grouped = (flat ? [] : nest(groups(shown, view.grouping, people), (inner) => (nested ? groups(inner, view.subGrouping, people) : [])))
     .filter(keep)
     .map((group) => ({ ...group, subgroups: group.subgroups.filter(keep) }))
@@ -98,9 +98,9 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   // A Shift range runs over the rows on screen: collapsed groups are skipped.
   const onScreen = flat
     ? order
-      : grouped
-          .filter((group) => !view.collapsed.includes(group.id))
-          .flatMap((group) => rowsOf(group, (id) => !view.collapsed.includes(id)).map((issue) => issue.number))
+    : grouped
+        .filter((group) => !view.collapsed.includes(group.id))
+        .flatMap((group) => rowsOf(group, (id) => !view.collapsed.includes(id)).map((issue) => issue.number))
 
   const select = (number: number, range: boolean) => {
     const from = anchor.current === null ? -1 : onScreen.indexOf(anchor.current)

@@ -7,7 +7,12 @@ import { toast } from '@/design-system/components/toast'
 import { createProject } from '@/data/issues'
 
 // The key the name suggests until the key is typed in: its first three letters or digits, from a letter on.
-const suggestKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^[0-9]+/, '').slice(0, 3)
+const suggestKey = (name: string) =>
+  name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .replace(/^[0-9]+/, '')
+    .slice(0, 3)
 
 export default function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate()

@@ -52,8 +52,7 @@ function blocks(events: IssueEvent[]): Block[] {
   for (const event of events) {
     if (event.kind === 'comment') {
       if (event.parentId === null) result.push({ comment: event })
-    }
-    else if (event.kind === 'labels' && !labelDiff(event).added.length && !labelDiff(event).removed.length) continue
+    } else if (event.kind === 'labels' && !labelDiff(event).added.length && !labelDiff(event).removed.length) continue
     else {
       const last = result.at(-1)
       if (last && 'changes' in last) last.changes.push(event)
@@ -65,7 +64,13 @@ function blocks(events: IssueEvent[]): Block[] {
 
 // "Show 7 events: changed status, priority and labels"
 function summary(changes: Change[]) {
-  const fields = [...new Set(changes.flatMap((change) => (change.kind === 'created' || change.kind === 'due' ? [] : [change.kind === 'pr-merged' ? 'status' : change.kind.replace('-', ' ')])))]
+  const fields = [
+    ...new Set(
+      changes.flatMap((change) =>
+        change.kind === 'created' || change.kind === 'due' ? [] : [change.kind === 'pr-merged' ? 'status' : change.kind.replace('-', ' ')],
+      ),
+    ),
+  ]
   const what = [changes.some((change) => change.kind === 'created') && 'created the issue', fields.length > 0 && `changed ${list.format(fields)}`]
   return `Show ${changes.length} events: ${list.format(what.filter((part) => typeof part === 'string'))}`
 }
@@ -117,9 +122,7 @@ function ChangeRun({ changes, name }: { changes: Change[]; name: Name }) {
   const folded = changes.length > FOLD_AFTER && !open
   return (
     <li className="relative">
-      {!folded && changes.length > 1 && (
-        <span aria-hidden="true" className="absolute top-3 bottom-3 left-2.5 w-px -translate-x-1/2 bg-edge-strong" />
-      )}
+      {!folded && changes.length > 1 && <span aria-hidden="true" className="absolute top-3 bottom-3 left-2.5 w-px -translate-x-1/2 bg-edge-strong" />}
       {folded ? (
         <Button variant="ghost" size="sm" onClick={() => setOpen(true)} className="-ml-1">
           <ChevronUpDownIcon aria-hidden="true" />
@@ -183,12 +186,7 @@ function Reactions({ comment, number, name }: { comment: Comment; number: number
         <Tooltip key={emoji}>
           <TooltipTrigger
             render={
-              <Button
-                variant="tag"
-                size="sm"
-                aria-pressed={people.includes(me)}
-                onClick={() => toggleReaction(number, comment.id, emoji, me)}
-              />
+              <Button variant="tag" size="sm" aria-pressed={people.includes(me)} onClick={() => toggleReaction(number, comment.id, emoji, me)} />
             }
           >
             <span>{emoji}</span>
@@ -261,7 +259,9 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
                 Copy text
               </MenuItem>
               <MenuItem
-                onSelect={() => copy(new URL(`/issues/${issueKey(number).toLowerCase()}#comment-${comment.id}`, window.location.origin).href, 'link to comment')}
+                onSelect={() =>
+                  copy(new URL(`/issues/${issueKey(number).toLowerCase()}#comment-${comment.id}`, window.location.origin).href, 'link to comment')
+                }
               >
                 <LinkIcon aria-hidden="true" />
                 Copy link to comment

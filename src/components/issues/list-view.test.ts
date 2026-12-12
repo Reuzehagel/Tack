@@ -115,13 +115,27 @@ test('a value counts the issues its filter would show alongside the other fields
     issue(3, { priority: 'low', labels: ['UI'] }),
   ]
   const view = { ...all, filters: { ...noFilters, priority: ['high' as const], labels: ['UI'] } }
-  expect(countBy(issues, view, 'labels', (one) => one.labels)).toEqual(new Map([['Bug', 2], ['UI', 1]]))
-  expect(countBy(issues, view, 'priority', (one) => [one.priority])).toEqual(new Map([['high', 1], ['low', 1]]))
+  expect(countBy(issues, view, 'labels', (one) => one.labels)).toEqual(
+    new Map([
+      ['Bug', 2],
+      ['UI', 1],
+    ]),
+  )
+  expect(countBy(issues, view, 'priority', (one) => [one.priority])).toEqual(
+    new Map([
+      ['high', 1],
+      ['low', 1],
+    ]),
+  )
 })
 
 test('subgroups take ids under their group and add to its defaults', () => {
   const by = (field: 'status' | 'priority') => (issues: Issue[]) =>
-    [...new Set(issues.map((one) => one[field]))].map((value) => ({ id: `${field}:${value}`, issues: issues.filter((one) => one[field] === value), defaults: { [field]: value } }))
+    [...new Set(issues.map((one) => one[field]))].map((value) => ({
+      id: `${field}:${value}`,
+      issues: issues.filter((one) => one[field] === value),
+      defaults: { [field]: value },
+    }))
   const nested = nest(by('status')([issue(1, { priority: 'high' }), issue(2, { status: 'done' }), issue(3, { priority: 'low' })]), by('priority'))
   expect(nested.map((group) => group.subgroups.map((sub) => [sub.id, numbers(sub.issues), sub.defaults]))).toEqual([
     [

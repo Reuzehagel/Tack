@@ -24,14 +24,7 @@ import Card from '@/design-system/components/card'
 import Checkbox from '@/design-system/components/checkbox'
 import Combobox from '@/design-system/components/combobox'
 import CommandPalette from '@/design-system/components/command-palette'
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from '@/design-system/components/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import Kbd from '@/design-system/components/kbd'
 import {
@@ -136,11 +129,7 @@ function DesignSystem() {
           </Button>
           <h1 className="text-xl font-semibold">Design system</h1>
         </div>
-        <SegmentedControl
-          aria-label="Color scheme"
-          value={scheme}
-          onValueChange={(value) => colorScheme.set(value as 'light' | 'dark' | 'system')}
-        >
+        <SegmentedControl aria-label="Color scheme" value={scheme} onValueChange={(value) => colorScheme.set(value as 'light' | 'dark' | 'system')}>
           <SegmentedControlItem value="light">Light</SegmentedControlItem>
           <SegmentedControlItem value="dark">Dark</SegmentedControlItem>
           <SegmentedControlItem value="system">System</SegmentedControlItem>
@@ -243,7 +232,13 @@ function DesignSystem() {
           <Input placeholder="Invalid" aria-label="Invalid example" aria-invalid="true" className="w-64" />
           <Textarea placeholder="Add description…" aria-label="Description" className="w-full" />
           <Card variant="raised" padding="none" className="w-full">
-            <Textarea variant="plain" placeholder="Leave a comment, or paste an image…" aria-label="Comment" uploadImage={uploadImage} className="w-full" />
+            <Textarea
+              variant="plain"
+              placeholder="Leave a comment, or paste an image…"
+              aria-label="Comment"
+              uploadImage={uploadImage}
+              className="w-full"
+            />
           </Card>
         </Tile>
 

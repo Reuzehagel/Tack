@@ -83,13 +83,38 @@ const ERR = {
 
 // Comment texts: blank, invisible, padded, each limit at and over, astral, a lone surrogate.
 const texts = [
-  '', ' ', ' \n\t', '​', 'ㅤ', '\u0085hi\u0085', '﻿ hi ﻿', '\ud800', '  Looks good \n', 'Yes', 'a',
-  'x'.repeat(10_000), 'x'.repeat(10_001), ` ${'x'.repeat(10_000)} `, '😀'.repeat(10_000), '😀'.repeat(10_001), '\ud800'.repeat(10_001),
+  '',
+  ' ',
+  ' \n\t',
+  '​',
+  'ㅤ',
+  '\u0085hi\u0085',
+  '﻿ hi ﻿',
+  '\ud800',
+  '  Looks good \n',
+  'Yes',
+  'a',
+  'x'.repeat(10_000),
+  'x'.repeat(10_001),
+  ` ${'x'.repeat(10_000)} `,
+  '😀'.repeat(10_000),
+  '😀'.repeat(10_001),
+  '\ud800'.repeat(10_001),
 ]
 const otherJson = fc.constantFrom<Json>(null, true, false, 0, 42, -1.5, ['x'], [])
-const textSlot = fc.option(fc.oneof({ arbitrary: fc.constantFrom(...texts), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 6 }), weight: 2 }, { arbitrary: otherJson, weight: 1 }), { nil: undefined, freq: 6 })
+const textSlot = fc.option(
+  fc.oneof(
+    { arbitrary: fc.constantFrom(...texts), weight: 4 },
+    { arbitrary: fc.string({ unit: 'binary', maxLength: 6 }), weight: 2 },
+    { arbitrary: otherJson, weight: 1 },
+  ),
+  { nil: undefined, freq: 6 },
+)
 // Parent ids: whole numbers from 1, and the near misses around them.
-const parentSlot = fc.option(fc.oneof(fc.integer({ min: 1, max: 30 }), fc.constantFrom<Json>(null, 0, -1, 1.5, '14', true, [], 1e21, 2 ** 53 + 2)), { nil: undefined, freq: 3 })
+const parentSlot = fc.option(fc.oneof(fc.integer({ min: 1, max: 30 }), fc.constantFrom<Json>(null, 0, -1, 1.5, '14', true, [], 1e21, 2 ** 53 + 2)), {
+  nil: undefined,
+  freq: 3,
+})
 // '__proto__' and 'toString' are keys a body can carry that shadow prototype names.
 const extraKey = (other: string) => fc.option(fc.constantFrom('id', '__proto__', 'toString', other), { nil: undefined })
 const otherBody = fc.record({ kind: fc.constant('other' as const), value: fc.option(otherJson, { nil: undefined }) })
@@ -105,8 +130,18 @@ const rgiParts = ['👍', '👎', '👍🏽', '❤️', '😀', '🎉', '☕', '
 const looseParts = ['❤', '©', '™', '‍', '️', '⃣', '🇳', '🇱', '\u{E0067}', '\u{E007F}', '\u{1FAFF}', '\u{1F02C}', '1', '#', 'o', 'k', ' ', '\ud800']
 const part = fc.oneof({ arbitrary: fc.constantFrom(...rgiParts), weight: 3 }, { arbitrary: fc.constantFrom(...looseParts), weight: 2 })
 const reactionArbitrary = fc.oneof(
-  { arbitrary: fc.record({ kind: fc.constant('parts' as const), parts: fc.array(part, { minLength: 1, maxLength: 4 }), extra: extraKey('body') }), weight: 6 },
-  { arbitrary: fc.record({ kind: fc.constant('object' as const), emoji: fc.option(fc.oneof(fc.string({ unit: 'binary', maxLength: 4 }), otherJson), { nil: undefined }), extra: extraKey('body') }), weight: 1 },
+  {
+    arbitrary: fc.record({ kind: fc.constant('parts' as const), parts: fc.array(part, { minLength: 1, maxLength: 4 }), extra: extraKey('body') }),
+    weight: 6,
+  },
+  {
+    arbitrary: fc.record({
+      kind: fc.constant('object' as const),
+      emoji: fc.option(fc.oneof(fc.string({ unit: 'binary', maxLength: 4 }), otherJson), { nil: undefined }),
+      extra: extraKey('body'),
+    }),
+    weight: 1,
+  },
   { arbitrary: otherBody, weight: 1 },
 ) as fc.Arbitrary<ReactionHistory>
 
@@ -170,7 +205,8 @@ function reactionModel(plan: ReactionPlan): Expected {
   const raw = plan.kind === 'object' ? plan.emoji : undefined
   if (typeof raw !== 'string') return { allowed: [{ ok: false, error: ERR.emoji }], states: ['not-text'] }
   const pieces = [...graphemes.segment(raw)].map((piece) => piece.segment)
-  if (pieces.length === 1 && isRgi(raw)) return { allowed: [{ ok: true, value: raw }], states: /⃣/u.test(raw) ? ['one-emoji', 'keycap'] : ['one-emoji'] }
+  if (pieces.length === 1 && isRgi(raw))
+    return { allowed: [{ ok: true, value: raw }], states: /⃣/u.test(raw) ? ['one-emoji', 'keycap'] : ['one-emoji'] }
   const states = pieces.length > 1 && pieces.every(isRgi) ? ['several-emoji'] : pieces.length === 1 ? ['not-an-emoji'] : ['other-text']
   return { allowed: [{ ok: false, error: ERR.emoji }], states }
 }
@@ -178,7 +214,10 @@ function reactionModel(plan: ReactionPlan): Expected {
 // The driver: the real parser, on the body a Worker would read.
 function commentDriver(parse: (body: unknown) => unknown) {
   return (history: CommentHistory, observe: (checkpoint: string, value: unknown) => void) => {
-    const text = history.kind === 'object' ? requestText({ body: history.body, parentId: history.parentId }, 'object', undefined, history.extra) : requestText({}, 'other', history.value)
+    const text =
+      history.kind === 'object'
+        ? requestText({ body: history.body, parentId: history.parentId }, 'object', undefined, history.extra)
+        : requestText({}, 'other', history.value)
     try {
       observe('result', parse(send(text)))
     } catch (error) {
@@ -208,7 +247,12 @@ function check(law: string) {
 
 const withResult = (trace: ReadonlyArray<Observation>, value: Outcome) =>
   trace.map((observation) => (observation.checkpoint === 'result' ? { ...observation, value } : observation))
-const comment = (body: Slot, parentId: Slot = undefined, extraKey: string | undefined = undefined): CommentHistory => ({ kind: 'object', body, parentId, extra: extraKey })
+const comment = (body: Slot, parentId: Slot = undefined, extraKey: string | undefined = undefined): CommentHistory => ({
+  kind: 'object',
+  body,
+  parentId,
+  extra: extraKey,
+})
 const emoji = (...parts: string[]): ReactionHistory => ({ kind: 'parts', parts, extra: undefined })
 
 const COMMENT_LAW = 'comment text'
@@ -243,9 +287,24 @@ oracleProperty({
   driver: commentDriver(parseComment),
   check: check(COMMENT_LAW),
   calibrations: [
-    { name: 'text stored untrimmed', law: COMMENT_LAW, history: { constructed: 'padded comment' }, corrupt: (trace) => withResult(trace, { ok: true, value: '  Looks good \n' }) },
-    { name: 'limit counted in UTF-16 units', law: COMMENT_LAW, history: { constructed: 'ten thousand emoji' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.textLength }) },
-    { name: 'invisible text accepted', law: COMMENT_LAW, history: { constructed: 'an invisible comment' }, corrupt: (trace) => withResult(trace, { ok: true, value: '​' }) },
+    {
+      name: 'text stored untrimmed',
+      law: COMMENT_LAW,
+      history: { constructed: 'padded comment' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: '  Looks good \n' }),
+    },
+    {
+      name: 'limit counted in UTF-16 units',
+      law: COMMENT_LAW,
+      history: { constructed: 'ten thousand emoji' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.textLength }),
+    },
+    {
+      name: 'invisible text accepted',
+      law: COMMENT_LAW,
+      history: { constructed: 'an invisible comment' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: '​' }),
+    },
   ],
 })
 
@@ -258,7 +317,8 @@ oracleProperty({
       'For every JSON body, parseNewComment accepts exactly the bodies parseComment accepts whose parentId is absent, null or a whole number from 1, returns the trimmed text and the parent (null when absent), refuses the rest with the message of one invalid field, and never throws.',
     authority:
       "worker/issue-input.ts comment on parseNewComment ('a reply when parentId names the comment it answers') and its error messages; src/data/activity.ts (sends { body, parentId }, parentId null for a comment); the comment text law above",
-    limits: 'Which invalid field a refusal names is open. Whether the parent names a comment on the same issue is checked by the Worker. Ids above 2^53 are accepted.',
+    limits:
+      'Which invalid field a refusal names is open. Whether the parent names a comment on the same issue is checked by the Worker. Ids above 2^53 are accepted.',
   },
   histories: {
     arbitrary: commentArbitrary,
@@ -284,9 +344,24 @@ oracleProperty({
   driver: commentDriver(parseNewComment),
   check: check(NEW_COMMENT_LAW),
   calibrations: [
-    { name: 'reply loses its parent', law: NEW_COMMENT_LAW, history: { constructed: 'a reply' }, corrupt: (trace) => withResult(trace, { ok: true, value: { body: 'Yes', parentId: null } }) },
-    { name: 'parent zero accepted', law: NEW_COMMENT_LAW, history: { constructed: 'parent zero' }, corrupt: (trace) => withResult(trace, { ok: true, value: { body: 'Yes', parentId: 0 } }) },
-    { name: 'reply text untrimmed', law: NEW_COMMENT_LAW, history: { constructed: 'a comment' }, corrupt: (trace) => withResult(trace, { ok: true, value: { body: ' Yes ', parentId: null } }) },
+    {
+      name: 'reply loses its parent',
+      law: NEW_COMMENT_LAW,
+      history: { constructed: 'a reply' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { body: 'Yes', parentId: null } }),
+    },
+    {
+      name: 'parent zero accepted',
+      law: NEW_COMMENT_LAW,
+      history: { constructed: 'parent zero' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { body: 'Yes', parentId: 0 } }),
+    },
+    {
+      name: 'reply text untrimmed',
+      law: NEW_COMMENT_LAW,
+      history: { constructed: 'a comment' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { body: ' Yes ', parentId: null } }),
+    },
   ],
 })
 
@@ -299,7 +374,8 @@ oracleProperty({
       "For every JSON body, parseReaction accepts exactly the bodies whose emoji is one RGI emoji (one grapheme on Unicode's list of recommended emoji, as the runtime knows it), returns it unchanged, refuses the rest with 'emoji must be one emoji', and never throws.",
     authority:
       "worker/issue-input.ts comment on parseReaction ('A reaction is one emoji'); src/components/issues/emoji.ts ('The Worker accepts any single emoji'); migrations/0009_comment_reactions.sql (the emoji text is part of the key); Decision by Nick (GitHub Reuzehagel), 2026-12-11: one emoji is one RGI emoji as the Worker's runtime knows it",
-    limits: "The RGI list is the runtime's, so an emoji newer than the Worker's Unicode version is refused until the runtime knows it. Duplicate keys are not generated.",
+    limits:
+      "The RGI list is the runtime's, so an emoji newer than the Worker's Unicode version is refused until the runtime knows it. Duplicate keys are not generated.",
   },
   histories: {
     arbitrary: reactionArbitrary,
@@ -329,8 +405,23 @@ oracleProperty({
   driver: reactionDriver,
   check: check(REACTION_LAW),
   calibrations: [
-    { name: 'keycap refused', law: REACTION_LAW, history: { constructed: 'a keycap' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.emoji }) },
-    { name: 'two emoji accepted', law: REACTION_LAW, history: { constructed: 'two emoji' }, corrupt: (trace) => withResult(trace, { ok: true, value: '☕👎' }) },
-    { name: 'plain heart accepted', law: REACTION_LAW, history: { constructed: 'a heart with no emoji style' }, corrupt: (trace) => withResult(trace, { ok: true, value: '❤' }) },
+    {
+      name: 'keycap refused',
+      law: REACTION_LAW,
+      history: { constructed: 'a keycap' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.emoji }),
+    },
+    {
+      name: 'two emoji accepted',
+      law: REACTION_LAW,
+      history: { constructed: 'two emoji' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: '☕👎' }),
+    },
+    {
+      name: 'plain heart accepted',
+      law: REACTION_LAW,
+      history: { constructed: 'a heart with no emoji style' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: '❤' }),
+    },
   ],
 })

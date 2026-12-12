@@ -180,8 +180,6 @@
   --shadow-*: initial;
   --shadow-xs: 0 0 0 1px var(--hairline);
   --shadow-sm: 0 0 0 0.5px var(--hairline), 0 1px 1px -1px var(--drop-strong), 0 1px 2px 0 var(--drop);
-  --shadow-md:
-    0 0 0 0.5px var(--hairline), 0 2px 3px -2px var(--drop), 0 3px 12px -4px var(--drop-strong),
-    0 4px 16px -8px var(--drop);
+  --shadow-md: 0 0 0 0.5px var(--hairline), 0 2px 3px -2px var(--drop), 0 3px 12px -4px var(--drop-strong), 0 4px 16px -8px var(--drop);
   --shadow-lg: 0 0 0 0.5px var(--hairline), 0 8px 40px 0 var(--drop), 0 12px 32px -16px var(--drop-deep);
 }

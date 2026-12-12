@@ -110,9 +110,7 @@ export default function AppSidebar({
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 px-3 py-3', className)}>
       <div className="flex items-center gap-2 px-1">
-        <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">
-          T
-        </span>
+        <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">T</span>
         <span className="flex-1 font-semibold">Tack</span>
         <Tooltip shortcut="c">
           <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New issue" onClick={onNewIssue} />}>
@@ -199,7 +197,12 @@ export default function AppSidebar({
 
       <nav aria-label="Workspace" className="flex flex-col gap-0.5">
         <NavItem to="/inbox" icon={<InboxIcon aria-hidden="true" />} label="Inbox" count={unread || undefined} />
-        <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="All issues" count={open.filter((issue) => openProjects.some((project) => project.id === issue.projectId)).length} />
+        <NavItem
+          to="/issues"
+          icon={<QueueListIcon aria-hidden="true" />}
+          label="All issues"
+          count={open.filter((issue) => openProjects.some((project) => project.id === issue.projectId)).length}
+        />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
         <NavItem to="/documents" icon={<DocumentTextIcon aria-hidden="true" />} label="Documents" />
       </nav>

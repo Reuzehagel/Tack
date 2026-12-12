@@ -19,7 +19,6 @@ import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 import { usePointerDrag } from './use-pointer-drag'
 
-
 const cardLook = 'relative flex flex-col gap-1.5 rounded-lg bg-raised p-2.5 text-base shadow-md'
 
 // What a card shows, shared by the card and the copy that follows the pointer while it's dragged.
@@ -160,7 +159,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             <section
               key={status}
               data-column={status}
-              data-over={(current?.column === status) || undefined}
+              data-over={current?.column === status || undefined}
               aria-labelledby={`column-${status}`}
               className="flex max-w-96 min-w-64 flex-1 basis-0 snap-start flex-col gap-1 rounded-lg transition-colors duration-100 ease-out data-over:bg-accent-subtle max-sm:flex-none max-sm:basis-4/5"
             >

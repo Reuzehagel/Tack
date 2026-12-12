@@ -65,7 +65,10 @@ function ProjectIssues() {
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <IssueList issues={issues} emptyText={project.archived ? `No issues in ${project.name}.` : `No issues in ${project.name} yet. Press C to create one.`} />
+        <IssueList
+          issues={issues}
+          emptyText={project.archived ? `No issues in ${project.name}.` : `No issues in ${project.name} yet. Press C to create one.`}
+        />
       </div>
     </>
   )

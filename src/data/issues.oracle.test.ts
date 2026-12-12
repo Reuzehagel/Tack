@@ -94,7 +94,10 @@ const START: Row[] = ISSUES.map((number) => ({ number, status: 'todo', priority:
 const VALUES: Record<Field, string[]> = { status: ['todo', 'in-progress', 'done', 'canceled'], priority: ['none', 'high', 'low', 'urgent'] }
 const LABELS = [{ name: 'Bug', color: 'red' }]
 const PEOPLE = [{ id: 'ada', name: 'Ada Lovelace' }]
-const PROJECTS = [{ id: 1, name: 'Tack', key: 'TCK' }, { id: 2, name: 'Website', key: 'WEB' }]
+const PROJECTS = [
+  { id: 1, name: 'Tack', key: 'TCK' },
+  { id: 2, name: 'Website', key: 'WEB' },
+]
 // Each issue's project and key, as the server gives them. Keys count per project, so none is TCK-<number>.
 const PROJECT_OF: Record<number, number> = { 1: 1, 2: 2, 3: 2 }
 const KEYS: Record<number, string> = { 1: 'TCK-4', 2: 'WEB-1', 3: 'WEB-2' }
@@ -109,8 +112,18 @@ const answer = (pick: number): Answer => ({ kind: 'answer', pick })
 const arbitrary: fc.Arbitrary<History> = fc.record({
   actions: fc.array(
     fc.oneof(
-      fc.record({ kind: fc.constant('change' as const), issue: fc.constantFrom(...ISSUES), field: fc.constant('status' as const), value: fc.constantFrom(...VALUES.status) }),
-      fc.record({ kind: fc.constant('change' as const), issue: fc.constantFrom(...ISSUES), field: fc.constant('priority' as const), value: fc.constantFrom(...VALUES.priority) }),
+      fc.record({
+        kind: fc.constant('change' as const),
+        issue: fc.constantFrom(...ISSUES),
+        field: fc.constant('status' as const),
+        value: fc.constantFrom(...VALUES.status),
+      }),
+      fc.record({
+        kind: fc.constant('change' as const),
+        issue: fc.constantFrom(...ISSUES),
+        field: fc.constant('priority' as const),
+        value: fc.constantFrom(...VALUES.priority),
+      }),
       fc.record({ kind: fc.constant('answer' as const), pick: fc.nat({ max: 5 }) }),
     ),
     { minLength: 1, maxLength: 12 },
@@ -131,7 +144,15 @@ function model(history: History): Expected {
   return { refused: changes.map((c) => REFUSED.has(c.value)), sent, server }
 }
 
-type Request = { id: number; method: string; issue: number | null; body: Record<string, string> | null; ok: boolean; rows: Row[] | null; respond: () => void }
+type Request = {
+  id: number
+  method: string
+  issue: number | null
+  body: Record<string, string> | null
+  ok: boolean
+  rows: Row[] | null
+  respond: () => void
+}
 
 async function driver(history: History, observe: (checkpoint: string, value: unknown) => void) {
   vi.resetModules()
@@ -147,7 +168,17 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
     const body = init.body ? (JSON.parse(init.body as string) as Record<string, string>) : null
     observe('send', { id: ids, method, url, body, inFlight: outstanding.filter((r) => r.method !== 'GET' && r.issue === issue).length })
     const issueJson = (row: Row) => ({
-      ...row, title: `Issue ${row.number}`, description: '', assigneeId: null, parentNumber: null, projectId: PROJECT_OF[row.number], key: KEYS[row.number], formerKeys: [], labels: [], documents: [], relations: [],
+      ...row,
+      title: `Issue ${row.number}`,
+      description: '',
+      assigneeId: null,
+      parentNumber: null,
+      projectId: PROJECT_OF[row.number],
+      key: KEYS[row.number],
+      formerKeys: [],
+      labels: [],
+      documents: [],
+      relations: [],
     })
     // The answer as api() reads it: status, ok and a JSON body. Read in microtasks only, so a flush needs no timer.
     const reply = (status: number, data: unknown) => ({ status, ok: status < 400, json: async () => data })
@@ -174,9 +205,20 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
 
   try {
     const store = await import('./issues')
-    const hook = renderHook(() => ({ issues: store.useIssues(), status: store.useIssuesStatus(), labels: store.useLabels(), people: store.usePeople(), projects: store.useProjects() }))
+    const hook = renderHook(() => ({
+      issues: store.useIssues(),
+      status: store.useIssuesStatus(),
+      labels: store.useLabels(),
+      people: store.usePeople(),
+      projects: store.useProjects(),
+    }))
     const list = (): Row[] => hook.result.current.issues.map(({ number, status, priority }) => ({ number, status, priority }))
-    const held = () => ({ status: hook.result.current.status, labels: hook.result.current.labels, people: hook.result.current.people, projects: hook.result.current.projects })
+    const held = () => ({
+      status: hook.result.current.status,
+      labels: hook.result.current.labels,
+      people: hook.result.current.people,
+      projects: hook.result.current.projects,
+    })
     const resolved: { call: number; value: unknown }[] = []
     let seenToasts = 0
     // What happened during a flush is recorded after the answer or change that caused it.
@@ -233,9 +275,20 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
 
 type Sent = { id: number; method: string; url: string; body: Record<string, string> | null; inFlight: number }
 type Held = { status: string; labels: unknown; people: unknown; projects: unknown }
-type Answered = { id: number; method: string; issue: number | null; body: Record<string, string> | null; ok: boolean; rows: Row[] | null; before: Row[]; after: Row[]; held: Held; loadsInFlight: number }
+type Answered = {
+  id: number
+  method: string
+  issue: number | null
+  body: Record<string, string> | null
+  ok: boolean
+  rows: Row[] | null
+  before: Row[]
+  after: Row[]
+  held: Held
+  loadsInFlight: number
+}
 type Changed = { issue: number; field: Field; value: string; before: Row[]; after: Row[] }
-const all = <T,>(trace: ReadonlyArray<Observation>, checkpoint: string) => trace.filter((o) => o.checkpoint === checkpoint).map((o) => o.value as T)
+const all = <T>(trace: ReadonlyArray<Observation>, checkpoint: string) => trace.filter((o) => o.checkpoint === checkpoint).map((o) => o.value as T)
 const one = (trace: ReadonlyArray<Observation>, checkpoint: string) => trace.find((o) => o.checkpoint === checkpoint)?.value
 const errorIn = (trace: ReadonlyArray<Observation>, law: string) => {
   const error = one(trace, 'error')
@@ -281,12 +334,22 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
   [ORDER]: (trace, expected) => {
     const sent = all<Sent>(trace, 'send').filter((s) => s.method === 'PATCH')
     const twice = sent.find((s) => s.inFlight > 0)
-    if (twice) return violation('send', `a change to ${twice.url} was sent while another change to it was in flight`, ORDER, { actual: twice, expected: 'none in flight' })
+    if (twice)
+      return violation('send', `a change to ${twice.url} was sent while another change to it was in flight`, ORDER, {
+        actual: twice,
+        expected: 'none in flight',
+      })
     const byIssue = Object.fromEntries(ISSUES.map((n) => [n, sent.filter((s) => s.url === `/api/issues/${n}`).map((s) => s.body)]))
     return differs('send', ORDER, byIssue, expected.sent, "an issue's changes didn't reach the server once each, in the order they were made")
   },
   [RESULT]: (trace, expected) =>
-    differs('results', RESULT, one(trace, 'results'), expected.refused.map((refused) => !refused), "a change didn't resolve to whether the server saved it"),
+    differs(
+      'results',
+      RESULT,
+      one(trace, 'results'),
+      expected.refused.map((refused) => !refused),
+      "a change didn't resolve to whether the server saved it",
+    ),
   [REFUSAL]: (trace) => {
     const answers = all<Answered>(trace, 'answer')
     const owed = answers.filter(refusedAnswer).map((a) => ({ title: `Couldn't update ${KEYS[a.issue!]}`, description: MESSAGE }))
@@ -304,26 +367,55 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
   },
   [NO_UNDO]: (trace) => {
     const waiting = waitingAfterAnswers(trace)
-    for (const [i, { issue, before, after }] of all<Answered>(trace, 'answer').filter((a) => a.method === 'PATCH').entries()) {
+    for (const [i, { issue, before, after }] of all<Answered>(trace, 'answer')
+      .filter((a) => a.method === 'PATCH')
+      .entries()) {
       if (waiting[i]! === 0) continue
-      const verdict = differs('answer', NO_UNDO, rowOf(after, issue!), rowOf(before, issue!), `an answer for ${KEYS[issue!]} replaced it while later changes were waiting`)
+      const verdict = differs(
+        'answer',
+        NO_UNDO,
+        rowOf(after, issue!),
+        rowOf(before, issue!),
+        `an answer for ${KEYS[issue!]} replaced it while later changes were waiting`,
+      )
       if (verdict) return verdict
     }
   },
   [LOADED]: (trace) => {
-    const initial = differs('initial', LOADED, one(trace, 'initial'), { issues: [], status: 'loading', labels: [], people: [], projects: [] }, "before the first load, the store isn't empty and loading")
+    const initial = differs(
+      'initial',
+      LOADED,
+      one(trace, 'initial'),
+      { issues: [], status: 'loading', labels: [], people: [], projects: [] },
+      "before the first load, the store isn't empty and loading",
+    )
     if (initial) return initial
     for (const a of all<Answered>(trace, 'answer')) {
       if (a.method !== 'GET' || !a.ok || a.loadsInFlight > 0) continue
-      const verdict = differs('answer', LOADED, { issues: a.after, ...a.held }, { issues: a.rows, status: 'ready', labels: LABELS, people: PEOPLE, projects: PROJECTS }, "a load answered and the store doesn't hold the server's copy")
+      const verdict = differs(
+        'answer',
+        LOADED,
+        { issues: a.after, ...a.held },
+        { issues: a.rows, status: 'ready', labels: LABELS, people: PEOPLE, projects: PROJECTS },
+        "a load answered and the store doesn't hold the server's copy",
+      )
       if (verdict) return verdict
     }
   },
   [LOAD_FAILURE]: (trace) => {
     const failed = all<Answered>(trace, 'answer').filter((a) => a.method === 'GET' && !a.ok)
     const told = all<{ title: string }>(trace, 'toast').filter((t) => t.title === "Couldn't load issues")
-    const verdict = differs('toast', LOAD_FAILURE, told, failed.map(() => ({ title: "Couldn't load issues", description: DOWN })), 'each failed load owes one toast with the server’s message')
-    return verdict ?? failed.map((a) => differs('answer', LOAD_FAILURE, a.held.status, 'error', "a failed load didn't leave the status 'error'")).find(Boolean)
+    const verdict = differs(
+      'toast',
+      LOAD_FAILURE,
+      told,
+      failed.map(() => ({ title: "Couldn't load issues", description: DOWN })),
+      'each failed load owes one toast with the server’s message',
+    )
+    return (
+      verdict ??
+      failed.map((a) => differs('answer', LOAD_FAILURE, a.held.status, 'error', "a failed load didn't leave the status 'error'")).find(Boolean)
+    )
   },
   [NEVER_OLDER]: (trace) => {
     const waiting = waitingAfterAnswers(trace)
@@ -355,10 +447,19 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
   [SETTLES]: (trace, expected) => {
     const loads = all<Answered>(trace, 'answer').filter((a) => a.method === 'GET')
     if (!loads.at(-1)?.ok) return
-    return differs('settled', SETTLES, (one(trace, 'settled') as { issues: Row[] }).issues, expected.server, "once every request was answered, the list isn't the server's issues")
+    return differs(
+      'settled',
+      SETTLES,
+      (one(trace, 'settled') as { issues: Row[] }).issues,
+      expected.server,
+      "once every request was answered, the list isn't the server's issues",
+    )
   },
 }
-const check = (law: string) => (_plan: History, trace: ReadonlyArray<Observation>, expected: Expected): Verdict => errorIn(trace, law) ?? checks[law]!(trace, expected) ?? pass
+const check =
+  (law: string) =>
+  (_plan: History, trace: ReadonlyArray<Observation>, expected: Expected): Verdict =>
+    errorIn(trace, law) ?? checks[law]!(trace, expected) ?? pass
 
 // The states the laws need, read off the plan and the trace. Request ids count up in the order they were sent.
 function reached(history: History, trace: ReadonlyArray<Observation>, expected: Expected) {
@@ -369,9 +470,11 @@ function reached(history: History, trace: ReadonlyArray<Observation>, expected: 
   if (waitingAfterAnswers(trace).some((n) => n > 0)) states.push('answered while waiting')
   if (answers.some((a, i) => answers.slice(i + 1).some((b) => b.id < a.id && b.issue !== a.issue))) states.push('answered out of order')
   // A reload sent before another issue's change was saved, and answered after that save's answer.
-  if (answers.some((reload, i) => reload.method === 'GET' && i > 0 && answers.slice(0, i).some((a) => saved(a) && a.id > reload.id))) states.push('stale reload')
+  if (answers.some((reload, i) => reload.method === 'GET' && i > 0 && answers.slice(0, i).some((a) => saved(a) && a.id > reload.id)))
+    states.push('stale reload')
   if (answers.some((a) => a.method === 'GET' && !a.ok)) states.push('load failed')
-  if (history.actions.some((a, i) => a.kind === 'change' && history.actions.slice(0, i).some((b) => b.kind === 'change' && b.issue === a.issue))) states.push('two changes to one issue')
+  if (history.actions.some((a, i) => a.kind === 'change' && history.actions.slice(0, i).some((b) => b.kind === 'change' && b.issue === a.issue)))
+    states.push('two changes to one issue')
   return states
 }
 
@@ -386,7 +489,11 @@ const histories = {
       enters: ['two changes to one issue', 'answered while waiting'],
       build: (): History => ({ actions: [change(1, 'status', 'done'), change(1, 'priority', 'high'), answer(0)], drain: [0], failedReloads: [] }),
     },
-    { name: 'a refusal', enters: ['refused'], build: (): History => ({ actions: [change(1, 'status', 'canceled'), answer(0)], drain: [0], failedReloads: [] }) },
+    {
+      name: 'a refusal',
+      enters: ['refused'],
+      build: (): History => ({ actions: [change(1, 'status', 'canceled'), answer(0)], drain: [0], failedReloads: [] }),
+    },
     {
       name: 'a refusal while a change waits behind it',
       enters: ['refused', 'two changes to one issue', 'answered while waiting'],
@@ -400,7 +507,11 @@ const histories = {
     {
       name: 'a reload read before a save on another issue, answered after it',
       enters: ['refused', 'stale reload', 'answered out of order'],
-      build: (): History => ({ actions: [change(1, 'status', 'canceled'), answer(0), change(2, 'status', 'done'), answer(1)], drain: [0], failedReloads: [] }),
+      build: (): History => ({
+        actions: [change(1, 'status', 'canceled'), answer(0), change(2, 'status', 'done'), answer(1)],
+        drain: [0],
+        failedReloads: [],
+      }),
     },
     {
       name: 'a refusal whose reload fails',
@@ -427,7 +538,12 @@ oracleProperty({
   },
   check: check(SHOWN),
   calibrations: [
-    { name: 'shown late', law: SHOWN, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'change', (c: Changed) => ({ ...c, after: c.before })) },
+    {
+      name: 'shown late',
+      law: SHOWN,
+      history: { constructed: 'a refusal' },
+      corrupt: (trace) => withValue(trace, 'change', (c: Changed) => ({ ...c, after: c.before })),
+    },
   ],
 })
 
@@ -437,7 +553,8 @@ oracleProperty({
   id: 'issues/in-order',
   law: {
     statement: 'For every issue, its changes reach the server once each, in the order they were made, and never two at once.',
-    authority: "docs/data.md ('sends one issue's changes one at a time in order'); src/data/issues.ts comment ('One issue's changes go to the server one at a time, in order')",
+    authority:
+      "docs/data.md ('sends one issue's changes one at a time in order'); src/data/issues.ts comment ('One issue's changes go to the server one at a time, in order')",
     limits: 'Changes to different issues may be in flight together; the order between issues is free.',
   },
   check: check(ORDER),
@@ -446,7 +563,10 @@ oracleProperty({
       name: 'two in flight',
       law: ORDER,
       history: { constructed: 'two changes to one issue, the first answered while the second waits' },
-      corrupt: (trace) => trace.map((o) => (o.checkpoint === 'send' && (o.value as Sent).method === 'PATCH' ? { ...o, value: { ...(o.value as Sent), inFlight: 1 } } : o)),
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === 'send' && (o.value as Sent).method === 'PATCH' ? { ...o, value: { ...(o.value as Sent), inFlight: 1 } } : o,
+        ),
     },
   ],
 })
@@ -461,7 +581,14 @@ oracleProperty({
     limits: 'A refusal is a 400 with a message; a network failure on a change is not generated.',
   },
   check: check(RESULT),
-  calibrations: [{ name: 'refusal resolves true', law: RESULT, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'results', () => [true]) }],
+  calibrations: [
+    {
+      name: 'refusal resolves true',
+      law: RESULT,
+      history: { constructed: 'a refusal' },
+      corrupt: (trace) => withValue(trace, 'results', () => [true]),
+    },
+  ],
 })
 
 oracleProperty({
@@ -469,7 +596,8 @@ oracleProperty({
   owns: ['src/data/issues.ts#updateIssue'],
   id: 'issues/refusal',
   law: {
-    statement: "For every refusal, one toast says \"Couldn't update\" and the issue's key as the server gave it, with the server's message, and a reload answers before updateIssue resolves false.",
+    statement:
+      "For every refusal, one toast says \"Couldn't update\" and the issue's key as the server gave it, with the server's message, and a reload answers before updateIssue resolves false.",
     authority:
       "src/data/issues.ts comment on updateIssue ('if the server rejects it, says so and reloads the server's copy'); docs/data.md ('reloads from the server if one fails'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a refused change resolves once its reload has answered; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the toast names the issue by its project's key",
     limits: 'A reload that fails still answers.',
@@ -481,7 +609,8 @@ oracleProperty({
       name: 'key made from the number',
       law: REFUSAL,
       history: { constructed: 'a refusal' },
-      corrupt: (trace) => trace.map((o) => (o.checkpoint === 'toast' ? { ...o, value: { ...(o.value as object), title: "Couldn't update TCK-1" } } : o)),
+      corrupt: (trace) =>
+        trace.map((o) => (o.checkpoint === 'toast' ? { ...o, value: { ...(o.value as object), title: "Couldn't update TCK-1" } } : o)),
     },
     {
       name: 'resolves before the reload',
@@ -514,7 +643,9 @@ oracleProperty({
       history: { constructed: 'two changes to one issue, the first answered while the second waits' },
       corrupt: (trace) =>
         trace.map((o, i) =>
-          o.checkpoint === 'answer' && (o.value as Answered).method === 'PATCH' && i === trace.findIndex((x) => x.checkpoint === 'answer' && (x.value as Answered).method === 'PATCH')
+          o.checkpoint === 'answer' &&
+          (o.value as Answered).method === 'PATCH' &&
+          i === trace.findIndex((x) => x.checkpoint === 'answer' && (x.value as Answered).method === 'PATCH')
             ? { ...o, value: { ...(o.value as Answered), after: START } }
             : o,
         ),
@@ -535,9 +666,24 @@ oracleProperty({
   },
   check: check(LOADED),
   calibrations: [
-    { name: 'starts without labels', law: LOADED, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'initial', (v: object) => ({ ...v, labels: null })) },
-    { name: 'projects dropped', law: LOADED, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'answer', (a: Answered) => ({ ...a, held: { ...a.held, projects: [] } })) },
-    { name: 'still loading', law: LOADED, history: { constructed: 'a refusal' }, corrupt: (trace) => withValue(trace, 'answer', (a: Answered) => ({ ...a, held: { ...a.held, status: 'loading' } })) },
+    {
+      name: 'starts without labels',
+      law: LOADED,
+      history: { constructed: 'a refusal' },
+      corrupt: (trace) => withValue(trace, 'initial', (v: object) => ({ ...v, labels: null })),
+    },
+    {
+      name: 'projects dropped',
+      law: LOADED,
+      history: { constructed: 'a refusal' },
+      corrupt: (trace) => withValue(trace, 'answer', (a: Answered) => ({ ...a, held: { ...a.held, projects: [] } })),
+    },
+    {
+      name: 'still loading',
+      law: LOADED,
+      history: { constructed: 'a refusal' },
+      corrupt: (trace) => withValue(trace, 'answer', (a: Answered) => ({ ...a, held: { ...a.held, status: 'loading' } })),
+    },
   ],
 })
 
@@ -553,7 +699,12 @@ oracleProperty({
   },
   check: check(LOAD_FAILURE),
   calibrations: [
-    { name: 'silent failure', law: LOAD_FAILURE, history: { constructed: 'a refusal whose reload fails' }, corrupt: (trace) => trace.filter((o) => !(o.checkpoint === 'toast' && (o.value as { title: string }).title === "Couldn't load issues")) },
+    {
+      name: 'silent failure',
+      law: LOAD_FAILURE,
+      history: { constructed: 'a refusal whose reload fails' },
+      corrupt: (trace) => trace.filter((o) => !(o.checkpoint === 'toast' && (o.value as { title: string }).title === "Couldn't load issues")),
+    },
   ],
 })
 
@@ -562,7 +713,8 @@ oracleProperty({
   owns: ['src/data/issues.ts#updateIssue'],
   id: 'issues/never-older',
   law: {
-    statement: 'For every change the server saves with no later change to its issue waiting, the list shows that issue as saved from its answer until the next change to it.',
+    statement:
+      'For every change the server saves with no later change to its issue waiting, the list shows that issue as saved from its answer until the next change to it.',
     authority: 'Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: once its save has come back, an issue is never shown older',
     limits: 'A save answered while later changes to its issue wait is not pinned: those changes show instead.',
   },
@@ -591,6 +743,11 @@ oracleProperty({
   },
   check: check(SETTLES),
   calibrations: [
-    { name: 'settles stale', law: SETTLES, history: { constructed: 'two issues answered out of order' }, corrupt: (trace) => withValue(trace, 'settled', (s: object) => ({ ...s, issues: START })) },
+    {
+      name: 'settles stale',
+      law: SETTLES,
+      history: { constructed: 'two issues answered out of order' },
+      corrupt: (trace) => withValue(trace, 'settled', (s: object) => ({ ...s, issues: START })),
+    },
   ],
 })

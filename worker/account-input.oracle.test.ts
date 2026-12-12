@@ -87,36 +87,101 @@ const ERR = {
 
 const family = '👨‍👩‍👧'
 const names = [
-  '', ' ', '\t\n', '​', ' ​ ', 'ㅤ', '­', '️', '\u0085a', '​a', '\ud800', '  Ada King ', 'Ada',
-  'x'.repeat(80), 'x'.repeat(81), ` ${'x'.repeat(80)} `, '😀'.repeat(80), '😀'.repeat(81), family.repeat(16), family.repeat(17),
+  '',
+  ' ',
+  '\t\n',
+  '​',
+  ' ​ ',
+  'ㅤ',
+  '­',
+  '️',
+  '\u0085a',
+  '​a',
+  '\ud800',
+  '  Ada King ',
+  'Ada',
+  'x'.repeat(80),
+  'x'.repeat(81),
+  ` ${'x'.repeat(80)} `,
+  '😀'.repeat(80),
+  '😀'.repeat(81),
+  family.repeat(16),
+  family.repeat(17),
 ]
 const host = 'https://x.com/'
 const urls = [
-  'https://example.com/ada.png', '  https://x.com/a.png ', 'HTTPS://x.com/a', 'https:x', 'https://', 'https://x.com:99999/',
-  'http://x.com/a.png', 'HTTP://x.com', 'ftp://x.com', 'wss://x.com', '//x.com/a', 'not a url', '', '   ',
-  'javascript:alert(1)', 'data:image/png;base64,AA', 'https://x.com/a b', '\u0001https://x.com', 'https://exa\nmple.com', 'https://[::1]/',
-  host + 'a'.repeat(2000 - host.length), host + 'a'.repeat(2001 - host.length), ` ${host}${'a'.repeat(2000 - host.length)} `,
-  host + '😀'.repeat(2000 - host.length), host + '😀'.repeat(2001 - host.length),
+  'https://example.com/ada.png',
+  '  https://x.com/a.png ',
+  'HTTPS://x.com/a',
+  'https:x',
+  'https://',
+  'https://x.com:99999/',
+  'http://x.com/a.png',
+  'HTTP://x.com',
+  'ftp://x.com',
+  'wss://x.com',
+  '//x.com/a',
+  'not a url',
+  '',
+  '   ',
+  'javascript:alert(1)',
+  'data:image/png;base64,AA',
+  'https://x.com/a b',
+  '\u0001https://x.com',
+  'https://exa\nmple.com',
+  'https://[::1]/',
+  host + 'a'.repeat(2000 - host.length),
+  host + 'a'.repeat(2001 - host.length),
+  ` ${host}${'a'.repeat(2000 - host.length)} `,
+  host + '😀'.repeat(2000 - host.length),
+  host + '😀'.repeat(2001 - host.length),
 ]
 const passwords = [
-  '', ' ', 'a', ' a ', 'x', 'wrong', 'x'.repeat(11), 'x'.repeat(12), ' xxxxxxxxxx ', 'correct horse battery staple',
-  'x'.repeat(1000), 'x'.repeat(1001), '😀'.repeat(6), `${'😀'.repeat(5)}x`, '😀'.repeat(500), `${'😀'.repeat(500)}x`,
+  '',
+  ' ',
+  'a',
+  ' a ',
+  'x',
+  'wrong',
+  'x'.repeat(11),
+  'x'.repeat(12),
+  ' xxxxxxxxxx ',
+  'correct horse battery staple',
+  'x'.repeat(1000),
+  'x'.repeat(1001),
+  '😀'.repeat(6),
+  `${'😀'.repeat(5)}x`,
+  '😀'.repeat(500),
+  `${'😀'.repeat(500)}x`,
 ]
 // One shared empty list: fc.constantFrom takes an object back only as the same reference.
 const EMPTY: string[] = []
 const otherJson = fc.constantFrom<Json>(null, true, 0, 42, ['https://x.com/a.png'], EMPTY)
 const slot = (values: Json[]) =>
-  fc.option(fc.oneof({ arbitrary: fc.constantFrom(...values), weight: 4 }, { arbitrary: fc.string({ unit: 'binary', maxLength: 4 }), weight: 1 }, { arbitrary: otherJson, weight: 1 }), { nil: undefined, freq: 3 })
+  fc.option(
+    fc.oneof(
+      { arbitrary: fc.constantFrom(...values), weight: 4 },
+      { arbitrary: fc.string({ unit: 'binary', maxLength: 4 }), weight: 1 },
+      { arbitrary: otherJson, weight: 1 },
+    ),
+    { nil: undefined, freq: 3 },
+  )
 // '__proto__' and 'constructor' are keys a body can carry that shadow prototype names.
 const extra = fc.option(fc.constantFrom('email', 'passwordHash', '__proto__', 'constructor'), { nil: undefined })
-const other = fc.record({ kind: fc.constant('other' as const), value: fc.option(fc.constantFrom<Json>(null, 'x', 42, true, EMPTY), { nil: undefined }) })
+const other = fc.record({
+  kind: fc.constant('other' as const),
+  value: fc.option(fc.constantFrom<Json>(null, 'x', 42, true, EMPTY), { nil: undefined }),
+})
 
 const patchArbitrary = fc.oneof(
   { arbitrary: fc.record({ kind: fc.constant('object' as const), name: slot(names), avatarUrl: slot([null, ...urls]), extra }), weight: 6 },
   { arbitrary: other, weight: 1 },
 ) as fc.Arbitrary<PatchHistory>
 const passwordArbitrary = fc.oneof(
-  { arbitrary: fc.record({ kind: fc.constant('object' as const), currentPassword: slot(passwords), newPassword: slot(passwords), extra }), weight: 6 },
+  {
+    arbitrary: fc.record({ kind: fc.constant('object' as const), currentPassword: slot(passwords), newPassword: slot(passwords), extra }),
+    weight: 6,
+  },
   { arbitrary: other, weight: 1 },
 ) as fc.Arbitrary<PasswordHistory>
 
@@ -152,18 +217,28 @@ function patchOption(field: 'name' | 'avatarUrl', raw: Json): Option {
 const PATCH_FIELDS = ['name', 'avatarUrl'] as const
 function patchModel(history: PatchHistory): Expected {
   if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }], states: ['not-an-object'] }
-  const fields = PATCH_FIELDS.filter((field) => history[field] !== undefined).map((field) => [field, patchOption(field, history[field] as Json)] as const)
+  const fields = PATCH_FIELDS.filter((field) => history[field] !== undefined).map(
+    (field) => [field, patchOption(field, history[field] as Json)] as const,
+  )
   const errors = fields.flatMap(([, option]) => ('error' in option ? [option.error] : []))
   // Which invalid field a refusal names is left open, so each is allowed.
-  if (errors.length > 0) return { allowed: errors.map((error) => ({ ok: false, error })), states: errors.length > 1 ? ['field-invalid', 'both-invalid'] : ['field-invalid'] }
+  if (errors.length > 0)
+    return {
+      allowed: errors.map((error) => ({ ok: false, error })),
+      states: errors.length > 1 ? ['field-invalid', 'both-invalid'] : ['field-invalid'],
+    }
   if (fields.length === 0) return { allowed: [{ ok: false, error: ERR.nothing }], states: ['nothing-to-update'] }
-  return { allowed: [{ ok: true, value: Object.fromEntries(fields.map(([field, option]) => [field, (option as { value: unknown }).value])) }], states: ['accepted'] }
+  return {
+    allowed: [{ ok: true, value: Object.fromEntries(fields.map(([field, option]) => [field, (option as { value: unknown }).value])) }],
+    states: ['accepted'],
+  }
 }
 
 function passwordModel(history: PasswordHistory): Expected {
   const currentPassword = history.kind === 'object' ? history.currentPassword : undefined
   const newPassword = history.kind === 'object' ? history.newPassword : undefined
-  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') return { allowed: [{ ok: false, error: ERR.required }], states: ['not-strings'] }
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string')
+    return { allowed: [{ ok: false, error: ERR.required }], states: ['not-strings'] }
   // JavaScript's length, as `pnpm add-user` counts a password.
   if (newPassword.length < 12) return { allowed: [{ ok: false, error: ERR.short }], states: ['too-short'] }
   if (newPassword.length > 1000) return { allowed: [{ ok: false, error: ERR.long }], states: ['too-long'] }
@@ -195,7 +270,13 @@ function check<H>(law: string) {
 }
 
 const patch = (fields: Partial<PatchBody>): PatchHistory => ({ kind: 'object', name: undefined, avatarUrl: undefined, extra: undefined, ...fields })
-const change = (fields: Partial<PasswordBody>): PasswordHistory => ({ kind: 'object', currentPassword: undefined, newPassword: undefined, extra: undefined, ...fields })
+const change = (fields: Partial<PasswordBody>): PasswordHistory => ({
+  kind: 'object',
+  currentPassword: undefined,
+  newPassword: undefined,
+  extra: undefined,
+  ...fields,
+})
 const withResult = (trace: ReadonlyArray<Observation>, value: Outcome) =>
   trace.map((observation) => (observation.checkpoint === 'result' ? { ...observation, value } : observation))
 
@@ -253,13 +334,48 @@ oracleProperty({
   driver: driver<PatchHistory>(parseAccountPatch, PATCH_FIELDS),
   check: check<PatchHistory>(PATCH_LAW),
   calibrations: [
-    { name: 'name saved untrimmed', law: PATCH_LAW, history: { constructed: 'padded name' }, corrupt: (trace) => withResult(trace, { ok: true, value: { name: '  Ada King ' } }) },
-    { name: 'name limit counted in UTF-16 units', law: PATCH_LAW, history: { constructed: 'eighty emoji' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.nameLength }) },
-    { name: 'picture rewritten as its href', law: PATCH_LAW, history: { constructed: 'scheme in capitals' }, corrupt: (trace) => withResult(trace, { ok: true, value: { avatarUrl: 'https://x.com/a' } }) },
-    { name: 'picture limit counted in UTF-16 units', law: PATCH_LAW, history: { constructed: 'picture at two thousand in emoji' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.avatarUrl }) },
-    { name: 'http picture accepted', law: PATCH_LAW, history: { constructed: 'an http picture' }, corrupt: (trace) => withResult(trace, { ok: true, value: { avatarUrl: 'http://x.com/a.png' } }) },
-    { name: 'unknown field kept', law: PATCH_LAW, history: { constructed: 'picture cleared, unknown field' }, corrupt: (trace) => withResult(trace, { ok: true, value: { avatarUrl: null, passwordHash: 99 } }) },
-    { name: 'empty patch accepted', law: PATCH_LAW, history: { constructed: 'only an unknown field' }, corrupt: (trace) => withResult(trace, { ok: true, value: {} }) },
+    {
+      name: 'name saved untrimmed',
+      law: PATCH_LAW,
+      history: { constructed: 'padded name' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { name: '  Ada King ' } }),
+    },
+    {
+      name: 'name limit counted in UTF-16 units',
+      law: PATCH_LAW,
+      history: { constructed: 'eighty emoji' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.nameLength }),
+    },
+    {
+      name: 'picture rewritten as its href',
+      law: PATCH_LAW,
+      history: { constructed: 'scheme in capitals' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { avatarUrl: 'https://x.com/a' } }),
+    },
+    {
+      name: 'picture limit counted in UTF-16 units',
+      law: PATCH_LAW,
+      history: { constructed: 'picture at two thousand in emoji' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.avatarUrl }),
+    },
+    {
+      name: 'http picture accepted',
+      law: PATCH_LAW,
+      history: { constructed: 'an http picture' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { avatarUrl: 'http://x.com/a.png' } }),
+    },
+    {
+      name: 'unknown field kept',
+      law: PATCH_LAW,
+      history: { constructed: 'picture cleared, unknown field' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { avatarUrl: null, passwordHash: 99 } }),
+    },
+    {
+      name: 'empty patch accepted',
+      law: PATCH_LAW,
+      history: { constructed: 'only an unknown field' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: {} }),
+    },
   ],
 })
 
@@ -282,14 +398,22 @@ oracleProperty({
     states: ['accepted', 'not-strings', 'too-short', 'too-long'],
     constructed: [
       { name: 'empty current password', enters: ['accepted'], build: () => change({ currentPassword: '', newPassword: 'x'.repeat(12) }) },
-      { name: 'padded passwords', enters: ['accepted'], build: () => change({ currentPassword: ' a ', newPassword: ' xxxxxxxxxx ', extra: 'email' }) },
+      {
+        name: 'padded passwords',
+        enters: ['accepted'],
+        build: () => change({ currentPassword: ' a ', newPassword: ' xxxxxxxxxx ', extra: 'email' }),
+      },
       { name: 'six emoji', enters: ['accepted'], build: () => change({ currentPassword: 'wrong', newPassword: '😀'.repeat(6) }) },
       { name: 'a thousand units', enters: ['accepted'], build: () => change({ currentPassword: 'a', newPassword: '😀'.repeat(500) }) },
       { name: 'eleven units', enters: ['too-short'], build: () => change({ currentPassword: 'a', newPassword: `${'😀'.repeat(5)}x` }) },
       { name: 'an empty new password', enters: ['too-short'], build: () => change({ currentPassword: 'a', newPassword: '' }) },
       { name: 'a thousand and one units', enters: ['too-long'], build: () => change({ currentPassword: 'a', newPassword: `${'😀'.repeat(500)}x` }) },
       { name: 'no current password, a short new one', enters: ['not-strings'], build: () => change({ newPassword: 'x' }) },
-      { name: 'a number for the current password', enters: ['not-strings'], build: () => change({ currentPassword: 42, newPassword: 'x'.repeat(12) }) },
+      {
+        name: 'a number for the current password',
+        enters: ['not-strings'],
+        build: () => change({ currentPassword: 42, newPassword: 'x'.repeat(12) }),
+      },
       { name: 'a null new password', enters: ['not-strings'], build: () => change({ currentPassword: 'a', newPassword: null }) },
       { name: 'a null body', enters: ['not-strings'], build: (): PasswordHistory => ({ kind: 'other', value: null }) },
       { name: 'no body', enters: ['not-strings'], build: (): PasswordHistory => ({ kind: 'other', value: undefined }) },
@@ -301,10 +425,35 @@ oracleProperty({
   driver: driver<PasswordHistory>(parsePasswordChange, PASSWORD_FIELDS),
   check: check<PasswordHistory>(PASSWORD_LAW),
   calibrations: [
-    { name: 'passwords trimmed', law: PASSWORD_LAW, history: { constructed: 'padded passwords' }, corrupt: (trace) => withResult(trace, { ok: true, value: { currentPassword: 'a', newPassword: 'xxxxxxxxxx' } }) },
-    { name: 'empty current password refused', law: PASSWORD_LAW, history: { constructed: 'empty current password' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.required }) },
-    { name: 'length counted in code points', law: PASSWORD_LAW, history: { constructed: 'six emoji' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.short }) },
-    { name: 'length checked before the fields', law: PASSWORD_LAW, history: { constructed: 'no current password, a short new one' }, corrupt: (trace) => withResult(trace, { ok: false, error: ERR.short }) },
-    { name: 'cap one too high', law: PASSWORD_LAW, history: { constructed: 'a thousand and one units' }, corrupt: (trace) => withResult(trace, { ok: true, value: { currentPassword: 'a', newPassword: `${'😀'.repeat(500)}x` } }) },
+    {
+      name: 'passwords trimmed',
+      law: PASSWORD_LAW,
+      history: { constructed: 'padded passwords' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { currentPassword: 'a', newPassword: 'xxxxxxxxxx' } }),
+    },
+    {
+      name: 'empty current password refused',
+      law: PASSWORD_LAW,
+      history: { constructed: 'empty current password' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.required }),
+    },
+    {
+      name: 'length counted in code points',
+      law: PASSWORD_LAW,
+      history: { constructed: 'six emoji' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.short }),
+    },
+    {
+      name: 'length checked before the fields',
+      law: PASSWORD_LAW,
+      history: { constructed: 'no current password, a short new one' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.short }),
+    },
+    {
+      name: 'cap one too high',
+      law: PASSWORD_LAW,
+      history: { constructed: 'a thousand and one units' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { currentPassword: 'a', newPassword: `${'😀'.repeat(500)}x` } }),
+    },
   ],
 })

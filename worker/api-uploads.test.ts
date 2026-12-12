@@ -52,7 +52,9 @@ describe('uploads', () => {
   // The daily sweep, run as the Cron Trigger runs it, at a time of the test's choosing.
   const DAY = 24 * 60 * 60 * 1000
   const sweep = (at: number) => worker.scheduled!({ scheduledTime: at, cron: '0 3 * * *', noRetry() {} } as ScheduledController, env)
-  const exists = async (url: string) => (await env.UPLOADS.head(url.split('/').pop()!)) !== null && (await env.DB.prepare('SELECT 1 FROM uploads WHERE id = ?').bind(url.split('/').pop()).first()) !== null
+  const exists = async (url: string) =>
+    (await env.UPLOADS.head(url.split('/').pop()!)) !== null &&
+    (await env.DB.prepare('SELECT 1 FROM uploads WHERE id = ?').bind(url.split('/').pop()).first()) !== null
   const markdown = (url: string) => `Look: ![shot](${url})`
 
   test('the sweep deletes an upload no text uses once it is two days old, and keeps a new one', async () => {
@@ -100,7 +102,11 @@ describe('uploads', () => {
     await env.DB.prepare("UPDATE uploads SET last_seen = '2000-01-01'").run()
     expect((await call('POST', '/api/dev/sweep-uploads')).status).toBe(404)
     const deployed = { ...env, DEV_AUTO_SIGN_IN: 'ada@tack.test' } as Env
-    const run = (host: string) => worker.fetch(new Request(`https://${host}/api/dev/sweep-uploads`, { method: 'POST' }) as Request<unknown, IncomingRequestCfProperties>, deployed)
+    const run = (host: string) =>
+      worker.fetch(
+        new Request(`https://${host}/api/dev/sweep-uploads`, { method: 'POST' }) as Request<unknown, IncomingRequestCfProperties>,
+        deployed,
+      )
     expect((await run('tack.example.com')).status).toBe(401)
     expect(await exists(body.url!)).toBe(true)
     expect(await (await run('localhost')).json()).toEqual({ deleted: [body.url!.split('/').pop()] })

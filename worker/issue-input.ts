@@ -25,8 +25,7 @@ export const labelColors = ['red', 'orange', 'green', 'blue', 'purple', 'gray'] 
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
-const isLabelName = (name: unknown): name is string =>
-  typeof name === 'string' && visible(name) && length(name.trim()) <= 40
+const isLabelName = (name: unknown): name is string => typeof name === 'string' && visible(name) && length(name.trim()) <= 40
 
 const isObject = (body: unknown): body is Record<string, unknown> => typeof body === 'object' && body !== null && !Array.isArray(body)
 

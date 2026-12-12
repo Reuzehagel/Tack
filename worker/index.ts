@@ -1,13 +1,4 @@
-import {
-  SESSION_COOKIE,
-  checkPassword,
-  clearedSessionCookie,
-  createSession,
-  hashPassword,
-  readCookie,
-  sessionCookie,
-  verifySession,
-} from './auth'
+import { SESSION_COOKIE, checkPassword, clearedSessionCookie, createSession, hashPassword, readCookie, sessionCookie, verifySession } from './auth'
 import { parseAccountPatch, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
@@ -99,10 +90,10 @@ const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
     : row.kind === 'parent' || row.kind === 'project' || row.kind === 'relation'
       ? { ...row, from: row.from && (JSON.parse(row.from) as unknown), to: row.to && (JSON.parse(row.to) as unknown) }
       : row.kind === 'pr-merged'
-      ? { ...row, to: JSON.parse(row.to!) as unknown }
-      : row.kind === 'comment'
-      ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
-      : row
+        ? { ...row, to: JSON.parse(row.to!) as unknown }
+        : row.kind === 'comment'
+          ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
+          : row
 
 const documentColumns =
   'id, title, content, icon, color, author_id AS authorId, last_edited_by AS lastEditedBy, created_at AS createdAt, updated_at AS updatedAt'
@@ -165,15 +156,11 @@ async function authenticate(request: Request, env: Env, path: string): Promise<R
   // Looked up on every request, so deleting a user, or bumping their session version, signs them out at once.
   const user =
     session &&
-    (await db
-      .prepare(`SELECT ${userColumns} FROM users WHERE id = ? AND session_version = ?`)
-      .bind(session.userId, session.version)
-      .first<User>())
+    (await db.prepare(`SELECT ${userColumns} FROM users WHERE id = ? AND session_version = ?`).bind(session.userId, session.version).first<User>())
   return user || (await devUser(request, env)) || error(401, 'Sign in first')
 }
 
-const sessionCookieFor = async (env: Env, userId: string, version: number) =>
-  sessionCookie(await createSession(userId, version, env.SESSION_SECRET))
+const sessionCookieFor = async (env: Env, userId: string, version: number) => sessionCookie(await createSession(userId, version, env.SESSION_SECRET))
 
 // Bumps the user's session version, which signs out every cookie they hold, and gives this browser a new one.
 // A new password hash, when given, is saved in the same UPDATE.
@@ -290,7 +277,10 @@ async function githubWebhook(request: Request, env: Env): Promise<Response> {
   const db = env.DB
   // Current and former keys: a PR named before a project's key changed still finds its issues.
   const projects = await db.prepare('SELECT key FROM projects UNION SELECT key FROM project_former_keys').all<{ key: string }>()
-  const parsed = parsePullRequestEvent(body, projects.results.map((project) => project.key))
+  const parsed = parsePullRequestEvent(
+    body,
+    projects.results.map((project) => project.key),
+  )
   if (!parsed.ok) return error(400, parsed.error)
   if (!parsed.value) return new Response(null, { status: 204 })
   const { action, repo, number, title, url, state, author, keys } = parsed.value
@@ -307,14 +297,20 @@ async function githubWebhook(request: Request, env: Env): Promise<Response> {
       )
       .bind(repo, number, title, url, state, author),
     db.prepare('DELETE FROM issue_pull_requests WHERE repo = ? AND pr_number = ?').bind(repo, number),
-    db.prepare(`INSERT INTO issue_pull_requests (issue_number, repo, pr_number) SELECT number, ?2, ?3 FROM (${mentioned}) RETURNING issue_number`).bind(JSON.stringify(keys), repo, number),
+    db
+      .prepare(`INSERT INTO issue_pull_requests (issue_number, repo, pr_number) SELECT number, ?2, ?3 FROM (${mentioned}) RETURNING issue_number`)
+      .bind(JSON.stringify(keys), repo, number),
     // The event first, so it reads the status the issue leaves. The notify_event trigger tells the assignee.
     ...(merged
       ? [
           db
-            .prepare(`INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned}) AND ${open}`)
+            .prepare(
+              `INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned}) AND ${open}`,
+            )
             .bind(JSON.stringify(keys), JSON.stringify({ repo, number, title, url })),
-          db.prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned}) AND ${open} RETURNING number`).bind(JSON.stringify(keys)),
+          db
+            .prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned}) AND ${open} RETURNING number`)
+            .bind(JSON.stringify(keys)),
         ]
       : []),
   ])
@@ -387,7 +383,19 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/issues' && request.method === 'POST') {
     const parsed = parseNewIssue(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { title, description, status, priority, assigneeId, parentNumber, dueDate, projectId, sortOrder, labels = [], documents = [] } = parsed.value
+    const {
+      title,
+      description,
+      status,
+      priority,
+      assigneeId,
+      parentNumber,
+      dueDate,
+      projectId,
+      sortOrder,
+      labels = [],
+      documents = [],
+    } = parsed.value
     if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
     if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
     const parentError = await parentProblem(db, parentNumber)
@@ -473,7 +481,9 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
                  SELECT number, ?, 'project', project_id, ? FROM issues WHERE number = ? AND project_id IS NOT ?`,
               )
               .bind(user.id, projectId, number, projectId),
-            db.prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?').bind(projectId, number, projectId),
+            db
+              .prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?')
+              .bind(projectId, number, projectId),
           ]
     // One batch runs as one transaction, so the label set never ends up half replaced.
     const [updated] = (
@@ -533,7 +543,11 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
         record(other, number, before && inverse[before], type && inverse[type]),
         db.prepare(`DELETE FROM issue_relations WHERE ${pair}`).bind(number, other),
         ...(row
-          ? [db.prepare('INSERT INTO issue_relations (issue_number, related_number, kind) VALUES (?, ?, ?)').bind(row.issueNumber, row.relatedNumber, row.kind)]
+          ? [
+              db
+                .prepare('INSERT INTO issue_relations (issue_number, related_number, kind) VALUES (?, ?, ?)')
+                .bind(row.issueNumber, row.relatedNumber, row.kind),
+            ]
           : []),
         db.prepare(`UPDATE issues SET updated_at = ${now} WHERE number IN (?, ?)`).bind(number, other),
       ])
@@ -630,7 +644,10 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       db.prepare('DELETE FROM comment_reactions WHERE event_id = ? AND user_id = ? AND emoji = ? RETURNING emoji').bind(id, user.id, parsed.value),
       db.prepare('INSERT INTO comment_reactions (event_id, user_id, emoji) SELECT ?, ?, ? WHERE changes() = 0').bind(id, user.id, parsed.value),
     ])
-    const row = await db.prepare(`SELECT ${reactionsOf('?')} AS reactions`).bind(id).first<{ reactions: string }>()
+    const row = await db
+      .prepare(`SELECT ${reactionsOf('?')} AS reactions`)
+      .bind(id)
+      .first<{ reactions: string }>()
     return Response.json(JSON.parse(row!.reactions))
   }
 
@@ -664,7 +681,15 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       )
       .bind(user.id)
       .all<
-        EventRow & { notificationId: number; reason: string; readAt: string | null; issueNumber: number; issueKey: string; issueTitle: string; issueStatus: string }
+        EventRow & {
+          notificationId: number
+          reason: string
+          readAt: string | null
+          issueNumber: number
+          issueKey: string
+          issueTitle: string
+          issueStatus: string
+        }
       >()
     return Response.json(
       results.map(({ notificationId, reason, readAt, issueNumber, issueKey, issueTitle, issueStatus, ...event }) => ({
@@ -773,7 +798,11 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     await db.batch([
       ...(rekey
         ? [
-            db.prepare("INSERT OR REPLACE INTO issue_former_keys (key, issue_number) SELECT ? || '-' || key_number, number FROM issues WHERE project_id = ?").bind(project.key, id),
+            db
+              .prepare(
+                "INSERT OR REPLACE INTO issue_former_keys (key, issue_number) SELECT ? || '-' || key_number, number FROM issues WHERE project_id = ?",
+              )
+              .bind(project.key, id),
             db.prepare('INSERT OR REPLACE INTO project_former_keys (key, project_id) VALUES (?, ?)').bind(project.key, id),
             db.prepare('DELETE FROM project_former_keys WHERE key = ?').bind(key),
             db.prepare("DELETE FROM issue_former_keys WHERE key IN (SELECT ? || '-' || key_number FROM issues WHERE project_id = ?)").bind(key, id),
@@ -791,9 +820,13 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (projectPath && request.method === 'DELETE') {
     const id = Number(projectPath[1])
     if (!(await getProject(db, id))) return error(404, 'No such project')
-    if (await db.prepare('SELECT 1 FROM issues WHERE project_id = ?').bind(id).first()) return error(409, 'Only a project with no issues can be deleted; archive it instead')
+    if (await db.prepare('SELECT 1 FROM issues WHERE project_id = ?').bind(id).first())
+      return error(409, 'Only a project with no issues can be deleted; archive it instead')
     if (await lastOpenProject(db, id)) return error(409, "The last open project can't be deleted")
-    await db.batch([db.prepare('DELETE FROM project_former_keys WHERE project_id = ?').bind(id), db.prepare('DELETE FROM projects WHERE id = ?').bind(id)])
+    await db.batch([
+      db.prepare('DELETE FROM project_former_keys WHERE project_id = ?').bind(id),
+      db.prepare('DELETE FROM projects WHERE id = ?').bind(id),
+    ])
     return new Response(null, { status: 204 })
   }
 
@@ -821,7 +854,11 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (upload && request.method === 'GET') {
     const object = await env.UPLOADS.get(upload[1]!)
     if (!object) return error(404, 'No such upload')
-    const headers = new Headers({ 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', etag: object.httpEtag })
+    const headers = new Headers({
+      'cache-control': 'private, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff',
+      etag: object.httpEtag,
+    })
     object.writeHttpMetadata(headers)
     return new Response(object.body, { headers })
   }
@@ -851,9 +888,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     const fields = Object.entries(parsed.value)
     const set = fields.map(([field]) => `${field} = ?`).join(', ')
     const updated = await db
-      .prepare(
-        `UPDATE documents SET ${set}, last_edited_by = ?, updated_at = ${now} WHERE id = ? RETURNING ${documentColumns}`,
-      )
+      .prepare(`UPDATE documents SET ${set}, last_edited_by = ?, updated_at = ${now} WHERE id = ? RETURNING ${documentColumns}`)
       .bind(...fields.map(([, value]) => value), user.id, Number(document[1]))
       .first()
     return updated ? Response.json(updated) : error(404, 'No such document')

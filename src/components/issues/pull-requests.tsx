@@ -12,7 +12,16 @@ const states: Record<PullRequest['state'], { label: string; color: string }> = {
 
 // GitHub's pull request mark, in its state's color.
 const PullRequestIcon = ({ state }: { state: PullRequest['state'] }) => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={cn('size-4 shrink-0', states[state].color)}>
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={cn('size-4 shrink-0', states[state].color)}
+  >
     <circle cx="4.5" cy="3.5" r="1.75" />
     <circle cx="4.5" cy="12.5" r="1.75" />
     <circle cx="11.5" cy="12.5" r="1.75" />
