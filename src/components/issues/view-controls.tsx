@@ -230,14 +230,16 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
         </TooltipContent>
       </Tooltip>
       <MenuContent align="end" className="w-60" onKeyDownCapture={(event) => keepTypingInSearch(event, search.current)}>
-        <Input
-          ref={search}
-          aria-label="Search filters"
-          placeholder="Filter…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="m-1 mb-1.5 w-auto"
-        />
+        <div className="p-1 pb-1.5">
+          <Input
+            ref={search}
+            aria-label="Search filters"
+            placeholder="Filter…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="w-full"
+          />
+        </div>
         {results.some(Boolean) ? results : <p className="px-2 py-1.5 text-fg-muted">No matching filters</p>}
         {count > 0 && (
           <>
