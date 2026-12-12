@@ -98,7 +98,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
           ))}
         </span>
       )}
-      {show('due') && <DueDate issue={issue} />}
+      {show('due') && <DueDate issue={issue} row />}
       {show('assignee') && (
         <span className="flex w-5 justify-center">{assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" />}</span>
       )}

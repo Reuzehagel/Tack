@@ -12,6 +12,8 @@ export type IssueInput = {
   assigneeId: string | null
   // The issue this one is a sub-issue of.
   parentNumber: number | null
+  // A day written YYYY-MM-DD, with no time or time zone, or null for none.
+  dueDate: string | null
 }
 
 // A patch can also replace the issue's labels, by name, and its linked documents, by id. They live in issue_labels
@@ -115,6 +117,16 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
     if (parent !== null && !isNumber(parent)) return { ok: false, error: 'parentNumber must be an issue number or null' }
     value.parentNumber = parent
   }
+  if ('dueDate' in input) {
+    const day = input.dueDate
+    // A day written YYYY-MM-DD that exists, from year 0001: Date writes only those back unchanged, rolling a day that
+    // doesn't exist into the next month (2026-02-30 is March 2) and anything else into null.
+    const written = new Date(`${day}T00:00:00Z`).toJSON()
+    if (day !== null && (written?.slice(0, 10) !== day || written.startsWith('0000'))) {
+      return { ok: false, error: 'dueDate must be a date like 2026-12-31, or null' }
+    }
+    value.dueDate = day as string | null
+  }
   // An issue always has a project, so null is refused; a new issue without one goes to the first project.
   if ('projectId' in input) {
     if (!isNumber(input.projectId)) return { ok: false, error: 'projectId must be a project id' }
@@ -129,11 +141,11 @@ export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents' | 'p
 export function parseNewIssue(body: unknown): Parsed<NewIssue> {
   const parsed = parseFields(body)
   if (!parsed.ok) return parsed
-  const { title, status, priority, description = '', assigneeId = null, parentNumber = null, ...links } = parsed.value
+  const { title, status, priority, description = '', assigneeId = null, parentNumber = null, dueDate = null, ...links } = parsed.value
   if (title === undefined || status === undefined || priority === undefined) {
     return { ok: false, error: 'title, status and priority are required' }
   }
-  return { ok: true, value: { title, description, status, priority, assigneeId, parentNumber, ...links } }
+  return { ok: true, value: { title, description, status, priority, assigneeId, parentNumber, dueDate, ...links } }
 }
 
 export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {

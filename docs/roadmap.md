@@ -6,7 +6,7 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 - [x] **Board view**: issues in columns by status, dragged between them to change it. Left out: ordering cards by hand within a column, dragging on touch screens (the long-press menu moves them), and the Blocked badge on cards.
 - [x] **Search issues in ⌘K**: type part of a title or a key (`WEB-3`, `web3`, `3`) and jump to the issue, from every project; up to 8, done and canceled below open ones. Left out: searching documents and descriptions.
 - [ ] **Saved views**: named filters, grouping and ordering ("My urgent bugs"), replacing the one view saved in the browser (`src/data/view.ts`).
-- [ ] **Due dates**: a date on an issue, an overdue filter, and an Inbox entry when one is due.
+- [x] **Due dates**: a date on an issue, an overdue filter, and an Inbox entry when one is due.
 - [x] **Account page**: change your own name, password and avatar in the app, not only with `pnpm add-user`. Left out: uploading a picture (it's a URL), and signing out other devices after a password change.
 - [x] **Images in issues and comments**: paste or drop a picture, stored in R2. Follow-ups: delete images whose text was removed, resize large ones, open them full size.
 - [ ] **GitHub link**: a PR that mentions `TCK-12` shows on the issue, and merging it moves the issue to Done.

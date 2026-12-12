@@ -100,7 +100,7 @@ const notifications = (eventId?: number) =>
 async function newIssue(fields: Record<string, unknown> = {}, as = 'ada') {
   const created = await call('POST', '/api/issues', { title: 'An issue', status: 'todo', priority: 'none', ...fields }, { as })
   expect(created.status).toBe(201)
-  return created.body as { number: number; key: string; projectId: number; labels: string[]; documents: number[]; assigneeId: string | null }
+  return created.body as { number: number; key: string; projectId: number; labels: string[]; documents: number[]; assigneeId: string | null; dueDate: string | null }
 }
 
 async function comment(issue: number, body: string, { as = 'ada', parentId }: { as?: string; parentId?: number } = {}) {
@@ -252,6 +252,20 @@ describe('issues', () => {
     expect((await patch({ labels: ['Nope'] })).status).toBe(400)
     expect((await patch({ parentNumber: 1 })).status).toBe(400)
     expect((await call('PATCH', '/api/issues/99', { status: 'done' })).status).toBe(404)
+  })
+
+  test('a due date is set on a new issue, changed and cleared by PATCH, each change recorded once', async () => {
+    const { number } = await newIssue({ dueDate: '2028-02-29' })
+    expect((await call('GET', '/api/issues')).body.issues[0]).toMatchObject({ number, dueDate: '2028-02-29' })
+    expect((await call('PATCH', `/api/issues/${number}`, { dueDate: '2028-03-01' })).body).toMatchObject({ dueDate: '2028-03-01' })
+    await call('PATCH', `/api/issues/${number}`, { dueDate: '2028-03-01' })
+    expect((await call('PATCH', `/api/issues/${number}`, { dueDate: null })).body).toMatchObject({ dueDate: null })
+    expect((await activity(number)).filter((event) => event.kind === 'due-date').map(({ from, to }) => [from, to])).toEqual([
+      ['2028-02-29', '2028-03-01'],
+      ['2028-03-01', null],
+    ])
+    expect((await newIssue()).dueDate).toBeNull()
+    expect(await call('PATCH', `/api/issues/${number}`, { dueDate: '2026-02-30' })).toMatchObject({ status: 400, body: { error: 'dueDate must be a date like 2026-12-31, or null' } })
   })
 
   test('PATCH /api/issues/:number links documents', async () => {
@@ -448,6 +462,41 @@ describe('the Inbox', () => {
       ['mention', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'comment'],
       ['assigned', null, { number: 1, key: 'TCK-1', title: 'Yours', status: 'todo' }, 'created'],
     ])
+  })
+
+  test('GET /api/inbox?today= records each open issue assigned to you that is due by then, once per due date', async () => {
+    await newIssue({ title: 'Due yesterday', assigneeId: 'ada', dueDate: '2026-12-11' }, 'grace')
+    await newIssue({ title: 'Due today', assigneeId: 'ada', dueDate: '2026-12-12' }, 'grace')
+    await newIssue({ title: 'Due tomorrow', assigneeId: 'ada', dueDate: '2026-12-13' }, 'grace')
+    await newIssue({ title: 'Done', assigneeId: 'ada', dueDate: '2026-12-01', status: 'done' }, 'grace')
+    await newIssue({ title: "Grace's", assigneeId: 'grace', dueDate: '2026-12-01' })
+    await newIssue({ title: 'No due date', assigneeId: 'ada' }, 'grace')
+    const dueEvents = () => rows("SELECT issue_number AS issue, user_id AS who, to_value AS day FROM issue_events WHERE kind = 'due' ORDER BY issue_number")
+
+    const { body } = await call('GET', '/api/inbox?today=2026-12-12')
+    expect(await dueEvents()).toEqual([
+      { issue: 1, who: null, day: '2026-12-11' },
+      { issue: 2, who: null, day: '2026-12-12' },
+    ])
+    expect(body.filter((entry: { event: { kind: string } }) => entry.event.kind === 'due').map((entry: { reason: string; issue: { number: number }; event: { to: string; userId: null } }) => [entry.reason, entry.issue.number, entry.event.to, entry.event.userId])).toEqual([
+      ['activity', 2, '2026-12-12', null],
+      ['activity', 1, '2026-12-11', null],
+    ])
+
+    // Again, and without a day: nothing new. A new due date reached is recorded again.
+    await call('GET', '/api/inbox?today=2026-12-12')
+    await call('GET', '/api/inbox')
+    expect(await dueEvents()).toHaveLength(2)
+    await call('PATCH', '/api/issues/3', { dueDate: '2026-12-12' })
+    await call('PATCH', '/api/issues/1', { dueDate: '2026-12-12' })
+    await call('GET', '/api/inbox?today=2026-12-12')
+    expect((await dueEvents()).map(({ issue, day }) => [issue, day])).toEqual([
+      [1, '2026-12-11'],
+      [1, '2026-12-12'],
+      [2, '2026-12-12'],
+      [3, '2026-12-12'],
+    ])
+    expect(await call('GET', '/api/inbox?today=2026-02-30')).toMatchObject({ status: 400, body: { error: 'today must be a date like 2026-12-31' } })
   })
 
   test('PATCH /api/inbox marks your notifications on those issues read or unread, and no one else\'s', async () => {
