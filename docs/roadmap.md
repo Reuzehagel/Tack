@@ -23,7 +23,6 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 Unfinished work found along the way, written here when it comes up and struck off when it lands.
 
 - **First deploy**: set the `GITHUB_WEBHOOK_SECRET` secret, `pnpm run deploy` (it migrates first), `pnpm add-user --remote`, then add the webhook on GitHub (setup in `docs/data.md`). The Cloudflare database is migrated through 0022 and empty.
-- **Slim `AGENTS.md`**: it's about 21 KB, loaded on every turn. Move the per-surface detail ("Composites by surface", the Projects, GitHub and Images bullets) into docs it points at, and the component index into the `design-system` skill.
 
 ## Fragile spots
 

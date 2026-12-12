@@ -1,0 +1,48 @@
+# App
+
+What each page and composite does, and where it lives. Storage, routes and keys are in `docs/data.md`; how UI is built is in the `design-system` skill.
+
+## Shell and pages
+
+- An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues. Keys are lowercase in URLs and either case opens the page (`keyParams` in `src/routes/_app/-key-params.ts`).
+- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette and the Projects section. Below `md` it hides and a menu button opens it in a dialog.
+- Each page names its browser tab through `PageHeader`'s `pageTitle`.
+- New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do. It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project.
+
+## Issues (`src/components/issues`)
+
+- The list (`issue-list.tsx`): rows are selected with their checkbox or `X` and a range with Shift, after which the selection bar and the right-click menu change all of them. A row dragged with a mouse or pen onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`). In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
+- The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
+- A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`.
+- The stepper to the issue above or below, with `J` and `K`.
+- Status and priority icons, labels with a colored dot, properties, sub-issues under the description, relations in the sidebar.
+- The blocked-by and blocking chips on rows and board cards (`blocking-chips.tsx`): an icon and a count.
+- `IssueLink`: one issue as a status, key and title link, for short lists of issues.
+- The activity feed with comments (its sentences in `describe-event.tsx`, shared with the Inbox list), the Inbox list, the title edited in place, and the new-issue dialog.
+- `PageHeader` and `EditableText` live here, but document pages use them too.
+
+## Documents (`src/components/documents`)
+
+- Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `O`). The `documents` table, `GET`/`POST /api/documents` and `PATCH`/`DELETE /api/documents/:id`, validated by `worker/document-input.ts`; the author is the signed-in user. `src/data/documents.ts` is their store, built like the issues one.
+- A new document starts as "Untitled".
+- Each has an icon and color picked from `document-icons.ts` (the name is stored; an unknown name shows the plain page), and the Worker records who saved it last (`last_edited_by`), shown in the "Updated 2m ago" popover under the title.
+- The document list, and the linked-documents block on an issue page.
+
+## Labels
+
+Shared by every project, created from an issue's Labels picker or the Labels page (`/labels`, from the sidebar's Tools or ⌘K), which also renames, recolors and deletes them (`label-list.tsx` in issues).
+
+## Projects (`src/components/shell`)
+
+- The sidebar lists them with their open counts, and its "+" opens the new-project dialog.
+- Moving an issue from its Project picker gives it the next number there.
+- The project page's "…" menu, its sidebar row's right-click menu and ⌘K (on its page or one of its issues) edit its name and key, archive or unarchive it, and delete it while it has no issues (`project-actions.tsx`).
+- An archived project leaves the sidebar, All issues and the new-issue choices; its page, links and ⌘K search keep its issues.
+
+## Accounts and sign-in
+
+- Accounts are the `users` table, with no sign-up. A user with no `password_hash` (the seeded Grace and Alan) can be assigned issues but can't sign in. Everyone shares one workspace and sees every issue. `issues.assignee_id` holds a user id, and the Worker rejects ids that aren't users. `usePeople()` lists every user for assignees.
+- The account page (`/account`, from the sidebar or ⌘K) changes your own name, picture and password, and signs out your other devices; `src/data/account.ts` saves them.
+- `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id and their session version (`users.session_version`), valid for 30 days. The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (on the account page or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets. Changing the `SESSION_SECRET` secret signs everyone out.
+- Every `/api` route except `/api/health` and `/api/login` needs that cookie, and `/api/login` allows 5 tries a minute per IP.
+- In the app, `src/data/session.ts` holds the signed-in user (`getMe()`), `_app.tsx` sends anyone signed out to `/login`, and any 401 from the API does the same.

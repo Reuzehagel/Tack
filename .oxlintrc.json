@@ -21,7 +21,7 @@
       "error",
       { "layers": ["src/design-system", "src/components", "src/routes"] }
     ],
-    "design-system/index-in-sync": ["error", { "index": "AGENTS.md" }],
+    "design-system/index-in-sync": ["error", { "index": ".claude/skills/design-system/SKILL.md" }],
     "design-system/wrapped-libraries": ["error", { "libraries": ["@ui-sdk/react", "@ui-sdk/core"] }],
     "design-system/complete-composition": [
       "error",

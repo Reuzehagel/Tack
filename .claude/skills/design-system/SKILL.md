@@ -17,6 +17,59 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Import primitives by path alias: `import Button from '@/design-system/components/button'`.
 - `src/design-system` is the only place that imports `@ui-sdk/*` (lint enforces it). The app reaches ui-sdk through a primitive, `color-scheme.tsx` or `shortcuts.ts`; a missing piece gets wrapped there first.
 
+## Components
+
+Check this index before building or choosing a component. Lint fails when a file in `src/design-system` has no line here.
+
+### Actions
+
+- Button: runs an action; `render={<Link />}` to navigate. `variant` primary, secondary, ghost, danger, tag (a label that opens a menu, reading like Badge, or a toggle like a reaction, accent while `aria-pressed`); `size` xs (Badge's height, for a tag among labels in a row, like the blocking chips), sm, md, lg (a page's own icon, like a document's). An `aria-label` with only an icon inside makes it a square icon button. `@/design-system/components/button`
+- Menu: a list of actions from a trigger or a right-click. Parts: `Menu`, `MenuTrigger` or `MenuContextTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem` (a toggle that keeps the menu open with `closeOnSelect={false}`), `MenuRadioGroup` and `MenuRadioItem` (pick one value, checked at the end), `MenuSub`, `MenuSubTrigger`, `MenuSubContent` (a submenu), `MenuGroup`, `MenuGroupLabel`, `MenuSeparator`. Use Dialog for anything that needs typing or confirming, CommandPalette for app-wide search. `@/design-system/components/menu`
+- CommandPalette: the ⌘K search over every action, in groups with icons and key hints. Props: `trigger`, `groups`, `onAction`, and `search` (the search text to groups the caller filters and ranks, listed after the actions, like issues by key or title); an item's `prefix` (muted, like a key) and `keywords` are searched too. Use Menu for actions on one thing. `@/design-system/components/command-palette`
+
+### Overlays
+
+- Dialog: a modal for focused work or a confirmation. Parts: `Dialog`, `DialogTrigger`, `DialogContent` (`size` sm, md, lg), `DialogTitle`, `DialogDescription`, `DialogClose`. Use Menu for a quick choice of actions. `@/design-system/components/dialog`
+- Popover: a small non-modal panel anchored to a trigger, for details or a short form. Parts: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverTitle`, `PopoverDescription`, `PopoverClose`. Use Tooltip for plain text, Menu for a list of actions. `@/design-system/components/popover`
+- Tooltip: a short plain-text hint on hover or focus, with an optional shortcut. Parts: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipShortcut`. Nothing interactive inside: use a Popover for that. `@/design-system/components/tooltip`
+- HoverCard: a card that opens while the pointer rests on its trigger or keyboard focus stays on it, for a preview of what the trigger points to, like the issue blocking another. Parts: `HoverCard`, `HoverCardTrigger` (a link: `render={<Link />}`), `HoverCardContent`. Links inside are fine (the blocking chips' card links its issue); for a form or buttons use a Popover, for one line of text a Tooltip. `@/design-system/components/hover-card`
+- ImageDialog: an uploaded image shown large in a Dialog, with an "Open original" link; Escape or a click outside closes it. With `children` (the picture as it shows in the text) it wraps them in a button that opens it, as Markdown's images do; without, `open` and `onOpenChange` drive it, as RichTextEditor does on a click or on Enter with the image selected. `@/design-system/components/image-dialog`
+- Toast: a brief message after an action, with an optional undo. Call `toast(title, { description, action })`; the provider renders them. `@/design-system/components/toast`
+
+### Forms
+
+- Input: one line of text. Use Textarea for more than one line. `@/design-system/components/input`
+- Textarea: multi-line text that grows with its content. `variant` field (boxed, forms), plain (no box, inside a Card that frames it, like the comment box) or heading (a page title that reads as plain text, with no hover background or focus ring; the issues surface wraps it in `EditableText`, which saves on blur). `mentions` (people as `{ value, label }`) makes typing @ list them, and choosing one inserts "@" and the name. `uploadImage` (stores a file, resolves to its URL) makes a pasted or dropped image insert `![name](url)`, reading "Uploading name…" until it's stored; a failed upload is taken out with a toast. Use Input for one line in a form, RichTextEditor for formatted text. `@/design-system/components/textarea`
+- Select: picks one option from a short fixed list. Props: `label`, `items` of `{ value, label, icon? }`, `value` or `defaultValue`, `onValueChange`; `variant` field (boxed, for forms) or ghost (plain text until hovered, for property lists). Use Combobox once the list needs search. `@/design-system/components/select`
+- Combobox: picks one option from a long list, with search inside the popup, like an assignee picker. Same props as Select plus `emptyText`, a third `variant` icon (only the chosen icon, for editing inside a list row), and a `shortcut` key per option that picks it while the search is empty. `MultiCombobox` from the same file picks any number, like labels: `value` is a list, `children` is what the trigger shows, `variant` ghost or icon (a "+" named by `triggerLabel`), `shortcut` opens it with a key, `defaultOpen` opens it as it appears (after a menu item asked for it), `anchor` opens the list beside a steady element when the trigger moves, and `onCreate` adds a "Create …" row for text no option matches. Use Select for a short fixed list. `@/design-system/components/combobox`
+- RichTextEditor: formatted text stored as Markdown, edited in place. Select text for a formatting toolbar (text style, lists, bold, italic, strikethrough, code, link), type `/` for blocks, or type Markdown shortcuts like `#` and `-`. Props: `label`, `value` (Markdown), `onCommit` (runs 3 seconds after typing stops, or on blur, when the text changed; resolve `true` to show "Saved"), `placeholder`, `uploadImage` (as Textarea's: the image shows at once, faded until stored, and nothing saves meanwhile). Use Textarea for plain text. `@/design-system/components/rich-text-editor`
+- SegmentedControl: picks one of two to five views or modes, all visible at once. Parts: `SegmentedControl`, `SegmentedControlItem`. Use Select for more options. `@/design-system/components/segmented-control`
+- Switch: turns a setting on or off right away. Use Checkbox for picking items or a choice saved with a form. `@/design-system/components/switch`
+- Checkbox: picks items in a list, or a yes or no in a form; `checked="indeterminate"` for a partial selection. Use Switch for a setting that applies at once. `@/design-system/components/checkbox`
+
+### Display
+
+- Card: a white surface on the canvas. `variant` card (16px corners, content blocks), panel (8px, the app surface beside the sidebar) or raised (8px with a deeper shadow, a block on the panel itself like a comment); `padding` none, md, lg. `@/design-system/components/card`
+- Collapsible: a section that shows and hides its content, like a group in a list. Parts: `Collapsible`, `CollapsibleTrigger` (draws its own chevron, marked `data-slot="collapsible-chevron"`), `CollapsiblePanel` (animates its height and clips overflow, so focus rings inside it draw inset with `focus-visible:-outline-offset-2`). `@/design-system/components/collapsible`
+- Separator: a hairline between groups; `orientation="vertical"` in a row. `@/design-system/components/separator`
+- Badge: a short label for status, priority or a tag. `tone` neutral, accent, danger, warning, success. Not clickable: use Button for that. `@/design-system/components/badge`
+- Avatar: a person's picture (`src`, a URL or null), or their initials when there's none or it fails to load. `size` sm, md, lg (the account page). `@/design-system/components/avatar`
+- Markdown: Markdown shown read-only, styled like RichTextEditor's content, built as React elements so nothing runs as HTML; a newline is a line break. `highlight` sets texts off in the accent color, like the people a comment mentions. Images show only when uploaded to Tack (`trustedImage`); another site's image is a link to it, as in RichTextEditor. Use RichTextEditor to edit formatted text. `@/design-system/components/markdown`
+- Kbd: one key of a keyboard shortcut, hidden on touch screens (`pointer-coarse`). Take the keys from `useShortcutHint`, never a hard-coded ⌘, so Windows shows Ctrl. `@/design-system/components/kbd`
+
+### Foundations
+
+- provider: `DesignSystemProvider` wraps the app once. It applies the color scheme and renders toasts. `@/design-system/provider`
+- color-scheme: the light, dark or system choice. `useColorScheme()` reads it, `colorScheme.set()` changes it. `@/design-system/color-scheme`
+- shortcuts: `useShortcut("c", fn)` for one key, `useKeySequences({ "g i": fn })` for two-key sequences, `useShortcutHint` for the platform's key label. `@/design-system/shortcuts`
+- styles: class strings that popups, popup items and field triggers share. Use them only inside primitives. `@/design-system/styles`
+- day: days written YYYY-MM-DD with no time zone, like a due date. `today()` on this device's calendar, `fromToday(n)`, `dayLabel(day)` ("Dec 31", with the year when it isn't this one). `@/design-system/day`
+- time-ago: `timeAgo(iso)` says how long ago a time was: "just now", "2m ago", "yesterday". `@/design-system/time-ago`
+- markdown: `parseMarkdown(text)` reads Markdown into Tiptap JSON with no editor, the way RichTextEditor and Markdown do; `markdownText(text)` is its words on one line, for previews. `ImageNode` is the image both read and render, `trustedImage(src)` says whether it shows as a picture, `safeHref(href)` whether a link is one. `@/design-system/markdown`
+- cn: joins class names with tailwind-merge, so the last class for a property wins. `@/design-system/cn`
+- tiptap-adapter: `tiptapAdapter(editor)` connects a Tiptap editor to ui-sdk's TriggerMenu. Only RichTextEditor uses it. `@/design-system/tiptap-adapter`
+- placed: the `Placed<T>` props type every primitive uses, with `className` as a plain string. `@/design-system/placed`
+
 ## Conventions
 
 - Single-part primitives are `export default function Button`. Composable ones export named parts from one file.
@@ -163,7 +216,7 @@ A menu with a search at its top (the Filter menu in `src/components/issues/view-
 
 ## Rules
 
-Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary lengths, restyling a primitive through `className`, raw `<button>` and `<input>` outside the design system, and `dark:`. These rules are the ones it can't see:
+Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary lengths, restyling a primitive through `className`, raw `<button>` and `<input>` outside the design system, and `dark:`, and each message names the fix. These rules are the ones it can't see:
 
 - Not `role="menu"`, `"dialog"`, `"listbox"` or `"tooltip"` by hand, use the ui-sdk part. Missing one, follow the `ui-sdk` skill and build it as a new primitive.
 - Not `aria-label` on a Button with visible text, use it only on icon-only buttons.
@@ -188,10 +241,10 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 
 ## Where things live
 
-- Index of every primitive: the Design system section of `AGENTS.md`. Lint fails when a file in `src/design-system` has no line there.
-- Tokens, semantic colors, type scale, radius, shadows: `src/design-system/tokens.css`
+- Index of every primitive: Components above (`index-in-sync` in `.oxlintrc.json` reads it).
+- `src/design-system/tokens.css` holds the tokens, semantic colors, type scale, radius and shadows.
 - Color scheme preference: `src/design-system/color-scheme.tsx` (its storage key is repeated in `index.html` to avoid a flash)
 - Living preview of every component in both themes: `/design-system` (`src/routes/design-system.tsx`)
 - Lint: outtrue's `all` design-system rules and `code-recommended` hygiene rules in `.oxlintrc.json`, with the required parts of Menu, Dialog, Tooltip and Popover. Run with `pnpm lint`; `.claude/hooks/lint-edit.mjs` also lints each file Claude edits and hands errors back.
 
-When a component, token or rule changes, update its line here, in `AGENTS.md`, on the preview page and in `complete-composition` parts in the same change.
+When a component, token or rule changes, update its line here, on the preview page and in `complete-composition` parts in the same change.
