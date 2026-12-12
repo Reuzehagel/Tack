@@ -91,7 +91,8 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
   return (
     <li className="flex items-start gap-2 py-0.5 text-sm text-fg-muted">
       <IconSlot>{icon}</IconSlot>
-      <p className="min-w-0 py-px text-pretty">
+      {/* A div, not a p: the time's tooltip renders its popup in place, and a div can't sit inside a p. */}
+      <div className="min-w-0 py-px text-pretty">
         {event.userId ? (
           <>
             <Value>{name(event.userId)}</Value> <ChangeText event={event} name={name} />
@@ -103,7 +104,7 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
         )}
         <span aria-hidden="true"> · </span>
         <Time iso={event.createdAt} />
-      </p>
+      </div>
     </li>
   )
 }

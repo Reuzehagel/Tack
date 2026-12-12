@@ -26,3 +26,6 @@ dist-ssr
 # Cloudflare
 .cloudflare
 .dev.vars*
+
+# TanStack Router plugin scratch files
+.tanstack
