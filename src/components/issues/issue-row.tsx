@@ -136,11 +136,18 @@ export default function IssueRow({ issue, properties, selected, selection, selec
 function BlockerSummary({ issue }: { issue: Issue }) {
   const project = useProjects().find((one) => one.id === issue.projectId)
   return (
-    <div className="flex flex-col gap-1">
+    <div className="group/blocker relative flex flex-col gap-1">
       <span className="text-sm text-fg-muted">
         Blocked by <span className="tabular-nums">{issue.key}</span>
       </span>
-      <span className="font-medium text-pretty">{issue.title}</span>
+      {/* The title links to the issue, stretched over the whole summary so any part of it opens it. */}
+      <Link
+        to="/issues/$key"
+        params={{ key: issue.key }}
+        className="font-medium text-pretty decoration-fg-subtle underline-offset-2 group-hover/blocker:underline after:absolute after:-inset-1.5 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
+      >
+        {issue.title}
+      </Link>
       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
         <span className="flex items-center gap-1.5">
           <StatusIcon status={issue.status} />
