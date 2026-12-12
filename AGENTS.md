@@ -3,12 +3,13 @@
 A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, served by a Cloudflare Worker (`worker/index.ts`, configured in `cloudflare.config.ts`). Use the `cf` CLI, not Wrangler. Package manager: pnpm.
 
 - `pnpm dev`: dev server with the Worker (`cf dev`), on a local copy of the D1 database
-- `pnpm db:migrate` / `pnpm db:seed`: apply `migrations/` (schema) or `db/seed/` (sample projects, issues and documents, dev only) to the local database. A new schema change is a new numbered file in `migrations/`, never an edit to an applied one.
+- `pnpm db:migrate` / `pnpm db:seed`: apply `migrations/` (schema) or `db/seed/` (sample projects, issues and documents, dev only) to the local database. `pnpm db:migrate:remote` applies `migrations/` to Cloudflare's, and `pnpm db:pending` lists what it hasn't applied yet. A new schema change is a new numbered file in `migrations/`, never an edit to an applied one.
 - `pnpm db:sql "<SQL>" [--remote]`: runs one statement on the local database (or Cloudflare's) and prints its rows.
-- `pnpm check`: typecheck, lint (warnings fail it) and tests (Vitest, `src/**/*.test.ts(x)` and `worker/**/*.test.ts`). `pnpm oracles`: the oracle gap check. The pre-commit hook runs both and refuses changes to committed migrations, and a Claude hook lints every file you edit.
+- `pnpm check`: typecheck, lint (warnings fail it) and tests (Vitest, `src/**/*.test.ts(x)` and `worker/**/*.test.ts`). `pnpm oracles`: the oracle gap check. The pre-commit hook runs both (the oracles only when a `--source` file, an oracle test or the script changed) and refuses changes to committed migrations, and a Claude hook lints every file you edit.
 - `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after. `pnpm dev` then signs you in as Ada with no login page (`DEV_AUTO_SIGN_IN` in `cloudflare.config.ts`, development mode and localhost only); set it to `''` to test signing in.
 - `pnpm add-user [--remote]`: prompts for email, name and password and adds the account to the local (or Cloudflare) database. The same email again sets a new name and password.
-- `pnpm build` / `pnpm deploy`
+- `pnpm build` / `pnpm run deploy` (migrates Cloudflare's database, then deploys; bare `pnpm deploy` is pnpm's own workspace command)
+- `docs/roadmap.md`: what's built, dropped and still to do; add a Follow-ups line for unfinished work you leave.
 
 ## App
 

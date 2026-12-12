@@ -12,7 +12,15 @@ pnpm --silent check || exit 1
 
 # Then the oracle gap check, over the code `pnpm oracles` lists. It runs twice (Worker, then the document icon) and
 # exits 0 even when gaps remain, so every run's done line must say 0 gaps.
-git diff --cached --quiet -- worker/ src/components/documents/ src/data/issues.ts package.json && exit 0
+# It takes minutes, so only when what it measures changed: the --source files, an oracle test, or the oracles script.
+sources=$(node -e "for (const m of require('./package.json').scripts.oracles.matchAll(/--source (\S+)/g)) console.log(m[1].split(',').join('\n'))")
+[ -n "$sources" ] || { echo "pre-commit: no --source files found in the oracles script"; exit 1; }
+# shellcheck disable=SC2086
+if git diff --cached --quiet -- $sources &&
+  ! git diff --cached --name-only | grep -q '\.oracle\.test\.tsx\?$' &&
+  ! git diff --cached -U0 -- package.json | grep -q '^[-+] *"oracles"'; then
+  exit 0
+fi
 gaps=$(pnpm --silent oracles 2>&1)
 done_lines=$(echo "$gaps" | grep '^oracle-gaps: done' | sort -u)
 if [ "$(echo "$done_lines" | wc -l)" -ne 2 ] || echo "$done_lines" | grep -vq 'completed, 0 gaps'; then

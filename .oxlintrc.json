@@ -5,7 +5,7 @@
     "./node_modules/outtrue/configs/code-all.json"
   ],
   "plugins": ["react", "typescript", "oxc"],
-  "ignorePatterns": ["src/routeTree.gen.ts", ".claude/**"],
+  "ignorePatterns": ["src/routeTree.gen.ts", ".claude/**", ".oracle-gaps-*/**"],
   "settings": {
     "design-system": {
       "primitives": "src/design-system",

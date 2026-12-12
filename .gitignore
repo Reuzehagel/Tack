@@ -29,3 +29,6 @@ dist-ssr
 
 # TanStack Router plugin scratch files
 .tanstack
+
+# pnpm oracles working folders
+.oracle-gaps-*
