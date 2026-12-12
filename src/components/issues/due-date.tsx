@@ -27,6 +27,15 @@ export function DueDate({ issue, row = false }: { issue: Issue; row?: boolean })
   )
 }
 
+const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' })
+
+// "Sun, Dec 13": the day a preset picks, shown beside it.
+function presetDay(days: number) {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return `${weekday.format(date)}, ${dayLabel(fromToday(days))}`
+}
+
 const presets = [
   { label: 'Today', days: 0 },
   { label: 'Tomorrow', days: 1 },
@@ -80,19 +89,21 @@ export function DueDatePicker({
           }}
           className="w-full"
         />
-        <div className="flex flex-wrap gap-1">
+        {/* One preset per row, with the day it picks, so the labels never wrap unevenly. */}
+        <div className="flex flex-col">
           {presets.map(({ label, days }) => (
-            <Button key={label} size="sm" onClick={() => pick(fromToday(days))}>
-              {label}
+            <Button key={label} variant="ghost" size="sm" onClick={() => pick(fromToday(days))} className="w-full justify-between">
+              <span className="text-fg">{label}</span>
+              <span className="tabular-nums">{presetDay(days)}</span>
             </Button>
           ))}
+          {value && (
+            <Button variant="ghost" size="sm" onClick={() => pick(null)} className="w-full justify-start">
+              <XMarkIcon aria-hidden="true" />
+              <span>Remove due date</span>
+            </Button>
+          )}
         </div>
-        {value && (
-          <Button size="sm" variant="ghost" onClick={() => pick(null)} className="self-start">
-            <XMarkIcon aria-hidden="true" />
-            <span>Remove due date</span>
-          </Button>
-        )}
       </PopoverContent>
     </Popover>
   )
