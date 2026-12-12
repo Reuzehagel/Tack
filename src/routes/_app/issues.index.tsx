@@ -2,12 +2,15 @@ import { createFileRoute } from '@tanstack/react-router'
 import IssueList from '@/components/issues/issue-list'
 import PageHeader from '@/components/issues/page-header'
 import ViewControls from '@/components/issues/view-controls'
-import { useIssues } from '@/data/issues'
+import { useIssues, useProjects } from '@/data/issues'
 
 export const Route = createFileRoute('/_app/issues/')({ component: Issues })
 
+// Archiving a project puts its work out of the way, so All issues leaves it out; its issues stay on the project's page,
+// at their links and in ⌘K search.
 function Issues() {
-  const issues = useIssues()
+  const archived = new Set(useProjects().flatMap((project) => (project.archived ? [project.id] : [])))
+  const issues = useIssues().filter((issue) => !archived.has(issue.projectId))
   return (
     <>
       <PageHeader title="All issues">

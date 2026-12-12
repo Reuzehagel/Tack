@@ -64,7 +64,10 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
     { value: NO_PARENT, label: 'No parent issue', icon: <MinusCircleIcon className="text-fg-subtle" /> },
     ...useIssueOptions(withSubIssues(useIssues(), issue.number)),
   ]
-  const projectOptions = useProjects().map((project) => ({ value: String(project.id), label: project.name, icon: <FolderIcon /> }))
+  // Archived projects take no issues, but the one it's in shows as its value.
+  const projectOptions = useProjects()
+    .filter((project) => !project.archived || project.id === issue.projectId)
+    .map((project) => ({ value: String(project.id), label: project.name, icon: <FolderIcon /> }))
   const hasLabels = issue.labels.length > 0
   // The label list opens beside this row, whose top stays put while pills come, go and wrap.
   const [labelRow, setLabelRow] = useState<HTMLDivElement | null>(null)

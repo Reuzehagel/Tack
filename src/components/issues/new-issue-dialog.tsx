@@ -26,9 +26,10 @@ export default function NewIssueDialog({
 }) {
   const navigate = useNavigate()
   const assigneeOptions = useAssigneeOptions()
-  const projects = useProjects()
-  // Without a project from the page it was opened on, the first one.
-  const [draft, setDraft] = useState({ ...blank, ...defaults, projectId: defaults?.projectId ?? projects[0]?.id ?? 1 })
+  // An archived project takes no new issues: from its page, or a sub-issue of one of its issues, the first open one.
+  const projects = useProjects().filter((project) => !project.archived)
+  const fromPage = projects.find((project) => project.id === defaults?.projectId)
+  const [draft, setDraft] = useState({ ...blank, ...defaults, projectId: fromPage?.id ?? projects[0]?.id ?? 1 })
   const set = (patch: Partial<typeof blank>) => setDraft((current) => ({ ...current, ...patch }))
 
   const [saving, setSaving] = useState(false)

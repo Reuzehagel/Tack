@@ -195,6 +195,17 @@ export async function createProject(input: Pick<Project, 'name' | 'key'>) {
   return project
 }
 
+// Renames, rekeys, archives or unarchives a project. A new key changes its issues' keys, so they load again.
+export async function updateProject(id: number, patch: Partial<Pick<Project, 'name' | 'key' | 'archived'>>) {
+  const project = await api<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  commit({ projects: state.projects.map((one) => (one.id === id ? project : one)) })
+  if (patch.key !== undefined) {
+    saves++
+    await load()
+  }
+  return project
+}
+
 // Only a project with no issues can be deleted; the server's message says so otherwise.
 export async function deleteProject(id: number) {
   await api(`/api/projects/${id}`, { method: 'DELETE' })

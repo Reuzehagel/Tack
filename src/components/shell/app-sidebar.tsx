@@ -1,4 +1,7 @@
 import {
+  ArchiveBoxArrowDownIcon,
+  ArchiveBoxIcon,
+  ArchiveBoxXMarkIcon,
   ArrowRightStartOnRectangleIcon,
   DocumentPlusIcon,
   DocumentTextIcon,
@@ -7,11 +10,13 @@ import {
   InboxIcon,
   MagnifyingGlassIcon,
   MoonIcon,
+  PencilIcon,
   PencilSquareIcon,
   PlusIcon,
   QueueListIcon,
   SunIcon,
   SwatchIcon,
+  TrashIcon,
   UserIcon,
   UserCircleIcon,
 } from '@heroicons/react/16/solid'
@@ -21,6 +26,7 @@ import Button from '@/design-system/components/button'
 import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
 import { useShortcutHint } from '@/design-system/shortcuts'
+import { Menu, MenuContent, MenuContextTrigger } from '@/design-system/components/menu'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { cn } from '@/design-system/cn'
 import { colorScheme } from '@/design-system/color-scheme'
@@ -29,7 +35,9 @@ import { inboxEntries, useInbox } from '@/data/inbox'
 import { isCompleted, useIssues, useProjects } from '@/data/issues'
 import { toast } from '@/design-system/components/toast'
 import { getMe, signOut } from '@/data/session'
+import { archiveProject } from './archive-project'
 import NewProjectDialog from './new-project-dialog'
+import { type ProjectDialog, ProjectDialogs, ProjectMenuItems } from './project-actions'
 
 function NavItem({ icon, label, detail, count, ...link }: LinkProps & { icon: ReactNode; label: string; detail?: string; count?: number }) {
   return (
@@ -47,13 +55,16 @@ function NavItem({ icon, label, detail, count, ...link }: LinkProps & { icon: Re
 
 // className places it: the shell hides it below md and shows it in a dialog instead.
 // `search` lists results under the palette's actions; the route builds them, as the sidebar holds no issue parts.
+// `projectId` is the project of the page shown, which the palette offers to edit, archive or delete.
 export default function AppSidebar({
   onNewIssue,
   search,
+  projectId,
   className,
 }: {
   onNewIssue: () => void
   search?: (query: string) => CommandPaletteGroup[]
+  projectId?: number
   className?: string
 }) {
   const navigate = useNavigate()
@@ -63,6 +74,10 @@ export default function AppSidebar({
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
   const projects = useProjects()
   const [newProject, setNewProject] = useState(false)
+  // Archived projects leave the list; ⌘K still goes to them.
+  const openProjects = projects.filter((project) => !project.archived)
+  const current = projects.find((project) => project.id === projectId)
+  const [projectDialog, setProjectDialog] = useState<{ id?: number; dialog: ProjectDialog }>({ dialog: null })
   const notifications = useInbox()
   const unread = notifications && inboxEntries(notifications).filter((entry) => entry.unread).length
 
@@ -79,6 +94,9 @@ export default function AppSidebar({
     }
     if (action === 'design-system') navigate({ to: '/design-system' })
     if (action === 'create-project') setNewProject(true)
+    if (current && action === 'edit-project') setProjectDialog({ id: current.id, dialog: 'edit' })
+    if (current && action === 'delete-project') setProjectDialog({ id: current.id, dialog: 'delete' })
+    if (current && action === 'archive-project') archiveProject(current, !current.archived)
     if (action.startsWith('project:')) navigate({ to: '/projects/$key', params: { key: action.slice('project:'.length) } })
     if (action.startsWith('issue:')) navigate({ to: '/issues/$key', params: { key: action.slice('issue:'.length) } })
     if (action === 'create') onNewIssue()
@@ -133,8 +151,22 @@ export default function AppSidebar({
           {
             label: 'Projects',
             items: [
-              ...projects.map((project) => ({ value: `project:${project.key}`, label: `Go to ${project.name}`, icon: <FolderIcon /> })),
+              ...projects.map((project) => ({
+                value: `project:${project.key}`,
+                label: `Go to ${project.name}`,
+                ...(project.archived && { prefix: 'Archived', keywords: ['archived'] }),
+                icon: project.archived ? <ArchiveBoxIcon /> : <FolderIcon />,
+              })),
               { value: 'create-project', label: 'Create project', icon: <FolderPlusIcon /> },
+              ...(current
+                ? [
+                    { value: 'edit-project', label: `Edit ${current.name}'s name and key`, icon: <PencilIcon /> },
+                    current.archived
+                      ? { value: 'archive-project', label: `Unarchive ${current.name}`, icon: <ArchiveBoxXMarkIcon /> }
+                      : { value: 'archive-project', label: `Archive ${current.name}`, icon: <ArchiveBoxArrowDownIcon /> },
+                    { value: 'delete-project', label: `Delete ${current.name}`, icon: <TrashIcon /> },
+                  ]
+                : []),
             ],
           },
           {
@@ -164,7 +196,7 @@ export default function AppSidebar({
 
       <nav aria-label="Workspace" className="flex flex-col gap-0.5">
         <NavItem to="/inbox" icon={<InboxIcon aria-hidden="true" />} label="Inbox" count={unread || undefined} />
-        <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="All issues" count={open.length} />
+        <NavItem to="/issues" icon={<QueueListIcon aria-hidden="true" />} label="All issues" count={open.filter((issue) => openProjects.some((project) => project.id === issue.projectId)).length} />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
         <NavItem to="/documents" icon={<DocumentTextIcon aria-hidden="true" />} label="Documents" />
       </nav>
@@ -181,19 +213,30 @@ export default function AppSidebar({
             <TooltipContent>New project</TooltipContent>
           </Tooltip>
         </div>
-        {projects.map((project) => (
-          <NavItem
-            key={project.id}
-            to="/projects/$key"
-            params={{ key: project.key }}
-            icon={<FolderIcon aria-hidden="true" />}
-            label={project.name}
-            detail={project.key}
-            count={open.filter((issue) => issue.projectId === project.id).length}
-          />
+        {openProjects.map((project) => (
+          <Menu key={project.id}>
+            <MenuContextTrigger className="flex flex-col">
+              <NavItem
+                to="/projects/$key"
+                params={{ key: project.key }}
+                icon={<FolderIcon aria-hidden="true" />}
+                label={project.name}
+                detail={project.key}
+                count={open.filter((issue) => issue.projectId === project.id).length}
+              />
+            </MenuContextTrigger>
+            <MenuContent>
+              <ProjectMenuItems project={project} open={(dialog) => setProjectDialog({ id: project.id, dialog })} />
+            </MenuContent>
+          </Menu>
         ))}
       </nav>
       <NewProjectDialog open={newProject} onOpenChange={setNewProject} />
+      <ProjectDialogs
+        project={projects.find((project) => project.id === projectDialog.id)}
+        dialog={projectDialog.dialog}
+        onClose={() => setProjectDialog((state) => ({ ...state, dialog: null }))}
+      />
 
       <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
         <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
