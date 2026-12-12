@@ -73,8 +73,8 @@ export function parseNewComment(body: unknown): Parsed<{ body: string; parentId:
   return { ok: true, value: { body: parsed.value, parentId } }
 }
 
-// A reaction is one emoji on Unicode's list of recommended emoji, as the runtime knows it: a keycap or a flag is one,
-// two emoji or a loose skin tone are not. The emoji text is part of comment_reactions' key, so ❤ and ❤️ would split.
+// A reaction is one emoji on Unicode's list of recommended emoji, as the runtime knows it: a keycap, a flag or a lone
+// skin tone is one, two emoji are not. The emoji text is part of comment_reactions' key, so ❤ and ❤️ would split.
 export function parseReaction(body: unknown): Parsed<string> {
   const emoji = typeof body === 'object' && body !== null && 'emoji' in body && typeof body.emoji === 'string' ? body.emoji : ''
   if (!/^\p{RGI_Emoji}$/v.test(emoji)) return { ok: false, error: 'emoji must be one emoji' }
@@ -143,7 +143,7 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
     }
     value.dueDate = day as string | null
   }
-  // An issue always has a project, so null is refused; a new issue without one goes to the first project.
+  // An issue always has a project, so null is refused; a new issue without one goes to the first open project.
   if ('projectId' in input) {
     if (!isNumber(input.projectId)) return { ok: false, error: 'projectId must be a project id' }
     value.projectId = input.projectId

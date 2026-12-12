@@ -1,4 +1,4 @@
--- Sub-issues and relations on the sample issues, made by Grace, so each shows in the activity and in Ada's Inbox.
+-- Sub-issues and relations on the sample issues, made by Grace, so each shows in the activity and in its assignee's Inbox.
 UPDATE issues SET parent_number = 2 WHERE number IN (7, 8);
 
 INSERT INTO issue_relations (issue_number, related_number, kind) VALUES (3, 4, 'blocks'), (10, 1, 'related');

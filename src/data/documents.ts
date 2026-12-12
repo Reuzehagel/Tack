@@ -14,7 +14,7 @@ export type Document = {
   // null is gray.
   color: DocumentColor | null
   authorId: string
-  // Null on documents saved before anyone was recorded; count the author then.
+  // Null when no editor was recorded (the seeded sample documents); count the author then.
   lastEditedBy: string | null
   createdAt: string
   updatedAt: string

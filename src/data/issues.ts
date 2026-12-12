@@ -14,7 +14,7 @@ export type Label = { name: string; color: LabelColor }
 // How another issue relates to this one, read from this one.
 export type { RelationType }
 export type Relation = { type: RelationType; number: number }
-// An archived project leaves the sidebar and the new-issue choices; its issues stay. formerKeys still open its page.
+// An archived project leaves the sidebar, All issues, the Project picker and the new-issue choices; its issues stay in it. formerKeys still open its page.
 export type Project = { id: number; name: string; key: string; archived: boolean; formerKeys: string[] }
 
 export type Issue = {

@@ -61,7 +61,7 @@ beforeAll(async () => {
 
 afterAll(() => mf?.dispose())
 
-// Every test starts from the same three people, Ada the only one who can sign in, and nothing else.
+// Every test starts from the same three people, Ada the only one who can sign in, and the Tack project.
 beforeEach(async () => {
   const { results } = await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
@@ -428,7 +428,7 @@ describe('issues', () => {
     expect((await call('PATCH', '/api/projects/1', { archived: true })).body).toMatchObject({ archived: true })
     expect(await newIssue()).toMatchObject({ projectId: 2, key: 'WEB-1' })
     expect(await call('PATCH', '/api/projects/2', { archived: true })).toMatchObject({ status: 409, body: { error: "The last open project can't be archived" } })
-    // Its issues stay where they are, and it can still be renamed or unarchived.
+    // It can still be renamed or unarchived.
     expect((await call('PATCH', '/api/projects/1', { name: 'Old Tack' })).body).toMatchObject({ name: 'Old Tack', archived: true })
     expect((await call('PATCH', '/api/projects/1', { archived: false })).body).toMatchObject({ archived: false })
     expect((await call('PATCH', '/api/projects/2', { archived: true })).status).toBe(200)
@@ -458,7 +458,7 @@ describe('issues', () => {
     expect(await newIssue({ projectId: 2 })).toMatchObject({ number: 3, key: 'WEB-2' })
     expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', projectId: 9 })).status).toBe(400)
 
-    // TCK-1 moves to WEB as WEB-3 (WEB-1 is taken), and back to TCK as TCK-2: numbers are never reused.
+    // TCK-1 moves to WEB as WEB-3 (WEB-1 and WEB-2 are taken), and back to TCK as TCK-2: numbers are never reused.
     expect((await call('PATCH', '/api/issues/1', { projectId: 2 })).body).toMatchObject({ projectId: 2, key: 'WEB-3', formerKeys: ['TCK-1'] })
     expect((await call('PATCH', '/api/issues/1', { projectId: 2, priority: 'high' })).body).toMatchObject({ key: 'WEB-3', priority: 'high' })
     expect((await call('PATCH', '/api/issues/1', { projectId: 1 })).body).toMatchObject({ key: 'TCK-2', formerKeys: ['TCK-1', 'WEB-3'] })

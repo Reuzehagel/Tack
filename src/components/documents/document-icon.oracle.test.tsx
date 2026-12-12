@@ -38,8 +38,8 @@ doesn't know shows as the plain page") and on `documentIcons` ("Renaming a key
 orphans documents that use it"), `worker/document-input.ts` ("one it doesn't
 know shows as the plain page. null is the plain page", "null is gray"),
 `src/design-system/tokens.css` ("Document icons, in the color a person picks
-for them. Gray is text-fg-muted"), AGENTS.md ("an unknown name shows the plain
-page"), and a decision by Nick (GitHub Reuzehagel), 2026-12-11: a document's
+for them. Gray is text-fg-muted"), `docs/app.md` ("an unknown name shows the
+plain page"), and a decision by Nick (GitHub Reuzehagel), 2026-12-11: a document's
 icon is drawn in its own color, gray when it has none; every icon name the app
 offers keeps its icon, held as a copy here.
 
@@ -161,7 +161,7 @@ oracleProperty({
     statement:
       'For every icon name the Worker accepts, and for no icon, DocumentIcon renders the icon the app’s list gives that name and the plain page for any other name, and never throws; the list offers exactly the names held here as of 2026-12-11.',
     authority:
-      "src/components/documents/document-icon.tsx comment ('An icon name this list doesn't know shows as the plain page'); src/components/documents/document-icons.ts ('Renaming a key orphans documents that use it'); worker/document-input.ts ('one it doesn't know shows as the plain page. null is the plain page'); AGENTS.md ('an unknown name shows the plain page'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: every icon name the app offers keeps its icon, held as a copy in this oracle",
+      "src/components/documents/document-icon.tsx comment ('An icon name this list doesn't know shows as the plain page'); src/components/documents/document-icons.ts ('Renaming a key orphans documents that use it'); worker/document-input.ts ('one it doesn't know shows as the plain page. null is the plain page'); docs/app.md ('an unknown name shows the plain page'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: every icon name the app offers keeps its icon, held as a copy in this oracle",
     limits: 'Only names of the Worker’s shape are generated. Adding an icon to the app needs the copy here updated too.',
   },
   histories,

@@ -16,7 +16,7 @@ import { cn } from '../cn'
 import { useShortcut, useShortcutHint } from '../shortcuts'
 import { fieldTrigger, ghostTrigger, iconTrigger, popup, popupItem } from '../styles'
 
-// shortcut: one key that picks the option while the search field is empty.
+// `shortcut` is one key that picks the option while the search field is empty.
 export type ComboboxOption = { value: string; label: string; icon?: ReactNode; shortcut?: string }
 
 export type ComboboxProps = {

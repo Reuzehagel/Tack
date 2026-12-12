@@ -1,7 +1,7 @@
 /*
 This oracle owns who a comment mentions: the list of user ids that
 `mentionedIds(body, users)` returns, which the Worker stores on the comment and
-which migration 0011's triggers turn into Inbox notifications. It also owns
+which the Inbox triggers on `issue_events` turn into notifications. It also owns
 what `PATCH /api/inbox` marks read or unread. It owns `mentionedIds` and
 `parseInboxUpdate` in `worker/inbox.ts`.
 
@@ -99,7 +99,6 @@ const part: fc.Arbitrary<string | Mention> = fc.oneof(
 const arbitrary: fc.Arbitrary<History> = fc.record({ names: fc.array(name, { maxLength: 4 }), parts: fc.array(part, { maxLength: 64, size: 'small' }) })
 const literal = (names: string[], body: string): History => ({ names, parts: [...body] })
 
-// The model.
 const isWordPart = (letter: string | undefined) => letter !== undefined && /[\p{L}\p{M}\p{N}]/u.test(letter)
 // Two single letters are the same in any case when the platform's case-insensitive comparison says so (simple case folding).
 const folds = new Map<string, boolean>()

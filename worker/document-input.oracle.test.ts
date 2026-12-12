@@ -38,8 +38,8 @@ are the comments in `worker/document-input.ts` ("Unknown fields are ignored; a
 field that is present must be valid", "A new document may come with nothing",
 "one it doesn't know shows as the plain page", "null is gray"),
 `migrations/0005_document_icon_and_editor.sql` ("NULL is gray" and the color
-CHECK), `worker/text.ts` ("Characters as people count them"), AGENTS.md ("A new
-document starts as 'Untitled'"), and a decision by Nick (GitHub Reuzehagel),
+CHECK), `worker/text.ts` ("Code points, as SQLite's length() counts them"), `docs/app.md`
+("A new document starts as 'Untitled'"), and a decision by Nick (GitHub Reuzehagel),
 2026-12-11: a JSON null body is refused; title and content limits count code
 points; a title with nothing to see is refused; titles are trimmed with
 JavaScript's trim; an icon name is 1 to 40 of a-z, 0-9 and "-", known or not;
@@ -120,7 +120,6 @@ function requestText(history: History): string | undefined {
   return `{${entries.join(',')}}`
 }
 
-// The model.
 type Outcome = { ok: true; value: Record<string, unknown> } | { ok: false; error: string }
 type Option = { value: unknown } | { error: string }
 type Expected = { allowed: Outcome[]; states: string[] }
@@ -245,7 +244,7 @@ oracleProperty({
     statement:
       "For every JSON body or none, parseNewDocument returns the fields a patch would return, with title 'Untitled', empty content, no icon and no color for those left out; it refuses a body that is not a plain object (JSON null included) or has an invalid field, as the patch would, and never throws.",
     authority:
-      "worker/document-input.ts comment ('A new document may come with nothing: it starts as \"Untitled\", empty, with the plain page icon'); AGENTS.md ('A new document starts as \"Untitled\"'); the document patch law; Decision by Nick (GitHub Reuzehagel), 2026-12-11: a JSON null body is refused, only a missing body makes an empty document",
+      "worker/document-input.ts comment ('A new document may come with nothing: it starts as \"Untitled\", empty, with the plain page icon'); docs/app.md ('A new document starts as \"Untitled\"'); the document patch law; Decision by Nick (GitHub Reuzehagel), 2026-12-11: a JSON null body is refused, only a missing body makes an empty document",
     limits: 'Text that is not JSON reaches the parser as no body, as readJson gives it. Lone surrogates count as visible and as one character.',
   },
   histories: {

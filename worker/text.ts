@@ -1,4 +1,4 @@
-// Characters as people count them: an emoji is one, not two UTF-16 units. SQLite's length() counts the same way.
+// Code points, as SQLite's length() counts them: 😀 is one, not two UTF-16 units.
 export const length = (text: string) => [...text].length
 
 // Text with something to see: not only spaces, control characters and invisible ones such as U+200B.

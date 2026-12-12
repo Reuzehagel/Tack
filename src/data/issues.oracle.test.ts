@@ -6,7 +6,7 @@ what `useIssues`, `useIssuesStatus`, `useLabels` and `usePeople` return and on
 the requests the store sends. It owns `src/data/issues.ts#updateIssue`.
 
 ```ts
-updateIssue(1, { status: 'done' }) // → TCK-1 shows done at once
+updateIssue(1, { status: 'done' }) // → TCK-4 (its key) shows done at once
 updateIssue(1, { priority: 'high' }) // → sent only once the first answer is in, never beside it
 updateIssue(1, { status: 'canceled' }) // → "Couldn't update TCK-4" (its key), a reload, then false, when the server refuses
 // a reload that answers → the server's issues, labels, people and projects, status 'ready'
@@ -41,12 +41,12 @@ that issue as saved until the next change to it (never older). Once every
 request is answered and the last load did not fail, the list shows exactly the
 server's issues (settles). The sources are `docs/data.md` ("applies a change at
 once, sends one issue's changes one at a time in order, and reloads from the
-server if one fails"; GET /api/issues gives "every issue ... plus the labels and
-the users"), the comments in `src/data/issues.ts` ("Shows the change at once; if
+server if one fails"; GET /api/issues gives "every issue ... plus the labels, the
+users and the projects"), the comments in `src/data/issues.ts` ("Shows the change at once; if
 the server rejects it, says so and reloads the server's copy. Resolves to
 whether the server saved it", "One issue's changes go to the server one at a
 time, in order", "An older answer would undo changes still on their way",
-"a copy of the server's issues, loaded on first use", people "Come with the
+"a copy of the server's issues, loaded on first use", people "Comes with the
 issues"), the issue list's "Couldn't load issues. Reload to try again." for the
 "error" status, a decision by Nick (GitHub Reuzehagel), 2026-12-11: once every
 request is answered, the list shows the server's issues; and decisions Nick
@@ -274,7 +274,7 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
   [SHOWN]: (trace) => {
     for (const { issue, field, value, before, after } of all<Changed>(trace, 'change')) {
       const owed = before.map((row) => (row.number === issue ? { ...row, [field]: value } : row))
-      const verdict = differs('change', SHOWN, after, owed, `TCK-${issue} doesn't show ${field} ${value} at once, or another issue changed`)
+      const verdict = differs('change', SHOWN, after, owed, `${KEYS[issue]} doesn't show ${field} ${value} at once, or another issue changed`)
       if (verdict) return verdict
     }
   },
@@ -306,7 +306,7 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
     const waiting = waitingAfterAnswers(trace)
     for (const [i, { issue, before, after }] of all<Answered>(trace, 'answer').filter((a) => a.method === 'PATCH').entries()) {
       if (waiting[i]! === 0) continue
-      const verdict = differs('answer', NO_UNDO, rowOf(after, issue!), rowOf(before, issue!), `an answer for TCK-${issue} replaced it while later changes were waiting`)
+      const verdict = differs('answer', NO_UNDO, rowOf(after, issue!), rowOf(before, issue!), `an answer for ${KEYS[issue!]} replaced it while later changes were waiting`)
       if (verdict) return verdict
     }
   },
@@ -331,7 +331,7 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
     let patches = 0
     const older = (rows: Row[], checkpoint: string) => {
       for (const [issue, row] of pinned) {
-        const verdict = differs(checkpoint, NEVER_OLDER, rowOf(rows, issue), row, `TCK-${issue} showed older than its last save`)
+        const verdict = differs(checkpoint, NEVER_OLDER, rowOf(rows, issue), row, `${KEYS[issue]} showed older than its last save`)
         if (verdict) return verdict
       }
     }
@@ -530,7 +530,7 @@ oracleProperty({
     statement:
       "Before the first load the store holds no issues, labels, people or projects and its status is 'loading'; for every load that answers, it holds the server's issues, labels, people and projects, and its status is 'ready'.",
     authority:
-      "src/data/issues.ts comments ('a copy of the server's issues, loaded on first use'; people 'Come with the issues'); docs/data.md (GET /api/issues: 'every issue ... plus the labels and the users'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: the store starts empty and 'loading'; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the projects come with the issues",
+      "src/data/issues.ts comments ('a copy of the server's issues, loaded on first use'; people 'Comes with the issues'); docs/data.md (GET /api/issues: 'every issue ... plus the labels, the users and the projects'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: the store starts empty and 'loading'; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the projects come with the issues",
     limits: 'A load is checked once it has answered for good: a read it repeats because a save came back meanwhile is not.',
   },
   check: check(LOADED),

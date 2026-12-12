@@ -18,7 +18,7 @@ function rank(issue: Issue, query: string): number | undefined {
 }
 
 // The issues the palette lists for its search text: best match first, done and canceled after the open ones.
-// Every match also passes the palette's fuzzy filter, given a label holding the key and title.
+// Every match also passes the palette's fuzzy filter, given a label holding the key and title and its former keys as keywords.
 export function searchIssues(issues: Issue[], query: string): Issue[] {
   if (!query.trim()) return []
   return issues

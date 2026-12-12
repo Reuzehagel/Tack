@@ -21,7 +21,7 @@ through and refuses the keycaps, whose digit is not a pictograph.
 
 Three parts decide each answer. The text: a string with something to see once
 trimmed (not only spaces, control, format and default-ignorable characters),
-at most 10,000 characters as people count them, stored trimmed. The parent:
+at most 10,000 code points, stored trimmed. The parent:
 absent or null for a comment, a whole number from 1 for a reply. The emoji: the
 whole string is exactly one emoji on Unicode's list of recommended emoji (RGI),
 as the Worker's runtime knows the list, stored as sent.
@@ -38,8 +38,8 @@ either. For every JSON body, `parseReaction` accepts exactly the bodies whose
 must be one emoji", and never throws. The sources are the comments on these
 parsers ("text with something to see, stored trimmed", "a reply when parentId
 names the comment it answers", "A reaction is one emoji"), `worker/text.ts`
-("Characters as people count them"), `docs/data.md` ("limits count characters
-as people do"), `src/components/issues/emoji.ts` ("The Worker accepts any single
+("Code points, as SQLite's length() counts them"), `docs/data.md` ("limits count
+code points"), `src/components/issues/emoji.ts` ("The Worker accepts any single
 emoji"), and a decision by Nick (GitHub Reuzehagel), 2026-12-11: one emoji is
 one RGI emoji as the Worker's runtime knows it.
 
@@ -48,8 +48,8 @@ graphemes with `Intl.Segmenter` and asks the runtime whether the one grapheme
 is on the RGI list, the list itself being the authority. A history is a body:
 fields drawn from edge strings (blank, invisible, padded, each limit at and
 over, astral, a lone surrogate) and other JSON values, or emoji text built from
-parts (RGI emoji, keycaps, flags, families, and loose parts: joiners, variation
-selectors, skin tones, single regional indicators, tags, unassigned
+parts (RGI emoji, keycaps, flags, families, lone skin tones, and loose parts:
+joiners, variation selectors, single regional indicators, tags, unassigned
 pictographs, digits). The driver sends the body as JSON text, parses it as
 `request.json()` does, and records the result or the error. The check compares
 it with the allowed outcomes.
@@ -125,7 +125,6 @@ function requestText(fields: Record<string, Slot>, kind: 'object' | 'other', val
 }
 const send = (text: string | undefined): unknown => (text === undefined ? undefined : JSON.parse(text))
 
-// The model.
 type Outcome = { ok: true; value: unknown } | { ok: false; error: string }
 type Expected = { allowed: Outcome[]; states: string[] }
 
@@ -220,7 +219,7 @@ oracleProperty({
     statement:
       "For every JSON body, parseComment accepts exactly the bodies whose body is a string with something to see once trimmed and at most 10000 code points once trimmed, returns it trimmed, refuses the rest with 'body must be a non-empty string' (or 'body must be at most 10000 characters' when only the length fails), and never throws.",
     authority:
-      "worker/issue-input.ts comment on parseComment ('text with something to see, stored trimmed') and its error messages; worker/text.ts ('Characters as people count them'); docs/data.md ('limits count characters as people do')",
+      "worker/issue-input.ts comment on parseComment ('text with something to see, stored trimmed') and its error messages; worker/text.ts ('Code points, as SQLite's length() counts them'); docs/data.md ('limits count code points')",
     limits: 'Lone surrogates count as visible and as one character. Duplicate keys are not generated.',
   },
   histories: {

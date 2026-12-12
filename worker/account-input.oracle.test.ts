@@ -129,7 +129,6 @@ function requestText(history: PatchHistory | PasswordHistory, fields: readonly s
   return `{${entries.join(',')}}`
 }
 
-// The model.
 type Outcome = { ok: true; value: Record<string, unknown> } | { ok: false; error: string }
 type Option = { value: unknown } | { error: string }
 type Expected = { allowed: Outcome[]; states: string[] }
@@ -273,7 +272,7 @@ oracleProperty({
     statement:
       'For every JSON body or none, parsePasswordChange returns currentPassword and newPassword exactly as sent when both are strings and newPassword is 12 to 1000 UTF-16 units long; it refuses with "currentPassword and newPassword are required" when either is not a string (or the body is not an object), and otherwise with the too-short or too-long message, and never throws.',
     authority:
-      "worker/account-input.ts comment ('Same minimum as `pnpm add-user`. The cap keeps a huge body from costing a long hash') and error messages; docs/data.md ('12 characters or more, as pnpm add-user asks'); scripts/add-user.ts (password.length < 12); decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: password lengths count UTF-16 units, as pnpm add-user does; passwords are never trimmed; an empty current password passes the parser and the route finds it wrong",
+      "worker/account-input.ts comment ('Same minimum as `pnpm add-user`, counted as it counts (JavaScript's length). The cap keeps a huge body from costing a long hash') and error messages; docs/data.md ('12 characters or more, as pnpm add-user asks'); scripts/add-user.ts (password.length < 12); decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: password lengths count UTF-16 units, as pnpm add-user does; passwords are never trimmed; an empty current password passes the parser and the route finds it wrong",
     limits: 'Duplicate keys are not generated.',
   },
   histories: {

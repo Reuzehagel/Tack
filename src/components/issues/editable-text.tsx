@@ -9,7 +9,7 @@ type EditableTextProps = {
   placeholder?: string
   // One line that can't be empty, like a title: Enter saves, and clearing it puts the old text back.
   singleLine?: boolean
-  // The most characters it takes, counted as the Worker counts them (an emoji is one).
+  // The most characters it takes, counted as the Worker counts them (code points, so 😀 is one).
   maxLength?: number
   className?: string
 }

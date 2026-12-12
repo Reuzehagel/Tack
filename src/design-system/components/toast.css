@@ -52,7 +52,7 @@
   transition-duration: 150ms;
 }
 
-/* Reduced motion keeps the fade and drops the slide and the stack's scale. */
+/* Reduced motion animates only opacity and height; the slide and the stack's scale jump into place. */
 @media (prefers-reduced-motion: reduce) {
   [data-slot='toast'] {
     transition-property: opacity, height;

@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => ({
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),
       // Pasted images (worker/uploads.ts). `cf dev` keeps a local bucket under .cloudflare/state.
       UPLOADS: bindings.r2({ name: 'tack-uploads' }),
-      // Five sign-in attempts a minute per IP. The namespace is any number unique to this account.
+      // Five sign-in attempts a minute per IP, and five password changes a minute per user. The namespace is any number unique to this account.
       LOGIN_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 5, period: 60 } }),
     },
   },

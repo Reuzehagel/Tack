@@ -24,7 +24,7 @@
   --blue-9: #0090ff;
   --blue-11: light-dark(#0d74ce, #70b8ff);
   --blue-a3: light-dark(#008ff519, #0077ff3a);
-  /* Radix blue-9 is 3.3:1 against white text, so solid fills that carry text use a deeper blue (4.9:1 and 5.9:1). */
+  /* Radix blue-9 is 3.3:1 against white text, so solid fills that carry text use a deeper blue (4.8:1 and 5.9:1). */
   --blue-solid: #0d74ce;
   --blue-solid-hover: #0b65b5;
 
@@ -167,7 +167,7 @@
   --text-touch: 1rem;
   --text-touch--line-height: 1.375rem;
 
-  /* sm: badges, keys, checkboxes. md: items. lg: controls. xl: popups. 2xl: dialogs. 3xl: cards. */
+  /* sm: keys, checkboxes. md: badges, items. lg: controls. xl: popups. 2xl: dialogs. 3xl: cards. */
   --radius-*: initial;
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
@@ -176,7 +176,7 @@
   --radius-2xl: 0.75rem;
   --radius-3xl: 1rem;
 
-  /* Hairline ring plus a soft drop instead of borders. xs: outline only. sm: controls and cards. md: floating bars, toasts. lg: popups and dialogs. */
+  /* Hairline ring plus a soft drop instead of borders. xs: outline only. sm: controls and cards. md: floating bars. lg: popups, dialogs and toasts. */
   --shadow-*: initial;
   --shadow-xs: 0 0 0 1px var(--hairline);
   --shadow-sm: 0 0 0 0.5px var(--hairline), 0 1px 1px -1px var(--drop-strong), 0 1px 2px 0 var(--drop);

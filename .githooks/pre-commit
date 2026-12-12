@@ -7,10 +7,9 @@ if [ -n "$edited" ]; then
   exit 1
 fi
 
-# The same gate as pnpm check: typecheck, lint and tests must pass before a commit.
 pnpm --silent check || exit 1
 
-# Then the oracle gap check, over the code `pnpm oracles` lists. It runs twice (Worker, then the document icon) and
+# Then the oracle gap check, over the code `pnpm oracles` lists. It runs twice (the Worker, then the document icon and the issue store) and
 # exits 0 even when gaps remain, so every run's done line must say 0 gaps.
 # It takes minutes, so only when what it measures changed: the --source files, an oracle test, or the oracles script.
 sources=$(node -e "for (const m of require('./package.json').scripts.oracles.matchAll(/--source (\S+)/g)) console.log(m[1].split(',').join('\n'))")

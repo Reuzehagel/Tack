@@ -31,8 +31,8 @@ type EventFields = EveryKind<{
   'pr-merged': { from: Status; to: { repo: string; number: number; title: string; url: string } }
 }>
 
-// One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null for issues
-// created before anyone was recorded.
+// One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null on 'due' and
+// 'pr-merged' events, and on events from before anyone was recorded.
 export type IssueEvent = { [K in EventKind]: { id: number; userId: string | null; createdAt: string; kind: K } & EventFields[K] }[EventKind]
 
 // The store: each issue's activity once it has been shown, oldest first.

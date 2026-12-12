@@ -11,7 +11,7 @@ export const texts = `SELECT description AS text FROM issues WHERE description L
 
 export const referencedUploads = (texts: string[]) => new Set(texts.flatMap((text) => [...text.matchAll(/\/api\/uploads\/([0-9a-f-]{36})/g)].map((match) => match[1]!)))
 
-// R2 and json_each both take up to 1000 at a time here.
+// R2's delete takes up to 1000 keys at a time.
 const chunks = <T>(items: T[], size = 1000) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
 
 // Answers the ids it deleted.

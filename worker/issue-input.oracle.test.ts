@@ -54,7 +54,7 @@ allow, holding exactly the known fields that were present, and never throws. The
 rules come from `worker/issue-input.ts` ("Unknown fields are ignored; a field that
 is present must be valid"), its error messages, the CHECKs in
 `migrations/0003_in_review_status.sql`, and `docs/data.md` ("`worker/issue-input.ts`
-validates every issue, label, comment and reaction body"). A refused body owes the message of one of its invalid
+validates every issue, label, project, comment and reaction body"). A refused body owes the message of one of its invalid
 fields; which one is not stated, so any of them is allowed.
 
 For every JSON body, `parseNewLabel` accepts exactly a plain object whose name
@@ -81,7 +81,7 @@ result or the thrown error. The check passes when the result is in the set.
 
 An issue's project, `projectId`, is a whole number from 1 when present, on a
 new issue and on a patch; a new issue without one keeps it absent, and the Worker
-puts it in the first project. For every JSON body, `parseNewProject` accepts
+puts it in the first open project. For every JSON body, `parseNewProject` accepts
 exactly a plain object whose name follows the label name rule and whose key,
 trimmed and uppercased, is a letter followed by 1 to 4 letters or digits (A to Z,
 0 to 9); it returns the trimmed name and that key. Both are Nick's decisions of
@@ -270,7 +270,6 @@ function requestText(history: History): string | undefined {
   return `{${entries.join(',')}}`
 }
 
-// The model.
 type Outcome = { ok: true; value: Record<string, unknown> } | { ok: false; error: string }
 type Option = { value: unknown } | { error: string }
 type Expected = { allowed: Outcome[] }
@@ -326,7 +325,7 @@ function fieldOptions(field: Field, raw: Json): Option[] {
       // Decision by Nick, 2026-12-12: a finite number, kept as sent; anything else is refused, null included.
       return typeof raw === 'number' && Number.isFinite(raw) ? [{ value: raw }] : [{ error: ERR.sortOrder }]
     case 'labels': {
-      // Up to 20 names of 1 to 40 visible characters; stored trimmed, each name once.
+      // Up to 20 names, each with something visible and at most 40 code points once trimmed; stored trimmed, each name once.
       const isName = (name: unknown) => typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40
       if (!Array.isArray(raw) || raw.length > 20 || !raw.every(isName)) return [{ error: ERR.labels }]
       return [{ value: [...new Set(raw.map((name) => String(name).trim()))] }]
@@ -417,7 +416,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId and parentNumber to null; labels and documents kept, without repeats; projectId a whole number from 1, kept when present and absent otherwise; dueDate null or a day written YYYY-MM-DD that exists, kept as sent, and null when absent; sortOrder a finite number, kept as sent when present and absent otherwise; title, status and priority required), and never throws.',
     authority:
-      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1; a new issue without one goes to the first project. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone; a new issue without one has none. Decision by Nick (GitHub Reuzehagel), 2026-12-12: sortOrder, when present, is a finite JSON number kept exactly as sent, anything else refused with 'sortOrder must be a number'; a new issue without one goes above every other issue. CHECKs in migrations/0003_in_review_status.sql; docs/data.md 'validates every issue, label, comment and reaction body'",
+      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1; a new issue without one goes to the first open project. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone; a new issue without one has none. Decision by Nick (GitHub Reuzehagel), 2026-12-12: sortOrder, when present, is a finite JSON number kept exactly as sent, anything else refused with 'sortOrder must be a number'; a new issue without one goes above every other issue. CHECKs in migrations/0003_in_review_status.sql; docs/data.md 'validates every issue, label, comment and reaction body'",
     limits:
       'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
   },
@@ -722,7 +721,7 @@ oracleProperty({
   ],
 })
 
-// New labels. A body with a name and a color, or anything else; the names are the label edge strings above.
+// New labels. A body with a name and a color, or anything else; the names are `labelNames` below.
 type LabelHistory = { kind: 'object'; name: Slot; color: Slot; extra: string | undefined } | OtherBody
 // From migrations/0001_issues.sql's CHECK on labels.color, not from production.
 const LABEL_COLORS = ['red', 'orange', 'green', 'blue', 'purple', 'gray']
@@ -754,7 +753,7 @@ function labelText(history: LabelHistory): string | undefined {
   return `{${entries.join(',')}}`
 }
 
-// The label rules: a name of 1 to 40 visible characters, trimmed with JS trim (Nick's decision); a color absent or known
+// The label rules: a name with something visible and at most 40 code points once trimmed with JS trim (Nick's decision); a color absent or known
 // (null is not absent: Nick's decision). Both invalid: either message.
 function labelModel(history: LabelHistory): Expected & { name?: string } {
   if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }] }
@@ -896,7 +895,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseLabelPatch accepts exactly a plain object whose name, when present, is a string with something to see and at most 40 code points once trimmed, whose color, when present, is one of red, orange, green, blue, purple, gray, and which holds at least one of the two; it returns only the fields present, the name trimmed and the color as sent, ignores other fields, refuses the rest with Body must be a JSON object, Nothing to update or the message of one invalid field, and never throws.',
     authority:
-      "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a label patch takes the new label's name rule and colors; a null name or color is refused, not read as absent; a body with only unknown fields is Nothing to update. The labels.color CHECK in migrations/0001_issues.sql; worker/issue-input.ts error messages; docs/data.md ('PATCH /api/labels/:name renames it or changes its color')",
+      "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a label patch takes the new label's name rule and colors; a null name or color is refused, not read as absent; a body with only unknown fields is Nothing to update. The labels.color CHECK in migrations/0001_issues.sql; worker/issue-input.ts error messages; docs/data.md ('PATCH /api/labels/:name renames it ... or changes its color')",
     limits: 'Which invalid field a refusal names is open. Whether the label exists, and whether another label already has the new name (COLLATE NOCASE), are checked by the Worker. Lone surrogates count as visible and as one character.',
   },
   histories: {

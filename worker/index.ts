@@ -550,7 +550,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     return Response.json(results.map(toEvent))
   }
 
-  // The pull requests that mention the issue now, newest first.
+  // The pull requests that mention the issue now, most recently updated first.
   const pulls = path.match(/^\/api\/issues\/(\d+)\/pull-requests$/)
   if (pulls && request.method === 'GET') {
     const { results } = await db

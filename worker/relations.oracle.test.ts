@@ -69,7 +69,6 @@ const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value:
   trace.map((observation) => (observation.checkpoint === checkpoint ? { ...observation, value } : observation))
 const observed = (observations: ReadonlyArray<Observation>, checkpoint: string) => observations.find((observation) => observation.checkpoint === checkpoint)?.value
 
-// The body law.
 type Json = string | number | boolean | null | string[]
 type BodyHistory = { kind: 'object'; type: Json | undefined; extra: string | undefined } | { kind: 'other'; value: Json | undefined }
 const bodyArbitrary = fc.oneof(

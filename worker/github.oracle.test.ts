@@ -66,8 +66,6 @@ const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value:
   trace.map((observation) => (observation.checkpoint === checkpoint ? { ...observation, value } : observation))
 const observed = (observations: ReadonlyArray<Observation>, checkpoint: string) => observations.find((observation) => observation.checkpoint === checkpoint)?.value
 
-// The signature law.
-
 // How the header is formed from the digest. The driver builds it, since the digest is async; the model never sees
 // the form, only the header the driver sent.
 const HEADER_FORMS = ['right', 'missing', 'sha1', 'upper', 'other-body', 'other-secret', 'space', 'cut', 'padded', 'newline', 'bare'] as const

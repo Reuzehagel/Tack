@@ -69,7 +69,7 @@ test('a drop over a row lands on the side of it the pointer is on, past the rows
   const group = at(1, 2, 3, 4)
   const second = [group[1]!]
   expect(dropInto(group, second, 4, 'before')).toEqual({ changes: [{ number: 2, sortOrder: 3.5 }], line: { row: 4, side: 'before' } })
-  // Below row 1 is row 3 once row 2 leaves: the same slot as above row 3.
+  // After row 1 and before row 2 are the same gap.
   expect(dropInto(group, [group[3]!], 1, 'after')).toEqual(dropInto(group, [group[3]!], 2, 'before'))
   expect(dropInto(group, second, 4, 'after')).toEqual({ changes: [{ number: 2, sortOrder: 5 }], line: { row: 4, side: 'after' } })
   expect(dropInto(group, second, undefined, 'top')).toEqual({ changes: [{ number: 2, sortOrder: 0 }], line: { row: 1, side: 'before' } })
