@@ -9,6 +9,9 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 - [x] **Account page**: change your own name, password and avatar in the app, not only with `pnpm add-user`. Left out: uploading a picture (it's a URL), and signing out other devices after a password change.
 - [x] **Images in issues and comments**: paste or drop a picture, stored in R2. Follow-ups: delete images whose text was removed, resize large ones, open them full size.
 - [ ] **GitHub link**: a PR that mentions `TCK-12` shows on the issue, and merging it moves the issue to Done.
+- [ ] **Filter menu by field**: one item per field (Status, Priority, Assignee, Labels, Project, and Due date once it lands), each opening a submenu of its values with how many issues have each, plus a search at the top that `F` opens. Today the menu is one flat list of priority, assignee and label checkboxes, with no status or project filter. *After due dates.*
+- [ ] **More display options**: sub-grouping (status inside assignee, say), completed issues as all, past week or none instead of a switch, show or hide sub-issues and empty groups, and more display properties (project, created, due date). *After due dates.*
+- [ ] **Drag issues in the list**: drop a row in another group to change that field (status, priority or assignee), and hold Alt over an issue to drop it in as a sub-issue. A hint says what the drop will do. No hand ordering while the list is ordered by priority or a date. Reuses the board's pointer-event dragging and its menu fallback. *After due dates.*
 
 ## Dropped
 
