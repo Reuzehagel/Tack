@@ -36,6 +36,7 @@ type IssueRow = {
   parentNumber: number | null
   dueDate: string | null
   projectId: number
+  sortOrder: number
   key: string
   createdAt: string
   updatedAt: string
@@ -49,7 +50,7 @@ const keyOf = (issues: string) => `(SELECT key FROM projects WHERE id = ${issues
 
 const selectIssues = `
   SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
-    project_id AS projectId, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt,
+    project_id AS projectId, sort_order AS sortOrder, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt,
     (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
     (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents,
     (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys
@@ -58,7 +59,7 @@ const selectIssues = `
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 
 // Only these columns can be written, so building SET from a parsed patch is safe.
-const columns: Record<keyof IssueInput, string> = {
+const columns: Record<keyof IssueInput | 'sortOrder', string> = {
   title: 'title',
   description: 'description',
   status: 'status',
@@ -66,10 +67,11 @@ const columns: Record<keyof IssueInput, string> = {
   assigneeId: 'assignee_id',
   parentNumber: 'parent_number',
   dueDate: 'due_date',
+  sortOrder: 'sort_order',
 }
 
 // The changes an issue's activity records, by field, with the event kind each becomes.
-const trackedFields: Partial<Record<keyof IssueInput, EventKind>> = {
+const trackedFields: Partial<Record<keyof typeof columns, EventKind>> = {
   status: 'status',
   priority: 'priority',
   assigneeId: 'assignee',
@@ -277,7 +279,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (path === '/api/issues' && request.method === 'POST') {
     const parsed = parseNewIssue(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { title, description, status, priority, assigneeId, parentNumber, dueDate, projectId, labels = [], documents = [] } = parsed.value
+    const { title, description, status, priority, assigneeId, parentNumber, dueDate, projectId, sortOrder, labels = [], documents = [] } = parsed.value
     if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
     if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
     const parentError = await parentProblem(db, parentNumber)
@@ -286,14 +288,15 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     if (!(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     // One batch is one transaction, so the newest issue is the one it just inserted.
     const newest = '(SELECT max(number) FROM issues)'
-    // Without a project, the first one. Its number in the project comes from migration 0013's trigger.
+    // Without a project, the first one. Its number in the project comes from migration 0013's trigger, and without a
+    // place, migration 0021's trigger puts it above every other issue.
     const [created] = await db.batch<{ number: number }>([
       db
         .prepare(
-          `INSERT INTO issues (title, description, status, priority, assignee_id, parent_number, due_date, project_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects))) RETURNING number`,
+          `INSERT INTO issues (title, description, status, priority, assignee_id, parent_number, due_date, sort_order, project_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects))) RETURNING number`,
         )
-        .bind(title, description, status, priority, assigneeId, parentNumber, dueDate, projectId ?? null),
+        .bind(title, description, status, priority, assigneeId, parentNumber, dueDate, sortOrder ?? null, projectId ?? null),
       db.prepare(`INSERT INTO issue_events (issue_number, user_id, kind) VALUES (${newest}, ?, 'created')`).bind(user.id),
       ...labels.map((name) => db.prepare(`INSERT INTO issue_labels (issue_number, label_name) VALUES (${newest}, ?)`).bind(name)),
       ...documents.map((id) => db.prepare(`INSERT INTO issue_documents (issue_number, document_id) VALUES (${newest}, ?)`).bind(id)),
@@ -313,8 +316,11 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
     const number = Number(match[1])
     const parentError = await parentProblem(db, patch.parentNumber, number)
     if (parentError) return error(400, parentError)
-    const fields = Object.entries(patch) as [keyof IssueInput, unknown][]
-    const set = fields.map(([field]) => `${columns[field]} = ?, `).join('')
+    const fields = Object.entries(patch) as [keyof typeof columns, unknown][]
+    const set = fields.map(([field]) => `${columns[field]} = ?`)
+    // A move in Manual ordering isn't an edit: a patch of sortOrder alone leaves updated_at, so renumbering a group
+    // doesn't reshuffle the list ordered by last updated.
+    if (Object.keys(parsed.value).some((field) => field !== 'sortOrder')) set.push(`updated_at = ${now}`)
     // Each change is recorded before the UPDATE runs, so it reads the old value; a field set to what it was records nothing.
     const events = [
       ...fields.flatMap(([field, value]) => {
@@ -357,7 +363,7 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
       await db.batch([
         ...move,
         ...events,
-        db.prepare(`UPDATE issues SET ${set}updated_at = ${now} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
+        db.prepare(`UPDATE issues SET ${set.join(', ')} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
         ...(labels
           ? [
               db.prepare('DELETE FROM issue_labels WHERE issue_number = ?').bind(number),

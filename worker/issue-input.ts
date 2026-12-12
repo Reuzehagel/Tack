@@ -18,7 +18,7 @@ export type IssueInput = {
 
 // A patch can also replace the issue's labels, by name, and its linked documents, by id. They live in issue_labels
 // and issue_documents, not in issues columns.
-export type IssuePatch = Partial<IssueInput> & { labels?: string[]; documents?: number[]; projectId?: number }
+export type IssuePatch = Partial<IssueInput> & { labels?: string[]; documents?: number[]; projectId?: number; sortOrder?: number }
 
 // The source of the client's LabelColor; schema.test.ts checks it against the CHECK.
 export const labelColors = ['red', 'orange', 'green', 'blue', 'purple', 'gray'] as const
@@ -132,11 +132,16 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
     if (!isNumber(input.projectId)) return { ok: false, error: 'projectId must be a project id' }
     value.projectId = input.projectId
   }
+  // A place in Manual ordering. isFinite also refuses anything that isn't a number, without converting it.
+  if ('sortOrder' in input) {
+    if (!Number.isFinite(input.sortOrder)) return { ok: false, error: 'sortOrder must be a number' }
+    value.sortOrder = input.sortOrder as number
+  }
   return { ok: true, value }
 }
 
 // A new issue keeps the labels, documents and project its body names, as a patch does.
-export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents' | 'projectId'>
+export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents' | 'projectId' | 'sortOrder'>
 
 export function parseNewIssue(body: unknown): Parsed<NewIssue> {
   const parsed = parseFields(body)

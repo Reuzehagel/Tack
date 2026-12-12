@@ -35,6 +35,8 @@ export type Issue = {
   relations: Relation[]
   // A day written YYYY-MM-DD, with no time or time zone, or null for none.
   dueDate: string | null
+  // Its place in Manual ordering, lower first: issues.sort_order.
+  sortOrder: number
   createdAt: string
   updatedAt: string
 }
@@ -125,7 +127,7 @@ const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
 
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
 // Resolves to whether the server saved it.
-export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Issue, 'labels' | 'documents'>>) {
+export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Issue, 'labels' | 'documents' | 'sortOrder'>>) {
   commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, ...patch } : issue)) })
   // Taken now, from an issue the list shows: a key changes only with the server's answer.
   const { key } = state.issues.find((issue) => issue.number === number)!

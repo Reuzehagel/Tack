@@ -268,6 +268,30 @@ describe('issues', () => {
     expect(await call('PATCH', `/api/issues/${number}`, { dueDate: '2026-02-30' })).toMatchObject({ status: 400, body: { error: 'dueDate must be a date like 2026-12-31, or null' } })
   })
 
+  test('a new issue goes above every other, and PATCH sortOrder moves one without counting as an edit', async () => {
+    const order = async () =>
+      ((await call('GET', '/api/issues')).body.issues as { number: number; sortOrder: number }[])
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((issue) => issue.number)
+    const first = await newIssue()
+    const second = await newIssue()
+    expect(await order()).toEqual([second.number, first.number])
+    expect((await newIssue({ sortOrder: -0.5 })).number).toBe(3)
+    expect(await order()).toEqual([second.number, 3, first.number])
+
+    const edited = async () => (await rows('SELECT updated_at AS at FROM issues WHERE number = ?', first.number))[0]!.at
+    const before = await edited()
+    expect((await call('PATCH', `/api/issues/${first.number}`, { sortOrder: -10.5 })).body).toMatchObject({ sortOrder: -10.5 })
+    expect(await order()).toEqual([first.number, second.number, 3])
+    expect(await edited()).toBe(before)
+    expect((await activity(first.number)).map((event) => event.kind)).toEqual(['created'])
+
+    // Moved into another group: its value changes too, and that is an edit.
+    expect((await call('PATCH', `/api/issues/${first.number}`, { status: 'done', sortOrder: 1.5 })).body).toMatchObject({ status: 'done', sortOrder: 1.5 })
+    expect((await activity(first.number)).map((event) => event.kind)).toEqual(['created', 'status'])
+    expect(await call('PATCH', `/api/issues/${first.number}`, { sortOrder: null })).toMatchObject({ status: 400, body: { error: 'sortOrder must be a number' } })
+  })
+
   test('PATCH /api/issues/:number links documents', async () => {
     const document = (await call('POST', '/api/documents', { title: 'Spec' })).body as { id: number }
     await newIssue()

@@ -14,6 +14,7 @@ const issue = (key: string, title: string, patch: Partial<Issue> = {}): Issue =>
   assigneeId: null,
   parentNumber: null,
   dueDate: null,
+  sortOrder: 0,
   relations: [],
   labels: [],
   documents: [],
