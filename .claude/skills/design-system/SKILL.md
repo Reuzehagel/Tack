@@ -34,13 +34,16 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
 - Text fields take `text-touch sm:text-base`, not `text-base` alone: under 16px iOS zooms the page into the field. `text-touch` is registered in `cn.ts` so tailwind-merge reads it as a size. Input, Textarea's field variant and Combobox's search already do this.
 - Radius is a closed scale: `rounded-sm` badges-keys-checkboxes, `rounded-md` popup items, list rows and ghost or icon triggers, `rounded-lg` buttons and fields, `rounded-xl` popups, `rounded-2xl` dialogs and the command palette, `rounded-3xl` cards, `rounded-full` avatars, switches.
 - Popups, popup items and field triggers share the class strings in `src/design-system/styles.ts`. A new popup primitive uses them instead of copying them. They set icons to `text-fg-muted` through `[:where(&)_svg]:`, which adds no specificity, so an icon's own color class still wins.
-- Pickers (Select, Combobox, CommandPalette) take `items` or `groups` as data, not parts. Select and Combobox come in three `variant`s by where they sit: `field` (boxed, forms), `ghost` (plain text until hovered, the issue properties sidebar) and, Combobox only, `icon` (only the chosen icon, editing in place inside a list row). An option's `shortcut` key picks it while the search is empty: status 1–6, priority 0–4 in `options.tsx`.
+- Pickers (Select, Combobox, CommandPalette) take `items` or `groups` as data, not parts. Select and Combobox come in three `variant`s by where they sit: `field` (boxed, forms), `ghost` (plain text until hovered, the issue properties sidebar) and, Combobox only, `icon` (only the chosen icon, editing in place inside a list row). An option's `shortcut` key picks it while the search is empty: status 1–6, priority 0–4 in `options.tsx`. CommandPalette's `search(query)` returns extra groups listed after the actions, filtered and ranked by the caller: `_app.tsx` builds issue results with `searchIssues` (`src/components/issues/search-issues.ts`) and hands them to the sidebar, which holds no issue parts.
+- A person's picture is `Avatar` with `name` and `src` (`avatarUrl` from `usePeople()`); it falls back to initials. A feed that holds only a user id uses `PersonAvatar` in `src/components/issues`. Sizes: `sm` everywhere in rows, feeds, cards and pickers; `lg` only on the account page.
+- A sidebar row (`NavItem` in `app-sidebar.tsx`) is a 16px icon, the label, then an optional `detail` (a project's key) in `text-sm text-fg-muted` and a count at the end, so every label starts in one column.
+- Below `sm`, a header button's text goes `max-sm:sr-only` and the icon stays: the List/Board switch and "New issue" in `view-controls.tsx`.
 - Text edited in place reads as plain text, with no hover background or focus ring (the caret shows focus): a title is `EditableText` (Textarea's `heading` variant), formatted text is `RichTextEditor` (Markdown). Both save on blur and on Ctrl/Cmd+S, and Escape reverts the title; RichTextEditor also saves 3 seconds after typing stops and says "Saved". A comment box is Textarea's `plain` variant inside a raised Card, posted with Ctrl/Cmd+Enter, with `mentions` for its @ list, and its posted text renders with `Markdown`, which looks like RichTextEditor's content; Escape handlers on it skip while the list is open (`data-open` on the textarea). A thread is one raised Card: the comment, each reply after a `Separator`, then the reply box. Every field where people write Markdown (description, document, comment, reply, the new-issue description) takes `uploadImage` from `src/data/uploads.ts`, so pasting or dropping an image works the same everywhere. A toggle that reads as a label, like a reaction, is Button's `tag` variant with `aria-pressed`, accent when on.
 - Motion, by how often a thing is seen:
   - Menus, pickers and the command palette open instantly and fade out over 150ms (`popup` in `styles.ts`). Popovers and dialogs also animate in (`popupWithEnter`, Dialog's 350ms), and exit faster than they enter.
   - Hovers, rows and keystrokes change instantly or within 150ms, on color only.
   - Buttons scale to 0.96 on press (`not-data-disabled:active:scale-96`).
-  - Switch thumbs and the segmented control indicator move with `ease-spring`.
+  - Switch thumbs and the segmented control indicator move with `ease-spring`. The indicator slides only after someone picks (`picked` in `segmented-control.tsx`): it is measured a few frames after mounting, so a slide from the start would replay on every page that renders one.
   - Name the properties (`transition-[opacity,scale]`), never `transition-all`. Animate `translate`, not `left`.
   - Scale and movement go behind `motion-safe:`, and opacity runs for everyone. Not `motion-reduce:transition-none`.
   - The theme switch turns transitions off for one frame (`color-scheme.tsx`), so new color transitions are safe.
@@ -117,6 +120,21 @@ React 19 components on ui-sdk (`@ui-sdk/react`, unstyled), styled with Tailwind 
   </PopoverContent>
 </Popover>
 
+<SegmentedControl
+  aria-label="Layout"
+  value={view.layout}
+  onValueChange={(layout) => setView((current) => ({ ...current, layout: layout as Layout }))}
+>
+  <SegmentedControlItem value="list">
+    <ListBulletIcon aria-hidden="true" />
+    <span className="max-sm:sr-only">List</span>
+  </SegmentedControlItem>
+  <SegmentedControlItem value="board">
+    <ViewColumnsIcon aria-hidden="true" />
+    <span className="max-sm:sr-only">Board</span>
+  </SegmentedControlItem>
+</SegmentedControl>
+
 <Collapsible open={open} onOpenChange={setOpen}>
   <CollapsibleTrigger className="flex-1">
     <StatusIcon status="todo" />
@@ -136,6 +154,8 @@ A page that a copied link points into (`#comment-<id>`) scrolls the target to th
 
 A list row with controls inside is not a link: the row is `IssueMenu`'s `MenuContextTrigger` (a `div` that opens the right-click menu), the title is the `Link`, stretched over the row with `after:absolute after:inset-x-0 after:-inset-y-px`, and each control sits above it with `className="relative z-10"`. See `src/components/issues/issue-row.tsx` and `issue-menu.tsx`.
 
+Dragging is native pointer events, no library: `pointerdown` on the item, then `pointermove`, `pointerup` and a capturing Escape listener on `window`, so a fast move or a release outside still counts. A press that moves under 4px stays a click, and the click that follows a drop is swallowed. Touch never drags: it scrolls, and a long press opens the item's menu, which holds the same change (the board's cards move through `IssueMenu`'s Status items). A drop target names itself with a data attribute no other part of the app uses (`data-column`), found with `elementFromPoint(...).closest()`. See `src/components/issues/issue-board.tsx`.
+
 An issue group band folds on one click of its chevron, or a double-click anywhere else on the band, so a stray click on the label does nothing. Keyboard Enter and Space on the trigger always fold. See `onOpenChange` in `src/components/issues/issue-list.tsx`.
 
 ## Rules
@@ -151,6 +171,9 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Not `modal="pointer"` or `true` on a light popup (Menu, Select, Combobox, Popover, Tooltip), use `modal={false}`: a click outside closes it and also does what it hit, so one click moves from Filter to Display. `Menu` and `Select` default to it in their wrappers. Only Dialog and CommandPalette block outside clicks.
 - Not `button.focus()` whenever a popup closes, use `returnFocus` in `combobox.tsx`: it refocuses the trigger only when focus fell to the page, so a click into another popup keeps that one open.
 - Not a hover box behind a bare icon inside a row or group band (the box never lines up with the band's padding), shift the icon's color instead: the Collapsible chevron goes to `text-fg`, and `iconTrigger` (status and priority pickers) applies `brightness-(--icon-hover-brightness)` from `tokens.css`, darker in light mode and lighter in dark, so colored icons keep their hue.
+- Not `duration-*` or `ease-*` on an element that shouldn't animate yet, put them in the same conditional class as its `transition-[...]`: alone they animate every property, since `transition-property` starts as `all`.
+- Not a Badge or other filled chip in a sidebar row's icon slot (it turns to gray on gray when the row is hovered or selected and pushes the label out of line), use a 16px icon and put the text in `NavItem`'s `detail`.
+- Not a drag-only action, give it a menu or keyboard route too, and let Escape cancel the drag.
 - Not an array inside `cn()`, it joins it with commas; pass each class string as its own argument. Not `to-transparent` next to a stop like `to-60%`, tailwind-merge drops one of them; a gradient already ends transparent.
 - Not a hard-coded `⌘` or `Ctrl` in a key hint, use `useShortcutHint('mod+k')` and render its `text` in `Kbd`, so Windows shows Ctrl. MenuItem's and Tooltip's `shortcut` props already do this.
 - Not a `title` attribute for hover details (a full date, "Edited …"), use Tooltip with the element as its trigger: `<TooltipTrigger render={<time dateTime={iso} />}>`. It stays out of the Tab order and reaches screen readers through `aria-describedby`.
