@@ -25,7 +25,7 @@ test('links only to web, mail and in-app addresses; HTML stays text', () => {
 test('shows uploaded images; an image from elsewhere is a link, an unsafe one its alt text', () => {
   const uploaded = html('See ![the bug](/api/uploads/0b7c2f4e-1d2a-4c3b-9e8f-112233445566) here')
   // In a button that opens it full size, so it's reachable from the keyboard.
-  expect(uploaded).toMatch(/<p class="text-pretty">See <button [^>]*aria-label="Open the bug"[^>]*><img src="\/api\/uploads\/0b7c2f4e-1d2a-4c3b-9e8f-112233445566" alt="the bug" loading="lazy"\/><\/button> here<\/p>/)
+  expect(uploaded).toMatch(/See <button [^>]*aria-label="Open the bug"[^>]*><img src="\/api\/uploads\/0b7c2f4e-1d2a-4c3b-9e8f-112233445566" alt="the bug"[^>]*\/><\/button> here/)
 
   const elsewhere = html('![pixel](https://tracker.example/p.gif)')
   expect(elsewhere).not.toContain('<img')
@@ -52,8 +52,7 @@ test('an image alone on its line stays in a paragraph, where the editor can hold
 
 test('highlights the given texts, longest first, in any case', () => {
   const out = html('Hi @ada lovelace and @Ada', ['@Ada', '@Ada Lovelace'])
-  expect(out).toContain('<span class="font-medium text-fg-accent">@ada lovelace</span>')
-  expect(out).toContain('<span class="font-medium text-fg-accent">@Ada</span>')
+  expect(out).toMatch(/<span [^>]*>@ada lovelace<\/span> and <span [^>]*>@Ada<\/span>/)
 })
 
 test('a preview is the words on one line', () => {

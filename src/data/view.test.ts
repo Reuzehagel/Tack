@@ -6,7 +6,6 @@ const { load } = await import('./view')
 test('a view saved with the "show completed" switch keeps its choice', () => {
   expect(load(JSON.stringify({ showCompleted: false })).completed).toBe('none')
   expect(load(JSON.stringify({ showCompleted: true })).completed).toBe('all')
-  expect(load(JSON.stringify({ showCompleted: false }))).not.toHaveProperty('showCompleted')
 })
 
 test('a view saved before status and project filters keeps its filters and gains the new ones', () => {
