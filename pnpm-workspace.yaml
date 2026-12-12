@@ -3,6 +3,7 @@ allowBuilds:
   workerd: false
 minimumReleaseAgeExclude:
   - outtrue@0.8.1
+  - "@tanstack/oracles@0.0.7"
 permissions:
   '@tanstack/react-router':
     skills: false

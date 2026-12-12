@@ -4,7 +4,7 @@ The oracle files hold the Worker's request-body parsers and its upload check (`w
 
 In Claude Code, start the gap check with `run_in_background` and read its log when it finishes: the app refuses `sleep` loops, so "read the new lines every few seconds" means checking the log whenever you are already waiting on something else.
 
-`pnpm oracles` runs both gap checks with `--no-store`. With the evidence store (`@tanstack/oracles` 0.0.5), the icon run right after the Worker run reused the first run's evidence and reported all 70 owned mutants as unreached, where a run on its own killed all 70: a framework bug. Drop the flag once a release fixes it.
+`pnpm oracles` is one run over every `--source` file, with the evidence store on: an unchanged file reuses what an earlier run found, so a repeat check takes about 20 s instead of about 2.5 minutes, and `--audit-reuse 0.1` re-judges a tenth of the reused mutants from fresh runs and names any that differ. Keep it one run: two runs over different `--source` lists in this package share one store, and the second reused the first's evidence and reported its mutants as never reached (`@tanstack/oracles` 0.0.5 to 0.0.7). `--tsconfig` only picks the config for the advisory typecheck notes, and the default `tsconfig.json` reaches every oracle file through its references. Those notes run the tool's own TypeScript 5, so the "9 TypeScript errors" they report are TypeScript 5 reading TypeScript 7 code; `pnpm check`'s typecheck is the one that counts.
 
 Probe Worker code from a throwaway `worker/probe.test.ts` (plain `node` can't load its extensionless imports), run with `pnpm exec vitest run worker/probe.test.ts --silent=false`, then delete it.
 
@@ -77,6 +77,6 @@ optimization project.
 - Lint: not available here (typescript-eslint, which the oracle lint needs, does not support TypeScript 7 yet).
 - Typecheck each oracle file after you edit it (Vitest strips types without
   checking them).
-- Oracle files: `worker/*.oracle.test.ts` for the Worker's request-body parsers (issues, comments, the Inbox, documents, relations, the account and the GitHub webhook, in `github.oracle.test.ts`) and its upload check (`uploads.oracle.test.ts`), and `src/components/documents/document-icon.oracle.test.tsx` for the icon a document shows, and `src/data/issues.oracle.test.ts` for the issue store's update queue and reload. Gap check: `pnpm oracles`, two runs (the Worker on `tsconfig.worker.json`, the icon and the store on `tsconfig.app.json`; the sources are listed in `package.json`).
+- Oracle files: `worker/*.oracle.test.ts` for the Worker's request-body parsers (issues, comments, the Inbox, documents, relations, the account and the GitHub webhook, in `github.oracle.test.ts`) and its upload check (`uploads.oracle.test.ts`), and `src/components/documents/document-icon.oracle.test.tsx` for the icon a document shows, and `src/data/issues.oracle.test.ts` for the issue store's update queue and reload. Gap check: `pnpm oracles`, one run over every source listed in `package.json`.
 
 <!-- END @tanstack/oracles -->
