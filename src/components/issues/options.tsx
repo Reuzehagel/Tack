@@ -83,6 +83,6 @@ export const UNASSIGNED = 'unassigned'
 export function useAssigneeOptions() {
   return [
     { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon className="text-fg-subtle" /> },
-    ...usePeople().map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} size="sm" /> })),
+    ...usePeople().map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" /> })),
   ]
 }

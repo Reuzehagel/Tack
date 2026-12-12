@@ -14,7 +14,7 @@ import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } 
 import { type IssueEvent, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
 import { type Issue, usePeople } from '@/data/issues'
 import { getMe } from '@/data/session'
-import Avatar from '@/design-system/components/avatar'
+import PersonAvatar from './person-avatar'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
@@ -80,7 +80,7 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
     ) : event.kind === 'priority' ? (
       <PriorityIcon priority={event.to} />
     ) : event.userId ? (
-      <Avatar name={name(event.userId)} size="sm" />
+      <PersonAvatar id={event.userId} />
     ) : (
       <PlusIcon aria-hidden="true" className="size-3.5 text-fg-subtle" />
     )
@@ -217,7 +217,7 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
       className="flex scroll-mt-4 flex-col gap-1.5 rounded-lg px-3 py-2.5 outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-1000 ease-out data-highlighted:outline-accent data-highlighted:duration-150"
     >
       <div className="flex h-5 items-center gap-2 text-sm">
-        <Avatar name={author} size="sm" />
+        <PersonAvatar id={comment.userId} />
         <span className="font-medium text-fg">{author}</span>
         <span className="text-fg-muted">
           <Time iso={comment.createdAt} />

@@ -13,6 +13,8 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 - `GET /api/issues/:number/activity`, `POST /api/issues/:number/comments`, and `PATCH` and `DELETE /api/issues/:number/comments/:id` (your own only; deleting one deletes its replies).
 - `POST /api/issues/:number/comments/:id/reactions`: toggles your emoji on any comment (`comment_reactions`). The picker's emoji and names are in `src/components/issues/emoji.ts`.
 - `GET /api/inbox` lists your notifications, each with its issue's key; `PATCH /api/inbox` marks issues read or unread.
+- `PATCH /api/account`: your own `name` (1–80 characters, something visible) and `avatarUrl` (an https URL up to 2000 characters, or null for initials). It answers with you, as `GET /api/session` does. The picture is a URL, not an upload: one column and no storage; an uploaded one could later set the same column to an R2 address.
+- `POST /api/account/password`: `currentPassword` and `newPassword` (12 characters or more, as `pnpm add-user` asks). A wrong current password is a 403, never a 401, which the app reads as signed out. It shares sign-in's limit of 5 tries a minute, keyed by account. Sessions already signed in stay signed in: the cookie holds no password.
 
 ## Projects
 
@@ -20,7 +22,7 @@ Every issue is in one project (`issues.project_id`, `projects`). Its key, like W
 
 `worker/api.test.ts` calls every route against a real local D1: Miniflare (the engine `cf dev` runs) holds the database with every migration applied, and the Worker's `fetch` runs in Node with its bindings. A new route gets a test there. An error a route doesn't handle is logged and answered as a JSON 500, like every other failure.
 
-`worker/issue-input.ts` validates every issue, label, project, comment and reaction body (`worker/text.ts`: limits count characters as people do, so an emoji is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list). `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations. Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that.
+`worker/issue-input.ts` validates every issue, label, project, comment and reaction body (`worker/text.ts`: limits count characters as people do, so an emoji is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list). `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations. Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that. `worker/account-input.ts` validates the account routes; it has no oracle yet, only the route tests in `worker/api.test.ts`.
 
 ## Activity
 
@@ -34,7 +36,7 @@ The Inbox (`/inbox`, `G` then `N`) is `notifications`, filled by triggers on `is
 
 ## Client stores
 
-`src/data/issues.ts`: `useIssues`, `useIssue`, `useIssueByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage, plus the order the last list showed, which the issue stepper walks.
+`src/data/issues.ts`: `useIssues`, `useIssue`, `useIssueByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy. `usePeople()` comes with the issues, each with `avatarUrl`; `src/data/account.ts` saves your own name and picture, sets `getMe()` from the answer and reloads the issues so the people list shows them. `src/data/view.ts` holds the list view options (filters, grouping, ordering, completed issues, display properties, collapsed groups), saved in localStorage, plus the order the last list showed, which the issue stepper walks.
 
 ## Schema changes
 

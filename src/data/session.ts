@@ -1,5 +1,5 @@
 // The session lives in an HttpOnly cookie the Worker sets; the app only asks who it belongs to.
-export type SignedInUser = { id: string; email: string; name: string }
+export type SignedInUser = { id: string; email: string; name: string; avatarUrl: string | null }
 
 let user: SignedInUser | null | undefined
 
@@ -42,3 +42,6 @@ export function sessionExpired() {
   user = null
   window.location.assign('/login')
 }
+
+// After the account page saves a change, so getMe() returns it at once.
+export const setMe = (saved: SignedInUser) => (user = saved)

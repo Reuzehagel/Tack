@@ -98,7 +98,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         </span>
       )}
       {show('assignee') && (
-        <span className="flex w-5 justify-center">{assignee && <Avatar name={assignee.name} size="sm" />}</span>
+        <span className="flex w-5 justify-center">{assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" />}</span>
       )}
       {show('updated') && (
         <time dateTime={issue.updatedAt} className="w-12 shrink-0 text-right text-sm text-fg-muted">

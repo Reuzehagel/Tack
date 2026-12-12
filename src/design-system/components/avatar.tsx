@@ -4,11 +4,13 @@ import { cn } from '../cn'
 const sizes = {
   sm: 'size-5 text-xs',
   md: 'size-6 text-sm',
+  lg: 'size-12 text-lg',
 }
 
 export type AvatarProps = {
   name: string
-  src?: string
+  // null or a picture that fails to load shows the initials.
+  src?: string | null
   size?: keyof typeof sizes
   className?: string
 }

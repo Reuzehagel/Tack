@@ -74,7 +74,7 @@ function FilterMenu() {
         <MenuSeparator />
         <MenuGroup>
           <MenuGroupLabel>Assignee</MenuGroupLabel>
-          {[...people.map((person) => ({ id: person.id, name: person.name })), { id: UNASSIGNED, name: 'Unassigned' }].map(
+          {[...people, { id: UNASSIGNED, name: 'Unassigned', avatarUrl: null }].map(
             (person) => (
               <MenuCheckboxItem
                 key={person.id}
@@ -83,7 +83,7 @@ function FilterMenu() {
                 checked={view.filters.assignee.includes(person.id)}
                 onCheckedChange={() => toggleFilter('assignee', person.id)}
               >
-                {person.id === UNASSIGNED ? <UserCircleIcon aria-hidden="true" /> : <Avatar name={person.name} size="sm" />}
+                {person.id === UNASSIGNED ? <UserCircleIcon aria-hidden="true" /> : <Avatar name={person.name} src={person.avatarUrl} size="sm" />}
                 {person.name}
               </MenuCheckboxItem>
             ),
