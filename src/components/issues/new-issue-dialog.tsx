@@ -8,6 +8,7 @@ import Select from '@/design-system/components/select'
 import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
 import { type Priority, type Status, createIssue, issueKey } from '@/data/issues'
+import { uploadImage } from '@/data/uploads'
 import type { NewIssueDefaults } from './new-issue'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
 
@@ -84,6 +85,7 @@ export default function NewIssueDialog({
             placeholder="Add a description…"
             value={draft.description}
             onValueChange={(description) => set({ description })}
+            uploadImage={uploadImage}
             className="w-full"
           />
           <div className="flex flex-wrap gap-2">

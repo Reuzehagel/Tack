@@ -14,6 +14,7 @@ import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } 
 import { type IssueEvent, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
 import { type Issue, usePeople } from '@/data/issues'
 import { getMe } from '@/data/session'
+import { uploadImage } from '@/data/uploads'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
@@ -287,6 +288,7 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
           <Textarea
             aria-label="Edit comment"
             mentions={mentionable}
+            uploadImage={uploadImage}
             autoFocus
             value={draft}
             onValueChange={setDraft}
@@ -370,6 +372,7 @@ function Composer({ number, parentId = null, label, placeholder }: { number: num
       <Textarea
         variant="plain"
         mentions={mentionable}
+        uploadImage={uploadImage}
         aria-label={label}
         placeholder={placeholder}
         value={draft}

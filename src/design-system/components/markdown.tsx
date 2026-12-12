@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/react'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { cn } from '../cn'
-import { parseMarkdown } from '../markdown'
+import { parseMarkdown, safeHref, trustedImage } from '../markdown'
 
 export type MarkdownProps = {
   children: string
@@ -9,9 +9,6 @@ export type MarkdownProps = {
   highlight?: string[]
   className?: string
 }
-
-// Only these links render as links; anything else, like javascript:, stays text.
-const safeHref = (href: unknown) => (typeof href === 'string' && /^(https?:|mailto:|\/|#)/i.test(href) ? href : undefined)
 
 function splitHighlights(text: string, pattern: RegExp | null): ReactNode {
   if (!pattern) return text
@@ -45,6 +42,19 @@ function renderNode(node: JSONContent, key: number, pattern: RegExp | null): Rea
       return <Fragment key={key}>{renderText(node, pattern)}</Fragment>
     case 'hardBreak':
       return <br key={key} />
+    case 'image': {
+      // As the editor shows it: an image from elsewhere is a link to it.
+      const { src, alt, title } = node.attrs ?? {}
+      if (trustedImage(src)) return <img key={key} src={src} alt={alt ?? ''} title={title ?? undefined} loading="lazy" />
+      const href = safeHref(src)
+      return href ? (
+        <a key={key} href={href} target="_blank" rel="noreferrer">
+          {alt || href}
+        </a>
+      ) : (
+        <Fragment key={key}>{alt}</Fragment>
+      )
+    }
     case 'paragraph':
       return <p key={key} className="text-pretty">{children}</p>
     case 'heading': {
