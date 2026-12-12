@@ -12,18 +12,44 @@ export function dueState(issue: Pick<Issue, 'dueDate' | 'status'>, day = today()
   return issue.dueDate === day ? 'today' : 'overdue'
 }
 
+const WEEK = 7 * 24 * 60 * 60 * 1000
+
+type Shown = Pick<ViewOptions, 'filters' | 'completed' | 'showSubIssues'>
+
 // Filters are OR within a field and AND across fields; an empty field doesn't filter.
-// day: today, on this device's calendar.
-export function visible(issues: Issue[], view: Pick<ViewOptions, 'filters' | 'showCompleted'>, day = today()) {
-  const { priority, assignee, labels, due } = view.filters
+// day: today, on this device's calendar; now: the time, for the past week of completed issues.
+export function visible(issues: Issue[], view: Shown, day = today(), now = Date.now()) {
+  const { status, priority, assignee, labels, project, due } = view.filters
   return issues.filter(
     (issue) =>
-      (view.showCompleted || !isCompleted(issue)) &&
+      // shortcut: an issue's last update stands in for when it was finished; store completedAt if edits after finishing matter.
+      (!isCompleted(issue) || view.completed === 'all' || (view.completed === 'week' && now - Date.parse(issue.updatedAt) <= WEEK)) &&
+      (view.showSubIssues || issue.parentNumber === null) &&
+      (status.length === 0 || status.includes(issue.status)) &&
       (priority.length === 0 || priority.includes(issue.priority)) &&
       (assignee.length === 0 || assignee.includes(issue.assigneeId ?? UNASSIGNED)) &&
       (labels.length === 0 || issue.labels.some((label) => labels.includes(label))) &&
+      (project.length === 0 || project.includes(issue.projectId)) &&
       (due.length === 0 || due.some((when) => (when === 'today' ? issue.dueDate === day : dueState(issue, day) === 'overdue'))),
   )
+}
+
+// How many issues the list would show for each of a field's values, picked alone, with the other fields' filters
+// still on: the counts beside a filter's values. values: an issue's values in that field (its labels, say).
+export function countBy<V>(issues: Issue[], view: Shown, field: keyof ViewOptions['filters'], values: (issue: Issue) => V[]) {
+  const counts = new Map<V, number>()
+  for (const issue of visible(issues, { ...view, filters: { ...view.filters, [field]: [] } })) {
+    for (const value of values(issue)) counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  return counts
+}
+
+// Splits each group into subgroups, which add their own defaults to the group's for a new issue made in them.
+export function nest<G extends { id: string; issues: Issue[]; defaults: object }>(outer: G[], split: (issues: Issue[]) => G[]) {
+  return outer.map((group) => ({
+    ...group,
+    subgroups: split(group.issues).map((sub) => ({ ...sub, id: `${group.id}/${sub.id}`, defaults: { ...group.defaults, ...sub.defaults } })),
+  }))
 }
 
 export function ordered(issues: Issue[], ordering: ViewOptions['ordering']) {

@@ -4,12 +4,12 @@ import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, type Person, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
+import { type Issue, type Person, isCompleted, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
 import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
 import IssueBoard from './issue-board'
 import IssueRow from './issue-row'
-import { byColumn, ordered, priorityOrder, visible } from './list-view'
+import { byColumn, nest, ordered, priorityOrder, visible } from './list-view'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
 import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options'
 import PriorityIcon from './priority-icon'
@@ -72,8 +72,17 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const board = view.layout === 'board'
   // The board's columns are its grouping, and no column folds.
   const flat = board || view.grouping === 'none'
-  const grouped = flat ? [] : groups(shown, view.grouping, people)
-  const order = (board ? byColumn(shown) : flat ? shown : grouped.flatMap((group) => group.issues)).map((issue) => issue.number)
+  const nested = view.subGrouping !== 'none' && view.subGrouping !== view.grouping
+  // An empty group shows only when asked for, and never a done or canceled one while completed issues are hidden.
+  const keep = (group: Group) =>
+    group.issues.length > 0 || (view.showEmptyGroups && !(view.completed === 'none' && group.defaults.status && isCompleted({ status: group.defaults.status })))
+  const grouped = (flat ? [] : nest(groups(shown, view.grouping, people), (inner) => (nested ? groups(inner, view.subGrouping, people) : [])))
+    .filter(keep)
+    .map((group) => ({ ...group, subgroups: group.subgroups.filter(keep) }))
+  // A group's rows as they show: inside its subgroups, when it has them.
+  const rowsOf = (group: (typeof grouped)[number], open: (id: string) => boolean = () => true) =>
+    nested ? group.subgroups.filter((sub) => open(sub.id)).flatMap((sub) => sub.issues) : group.issues
+  const order = (board ? byColumn(shown) : flat ? shown : grouped.flatMap((group) => rowsOf(group))).map((issue) => issue.number)
   const orderKey = order.join(',')
   useEffect(() => rememberListOrder(orderKey ? orderKey.split(',').map(Number) : []), [orderKey])
 
@@ -84,7 +93,9 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   // A Shift range runs over the rows on screen: collapsed groups are skipped.
   const onScreen = flat
     ? order
-      : grouped.filter((group) => !view.collapsed.includes(group.id)).flatMap((group) => group.issues.map((issue) => issue.number))
+      : grouped
+          .filter((group) => !view.collapsed.includes(group.id))
+          .flatMap((group) => rowsOf(group, (id) => !view.collapsed.includes(id)).map((issue) => issue.number))
 
   const select = (number: number, range: boolean) => {
     const from = anchor.current === null ? -1 : onScreen.indexOf(anchor.current)
@@ -146,52 +157,66 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     )
   }
 
+  // A group's band and rows. A subgroup's band sits inside its group's, plain and indented; label names it in full.
+  const section = (group: Group, body: ReactNode, sub?: string) => {
+    const Heading = sub ? 'h3' : 'h2'
+    return (
+      <Collapsible
+        key={group.id}
+        open={!view.collapsed.includes(group.id)}
+        onOpenChange={(_, details) => {
+          // A mouse click folds the group only on the chevron; the rest of the band takes a double-click.
+          // Keyboard and assistive tech clicks have detail 0 and always fold.
+          const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
+          if (click && (!onChevron(click.target) || click.detail > 1)) return
+          toggleGroup(group.id)
+        }}
+      >
+        <div
+          onDoubleClick={(event) => {
+            const target = event.target as Element
+            if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
+            toggleGroup(group.id)
+          }}
+          className={cn(
+            'flex items-center gap-2 rounded-md pr-1.5 text-sm font-medium text-fg select-none',
+            sub ? 'h-8 pl-4' : 'h-9 bg-sunken pl-2',
+            !sub && group.tint && 'bg-linear-to-r to-60%',
+            !sub && group.tint,
+          )}
+        >
+          <Heading className="flex min-w-0 flex-1">
+            <CollapsibleTrigger className="flex-1">
+              {group.icon}
+              {group.label}
+              <span className="font-normal text-fg-muted tabular-nums">{group.issues.length}</span>
+            </CollapsibleTrigger>
+          </Heading>
+          <Button variant="ghost" size="sm" aria-label={`New issue in ${sub ?? group.label}`} onClick={() => newIssue(group.defaults)}>
+            <PlusIcon aria-hidden="true" />
+          </Button>
+        </div>
+        <CollapsiblePanel>{body}</CollapsiblePanel>
+      </Collapsible>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3 p-2">
-      {grouped
-        .filter((group) => group.issues.length > 0)
-        .map((group) => (
-          <Collapsible
-            key={group.id}
-            open={!view.collapsed.includes(group.id)}
-            onOpenChange={(_, details) => {
-              // A mouse click folds the group only on the chevron; the rest of the band takes a double-click.
-              // Keyboard and assistive tech clicks have detail 0 and always fold.
-              const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
-              if (click && (!onChevron(click.target) || click.detail > 1)) return
-              toggleGroup(group.id)
-            }}
-          >
-            <div
-              onDoubleClick={(event) => {
-                const target = event.target as Element
-                if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
-                toggleGroup(group.id)
-              }}
-              className={cn(
-                'flex h-9 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg select-none',
-                group.tint && 'bg-linear-to-r to-60%',
-                group.tint,
+      {grouped.map((group) =>
+        section(
+          group,
+          nested ? (
+            <div className="flex flex-col gap-1 pt-1">
+              {group.subgroups.map((sub) =>
+                section(sub, <div className="flex flex-col gap-0.5 pt-1">{sub.issues.map(row)}</div>, `${group.label}, ${sub.label}`),
               )}
-            >
-              <h2 className="flex min-w-0 flex-1">
-                <CollapsibleTrigger className="flex-1">
-                  {group.icon}
-                  {group.label}
-                  <span className="font-normal text-fg-muted tabular-nums">{group.issues.length}</span>
-                </CollapsibleTrigger>
-              </h2>
-              <Button variant="ghost" size="sm" aria-label={`New issue in ${group.label}`} onClick={() => newIssue(group.defaults)}>
-                <PlusIcon aria-hidden="true" />
-              </Button>
             </div>
-            <CollapsiblePanel>
-              <div className="flex flex-col gap-0.5 pt-1">
-                {group.issues.map(row)}
-              </div>
-            </CollapsiblePanel>
-          </Collapsible>
-        ))}
+          ) : (
+            <div className="flex flex-col gap-0.5 pt-1">{group.issues.map(row)}</div>
+          ),
+        ),
+      )}
       {bar}
     </div>
   )

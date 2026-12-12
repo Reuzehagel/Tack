@@ -12,7 +12,7 @@ function MyIssues() {
   return (
     <>
       <PageHeader title="My issues">
-        <ViewControls />
+        <ViewControls issues={issues} />
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueList issues={issues} emptyText="Nothing assigned to you." />

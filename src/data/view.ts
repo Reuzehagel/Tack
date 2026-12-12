@@ -1,31 +1,41 @@
 import { useSyncExternalStore } from 'react'
-import type { Priority } from './issues'
+import type { Priority, Status } from './issues'
 
 export type Layout = 'list' | 'board'
 export type Grouping = 'status' | 'priority' | 'assignee' | 'none'
 export type Ordering = 'priority' | 'updated' | 'created'
-export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'due' | 'assignee' | 'updated'
+export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'project' | 'due' | 'assignee' | 'created' | 'updated'
+// Which done and canceled issues show: all of them, the ones finished in the past week, or none.
+export type Completed = 'all' | 'week' | 'none'
 // Overdue: still open with its due date before today. Today: due today, whatever its status.
 export type DueFilter = 'overdue' | 'today'
 
 export type ViewOptions = {
-  // The board always groups by status, so it ignores grouping and collapsed.
+  // The board always groups by status, so it ignores grouping, subGrouping, showEmptyGroups and collapsed.
   layout: Layout
   grouping: Grouping
+  // Groups inside each group. 'none', or the same field as grouping, nests nothing.
+  subGrouping: Grouping
   ordering: Ordering
-  showCompleted: boolean
+  completed: Completed
+  showSubIssues: boolean
+  showEmptyGroups: boolean
   properties: DisplayProperty[]
-  filters: { priority: Priority[]; assignee: string[]; labels: string[]; due: DueFilter[] }
+  // project holds project ids.
+  filters: { status: Status[]; priority: Priority[]; assignee: string[]; labels: string[]; project: number[]; due: DueFilter[] }
   collapsed: string[]
 }
 
-export const noFilters: ViewOptions['filters'] = { priority: [], assignee: [], labels: [], due: [] }
+export const noFilters: ViewOptions['filters'] = { status: [], priority: [], assignee: [], labels: [], project: [], due: [] }
 
 const defaults: ViewOptions = {
   layout: 'list',
   grouping: 'status',
+  subGrouping: 'none',
   ordering: 'priority',
-  showCompleted: true,
+  completed: 'all',
+  showSubIssues: true,
+  showEmptyGroups: false,
   properties: ['priority', 'id', 'status', 'labels', 'due', 'assignee', 'updated'],
   filters: noFilters,
   collapsed: [],
@@ -33,18 +43,21 @@ const defaults: ViewOptions = {
 
 const KEY = 'tack-view'
 
-function load(): ViewOptions {
+// Reads a saved view, filling in what older versions of Tack didn't save.
+export function load(json: string | null): ViewOptions {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ViewOptions>
+    const { showCompleted, ...saved } = JSON.parse(json ?? '{}') as Partial<ViewOptions> & { showCompleted?: boolean }
     // A view saved before due dates existed has no due filter: show them, as a new view does.
     if (saved.properties && saved.filters && !('due' in saved.filters)) saved.properties = [...saved.properties, 'due']
+    // The "Show completed issues" switch became the completed setting.
+    if (showCompleted !== undefined && saved.completed === undefined) saved.completed = showCompleted ? 'all' : 'none'
     return { ...defaults, ...saved, filters: { ...defaults.filters, ...saved.filters } }
   } catch {
     return defaults
   }
 }
 
-let view = load()
+let view = load(localStorage.getItem(KEY))
 const listeners = new Set<() => void>()
 
 const subscribe = (listener: () => void) => {

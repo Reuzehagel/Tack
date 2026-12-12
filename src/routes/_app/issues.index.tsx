@@ -11,7 +11,7 @@ function Issues() {
   return (
     <>
       <PageHeader title="All issues">
-        <ViewControls />
+        <ViewControls issues={issues} />
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueList issues={issues} emptyText="No issues yet. Press C to create one." />
