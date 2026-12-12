@@ -1,6 +1,6 @@
 import { PlusIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
@@ -14,6 +14,7 @@ import { useNewIssue } from './new-issue'
 import { statusOptions, statusTints } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
+import { usePointerDrag } from './use-pointer-drag'
 
 
 const cardLook = 'relative flex flex-col gap-1.5 rounded-lg bg-raised p-2.5 text-base shadow-md'
@@ -44,8 +45,6 @@ function CardBody({ issue, properties, title }: { issue: Issue; properties: Disp
   )
 }
 
-type Drag = { issue: Issue; from: DOMRect; dx: number; dy: number; over?: Status }
-
 type IssueBoardProps = {
   issues: Issue[]
   picked: number[]
@@ -54,16 +53,13 @@ type IssueBoardProps = {
   children?: ReactNode
 }
 
-// One column per status. Dragging a card with a mouse or pen to another column sets its status; touch, keyboard and
-// screen-reader users do it from the card's menu (long press, right-click or Shift+F10), whose Status items the list
-// rows share.
+// One column per status. Dragging a card with a mouse or pen to another column sets its status (`usePointerDrag`);
+// touch, keyboard and screen-reader users do it from the card's menu (long press, right-click or Shift+F10), whose
+// Status items the list rows share.
 export default function IssueBoard({ issues, picked, selection, children }: IssueBoardProps) {
   const view = useView()
   const newIssue = useNewIssue()
   const board = useRef<HTMLDivElement>(null)
-  const [drag, setDrag] = useState<Drag | null>(null)
-  // Set when a drag ends, so the click that follows the pointer's release doesn't open the issue.
-  const justDragged = useRef(false)
   const columns = statusOptions.filter((option) => view.completed !== 'none' || !isCompleted({ status: option.value }))
 
   // shortcut: scrolls only while the pointer moves; a timer would keep it going while the pointer rests at the edge.
@@ -75,44 +71,10 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
     else if (x > box.right - 48) scroller.scrollLeft += 16
   }
 
-  // Follows the pointer on window, so a fast move or a release outside the card still counts. A press that moves
-  // under 4px stays a click on the card's link.
-  const startDrag = (x: number, y: number, from: DOMRect, issue: Issue, moving: Issue[]) => {
-    let current: Drag | null = null
-    const move = (event: PointerEvent) => {
-      const dx = event.clientX - x
-      const dy = event.clientY - y
-      if (!current && Math.hypot(dx, dy) < 4) return
-      scrollNearEdge(event.clientX)
-      const column = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-column]')
-      current = { issue, from, dx, dy, over: column?.dataset.column as Status | undefined }
-      setDrag(current)
-    }
-    const stop = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', end)
-      window.removeEventListener('pointercancel', end)
-      window.removeEventListener('keydown', escape, true)
-      if (!current) return
-      justDragged.current = true
-      setDrag(null)
-    }
-    const end = (event: PointerEvent) => {
-      stop()
-      const status = current?.over
-      if (event.type === 'pointerup' && status && status !== issue.status) moving.forEach((one) => updateIssue(one.number, { status }))
-    }
-    // Escape drops the card back where it was, and nothing else hears it.
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !current) return
-      event.stopPropagation()
-      stop()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
-    window.addEventListener('keydown', escape, true)
-  }
+  const { drag, handlers } = usePointerDrag<Issue, Status>(
+    (under) => under?.closest<HTMLElement>('[data-column]')?.dataset.column as Status | undefined,
+    scrollNearEdge,
+  )
 
   const card = (issue: Issue) => {
     const selected = picked.includes(issue.number)
@@ -123,22 +85,14 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
         issue={issue}
         issues={moving}
         selected={selected}
-        data-dragging={drag?.issue.number === issue.number || undefined}
+        data-dragging={drag?.item.number === issue.number || undefined}
         className={cn(
           cardLook,
           'shrink-0 transition-[background-color,opacity] duration-100 ease-out select-none hover:bg-control-hover data-dragging:opacity-40 data-open:bg-control-hover data-selected:bg-selected',
         )}
-        onPointerDown={(event) => {
-          justDragged.current = false
-          // Touch scrolls the board, and a long press opens the menu instead.
-          if (event.pointerType === 'touch' || event.button !== 0) return
-          startDrag(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect(), issue, moving)
-        }}
-        onClickCapture={(event) => {
-          if (!justDragged.current) return
-          event.preventDefault()
-          event.stopPropagation()
-        }}
+        {...handlers(issue, (status) => {
+          if (status !== issue.status) moving.forEach((one) => updateIssue(one.number, { status }))
+        })}
       >
         <CardBody
           issue={issue}
@@ -172,7 +126,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             <section
               key={status}
               data-column={status}
-              data-over={(drag?.over === status && drag.issue.status !== status) || undefined}
+              data-over={(drag?.over === status && drag.item.status !== status) || undefined}
               aria-labelledby={`column-${status}`}
               className="flex max-w-96 min-w-64 flex-1 basis-0 snap-start flex-col gap-1 rounded-lg transition-colors duration-100 ease-out data-over:bg-accent-subtle max-sm:flex-none max-sm:basis-4/5"
             >
@@ -205,7 +159,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             style={{ left: drag.from.left + drag.dx, top: drag.from.top + drag.dy, width: drag.from.width }}
             className={cn(cardLook, 'pointer-events-none fixed z-50 shadow-lg motion-safe:rotate-2')}
           >
-            <CardBody issue={drag.issue} properties={view.properties} title={<span className="line-clamp-3 text-pretty text-fg">{drag.issue.title}</span>} />
+            <CardBody issue={drag.item} properties={view.properties} title={<span className="line-clamp-3 text-pretty text-fg">{drag.item.title}</span>} />
           </div>,
           document.body,
         )}

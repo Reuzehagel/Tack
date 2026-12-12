@@ -10,13 +10,14 @@ import { useShortcut } from '@/design-system/shortcuts'
 import IssueBoard from './issue-board'
 import IssueRow from './issue-row'
 import { byColumn, nest, ordered, priorityOrder, visible } from './list-view'
+import { type DropGroup, useListDrag } from './list-drag'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
 import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options'
 import PriorityIcon from './priority-icon'
 import SelectionBar from './selection-bar'
 import StatusIcon from './status-icon'
 
-type Group = { id: string; label: string; icon: ReactNode; issues: Issue[]; defaults: NewIssueDefaults; tint?: string }
+type Group = DropGroup & { icon: ReactNode; defaults: NewIssueDefaults; tint?: string }
 
 function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[]): Group[] {
   if (grouping === 'status') {
@@ -26,6 +27,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
       icon: <StatusIcon status={status} />,
       issues: issues.filter((issue) => issue.status === status),
       defaults: { status },
+      patch: { status },
       tint: statusTints[status],
     }))
   }
@@ -36,6 +38,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
       icon: <PriorityIcon priority={priority} />,
       issues: issues.filter((issue) => issue.priority === priority),
       defaults: { priority },
+      patch: { priority },
     }))
   }
   if (grouping === 'assignee') {
@@ -46,6 +49,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
         icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" />,
         issues: issues.filter((issue) => issue.assigneeId === person.id),
         defaults: { assignee: person.id },
+        patch: { assigneeId: person.id },
       })),
       {
         id: `assignee:${UNASSIGNED}`,
@@ -53,10 +57,11 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
         icon: <UserCircleIcon aria-hidden="true" className="size-4 text-fg-subtle" />,
         issues: issues.filter((issue) => issue.assigneeId === null),
         defaults: {},
+        patch: { assigneeId: null },
       },
     ]
   }
-  return [{ id: 'all', label: 'All issues', icon: null, issues, defaults: {} }]
+  return [{ id: 'all', label: 'All issues', icon: null, issues, defaults: {}, patch: {} }]
 }
 
 const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
@@ -114,6 +119,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     if (row instanceof HTMLElement) select(Number(row.dataset.issue), false)
   })
   useShortcut(selection.length > 0 ? 'Escape' : undefined, () => setPicked([]))
+  const drag = useListDrag(grouped, view.ordering)
 
   const row = (issue: Issue) => (
     <IssueRow
@@ -124,6 +130,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       selection={selection}
       selecting={selection.length > 0}
       onSelect={(range) => select(issue.number, range)}
+      drag={drag.row(issue, picked.includes(issue.number) ? selection : [issue])}
     />
   )
   const bar = selection.length > 0 && (
@@ -153,6 +160,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       <div className="flex flex-col gap-0.5 p-2">
         {shown.map(row)}
         {bar}
+        {drag.hint}
       </div>
     )
   }
@@ -203,21 +211,30 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   return (
     <div className="flex flex-col gap-3 p-2">
-      {grouped.map((group) =>
-        section(
-          group,
-          nested ? (
-            <div className="flex flex-col gap-1 pt-1">
-              {group.subgroups.map((sub) =>
-                section(sub, <div className="flex flex-col gap-0.5 pt-1">{sub.issues.map(row)}</div>, `${group.label}, ${sub.label}`),
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-0.5 pt-1">{group.issues.map(row)}</div>
-          ),
-        ),
-      )}
+      {grouped.map((group) => (
+        // A drop target for dragged rows: dropping here sets the field the list is grouped by.
+        <div
+          key={group.id}
+          data-group={group.id}
+          data-over={drag.over(group.id)}
+          className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
+        >
+          {section(
+            group,
+            nested ? (
+              <div className="flex flex-col gap-1 pt-1">
+                {group.subgroups.map((sub) =>
+                  section(sub, <div className="flex flex-col gap-0.5 pt-1">{sub.issues.map(row)}</div>, `${group.label}, ${sub.label}`),
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-0.5 pt-1">{group.issues.map(row)}</div>
+            ),
+          )}
+        </div>
+      ))}
       {bar}
+      {drag.hint}
     </div>
   )
 }
