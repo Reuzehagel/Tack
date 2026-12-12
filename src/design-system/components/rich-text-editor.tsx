@@ -34,7 +34,7 @@ import {
   TriggerMenuList,
   type TriggerMenuDataItem,
 } from '@ui-sdk/react/trigger-menu'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type FocusEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../cn'
 import { ImageNode, altText, imageFiles, parseMarkdown, trustedImage } from '../markdown'
 import { popup, popupItem } from '../styles'
@@ -332,17 +332,15 @@ function SelectionToolbar({ editor }: { editor: Editor }) {
       editor={editor}
       // Tiptap makes its wrapper a tab stop. Marked as ours it no longer counts as leaving, and it passes focus on:
       // Tab from the editor lands on the toolbar's current button, Shift+Tab from the toolbar returns to the editor.
-      // A native listener, since Tiptap moves the wrapper outside React's root, where React events don't reach.
+      // The wrapper is Tiptap's own div, not one React renders: Tiptap attaches onFocus to it as a native focusin
+      // listener and swaps it on each render. A ref won't do: Tiptap calls it every render and drops its cleanup.
+      // relatedTarget comes from nativeEvent, since Tiptap's stand-in event can't read it.
       data-formatting-toolbar=""
-      ref={(wrapper) => {
-        if (!wrapper) return
-        const passFocusOn = (event: FocusEvent) => {
-          if (event.target !== wrapper) return
-          if (wrapper.contains(event.relatedTarget as Node | null)) editor.commands.focus()
-          else wrapper.querySelector<HTMLElement>('[aria-label="Formatting"] [tabindex="0"]')?.focus()
-        }
-        wrapper.addEventListener('focus', passFocusOn)
-        return () => wrapper.removeEventListener('focus', passFocusOn)
+      onFocus={(event: FocusEvent<HTMLDivElement>) => {
+        const wrapper = event.currentTarget
+        if (event.target !== wrapper) return
+        if (wrapper.contains(event.nativeEvent.relatedTarget as Node | null)) editor.commands.focus()
+        else wrapper.querySelector<HTMLElement>('[aria-label="Formatting"] [tabindex="0"]')?.focus()
       }}
       options={{ placement: 'top-start', offset: 8 }}
       shouldShow={({ editor, state }) => !state.selection.empty && !editor.isActive('codeBlock')}
