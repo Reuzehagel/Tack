@@ -329,6 +329,17 @@ describe('issues', () => {
     expect((await call('PATCH', '/api/issues/99', { projectId: 2 })).status).toBe(404)
   })
 
+  test('a move is recorded in the activity with both project ids, and staying put records nothing', async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await newIssue({ assigneeId: 'grace' })
+    await call('PATCH', '/api/issues/1', { projectId: 2 })
+    await call('PATCH', '/api/issues/1', { projectId: 2 })
+    const { body } = await call('GET', '/api/issues/1/activity')
+    expect(body.filter((event: { kind: string }) => event.kind === 'project')).toMatchObject([{ userId: 'ada', from: 1, to: 2 }])
+    // The assignee hears about it, as about any other change.
+    expect(await notifications(body.at(-1).id)).toEqual([{ who: 'grace', reason: 'activity' }])
+  })
+
   test('POST /api/labels takes the least-used color, and refuses a name in any case twice', async () => {
     await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('UI', 'orange')")
     expect(await call('POST', '/api/labels', { name: 'API' })).toMatchObject({ status: 201, body: { name: 'API', color: 'green' } })

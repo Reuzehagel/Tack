@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { timeAgo } from '@/design-system/time-ago'
-import { type RelationType, issueKey } from '@/data/issues'
+import { type RelationType, issueKey, useProjects } from '@/data/issues'
 import { dayLabel } from '@/design-system/day'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import { priorityLabels, statusLabels } from './options'
@@ -28,6 +28,12 @@ export const Time = ({ iso }: { iso: string }) => (
 )
 
 export const Value =({ children }: { children: ReactNode }) => <span className="font-medium text-fg">{children}</span>
+
+// A project's current name; a deleted one had no issues left, but its moves stay in their activity.
+function ProjectName({ id }: { id: number }) {
+  const project = useProjects().find((one) => one.id === id)
+  return project ? <Value>{project.name}</Value> : 'a deleted project'
+}
 
 // "Bug, Design and Docs", with each name emphasized.
 const names = (items: string[]) =>
@@ -89,6 +95,12 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
       if (event.from === null) return <>set the due date to {day(event.to)}</>
       return <>changed the due date from {day(event.from)} to {day(event.to)}</>
     }
+    case 'project':
+      return (
+        <>
+          moved this from <ProjectName id={event.from} /> to <ProjectName id={event.to} />
+        </>
+      )
     // Recorded with no user, so it reads on its own.
     case 'due':
       return <>Due date reached: <Value>{dayLabel(event.to)}</Value></>

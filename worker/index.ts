@@ -83,13 +83,13 @@ const reactionsOf = (id: string) =>
 const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", to_value AS "to", created_at AS createdAt, edited_at AS editedAt, parent_id AS parentId,
   mentions, ${reactionsOf('issue_events.id')} AS reactions`
 type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null }
-// A labels event holds JSON lists of names, a parent event issue numbers or null, a relation event relations as JSON
-// { type, number } or null; every other value is plain text. Only comments carry reactions and
+// A labels event holds JSON lists of names, a parent event issue numbers or null, a project event project ids, a
+// relation event relations as JSON { type, number } or null; every other value is plain text. Only comments carry reactions and
 // mentions (the ids of the people they mention).
 const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
   row.kind === 'labels'
     ? { ...row, from: JSON.parse(row.from ?? '[]') as string[], to: JSON.parse(row.to ?? '[]') as string[] }
-    : row.kind === 'parent' || row.kind === 'relation'
+    : row.kind === 'parent' || row.kind === 'project' || row.kind === 'relation'
       ? { ...row, from: row.from && (JSON.parse(row.from) as unknown), to: row.to && (JSON.parse(row.to) as unknown) }
       : row.kind === 'comment'
       ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
@@ -346,12 +346,21 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
           ]
         : []),
     ]
-    // A move: migration 0013's trigger keeps the old key and numbers the issue in its new project. key_number is
-    // cleared in the same UPDATE so the old number can't clash with an issue already in that project.
+    // A move, recorded first so the event reads the old project. Migration 0013's trigger keeps the old key and numbers
+    // the issue in its new project; key_number is cleared in the same UPDATE so the old number can't clash with an
+    // issue already in that project.
     const move =
       projectId === undefined
         ? []
-        : [db.prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?').bind(projectId, number, projectId)]
+        : [
+            db
+              .prepare(
+                `INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value)
+                 SELECT number, ?, 'project', project_id, ? FROM issues WHERE number = ? AND project_id IS NOT ?`,
+              )
+              .bind(user.id, projectId, number, projectId),
+            db.prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?').bind(projectId, number, projectId),
+          ]
     // One batch runs as one transaction, so the label set never ends up half replaced.
     const [updated] = (
       await db.batch([

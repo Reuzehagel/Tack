@@ -25,6 +25,8 @@ type EventFields = EveryKind<{
   'due-date': { from: string | null; to: string | null }
   // The due date the issue reached. Recorded with no user, when its assignee's Inbox loads on or after that day.
   due: { to: string }
+  // Project ids: the issue moved from one project to another.
+  project: { from: number; to: number }
 }>
 
 // One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null for issues
