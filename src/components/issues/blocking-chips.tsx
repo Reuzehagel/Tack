@@ -54,7 +54,7 @@ function Chip({ kind, issues }: { kind: Kind; issues: Issue[] }) {
       <HoverCard>
         {/* Above the row's stretched link, so the pointer and Tab reach it. */}
         <HoverCardTrigger
-          render={<Button variant="tag" size="sm" className={cn('relative z-10', hide)} render={<Link to="/issues/$key" params={{ key: only.key }} />} />}
+          render={<Button variant="tag" size="xs" className={cn('relative z-10', hide)} render={<Link to="/issues/$key" params={{ key: only.key }} />} />}
         >
           {face}
         </HoverCardTrigger>
@@ -68,7 +68,7 @@ function Chip({ kind, issues }: { kind: Kind; issues: Issue[] }) {
   return (
     <Menu>
       <Tooltip>
-        <TooltipTrigger render={<MenuTrigger render={<Button variant="tag" size="sm" className={cn('relative z-10', hide)} />} />}>{face}</TooltipTrigger>
+        <TooltipTrigger render={<MenuTrigger render={<Button variant="tag" size="xs" className={cn('relative z-10', hide)} />} />}>{face}</TooltipTrigger>
         <TooltipContent>
           {label} {issues.length} issues
         </TooltipContent>

@@ -13,6 +13,8 @@ const variants = {
 
 // An aria-label means the button holds only an icon, so it turns square.
 const sizes = {
+  // Badge's height, corners and icon, for a tag that sits among labels in a row.
+  xs: 'h-5 gap-1 rounded-md px-1.5 text-sm [&_svg]:size-3 [&[aria-label]]:w-5 [&[aria-label]]:px-0',
   sm: 'h-6 gap-1 px-2 text-sm [&_svg]:size-3.5 [&[aria-label]]:w-6 [&[aria-label]]:px-0',
   md: 'h-7 gap-1.5 px-2.5 text-base [&_svg]:size-4 [&[aria-label]]:w-7 [&[aria-label]]:px-0',
   // For a page's own icon, like a document's above its title.

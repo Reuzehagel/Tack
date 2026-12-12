@@ -6,6 +6,7 @@ import {
   LinkIcon,
   ListBulletIcon,
   MagnifyingGlassIcon,
+  MinusCircleIcon,
   PlusIcon,
   SignalIcon,
   Squares2X2Icon,
@@ -156,6 +157,10 @@ function DesignSystem() {
           <Button variant="danger">Delete</Button>
           <Button disabled>Disabled</Button>
           <Button size="sm">Small</Button>
+          <Button variant="tag" size="xs">
+            <MinusCircleIcon aria-hidden="true" className="text-fg-danger" />
+            <span>2</span>
+          </Button>
           <Button variant="ghost" aria-label="More actions">
             <EllipsisHorizontalIcon aria-hidden="true" />
           </Button>
