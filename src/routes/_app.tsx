@@ -25,9 +25,11 @@ function useCurrentProjectId() {
   const path = useRouterState({ select: (state) => state.location.pathname })
   const projects = useProjects()
   const issues = useIssues()
-  const [, section, key] = path.split('/')
-  if (section === 'projects') return projects.find((project) => project.key === key || project.formerKeys.includes(key ?? ''))?.id
-  if (section === 'issues') return issues.find((issue) => issue.key === key || issue.formerKeys.includes(key ?? ''))?.projectId
+  // URLs carry keys in lowercase (keyParams); the stores hold them in capitals.
+  const [, section, segment = ''] = path.split('/')
+  const key = segment.toUpperCase()
+  if (section === 'projects') return projects.find((project) => project.key === key || project.formerKeys.includes(key))?.id
+  if (section === 'issues') return issues.find((issue) => issue.key === key || issue.formerKeys.includes(key))?.projectId
   return undefined
 }
 

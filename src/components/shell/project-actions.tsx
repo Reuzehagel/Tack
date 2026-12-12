@@ -79,7 +79,7 @@ function EditProjectDialog({ project, open, onClose }: { project: Project; open:
           <DialogTitle>Edit project</DialogTitle>
           <DialogDescription>
             {key !== project.key && /^[A-Z][A-Z0-9]{1,4}$/.test(key)
-              ? `Its issues become ${key}-1 and so on. Links to ${project.key} keys keep working.`
+              ? `${project.key}-1 becomes ${key}-1, and so on. Links to ${project.key} keys keep working.`
               : "Its key starts each of its issues' IDs, like WEB-1."}
           </DialogDescription>
           <div className="flex gap-2">
