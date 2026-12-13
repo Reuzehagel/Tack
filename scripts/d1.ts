@@ -1,15 +1,31 @@
 // Runs one parameterized statement on Tack's D1 database through the cf CLI: the local copy, or Cloudflare's with remote.
+// Given --self-hosted, on the self-hosted server's SQLite file instead ($DATA_DIR/tack.db, see docs/self-hosting.md).
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 const DATABASE_ID = '16321210-59cf-438e-8e48-14ad343ca3ef'
 const cf = join(dirname(createRequire(import.meta.url).resolve('cf/package.json')), 'bin', 'cf')
 
 type Result = { success: boolean; meta: { changes: number }; results: { columns: string[]; rows: unknown[][] } }
 
+export const selfHosted = process.argv.includes('--self-hosted')
+
+function selfHostedRaw(sql: string, params: string[]): Result[] {
+  const file = join(resolve(process.env.DATA_DIR ?? join(import.meta.dirname, '../data')), 'tack.db')
+  if (!existsSync(file)) throw new Error(`No database at ${file}: start the server once (pnpm start) to create it, or set DATA_DIR.`)
+  const stmt = new DatabaseSync(file, { timeout: 5000 }).prepare(sql)
+  const columns = stmt.columns().map((column) => column.name)
+  if (columns.length === 0) return [{ success: true, meta: { changes: Number(stmt.run(...params).changes) }, results: { columns, rows: [] } }]
+  stmt.setReturnArrays(true)
+  return [{ success: true, meta: { changes: 0 }, results: { columns, rows: stmt.all(...params) as unknown as unknown[][] } }]
+}
+
 // Every statement's result, in order.
 function raw(sql: string, params: string[], remote: boolean) {
+  if (selfHosted) return selfHostedRaw(sql, params)
   const args = [cf, 'd1', 'raw', DATABASE_ID, '--sql', sql, ...(remote ? [] : ['--local'])]
   if (params.length > 0) args.push('--params', ...params)
   // No shell, so values reach cf as they are, quotes and spaces included.

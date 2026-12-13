@@ -32,3 +32,6 @@ dist-ssr
 
 # pnpm oracles working folders
 .oracle-gaps-*
+
+# Self-hosted data (pnpm start)
+/data

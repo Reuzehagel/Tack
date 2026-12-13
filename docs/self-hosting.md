@@ -1,0 +1,65 @@
+# Hosting Tack: Cloudflare or your own machine
+
+Tack runs one Worker (`worker/index.ts`) two ways. Pick one per install; the code, the SQL and `migrations/` are the same.
+
+- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup (secrets, first user, GitHub webhook) is the First deploy item in `docs/roadmap.md`. Accounts: `pnpm add-user --remote`.
+- **Self-hosted**: the same Worker on Node, with its data in a folder: `pnpm start` or a Docker image. The rest of this page.
+
+## Self-hosted
+
+Node 24 or later (`node:sqlite`; tested on 26) and pnpm, or Docker.
+
+```sh
+pnpm install
+pnpm build    # cf build: the Worker bundle and the app, under .cloudflare/output
+pnpm start    # applies migrations/, then serves http://127.0.0.1:3000
+pnpm add-user --self-hosted   # the first account, once the server has started once
+```
+
+Or in Docker, with the data in a volume:
+
+```sh
+docker build -t tack .
+docker run -d --name tack -p 3000:3000 -v tack-data:/app/data --restart unless-stopped tack
+docker exec -it tack node scripts/add-user.ts --self-hosted
+```
+
+`pnpm add-agent --self-hosted` and `pnpm db:sql "<SQL>" --self-hosted` work the same way (in Docker: `node scripts/add-agent.ts --self-hosted`). They open the SQLite file directly, so they work while the server runs.
+
+Settings, as environment variables:
+
+| Variable                | Default                           | What it does                                                                                                                     |
+| ----------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                  | `3000`                            | The port to listen on.                                                                                                           |
+| `HOST`                  | `127.0.0.1` (`0.0.0.0` in Docker) | The address to listen on.                                                                                                        |
+| `DATA_DIR`              | `data` (`/app/data` in Docker)    | Holds `tack.db` (SQLite), `uploads/` (pasted images) and `session-secret`. The scripts' `--self-hosted` reads the same variable. |
+| `SESSION_SECRET`        | made once into `DATA_DIR`         | Signs session cookies. Changing it signs everyone out.                                                                           |
+| `GITHUB_WEBHOOK_SECRET` | none                              | Turns on the GitHub link (`POST /api/github/webhook`, setup in `docs/data.md`).                                                  |
+
+### Serve it over https
+
+The session cookie is `Secure`, so a browser keeps it only over https or on `localhost`/`127.0.0.1`: on `http://<homelab>:3000` signing in seems to work and then lands back on the login page. Put Tack behind a reverse proxy that terminates TLS (Caddy, Tailscale Serve) and pass the original `Host` header through.
+
+Behind a proxy every request comes from the proxy's address, and the sign-in limit (five a minute) is kept per address, so all sign-ins share one limit.
+
+### Updating and backups
+
+Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses. Back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup.db"` (or stop the server first; it runs in WAL mode, so `tack.db-wal` holds recent writes) and the `uploads/` folder.
+
+### How it works
+
+`server/node.ts` imports the Worker as `cf build` bundles it (the same file Cloudflare runs; Node can't load `worker/*.ts` directly, whose imports have no extensions), builds the `Env` the Worker expects from `server/platform.ts`, and serves it with `node:http`:
+
+| Cloudflare                            | Self-hosted                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------------- |
+| D1 (`DB`)                             | `d1()`: `node:sqlite` in D1's shape (prepare, bind, first, all, run, batch in a transaction) |
+| `cf d1 migrations apply`              | `migrate()` on start: each file once, in its own transaction                                 |
+| R2 (`UPLOADS`)                        | `bucket()`: a file per upload in `DATA_DIR/uploads`, its content type in a `.json` beside it |
+| Rate Limiting (`LOGIN_LIMIT`)         | `limiter()`: a fixed window per key, in memory                                               |
+| Cron Trigger (the daily upload sweep) | The Worker's `scheduled` on start and every 24 hours                                         |
+| Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` goes to the Worker           |
+| `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                  |
+
+`server/platform.ts` has only what the Worker calls today. When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.
+
+Left out: S3-compatible storage for uploads (files on disk only), running more than one copy (the limiter is per process and SQLite is one file), and a slim image: it is about 1.5 GB, since it keeps the build's dependencies, which `scripts/` also need.

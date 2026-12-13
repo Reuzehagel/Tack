@@ -5,7 +5,7 @@ import { querySql } from './d1.ts'
 
 const sql = process.argv.slice(2).find((arg) => !arg.startsWith('--'))
 if (!sql) {
-  console.error('Usage: pnpm db:sql "<SQL>" [--remote]')
+  console.error('Usage: pnpm db:sql "<SQL>" [--remote | --self-hosted]')
   process.exit(1)
 }
 for (const { columns, rows } of querySql(sql, { remote: process.argv.includes('--remote') })) {

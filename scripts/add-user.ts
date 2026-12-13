@@ -1,8 +1,8 @@
 // Adds an account, or sets a new name and password for an existing email, which signs out its sessions:
-// `pnpm add-user` for the local database, `pnpm add-user --remote` for Cloudflare's. Node runs this TypeScript
-// directly (type stripping, Node 22.18+).
+// `pnpm add-user` for the local database, `pnpm add-user --remote` for Cloudflare's, `--self-hosted` for a self-hosted
+// server's. Node runs this TypeScript directly (type stripping, Node 22.18+).
 import { hashPassword } from '../worker/auth.ts'
-import { runSql } from './d1.ts'
+import { runSql, selfHosted } from './d1.ts'
 import { ask } from './prompt.ts'
 
 const remote = process.argv.includes('--remote')
@@ -12,7 +12,7 @@ function fail(message: string): never {
   process.exit(1)
 }
 
-console.log(`Adding an account to the ${remote ? 'Cloudflare' : 'local'} database.`)
+console.log(`Adding an account to the ${selfHosted ? 'self-hosted' : remote ? 'Cloudflare' : 'local'} database.`)
 const email = (await ask('Email: ')).trim()
 const name = (await ask('Name: ')).trim()
 const password = await ask('Password: ', { hidden: true })

@@ -1,13 +1,14 @@
 // Adds an agent (Claude, a script) as a user with a token instead of a password, and prints the command that connects
 // Claude Code to Tack's MCP server with it: `pnpm add-agent` for the local database, `pnpm add-agent --remote` for
-// Cloudflare's. The same name again gives the agent a new token, and the old one stops working.
+// Cloudflare's, `--self-hosted` for a self-hosted server's. The same name again gives the agent a new token, and the old
+// one stops working.
 import { hashToken, newToken } from '../worker/auth.ts'
-import { runSql } from './d1.ts'
+import { runSql, selfHosted } from './d1.ts'
 import { ask } from './prompt.ts'
 
 const remote = process.argv.includes('--remote')
 
-console.log(`Adding an agent to the ${remote ? 'Cloudflare' : 'local'} database.`)
+console.log(`Adding an agent to the ${selfHosted ? 'self-hosted' : remote ? 'Cloudflare' : 'local'} database.`)
 const name = (await ask('Name (as people see it, like Claude): ')).trim()
 const slug = name
   .toLowerCase()
@@ -27,6 +28,6 @@ runSql(
   { remote },
 )
 
-const address = remote ? "https://<Tack's address>" : 'http://localhost:5173'
+const address = remote || selfHosted ? "https://<Tack's address>" : 'http://localhost:5173'
 console.log(`\n${name} can use Tack now. The token is shown only this once. Connect Claude Code with:\n`)
 console.log(`claude mcp add --transport http tack ${address}/api/mcp --header "Authorization: Bearer ${token}"\n`)
