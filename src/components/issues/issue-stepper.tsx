@@ -8,19 +8,25 @@ import { getListOrder, useView } from '@/data/view'
 import { ordered, visible } from './list-view'
 
 // "2 / 38" with buttons to the issue above and below it in the list it was opened from (K and J).
-// Opened from a link, it steps through all issues as filtered and ordered, without grouping.
-export default function IssueStepper({ number }: { number: number }) {
+// Opened from a link, it steps through all issues as filtered and ordered, without grouping. within steps through
+// another list instead, like the Inbox, opening each with its own open.
+export type StepWithin = { order: number[]; open: (number: number) => void }
+
+export default function IssueStepper({ number, within }: { number: number; within?: StepWithin }) {
   const navigate = useNavigate()
   const view = useView()
   const issues = useIssues()
   const known = new Set(issues.map((issue) => issue.number))
   const remembered = getListOrder().filter((n) => known.has(n))
-  const order = remembered.includes(number) ? remembered : ordered(visible(issues, view), view.ordering).map((issue) => issue.number)
+  const order =
+    within?.order ?? (remembered.includes(number) ? remembered : ordered(visible(issues, view), view.ordering).map((issue) => issue.number))
   const index = order.indexOf(number)
 
   const go = (offset: number) => {
     const next = order[index + offset]
-    if (index !== -1 && next !== undefined) navigate({ to: '/issues/$key', params: { key: issueKey(next) } })
+    if (index === -1 || next === undefined) return
+    if (within) within.open(next)
+    else navigate({ to: '/issues/$key', params: { key: issueKey(next) } })
   }
   useShortcut('k', () => go(-1))
   useShortcut('j', () => go(1))

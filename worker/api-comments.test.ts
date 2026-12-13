@@ -199,4 +199,32 @@ describe('the Inbox', () => {
     expect((await readAt()).every((row) => row.read === 0)).toBe(true)
     expect((await call('PATCH', '/api/inbox', { issues: [], read: true })).status).toBe(400)
   })
+
+  test('PUT /api/inbox/archived/:number archives your notifications on that issue and marks them read; a new one comes back unarchived', async () => {
+    await newIssue({ assigneeId: 'ada' }, 'grace')
+    await rows("UPDATE issues SET assignee_id = 'grace'")
+    await comment(1, 'For both @Ada Lovelace', { as: 'alan' })
+    const state = async () =>
+      rows(
+        'SELECT user_id AS who, event_id AS event, read_at IS NOT NULL AS read, archived_at IS NOT NULL AS archived FROM notifications ORDER BY id',
+      )
+
+    expect((await call('PUT', '/api/inbox/archived/1')).status).toBe(204)
+    expect(await state()).toEqual([
+      { who: 'ada', event: 1, read: 1, archived: 1 },
+      { who: 'ada', event: 2, read: 1, archived: 1 },
+      { who: 'grace', event: 2, read: 0, archived: 0 },
+    ])
+    expect((await call('GET', '/api/inbox')).body).toMatchObject([{ archivedAt: expect.any(String) }, { archivedAt: expect.any(String) }])
+
+    await comment(1, 'Again @Ada Lovelace', { as: 'alan' })
+    expect(await state()).toContainEqual({ who: 'ada', event: 3, read: 0, archived: 0 })
+
+    expect((await call('DELETE', '/api/inbox/archived/1')).status).toBe(204)
+    expect((await state()).filter((row) => row.who === 'ada')).toEqual([
+      { who: 'ada', event: 1, read: 1, archived: 0 },
+      { who: 'ada', event: 2, read: 1, archived: 0 },
+      { who: 'ada', event: 3, read: 0, archived: 0 },
+    ])
+  })
 })

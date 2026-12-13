@@ -796,7 +796,7 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     }
     const { results } = await db
       .prepare(
-        `SELECT notifications.id AS notificationId, reason, read_at AS readAt, ${keyOf('issues')} AS issueKey, issues.title AS issueTitle,
+        `SELECT notifications.id AS notificationId, reason, read_at AS readAt, archived_at AS archivedAt, ${keyOf('issues')} AS issueKey, issues.title AS issueTitle,
            issues.status AS issueStatus, event.*
          FROM notifications
          JOIN (SELECT issue_number AS issueNumber, ${eventColumns} FROM issue_events) AS event ON event.id = notifications.event_id
@@ -809,6 +809,7 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
           notificationId: number
           reason: string
           readAt: string | null
+          archivedAt: string | null
           issueNumber: number
           issueKey: string
           issueTitle: string
@@ -816,10 +817,11 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
         }
       >()
     return Response.json(
-      results.map(({ notificationId, reason, readAt, issueNumber, issueKey, issueTitle, issueStatus, ...event }) => ({
+      results.map(({ notificationId, reason, readAt, archivedAt, issueNumber, issueKey, issueTitle, issueStatus, ...event }) => ({
         id: notificationId,
         reason,
         readAt,
+        archivedAt,
         issue: { number: issueNumber, key: issueKey, title: issueTitle, status: issueStatus },
         event: toEvent(event),
       })),
@@ -836,6 +838,21 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
          WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number IN (SELECT value FROM json_each(?)))`,
       )
       .bind(parsed.value.read ? 1 : 0, user.id, JSON.stringify(parsed.value.issues))
+      .run()
+    return new Response(null, { status: 204 })
+  }
+
+  // Archives everything you were told about an issue (PUT), marking it read, or brings it back to the Inbox (DELETE).
+  const archive = path.match(/^\/api\/inbox\/archived\/(\d+)$/)
+  if (archive && (request.method === 'PUT' || request.method === 'DELETE')) {
+    await db
+      .prepare(
+        request.method === 'PUT'
+          ? `UPDATE notifications SET archived_at = coalesce(archived_at, ${now}), read_at = coalesce(read_at, ${now})
+             WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number = ?)`
+          : 'UPDATE notifications SET archived_at = NULL WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number = ?)',
+      )
+      .bind(user.id, Number(archive[1]))
       .run()
     return new Response(null, { status: 204 })
   }

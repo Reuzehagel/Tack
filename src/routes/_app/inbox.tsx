@@ -1,34 +1,85 @@
-import { CheckIcon } from '@heroicons/react/16/solid'
-import { createFileRoute } from '@tanstack/react-router'
+import { ArchiveBoxIcon, CheckIcon } from '@heroicons/react/16/solid'
+import { Link, Outlet, createFileRoute, useMatch, useNavigate } from '@tanstack/react-router'
 import InboxList from '@/components/issues/inbox-list'
 import PageHeader from '@/components/issues/page-header'
-import { inboxEntries, markRead, useInbox } from '@/data/inbox'
+import { archive, inboxEntries, markRead, useInbox } from '@/data/inbox'
 import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
+import { cn } from '@/design-system/cn'
 
-export const Route = createFileRoute('/_app/inbox')({ component: Inbox })
+export const Route = createFileRoute('/_app/inbox')({
+  validateSearch: (search: Record<string, unknown>): { archived?: true } => (search.archived === true ? { archived: true } : {}),
+  component: Inbox,
+})
 
+// The list, and once a row is opened, its issue beside it (/inbox/$key). On a phone the issue takes the screen.
 function Inbox() {
+  const { archived = false } = Route.useSearch()
+  const navigate = useNavigate()
+  const open = useMatch({ from: '/_app/inbox/$key', shouldThrow: false })?.params.key
   const notifications = useInbox()
-  const entries = notifications && inboxEntries(notifications)
+  const entries = notifications && inboxEntries(notifications).filter((entry) => entry.archived === archived)
   const unread = entries?.filter((entry) => entry.unread).map((entry) => entry.latest.issue.number) ?? []
+  const toggle = archived ? 'Show inbox' : 'Show archived'
+
+  // Archiving or restoring the open issue moves on to the next one in the list, as in a mail client.
+  const move = (issue: number) => {
+    const index = entries?.findIndex((entry) => entry.latest.issue.number === issue) ?? -1
+    const opened = entries?.[index]?.latest.issue.key === open
+    archive(issue, !archived)
+    if (!opened) return
+    const next = entries?.[index + 1] ?? entries?.[index - 1]
+    if (next) navigate({ to: '/inbox/$key', params: { key: next.latest.issue.key }, search: true })
+    else navigate({ to: '/inbox', search: true })
+  }
 
   return (
-    <>
-      <PageHeader title="Inbox">
-        {unread.length > 0 && (
-          <Button size="sm" variant="ghost" onClick={() => markRead(unread, true)}>
-            <CheckIcon aria-hidden="true" />
-            <span>Mark all as read</span>
-          </Button>
-        )}
-      </PageHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {entries?.length === 0 && (
-          <EmptyState>Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.</EmptyState>
-        )}
-        {entries && entries.length > 0 && <InboxList entries={entries} />}
-      </div>
-    </>
+    <div className="flex min-h-0 flex-1">
+      <section
+        aria-label={archived ? 'Archived' : 'Inbox'}
+        className={cn('flex min-h-0 min-w-0 flex-col', open ? 'border-edge max-md:hidden md:w-1/3 md:min-w-80 md:border-r 2xl:w-1/4' : 'flex-1')}
+      >
+        <PageHeader title={archived ? 'Archived' : 'Inbox'} pageTitle={open ? null : undefined}>
+          {unread.length > 0 && (
+            <Tooltip>
+              <TooltipTrigger render={<Button size="sm" variant="ghost" aria-label="Mark all as read" onClick={() => markRead(unread, true)} />}>
+                <CheckIcon aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>Mark all as read</TooltipContent>
+            </Tooltip>
+          )}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={toggle}
+                  aria-pressed={archived}
+                  render={<Link to="/inbox" search={archived ? {} : { archived: true }} />}
+                />
+              }
+            >
+              <ArchiveBoxIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>{toggle}</TooltipContent>
+          </Tooltip>
+        </PageHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {entries?.length === 0 && (
+            <EmptyState>
+              {archived ? 'Nothing archived.' : 'Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.'}
+            </EmptyState>
+          )}
+          {entries && entries.length > 0 && <InboxList entries={entries} open={open} onArchive={move} />}
+        </div>
+      </section>
+      {open && (
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Outlet />
+        </div>
+      )}
+    </div>
   )
 }

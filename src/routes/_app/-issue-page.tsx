@@ -1,0 +1,143 @@
+import { ChevronRightIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { Link } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import LinkedDocuments from '@/components/documents/linked-documents'
+import EditableText from '@/components/issues/editable-text'
+import IssueActivity from '@/components/issues/issue-activity'
+import IssueProperties from '@/components/issues/issue-properties'
+import IssueRelations from '@/components/issues/issue-relations'
+import IssueStepper, { type StepWithin } from '@/components/issues/issue-stepper'
+import PageHeader from '@/components/issues/page-header'
+import PullRequests from '@/components/issues/pull-requests'
+import SubIssues from '@/components/issues/sub-issues'
+import { markRead, useInbox } from '@/data/inbox'
+import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
+import { uploadImage } from '@/data/uploads'
+import RichTextEditor from '@/design-system/components/rich-text-editor'
+import EmptyState from '@/design-system/components/empty-state'
+import Button from '@/design-system/components/button'
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
+import { useShortcut } from '@/design-system/shortcuts'
+
+// An issue's page, at /issues/$key or beside the Inbox at /inbox/$key. moved takes the issue to its key now when the
+// URL holds one it had before it moved (an old link, or the page it was on when it moved). within is the list J and K
+// step through, when it isn't the issue list. onClose adds a close button, also on Escape, as beside the Inbox.
+export default function IssuePage({
+  issueKey: key,
+  moved,
+  within,
+  onClose,
+}: {
+  issueKey: string
+  moved: (key: string) => void
+  within?: StepWithin
+  onClose?: () => void
+}) {
+  useShortcut(onClose ? 'Escape' : undefined, () => onClose?.())
+  const issue = useIssueByKey(key)
+  const project = useProjects().find((one) => one.id === issue?.projectId)
+  const status = useIssuesStatus()
+  const unread = useInbox()?.some((item) => item.issue.number === issue?.number && !item.readAt)
+  useEffect(() => {
+    if (unread && issue) markRead([issue.number], true)
+  }, [unread, issue])
+  useEffect(() => {
+    if (issue && issue.key !== key) moved(issue.key)
+  }, [issue, key, moved])
+
+  // Until the issues arrive, a missing issue isn't "not found" yet.
+  if (!issue && status === 'loading') return <PageHeader title={key} />
+
+  if (!issue) {
+    return (
+      <>
+        <PageHeader title="Issue not found" />
+        <EmptyState>
+          There’s no {key}.{' '}
+          <Link to="/issues" className="text-fg-accent hover:underline">
+            Back to issues
+          </Link>
+        </EmptyState>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader
+        pageTitle={`${issue.key} ${issue.title}`}
+        title={
+          <>
+            {project ? (
+              <Link to="/projects/$key" params={{ key: project.key }} className="truncate text-fg-muted hover:text-fg">
+                {project.name}
+              </Link>
+            ) : (
+              <Link to="/issues" className="text-fg-muted hover:text-fg">
+                Issues
+              </Link>
+            )}
+            <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
+            {issue.parentNumber !== null && (
+              <>
+                <Link to="/issues/$key" params={{ key: issueKey(issue.parentNumber) }} className="text-fg-muted tabular-nums hover:text-fg">
+                  {issueKey(issue.parentNumber)}
+                </Link>
+                <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
+              </>
+            )}
+            <span className="shrink-0 tabular-nums">{issue.key}</span>
+          </>
+        }
+      >
+        <IssueStepper number={issue.number} within={within} />
+        {onClose && (
+          <Tooltip shortcut="Escape">
+            <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="Close" onClick={onClose} />}>
+              <XMarkIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>
+              Close
+              <TooltipShortcut />
+            </TooltipContent>
+          </Tooltip>
+        )}
+      </PageHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. */}
+        <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 md:flex-row md:gap-12 md:px-10 md:py-12">
+          <article className="flex min-w-0 flex-1 flex-col gap-3">
+            <EditableText
+              variant="heading"
+              label="Title"
+              singleLine
+              maxLength={200}
+              value={issue.title}
+              onSave={(title) => updateIssue(issue.number, { title })}
+              className="w-full"
+            />
+            <RichTextEditor
+              key={issue.number}
+              label="Description"
+              placeholder="Add a description, or type / for commands…"
+              value={issue.description}
+              onCommit={(description) => updateIssue(issue.number, { description })}
+              uploadImage={uploadImage}
+              className="w-full"
+            />
+            <SubIssues issue={issue} />
+            <div className="mt-8">
+              <IssueActivity issue={issue} />
+            </div>
+          </article>
+          <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 md:w-56">
+            <IssueProperties issue={issue} />
+            <IssueRelations key={issue.number} issue={issue} />
+            <PullRequests issue={issue} />
+            <LinkedDocuments ids={issue.documents} onChange={(documents) => updateIssue(issue.number, { documents })} />
+          </aside>
+        </div>
+      </div>
+    </>
+  )
+}

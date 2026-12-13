@@ -22,6 +22,7 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 - `IssueLink`: one issue as a status, key and title link, for short lists of issues.
 - The activity feed with comments (its sentences in `describe-event.tsx`, shared with the Inbox list), the Inbox list, the title edited in place, and the new-issue dialog.
 - `PageHeader` and `EditableText` live here, but document pages use them too.
+- The Inbox (`src/routes/_app/inbox.tsx`) lists one row per issue; opening one shows the issue beside the list at `/inbox/$key` (on a phone, in its place), where J and K step through the list and the X or Escape closes it. The issue page itself is `-issue-page.tsx`, shared by `/issues/$key` and `/inbox/$key`. Each row archives its issue, or in Archived moves it back; archiving the open one opens the next.
 
 ## Documents (`src/components/documents`)
 

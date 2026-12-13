@@ -14,19 +14,22 @@ export type Notification = {
   id: number
   reason: Reason
   readAt: string | null
+  archivedAt: string | null
   issue: { number: number; key: string; title: string; status: Status }
   event: IssueEvent
 }
 
-// One row per issue: its newest notification, unread while any of them is.
-export type InboxEntry = { latest: Notification; unread: boolean }
+// One row per issue: its newest notification, unread while any of them is, archived once all of them are.
+export type InboxEntry = { latest: Notification; unread: boolean; archived: boolean }
 
 export function inboxEntries(notifications: Notification[]): InboxEntry[] {
   const entries = new Map<number, InboxEntry>()
   for (const item of notifications) {
     const entry = entries.get(item.issue.number)
-    if (entry) entry.unread ||= !item.readAt
-    else entries.set(item.issue.number, { latest: item, unread: !item.readAt })
+    if (entry) {
+      entry.unread ||= !item.readAt
+      entry.archived &&= !!item.archivedAt
+    } else entries.set(item.issue.number, { latest: item, unread: !item.readAt, archived: !!item.archivedAt })
   }
   return [...entries.values()]
 }
@@ -75,19 +78,40 @@ const subscribe = (listener: () => void) => {
 // Your notifications, newest first. undefined until the first load finishes.
 export const useInbox = () => useSyncExternalStore(subscribe, () => notifications)
 
-// Marks everything you were told about these issues read or unread: at once, then on the server. If the server
-// refuses, says so and loads the inbox again.
-export async function markRead(issues: number[], read: boolean) {
+// Changes the notifications on these issues at once, then on the server. If the server refuses, says so and loads
+// the inbox again.
+async function change(issues: number[], update: (item: Notification) => Notification, request: () => Promise<unknown>, failed: string) {
   if (!notifications || issues.length === 0) return
-  const readAt = read ? new Date().toISOString() : null
   changes++
-  set(notifications.map((item) => (issues.includes(item.issue.number) ? { ...item, readAt: read ? (item.readAt ?? readAt) : null } : item)))
+  set(notifications.map((item) => (issues.includes(item.issue.number) ? update(item) : item)))
   try {
-    await api<null>('/api/inbox', { method: 'PATCH', body: JSON.stringify({ issues, read }) })
+    await request()
     changes++
   } catch (error) {
     changes++
-    toast(read ? "Couldn't mark it read" : "Couldn't mark it unread", { description: (error as Error).message })
+    toast(failed, { description: (error as Error).message })
     await load()
   }
+}
+
+// Marks everything you were told about these issues read or unread.
+export function markRead(issues: number[], read: boolean) {
+  const now = new Date().toISOString()
+  return change(
+    issues,
+    (item) => ({ ...item, readAt: read ? (item.readAt ?? now) : null }),
+    () => api<null>('/api/inbox', { method: 'PATCH', body: JSON.stringify({ issues, read }) }),
+    read ? "Couldn't mark it read" : "Couldn't mark it unread",
+  )
+}
+
+// Archives an issue in your inbox, marking it read, or brings it back. Anything new on it brings it back too.
+export function archive(issue: number, archived: boolean) {
+  const now = new Date().toISOString()
+  return change(
+    [issue],
+    (item) => (archived ? { ...item, archivedAt: item.archivedAt ?? now, readAt: item.readAt ?? now } : { ...item, archivedAt: null }),
+    () => api<null>(`/api/inbox/archived/${issue}`, { method: archived ? 'PUT' : 'DELETE' }),
+    archived ? "Couldn't archive it" : "Couldn't move it back to the inbox",
+  )
 }

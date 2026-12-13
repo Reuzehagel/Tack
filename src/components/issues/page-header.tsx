@@ -1,17 +1,18 @@
 import { type ReactNode, useEffect } from 'react'
 
-// pageTitle names the browser tab and history entry; it defaults to the title when that's plain text.
+// pageTitle names the browser tab and history entry; it defaults to the title when that's plain text. null leaves
+// it to another header on the page, like the issue's beside the Inbox.
 export default function PageHeader({
   title,
   pageTitle = typeof title === 'string' ? title : undefined,
   children,
 }: {
   title: ReactNode
-  pageTitle?: string
+  pageTitle?: string | null
   children?: ReactNode
 }) {
   useEffect(() => {
-    document.title = pageTitle ? `${pageTitle} · Tack` : 'Tack'
+    if (pageTitle !== null) document.title = pageTitle ? `${pageTitle} · Tack` : 'Tack'
   }, [pageTitle])
 
   return (

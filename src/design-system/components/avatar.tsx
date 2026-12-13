@@ -4,7 +4,7 @@ import { cn } from '../cn'
 const sizes = {
   sm: 'size-5 text-xs',
   md: 'size-6 text-sm',
-  lg: 'size-12 text-lg',
+  lg: 'size-8 text-sm',
 }
 
 export type AvatarProps = {

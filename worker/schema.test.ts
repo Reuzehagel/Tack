@@ -64,7 +64,7 @@ const holdsNoImages: Record<string, string[]> = {
   issue_relations: ['kind'],
   issues: ['assignee_id', 'completed_at', 'created_at', 'due_date', 'priority', 'status', 'title', 'updated_at'],
   labels: ['color', 'name'],
-  notifications: ['created_at', 'read_at', 'reason', 'user_id'],
+  notifications: ['archived_at', 'created_at', 'read_at', 'reason', 'user_id'],
   project_former_keys: ['key'],
   projects: ['created_at', 'key', 'name'],
   pull_requests: ['author', 'repo', 'state', 'title', 'updated_at', 'url'],

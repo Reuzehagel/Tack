@@ -1,4 +1,4 @@
-import { CalendarIcon, EnvelopeIcon, EnvelopeOpenIcon } from '@heroicons/react/16/solid'
+import { ArchiveBoxArrowDownIcon, CalendarIcon, EnvelopeIcon, EnvelopeOpenIcon, InboxArrowDownIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
@@ -23,25 +23,36 @@ function whatHappened({ reason, event }: Notification, name: Name): ReactNode {
   return <ChangeText event={event} name={name} />
 }
 
-function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name: Name }) {
+type RowProps = { entry: InboxEntry; name: Name; open: boolean; onArchive: (issue: number) => void }
+
+function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }: RowProps) {
   const { issue, event } = latest
   const toggle = unread ? 'Mark as read' : 'Mark as unread'
+  const move = archived ? 'Move to inbox' : 'Archive'
   return (
-    <li className="group/row relative flex items-center gap-3 rounded-md px-2 py-2 transition-colors duration-100 ease-out hover:bg-hover">
-      <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', unread && 'bg-accent')} />
+    <li
+      data-selected={open || undefined}
+      className="group/row relative flex items-center gap-3 rounded-md py-2 ps-4 pe-2 transition-colors duration-100 ease-out hover:bg-hover data-selected:bg-selected"
+    >
+      {/* In the row's leading padding, so a read row wastes no width on it. */}
+      {unread && <span aria-hidden="true" className="absolute start-1.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />}
       {event.userId ? (
-        <PersonAvatar id={event.userId} />
+        <PersonAvatar id={event.userId} size="lg" />
       ) : event.kind === 'pr-merged' ? (
-        <span className="flex size-5 shrink-0 items-center justify-center">
+        <span className="flex size-8 shrink-0 items-center justify-center">
           <StatusIcon status="done" />
         </span>
       ) : (
-        <CalendarIcon aria-hidden="true" className="size-5 shrink-0 p-0.5 text-fg-muted" />
+        <span className="flex size-8 shrink-0 items-center justify-center">
+          <CalendarIcon aria-hidden="true" className="size-4 text-fg-muted" />
+        </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Link
-          to="/issues/$key"
+          to="/inbox/$key"
           params={{ key: issue.key }}
+          search={true}
+          aria-current={open ? 'page' : undefined}
           hash={event.kind === 'comment' ? `comment-${event.id}` : undefined}
           className="flex min-w-0 items-center gap-2 after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
         >
@@ -50,38 +61,50 @@ function InboxRow({ entry: { latest, unread }, name }: { entry: InboxEntry; name
           <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issue.key}</span>
           <span className={cn('truncate text-fg', unread && 'font-medium')}>{issue.title}</span>
         </Link>
-        {/* The time sits under the title, not beside it, so the title gets the width on a phone. */}
         <div className="flex min-w-0 items-baseline gap-2 text-sm text-fg-muted">
           <p className="min-w-0 flex-1 truncate">
             {/* A due date reached, or a merge on GitHub, has no one in Tack behind it. */}
             {event.userId && <Value>{name(event.userId)}</Value>} {whatHappened(latest, name)}
           </p>
-          <span className="relative z-10 shrink-0">
+          {/* On a phone the buttons always show, so the time moves under the title, leaving the title the width. */}
+          <span className="relative z-10 hidden shrink-0 pointer-coarse:block">
             <Time iso={event.createdAt} />
           </span>
         </div>
       </div>
-      {/* Shows on hover or focus, like the issue row's checkbox, and always where there's no hover to reveal it. */}
-      <span className="relative z-10 flex shrink-0 opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={toggle} onClick={() => markRead([issue.number], unread)} />}>
-            {unread ? <EnvelopeOpenIcon aria-hidden="true" /> : <EnvelopeIcon aria-hidden="true" />}
-          </TooltipTrigger>
-          <TooltipContent>{toggle}</TooltipContent>
-        </Tooltip>
+      {/* The time and the buttons share the row's end: hovering the row, or keyboard focus in it, swaps the time for them. */}
+      <span className="relative z-10 grid shrink-0 items-center justify-items-end">
+        <span className="pointer-events-none col-start-1 row-start-1 text-sm text-fg-muted transition-opacity duration-100 ease-out group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0 pointer-coarse:hidden">
+          <Time iso={event.createdAt} />
+        </span>
+        <span className="col-start-1 row-start-1 flex opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 pointer-coarse:opacity-100">
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={toggle} onClick={() => markRead([issue.number], unread)} />}>
+              {unread ? <EnvelopeOpenIcon aria-hidden="true" /> : <EnvelopeIcon aria-hidden="true" />}
+            </TooltipTrigger>
+            <TooltipContent>{toggle}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={move} onClick={() => onArchive(issue.number)} />}>
+              {archived ? <InboxArrowDownIcon aria-hidden="true" /> : <ArchiveBoxArrowDownIcon aria-hidden="true" />}
+            </TooltipTrigger>
+            <TooltipContent>{move}</TooltipContent>
+          </Tooltip>
+        </span>
       </span>
     </li>
   )
 }
 
-// Your notifications, one row per issue, newest first. Opening one shows the issue, at the comment if it's about one.
-export default function InboxList({ entries }: { entries: InboxEntry[] }) {
+// Your notifications, one row per issue, newest first. Opening one shows the issue beside the list, at the comment
+// if it's about one; open is the key of the one showing.
+export default function InboxList({ entries, open, onArchive }: { entries: InboxEntry[]; open?: string; onArchive: (issue: number) => void }) {
   const people = usePeople()
   const name: Name = (id) => people.find((person) => person.id === id)?.name ?? 'Someone'
   return (
     <ul className="flex flex-col gap-0.5 p-2">
       {entries.map((entry) => (
-        <InboxRow key={entry.latest.issue.number} entry={entry} name={name} />
+        <InboxRow key={entry.latest.issue.number} entry={entry} name={name} open={entry.latest.issue.key === open} onArchive={onArchive} />
       ))}
     </ul>
   )
