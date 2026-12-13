@@ -286,7 +286,7 @@ function FilterChip({ field, issues, valuesOf }: { field: Field; issues: Issue[]
   const counts = countBy(issues, view, field.key, valuesOf)
   return (
     <div role="group" aria-label={`${field.label} filter`} className="flex h-6 items-center rounded-md bg-sunken px-0.5">
-      <span className="flex items-center gap-1 px-1.5 text-sm text-fg-muted [&_svg]:size-3">
+      <span className="flex items-center gap-1 px-1.5 text-sm text-fg-muted [&_svg]:size-4">
         {field.icon}
         {field.label}
       </span>

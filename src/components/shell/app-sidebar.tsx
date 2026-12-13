@@ -173,8 +173,9 @@ export default function AppSidebar({
           <Button className="w-full justify-start" aria-keyshortcuts={searchHint.ariaKeyshortcuts}>
             <MagnifyingGlassIcon aria-hidden="true" />
             <span className="flex-1 text-left">Search</span>
-            {searchHint.text.split('+').map((key) => (
-              <Kbd key={key} aria-hidden="true">
+            {/* The last key sits 5px from the edge, as from the top, not the button's 10px padding. */}
+            {searchHint.text.split('+').map((key, index, keys) => (
+              <Kbd key={key} aria-hidden="true" className={index === keys.length - 1 ? '-mr-1.25' : undefined}>
                 {key}
               </Kbd>
             ))}

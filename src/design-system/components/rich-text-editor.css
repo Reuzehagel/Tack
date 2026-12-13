@@ -12,6 +12,10 @@
   & > * {
     max-width: 65ch;
   }
+  /* Code lines aren't prose: a code block takes the field's full width instead of scrolling sideways at 65ch. */
+  & > pre {
+    max-width: none;
+  }
 
   & h1,
   & h2,
@@ -95,6 +99,73 @@
     & code {
       background: none;
       padding: 0;
+    }
+
+    /* highlight.js's classes, from code-highlight.tsx in Markdown and the lowlight extension in the editor. */
+    & .hljs-comment,
+    & .hljs-quote {
+      color: var(--color-fg-muted);
+      font-style: italic;
+    }
+    & .hljs-punctuation,
+    & .hljs-operator,
+    & .hljs-params {
+      color: var(--color-fg-muted);
+    }
+    & .hljs-keyword,
+    & .hljs-selector-tag,
+    & .hljs-doctag,
+    & .hljs-deletion {
+      color: var(--color-code-keyword);
+    }
+    & .hljs-string,
+    & .hljs-addition {
+      color: var(--color-code-string);
+    }
+    & .hljs-number,
+    & .hljs-literal {
+      color: var(--color-code-number);
+    }
+    & .hljs-title,
+    & .hljs-built_in {
+      color: var(--color-code-function);
+    }
+    & .hljs-title.class_,
+    & .hljs-type {
+      color: var(--color-code-type);
+    }
+    & .hljs-name,
+    & .hljs-section,
+    & .hljs-selector-id,
+    & .hljs-selector-class {
+      color: var(--color-code-tag);
+    }
+    & .hljs-attr,
+    & .hljs-attribute,
+    & .hljs-property {
+      color: var(--color-code-attribute);
+    }
+    & .hljs-variable,
+    & .hljs-template-variable {
+      color: var(--color-code-variable);
+    }
+    & .hljs-variable.language_ {
+      color: var(--color-code-builtin);
+    }
+    & .hljs-regexp,
+    & .hljs-symbol,
+    & .hljs-link {
+      color: var(--color-code-regexp);
+    }
+    & .hljs-meta,
+    & .hljs-meta .hljs-keyword {
+      color: var(--color-code-meta);
+    }
+    & .hljs-emphasis {
+      font-style: italic;
+    }
+    & .hljs-strong {
+      font-weight: 600;
     }
   }
 

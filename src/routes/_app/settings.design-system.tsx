@@ -28,6 +28,8 @@ import CommandPalette from '@/design-system/components/command-palette'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import Kbd from '@/design-system/components/kbd'
+import Markdown from '@/design-system/components/markdown'
+import RichTextEditor from '@/design-system/components/rich-text-editor'
 import {
   Menu,
   MenuContent,
@@ -111,6 +113,17 @@ const searchCommands = (query: string) => {
   return typed && items.length ? [{ label: 'Search results', items }] : []
 }
 
+// Markdown with a fenced block, as a description or a comment holds it, with one of most token kinds.
+const codeSample = `Run **this** to list labeled issues:
+
+\`\`\`ts
+// Every open issue with the label, newest first
+export async function labeled(label: string, limit = 20): Promise<Issue[]> {
+  const issues = await api<Issue[]>(\`/api/issues?label=\${label}\`)
+  return issues.filter((issue) => issue.status !== 'done').slice(0, limit)
+}
+\`\`\``
+
 function Tile({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
     <Card variant="raised" padding="lg" className={wide ? 'flex flex-col gap-4 sm:col-span-2' : 'flex flex-col gap-4'}>
@@ -168,8 +181,8 @@ function DesignSystem() {
                   <Button aria-keyshortcuts={searchHint.ariaKeyshortcuts}>
                     <MagnifyingGlassIcon aria-hidden="true" />
                     <span>Search</span>
-                    {searchHint.text.split('+').map((key) => (
-                      <Kbd key={key} aria-hidden="true">
+                    {searchHint.text.split('+').map((key, index, keys) => (
+                      <Kbd key={key} aria-hidden="true" className={index === keys.length - 1 ? '-mr-1.25' : undefined}>
                         {key}
                       </Kbd>
                     ))}
@@ -247,6 +260,12 @@ function DesignSystem() {
                 <Kbd>I</Kbd>
                 to go to inbox
               </span>
+            </Tile>
+
+            <Tile title="Markdown and RichTextEditor, with a highlighted code block" wide>
+              <Markdown className="w-full">{codeSample}</Markdown>
+              {/* Saves nowhere: "Saved" shows after a pause, as it would on a document. */}
+              <RichTextEditor label="Example document" value={codeSample} onCommit={async () => true} className="w-full" />
             </Tile>
 
             <Tile title="Input and Textarea" wide>

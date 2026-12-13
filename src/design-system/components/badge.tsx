@@ -18,7 +18,7 @@ export default function Badge({ tone = 'neutral', className, ...props }: BadgePr
     <span
       {...props}
       className={cn(
-        'inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm font-medium whitespace-nowrap [&_svg]:size-3',
+        'inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm font-medium whitespace-nowrap [&_svg]:size-4',
         tones[tone],
         className,
       )}

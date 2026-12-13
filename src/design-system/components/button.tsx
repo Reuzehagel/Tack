@@ -4,18 +4,21 @@ import { cn } from '../cn'
 
 const variants = {
   primary: 'bg-accent text-fg-on-accent shadow-sm hover:bg-accent-hover',
-  secondary: 'bg-control text-fg shadow-sm hover:bg-control-hover aria-pressed:bg-accent-subtle aria-pressed:text-fg-accent aria-pressed:shadow-none',
+  // Text fields' edge: bg-control matches a white card, and shadow-sm alone measured 1.14:1.
+  secondary:
+    'bg-control text-fg shadow-sm ring-1 ring-edge-control hover:bg-control-hover aria-pressed:bg-accent-subtle aria-pressed:text-fg-accent aria-pressed:shadow-none aria-pressed:ring-0',
   ghost: 'text-fg-muted hover:bg-hover hover:text-fg aria-pressed:bg-selected aria-pressed:text-fg',
   danger: 'bg-danger text-fg-on-accent shadow-sm hover:bg-danger-hover',
   // A label that opens a menu, or a toggle like a reaction (accent while aria-pressed); it reads like Badge until hovered.
   tag: 'bg-sunken text-fg hover:bg-selected aria-expanded:bg-selected aria-pressed:bg-accent-subtle aria-pressed:text-fg-accent',
 }
 
-// An aria-label means the button holds only an icon, so it turns square.
+// An aria-label means the button holds only an icon, so it turns square. Icons stay 16px at every size: Heroicons are
+// drawn on a 16px grid and blur when scaled to 12 or 14.
 const sizes = {
   // Badge's height, corners and icon, for a tag that sits among labels in a row.
-  xs: 'h-5 gap-1 rounded-md px-1.5 text-sm [&_svg]:size-3 [&[aria-label]]:w-5 [&[aria-label]]:px-0',
-  sm: 'h-6 gap-1 px-2 text-sm [&_svg]:size-3.5 [&[aria-label]]:w-6 [&[aria-label]]:px-0',
+  xs: 'h-5 gap-1 rounded-md px-1.5 text-sm [&_svg]:size-4 [&[aria-label]]:w-5 [&[aria-label]]:px-0',
+  sm: 'h-6 gap-1 px-2 text-sm [&_svg]:size-4 [&[aria-label]]:w-6 [&[aria-label]]:px-0',
   md: 'h-7 gap-1.5 px-2.5 text-base [&_svg]:size-4 [&[aria-label]]:w-7 [&[aria-label]]:px-0',
   // For a page's own icon, like a document's above its title.
   lg: 'h-9 gap-2 px-3 text-base [&_svg]:size-5 [&[aria-label]]:w-9 [&[aria-label]]:px-0',

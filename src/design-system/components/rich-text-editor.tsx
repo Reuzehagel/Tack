@@ -17,6 +17,7 @@ import {
   NumberedListIcon,
   StrikethroughIcon,
 } from '@heroicons/react/16/solid'
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
 import { Markdown } from '@tiptap/markdown'
@@ -45,6 +46,7 @@ import { toast } from './toast'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from './popover'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from './tooltip'
+import { lowlight } from '../code-highlight'
 
 // The blocks the / menu inserts. `keys` is the Markdown that types the same block.
 type Block = { value: string; label: string; icon: ReactNode; keys: string; run: (editor: Editor) => void }
@@ -69,7 +71,7 @@ const textStyles = [
 ] as const
 
 const toolbarButton =
-  'inline-flex h-7 min-w-7 cursor-default items-center justify-center gap-0.5 rounded-md px-1.5 text-fg-muted outline-none transition-[color,background-color,scale] duration-150 ease-out not-data-disabled:active:scale-96 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring data-pressed:bg-selected data-pressed:text-fg data-open:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg+svg]:size-3'
+  'inline-flex h-7 min-w-7 cursor-default items-center justify-center gap-0.5 rounded-md px-1.5 text-fg-muted outline-none transition-[color,background-color,scale] duration-150 ease-out not-data-disabled:active:scale-96 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring data-pressed:bg-selected data-pressed:text-fg data-open:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg+svg]:size-4'
 
 export type RichTextEditorProps = {
   label: string
@@ -159,7 +161,9 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
+      // Code blocks come colored as you type, from the same highlighter Markdown reads them with.
+      StarterKit.configure({ link: { openOnClick: false, autolink: true }, codeBlock: false }),
+      CodeBlockLowlight.configure({ lowlight }),
       TaskList,
       TaskItem.configure({ nested: true }),
       ImageNode,
@@ -280,7 +284,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
       <p
         aria-hidden="true"
         className={cn(
-          'mt-2 flex items-center gap-1 text-sm text-fg-muted transition-opacity duration-150 ease-out [&_svg]:size-3.5',
+          'mt-2 flex items-center gap-1 text-sm text-fg-muted transition-opacity duration-150 ease-out [&_svg]:size-4',
           !saved && 'opacity-0',
         )}
       >

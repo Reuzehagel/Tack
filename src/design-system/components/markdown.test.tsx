@@ -22,6 +22,19 @@ test('links only to web, mail and in-app addresses; HTML stays text', () => {
   expect(raw).toContain('&lt;img')
 })
 
+test('colors a code block in its fence language, or a guess, and its code stays text', () => {
+  const ts = html('```ts\nconst answer: number = 42\n```')
+  expect(ts).toContain('<span class="hljs-keyword">const</span>')
+  expect(ts).toContain('<span class="hljs-number">42</span>')
+  // No language: highlight.js guesses, and still colors it.
+  expect(html('```\nfunction add(a, b) { return a + b }\n```')).toContain('class="hljs-')
+  // Code that looks like HTML is shown, never run.
+  const markup = html('```html\n<script>alert(1)</script>\n```')
+  expect(markup).not.toContain('<script>')
+  expect(markup).toContain('&lt;')
+  expect(markup).toContain('class="hljs-name">script</span>')
+})
+
 test('shows uploaded images; an image from elsewhere is a link, an unsafe one its alt text', () => {
   const uploaded = html('See ![the bug](/api/uploads/0b7c2f4e-1d2a-4c3b-9e8f-112233445566) here')
   // In a button that opens it full size, so it's reachable from the keyboard.

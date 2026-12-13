@@ -74,7 +74,7 @@ export default function CommandPalette({
       {/* In the body, not beside the trigger: the sidebar holding it is hidden below md. */}
       <DialogContent
         container={document.body}
-        className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99"
+        className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-fg shadow-lg ring-1 ring-edge-control transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <Command

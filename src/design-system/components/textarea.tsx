@@ -16,7 +16,7 @@ import Avatar from './avatar'
 
 const variants = {
   // A boxed field, for forms.
-  field: 'min-h-16 rounded-lg bg-control px-2.5 py-1.5 text-touch shadow-sm ring-1 ring-edge-strong sm:text-base',
+  field: 'min-h-16 rounded-lg bg-control px-2.5 py-1.5 text-touch shadow-sm ring-1 ring-edge-control sm:text-base',
   // A title that reads as plain text, edited in place: the caret alone shows focus, with no ring.
   // The negative margin keeps it aligned with its column.
   heading: '-mx-2 rounded-md px-2 py-0.5 text-2xl font-semibold outline-none',

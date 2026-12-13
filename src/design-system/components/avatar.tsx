@@ -1,4 +1,3 @@
-import { PlusIcon } from '@heroicons/react/16/solid'
 import { Avatar as AvatarBase, AvatarFallback, AvatarImage } from '@ui-sdk/react/avatar'
 import { cn } from '../cn'
 
@@ -70,7 +69,11 @@ export function AvatarButton({
         aria-hidden="true"
         className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-accent text-fg-on-accent ring-2 ring-raised"
       >
-        <PlusIcon className="size-2.5" />
+        {/* Its own 10px grid: a 16px-grid icon scaled to 10px would blur. */}
+        <svg viewBox="0 0 10 10" className="size-2.5" fill="currentColor">
+          <rect x="4" y="1" width="2" height="8" />
+          <rect x="1" y="4" width="8" height="2" />
+        </svg>
       </span>
     </button>
   )

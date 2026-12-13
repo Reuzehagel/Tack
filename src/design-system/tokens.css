@@ -12,6 +12,7 @@
   --gray-2: light-dark(#f9f9f9, #191919);
   --gray-3: light-dark(#f0f0f0, #222222);
   --gray-4: light-dark(#e8e8e8, #2a2a2a);
+  --gray-5: light-dark(#e0e0e0, #313131);
   --gray-9: light-dark(#8d8d8d, #6e6e6e);
   --gray-11: light-dark(#646464, #b4b4b4);
   --gray-12: light-dark(#202020, #eeeeee);
@@ -29,14 +30,17 @@
   --blue-solid-hover: #0b65b5;
 
   --red-3: light-dark(#feebec, #3b1219);
+  --red-a3: light-dark(#f3000d14, #ff173f2d);
   --red-11: light-dark(#ce2c31, #ff9592);
   --red-solid: #ce2c31;
   --red-solid-hover: #b8252a;
 
   --orange-3: light-dark(#ffefd6, #331e0b);
+  --orange-a3: light-dark(#ff9c0029, #fb6a0025);
   --orange-11: light-dark(#cc4e00, #ffa057);
 
   --grass-3: light-dark(#e9f6e9, #1b2a1e);
+  --grass-a3: light-dark(#00970016, #70fe8c1b);
   --grass-11: light-dark(#2a7e3b, #71d083);
 
   /* Step 9 solids for status icons and label dots: color as a cue beside text, never text itself. */
@@ -46,6 +50,19 @@
   --red-9: #e5484d;
   --orange-9: #f76b15;
   --purple-9: #8e4ec6;
+
+  /* Syntax colors from Pierre's themes (pierre-light and pierre-dark in @pierre/theme 2.1.0, Apache 2.0), as on diffs.com. */
+  --syntax-pink: light-dark(#d32a61, #ff678d);
+  --syntax-green: light-dark(#199f43, #5ecc71);
+  --syntax-cyan: light-dark(#1ca1c7, #68cdf2);
+  --syntax-violet: light-dark(#693acf, #9d6afb);
+  --syntax-magenta: light-dark(#a631be, #d568ea);
+  --syntax-coral: light-dark(#d5512f, #ff855e);
+  --syntax-mint: light-dark(#18a46c, #60d199);
+  --syntax-orange: light-dark(#d47628, #ffa359);
+  --syntax-teal: light-dark(#17a5af, #64d1db);
+  --syntax-blue: light-dark(#1a85d4, #69b1ff);
+  --syntax-amber: light-dark(#d5901c, #ffab16);
 
   --hairline: light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.08));
   --drop: light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.3));
@@ -90,8 +107,11 @@
   --color-canvas: light-dark(oklch(0.973 0 0), var(--gray-1));
   --color-panel: light-dark(var(--white), var(--gray-2));
   --color-raised: light-dark(var(--white), var(--gray-3));
-  --color-control: light-dark(var(--white), var(--gray-3));
-  --color-control-hover: light-dark(var(--gray-2), var(--gray-4));
+  /* A control sits a step above a raised card in dark; in light it stays white, its edge doing the work. */
+  --color-control: light-dark(var(--white), var(--gray-4));
+  --color-control-hover: light-dark(var(--gray-3), var(--gray-5));
+  /* The segmented control's selected thumb: lighter than its sunken track in both themes. */
+  --color-thumb: light-dark(var(--white), var(--gray-a5));
   --color-sunken: var(--gray-a3);
   --color-hover: var(--gray-a3);
   --color-selected: var(--gray-a4);
@@ -103,9 +123,9 @@
   --color-accent-subtle: var(--blue-a3);
   --color-danger: var(--red-solid);
   --color-danger-hover: var(--red-solid-hover);
-  --color-danger-subtle: var(--red-3);
-  --color-warning-subtle: var(--orange-3);
-  --color-success-subtle: var(--grass-3);
+  --color-danger-subtle: var(--red-a3);
+  --color-warning-subtle: var(--orange-a3);
+  --color-success-subtle: var(--grass-a3);
 
   /* Issue status icons. Backlog, todo and canceled stay gray, so color means "moving" or "finished". */
   --color-status-started: var(--amber-9);
@@ -128,6 +148,20 @@
   --color-doc-red: var(--red-9);
 
   /* Text and icons */
+  /* A code block's tokens, by role. Comments, punctuation and parameters use text-fg-muted: Pierre's grays sat under 3:1
+     on the sunken block. */
+  --color-code-keyword: var(--syntax-pink);
+  --color-code-string: var(--syntax-green);
+  --color-code-number: var(--syntax-cyan);
+  --color-code-function: var(--syntax-violet);
+  --color-code-type: var(--syntax-magenta);
+  --color-code-tag: var(--syntax-coral);
+  --color-code-attribute: var(--syntax-mint);
+  --color-code-variable: var(--syntax-orange);
+  --color-code-regexp: var(--syntax-teal);
+  --color-code-meta: var(--syntax-blue);
+  --color-code-builtin: var(--syntax-amber);
+
   --color-fg: var(--gray-12);
   --color-fg-muted: var(--gray-11);
   --color-fg-subtle: var(--gray-9);
@@ -142,6 +176,8 @@
   /* Lines */
   --color-edge: var(--gray-a3);
   --color-edge-strong: var(--gray-a6);
+  /* The outline of a control (fields, secondary buttons) and of a popup: a step softer than lines and tracks. */
+  --color-edge-control: var(--gray-a5);
   --color-ring: var(--blue-9);
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;

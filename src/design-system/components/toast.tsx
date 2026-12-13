@@ -18,7 +18,7 @@ export default function Toaster() {
             aria-label="Dismiss"
             className="flex size-6 shrink-0 cursor-default items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg"
           >
-            <XMarkIcon aria-hidden="true" className="size-3.5" />
+            <XMarkIcon aria-hidden="true" className="size-4" />
           </ToastClose>
         </Toast>
       )}

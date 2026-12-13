@@ -1,20 +1,22 @@
 // Classes shared by primitives that render the same surface, so menus, selects and pickers can't drift apart.
 // Padding stays with each primitive, since a menu and a search picker pad differently.
 
-// Menus and pickers open many times a day, so they appear instantly and animate only as they close.
+// Menus and pickers open many times a day, so they appear instantly and animate only as they close. Every popup
+// takes ring-edge-control: in dark a popup over a raised card is the card's own color, and the shadow is black on black.
 export const popup =
-  'origin-(--transform-origin) rounded-xl bg-raised text-base text-fg shadow-lg outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 motion-safe:data-ending-style:scale-96'
+  'origin-(--transform-origin) rounded-xl bg-raised text-base text-fg shadow-lg ring-1 ring-edge-control outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 motion-safe:data-ending-style:scale-96'
 
 // Popups opened now and then also grow in from their trigger.
 export const popupWithEnter =
-  'origin-(--transform-origin) rounded-xl bg-raised text-base text-fg shadow-lg outline-none transition-[opacity,scale] duration-250 ease-out data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-96 motion-safe:data-starting-style:scale-96'
+  'origin-(--transform-origin) rounded-xl bg-raised text-base text-fg shadow-lg ring-1 ring-edge-control outline-none transition-[opacity,scale] duration-250 ease-out data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-96 motion-safe:data-starting-style:scale-96'
 
 // Icons default to muted through :where(), which adds no specificity, so an icon's own color class wins.
 export const popupItem =
   'flex h-7 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
 
+// The same edge as Input, so a Select and a text field side by side read as one kind of field.
 export const fieldTrigger =
-  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
+  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm ring-1 ring-edge-control transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
 
 // A square button showing only an icon, for editing a value in place inside a list row.
 export const iconTrigger =

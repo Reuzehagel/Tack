@@ -90,7 +90,7 @@ export function MenuCheckboxItem({ className, children, ...props }: Placed<typeo
         <>
           <MenuItemIndicator
             keepMounted
-            className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-control shadow-xs ring-1 ring-edge-strong data-checked:bg-accent data-checked:ring-0 [&_svg]:invisible data-checked:[&_svg]:visible data-checked:[&_svg]:size-3 data-checked:[&_svg]:text-fg-on-accent"
+            className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-control shadow-xs ring-1 ring-edge-strong data-checked:bg-accent data-checked:ring-0 [&_svg]:invisible data-checked:[&_svg]:visible data-checked:[&_svg]:size-4 data-checked:[&_svg]:text-fg-on-accent"
           >
             <CheckIcon aria-hidden="true" />
           </MenuItemIndicator>

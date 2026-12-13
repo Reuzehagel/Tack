@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/react'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { cn } from '../cn'
+import { highlightedCode } from '../code-highlight'
 import { parseMarkdown, safeHref, trustedImage } from '../markdown'
 import ImageDialog from './image-dialog'
 
@@ -111,7 +112,7 @@ function renderNode(node: JSONContent, key: number, pattern: RegExp | null): Rea
     case 'codeBlock':
       return (
         <pre key={key}>
-          <code>{node.content?.map((child) => child.text).join('')}</code>
+          <code>{highlightedCode(node.content?.map((child) => child.text).join('') ?? '', node.attrs?.language)}</code>
         </pre>
       )
     case 'horizontalRule':
