@@ -1,3 +1,4 @@
+import { PlusIcon } from '@heroicons/react/16/solid'
 import { Avatar as AvatarBase, AvatarFallback, AvatarImage } from '@ui-sdk/react/avatar'
 import { cn } from '../cn'
 
@@ -37,5 +38,40 @@ export default function Avatar({ name, src, size = 'md', className }: AvatarProp
       {src && <AvatarImage src={src} alt="" className="size-full object-cover" />}
       <AvatarFallback aria-hidden="true">{initials(name)}</AvatarFallback>
     </AvatarBase>
+  )
+}
+
+// A picture you can change, like your own in Preferences: it darkens on hover and carries a small + in its corner,
+// and takes clicks a little beyond its edge. `label` names the action, like "Change profile picture".
+export function AvatarButton({
+  label,
+  onClick,
+  disabled,
+  className,
+  ...avatar
+}: AvatarProps & { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'group/avatar relative inline-flex shrink-0 cursor-default rounded-full outline-offset-2 outline-ring before:absolute before:-inset-1 focus-visible:outline-2 disabled:opacity-50',
+        className,
+      )}
+    >
+      <Avatar {...avatar} />
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 rounded-full bg-overlay opacity-0 transition-opacity duration-100 group-hover/avatar:opacity-100 group-focus-visible/avatar:opacity-100"
+      />
+      <span
+        aria-hidden="true"
+        className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-accent text-fg-on-accent ring-2 ring-raised"
+      >
+        <PlusIcon className="size-2.5" />
+      </span>
+    </button>
   )
 }

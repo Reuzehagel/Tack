@@ -5,7 +5,7 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 ## Shell and pages
 
 - An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues. Keys are lowercase in URLs and either case opens the page (`keyParams` in `src/routes/_app/-key-params.ts`).
-- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette and the Projects section. Its top row is you, by picture and name, opening a menu of Account, Settings and Sign out. Below `md` it hides and a menu button opens it in a dialog.
+- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette and the Projects section. Its top row is you, by picture and name, opening a menu of Preferences, Settings and Sign out. Below `md` it hides and a menu button opens it in a dialog.
 - Each page names its browser tab through `PageHeader`'s `pageTitle`.
 - ⌘K searches issues by key, title and description (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do. It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project.
@@ -32,11 +32,16 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 
 ## Settings
 
-`/settings` (`G` then `S`, or the sidebar's top menu) is a layout with its own nav (`src/routes/_app/settings.tsx`): Account, Labels, Agents and a link to `/design-system`. Each page keeps its own `PageHeader`; `-settings-parts.tsx` holds the rows, sections and form helper they share.
+Two kinds, as in Linear:
+
+- **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings. Workspace: Members, Labels, Agents; Developer: the design system (`/settings/design-system`, `G` then `D`). Each page keeps its own `PageHeader`. `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, and `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages.
+- **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Security (password, signing out other devices) and Appearance (theme), with their nav beside them in `Tabs`.
+
+Settings → Members (`/settings/members`) lists everyone, people then agents, from `GET /api/members`, with their open assigned issues; each row's menu deletes the account (`-delete-member.tsx`, also on Agents).
 
 ## Labels
 
-Shared by every project, created from an issue's Labels picker or Settings → Labels (`/settings/labels`, or ⌘K), which also renames, recolors and deletes them (`label-list.tsx` in issues).
+Shared by every project, created from an issue's Labels picker or Settings → Labels (`/settings/labels`, or ⌘K), a table with how many projects and issues use each, whose row menu renames, recolors and deletes them (`LabelMenu` in `label-list.tsx` in issues).
 
 ## Projects (`src/components/shell`)
 
@@ -48,8 +53,9 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 ## Accounts and sign-in
 
 - Accounts are the `users` table, with no sign-up. A user with no `password_hash` (the seeded Grace and Alan) can be assigned issues but can't sign in. Everyone shares one workspace and sees every issue. `issues.assignee_id` holds a user id, and the Worker rejects ids that aren't users. `usePeople()` lists every user for assignees.
-- Settings → Account (`/settings/account`, from the sidebar's top menu or ⌘K) changes your own name, picture and password, and signs out your other devices; `src/data/account.ts` saves them.
-- `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id and their session version (`users.session_version`), valid for 30 days. The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (on the account page or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets. Changing the `SESSION_SECRET` secret signs everyone out.
-- Agents are users too, with a token instead of a password (Agents and MCP in `docs/data.md`), added and given or stripped of tokens in Settings → Agents (`/settings/agents`) or with `pnpm add-agent`. A new token shows once, in the `claude mcp add` command. The app shows agents as people, with nothing else to mark them yet.
+- Preferences (the dialog, from the sidebar's top menu or ⌘K) changes your own name, password and theme, uploads or removes your picture (saved at once), and signs out your other devices; `src/data/account.ts` saves them.
+- Settings → Members deletes an account (`DELETE /api/members/:id`, never your own, never with an agent's token): it's signed out at once, its issues go unassigned and its Inbox and reactions go too. Its comments, activity and documents stay and show as by "Someone", which is how the app already names an id that isn't in the people list.
+- `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id and their session version (`users.session_version`), valid for 30 days. The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (in Preferences or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets. Changing the `SESSION_SECRET` secret signs everyone out.
+- Agents are users too, with a token instead of a password (Agents and MCP in `docs/data.md`), added, given or stripped of tokens and deleted in Settings → Agents (`/settings/agents`) or added with `pnpm add-agent`. A new token shows once, in the `claude mcp add` command. The app shows agents as people, with nothing else to mark them yet.
 - Every `/api` route except `/api/health` and `/api/login` needs that cookie, and `/api/login` allows 5 tries a minute per IP.
 - In the app, `src/data/session.ts` holds the signed-in user (`getMe()`), `_app.tsx` sends anyone signed out to `/login`, and any 401 from the API does the same.

@@ -10,6 +10,7 @@ import ViewControls, { FilterBar } from '@/components/issues/view-controls'
 import { archiveProject } from '@/components/shell/archive-project'
 import { type ProjectDialog, ProjectDialogs, ProjectMenuItems } from '@/components/shell/project-actions'
 import { useIssues, useIssuesStatus, useProjects } from '@/data/issues'
+import EmptyState from '@/design-system/components/empty-state'
 
 export const Route = createFileRoute('/_app/projects/$key')({ params: keyParams, component: ProjectIssues })
 
@@ -31,12 +32,12 @@ function ProjectIssues() {
     return (
       <>
         <PageHeader title="Project not found" />
-        <p className="px-4 py-12 text-center text-pretty text-fg-muted">
+        <EmptyState>
           There’s no project with the key {key}.{' '}
           <Link to="/issues" className="text-fg-accent hover:underline">
             Back to all issues
           </Link>
-        </p>
+        </EmptyState>
       </>
     )
   }

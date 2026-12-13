@@ -1,68 +1,51 @@
 import { EllipsisHorizontalIcon, PencilIcon, TrashIcon } from '@heroicons/react/16/solid'
 import { useState } from 'react'
-import { createLabel, deleteLabel, type Label, type LabelColor, updateLabel, useIssues, useLabels } from '@/data/issues'
-import { cn } from '@/design-system/cn'
+import { createLabel, deleteLabel, type Label, type LabelColor, updateLabel, useLabels } from '@/data/issues'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
-import { labelColorOptions, useLabelColor } from './options'
+import { labelColorOptions } from './options'
 
 const issueCount = (count: number) => (count === 0 ? 'No issues' : count === 1 ? '1 issue' : `${count} issues`)
 
-// Every label with its color and how many issues use it; each one's menu edits or deletes it.
-export default function LabelList({ labels }: { labels: Label[] }) {
-  const issues = useIssues()
-  const labelColor = useLabelColor()
-  const [editing, setEditing] = useState<Label>()
-  const [deleting, setDeleting] = useState<Label>()
-  const uses = (name: string) => issues.filter((issue) => issue.labels.includes(name)).length
+// A label's menu, which edits or deletes it; `uses` is how many issues carry it, for the delete warning.
+export function LabelMenu({ label, uses }: { label: Label; uses: number }) {
+  const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   return (
     <>
-      <ul className="flex flex-col gap-0.5 p-2">
-        {labels.map((label) => (
-          <li key={label.name} className="flex h-10 items-center gap-3 rounded-md pr-1 pl-3 hover:bg-hover">
-            <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', labelColor(label.name))} />
-            <span className="min-w-0 flex-1 truncate">{label.name}</span>
-            <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issueCount(uses(label.name))}</span>
-            <Menu>
-              <MenuTrigger render={<Button variant="ghost" size="sm" aria-label={`${label.name} actions`} />}>
-                <EllipsisHorizontalIcon aria-hidden="true" />
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem onSelect={() => setEditing(label)}>
-                  <PencilIcon aria-hidden="true" />
-                  Edit…
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem onSelect={() => setDeleting(label)}>
-                  <TrashIcon aria-hidden="true" />
-                  Delete…
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          </li>
-        ))}
-      </ul>
-      <LabelDialog label={editing} open={editing !== undefined} onOpenChange={(open) => !open && setEditing(undefined)} />
-      <Dialog open={deleting !== undefined} onOpenChange={(open) => !open && setDeleting(undefined)}>
+      <Menu>
+        <MenuTrigger render={<Button variant="ghost" size="sm" aria-label={`${label.name} actions`} />}>
+          <EllipsisHorizontalIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuContent align="end">
+          <MenuItem onSelect={() => setEditing(true)}>
+            <PencilIcon aria-hidden="true" />
+            Edit…
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem onSelect={() => setDeleting(true)}>
+            <TrashIcon aria-hidden="true" />
+            Delete…
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <LabelDialog label={label} open={editing} onOpenChange={setEditing} />
+      <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent size="sm" className="flex flex-col gap-4">
-          <DialogTitle>Delete the label {deleting?.name}?</DialogTitle>
+          <DialogTitle>Delete the label {label.name}?</DialogTitle>
           <DialogDescription>
-            {deleting && uses(deleting.name) > 0
-              ? `${issueCount(uses(deleting.name))} will lose it. This can't be undone.`
-              : "No issue uses it. This can't be undone."}
+            {uses > 0 ? `${issueCount(uses)} will lose it. This can't be undone.` : "No issue uses it. This can't be undone."}
           </DialogDescription>
           <div className="flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>
             <DialogClose
               render={<Button variant="danger" />}
-              onClick={() =>
-                deleteLabel(deleting!.name).catch((error: Error) => toast(`Couldn't delete ${deleting!.name}`, { description: error.message }))
-              }
+              onClick={() => deleteLabel(label.name).catch((error: Error) => toast(`Couldn't delete ${label.name}`, { description: error.message }))}
             >
               Delete label
             </DialogClose>

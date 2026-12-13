@@ -13,6 +13,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 import { toast } from '@/design-system/components/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
+import EmptyState from '@/design-system/components/empty-state'
 
 export const Route = createFileRoute('/_app/documents/$id')({ component: DocumentPage })
 
@@ -35,12 +36,12 @@ function DocumentPage() {
     return (
       <>
         <PageHeader title="Document not found" />
-        <p className="px-4 py-12 text-center text-pretty text-fg-muted">
+        <EmptyState>
           This document doesn’t exist or was deleted.{' '}
           <Link to="/documents" className="text-fg-accent hover:underline">
             Back to documents
           </Link>
-        </p>
+        </EmptyState>
       </>
     )
   }

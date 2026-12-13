@@ -23,10 +23,12 @@ import {
   TrashIcon,
   UserIcon,
   UserCircleIcon,
+  UsersIcon,
 } from '@heroicons/react/16/solid'
-import { Link, type LinkProps, useNavigate } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import Avatar from '@/design-system/components/avatar'
+import NavItem from '@/design-system/components/nav-item'
 import Button from '@/design-system/components/button'
 import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
@@ -53,33 +55,8 @@ import { archiveProject } from './archive-project'
 import NewProjectDialog from './new-project-dialog'
 import { type ProjectDialog, ProjectDialogs, ProjectMenuItems } from './project-actions'
 
-// className places it, like a primitive's: the settings nav lays its rows out in a line on a phone.
-export function NavItem({
-  icon,
-  label,
-  detail,
-  count,
-  className,
-  ...link
-}: LinkProps & { icon: ReactNode; label: string; detail?: string; count?: number; className?: string }) {
-  return (
-    <Link
-      {...link}
-      className={cn(
-        className,
-        'relative flex h-7 items-center gap-2 rounded-md px-2 text-base before:absolute before:inset-x-0 before:-inset-y-px text-fg-muted transition-colors duration-100 ease-out hover:bg-hover hover:text-fg data-[status=active]:bg-selected data-[status=active]:text-fg [&_svg]:size-4',
-      )}
-    >
-      {icon}
-      <span className="truncate">{label}</span>
-      {detail && <span className="shrink-0 text-sm text-fg-muted">{detail}</span>}
-      {count !== undefined && <span className="ml-auto text-sm text-fg-muted tabular-nums">{count}</span>}
-    </Link>
-  )
-}
-
-// You, by picture and name: opens the menu for your account, Settings and signing out.
-function WorkspaceMenu() {
+// You, by picture and name: opens the menu for your own preferences, the workspace's settings and signing out.
+function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void }) {
   const navigate = useNavigate()
   // Saving the account reloads the issues, which renders the sidebar and this again with the new name and picture.
   const me = getMe()
@@ -95,9 +72,9 @@ function WorkspaceMenu() {
           <MenuGroupLabel>
             <span className="block truncate">{me.email}</span>
           </MenuGroupLabel>
-          <MenuItem onSelect={() => navigate({ to: '/settings/account' })}>
+          <MenuItem onSelect={onOpenPreferences}>
             <UserIcon aria-hidden="true" />
-            Account
+            Preferences
           </MenuItem>
           <MenuItem onSelect={() => navigate({ to: '/settings' })}>
             <Cog6ToothIcon aria-hidden="true" />
@@ -117,13 +94,16 @@ function WorkspaceMenu() {
 // className places it: the shell hides it below md and shows it in a dialog instead.
 // `search` lists results under the palette's actions; the route builds them, as the sidebar holds no issue parts.
 // `projectId` is the project of the page shown, which the palette offers to edit, archive or delete.
+// The shell owns the preferences dialog, as it does the new-issue one.
 export default function AppSidebar({
   onNewIssue,
+  onOpenPreferences,
   search,
   projectId,
   className,
 }: {
   onNewIssue: () => void
+  onOpenPreferences: () => void
   search?: (query: string) => CommandPaletteGroup[]
   projectId?: number
   className?: string
@@ -153,10 +133,11 @@ export default function AppSidebar({
         (error: Error) => toast("Couldn't create a document", { description: error.message }),
       )
     }
-    if (action === 'design-system') navigate({ to: '/design-system' })
+    if (action === 'design-system') navigate({ to: '/settings/design-system' })
     if (action === 'labels') navigate({ to: '/settings/labels' })
     if (action === 'settings') navigate({ to: '/settings' })
     if (action === 'agents') navigate({ to: '/settings/agents' })
+    if (action === 'members') navigate({ to: '/settings/members' })
     if (action === 'create-project') setNewProject(true)
     if (current && action === 'edit-project') setProjectDialog({ id: current.id, dialog: 'edit' })
     if (current && action === 'delete-project') setProjectDialog({ id: current.id, dialog: 'delete' })
@@ -166,14 +147,14 @@ export default function AppSidebar({
     if (action.startsWith('document:')) navigate({ to: '/documents/$id', params: { id: action.slice('document:'.length) } })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
-    if (action === 'account') navigate({ to: '/settings/account' })
+    if (action === 'preferences') onOpenPreferences()
     if (action === 'sign-out') signOut()
   }
 
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 px-3 py-3', className)}>
       <div className="flex items-center gap-2">
-        <WorkspaceMenu />
+        <WorkspaceMenu onOpenPreferences={onOpenPreferences} />
         <Tooltip shortcut="c">
           <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New issue" onClick={onNewIssue} />}>
             <PencilSquareIcon aria-hidden="true" />
@@ -208,6 +189,7 @@ export default function AppSidebar({
               { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
               { value: 'documents', label: 'Go to documents', icon: <DocumentTextIcon />, keys: ['G', 'O'] },
               { value: 'settings', label: 'Go to settings', icon: <Cog6ToothIcon />, keys: ['G', 'S'] },
+              { value: 'members', label: 'Go to members', icon: <UsersIcon />, keywords: ['people', 'team'] },
               { value: 'labels', label: 'Go to labels', icon: <TagIcon /> },
               { value: 'agents', label: 'Go to agents', icon: <CpuChipIcon />, keywords: ['claude', 'mcp', 'token'] },
               { value: 'design-system', label: 'Go to design system', icon: <SwatchIcon />, keys: ['G', 'D'] },
@@ -252,7 +234,7 @@ export default function AppSidebar({
           {
             label: 'Account',
             items: [
-              { value: 'account', label: 'Go to account', icon: <UserIcon /> },
+              { value: 'preferences', label: 'Open preferences', icon: <UserIcon />, keywords: ['account', 'profile', 'password', 'theme'] },
               { value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon /> },
             ],
           },

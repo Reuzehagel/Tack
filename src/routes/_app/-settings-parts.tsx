@@ -1,6 +1,7 @@
 import { type FormEvent, Fragment, type ReactNode, useId, useState } from 'react'
 import { cn } from '@/design-system/cn'
 import Card from '@/design-system/components/card'
+import Input from '@/design-system/components/input'
 import Separator from '@/design-system/components/separator'
 import { toast } from '@/design-system/components/toast'
 
@@ -27,8 +28,9 @@ export function Row({ label, hint, field, children }: { label: ReactNode; hint?:
   )
 }
 
-// A titled card of rows, separated by hairlines. A form of several fields puts its button in a footer row (`action`);
-// a one-row form keeps its button in that row. The footer also shows the form's error.
+// A card of rows, separated by hairlines, titled unless it's the only one under its page's own title.
+// A form of several fields puts its button in a footer row (`action`); a one-row form keeps its button in that row.
+// The footer also shows the form's error.
 export function Section({
   title,
   description,
@@ -37,7 +39,7 @@ export function Section({
   action,
   onSubmit,
 }: {
-  title: string
+  title?: string
   description?: ReactNode
   rows: ReactNode[]
   error?: string
@@ -46,13 +48,15 @@ export function Section({
 }) {
   const heading = useId()
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1 px-1">
-        <h2 id={heading} className="font-medium text-balance">
-          {title}
-        </h2>
-        {description && <p className="text-sm text-pretty text-fg-muted">{description}</p>}
-      </div>
+    <section aria-labelledby={title ? heading : undefined} className="flex flex-col gap-3">
+      {title && (
+        <div className="flex flex-col gap-1 px-1">
+          <h2 id={heading} className="font-medium text-balance">
+            {title}
+          </h2>
+          {description && <p className="text-sm text-pretty text-fg-muted">{description}</p>}
+        </div>
+      )}
       <Card variant="raised" padding="none">
         <form onSubmit={onSubmit} className="flex flex-col">
           {rows.map((row, index) => (
@@ -99,6 +103,60 @@ export function useSubmit(save: () => Promise<unknown>, done?: string) {
   }
   return { error, pending, submit }
 }
+
+// A column of a SettingsTable. `className` sets its width or hides it on a phone (`max-sm:hidden`, on its cells too);
+// `hidden` keeps the heading for screen readers only, like an actions column's.
+export type Column = { label: string; className?: string; hidden?: boolean }
+
+// A settings page that lists things across the full width, like Members and Labels: a filter by name, then a table.
+// The page renders its own rows with `tableRow` and `tableCell`.
+export function SettingsTable({
+  caption,
+  columns,
+  filter,
+  onFilterChange,
+  filterLabel,
+  children,
+}: {
+  caption: string
+  columns: Column[]
+  filter: string
+  onFilterChange: (filter: string) => void
+  filterLabel: string
+  children: ReactNode
+}) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="flex flex-col gap-3 p-4">
+        <Input
+          type="search"
+          aria-label={filterLabel}
+          placeholder={filterLabel}
+          value={filter}
+          onValueChange={onFilterChange}
+          className="w-full sm:w-64"
+        />
+        {/* Auto layout: the first column takes what the others leave, so a column hidden on a phone takes no room. */}
+        <table className="w-full text-left">
+          <caption className="sr-only">{caption}</caption>
+          <thead className="text-sm text-fg-muted">
+            <tr>
+              {columns.map((column) => (
+                <th key={column.label} scope="col" className={cn('h-8 px-3 font-normal whitespace-nowrap first:w-full', column.className)}>
+                  <span className={cn(column.hidden && 'sr-only')}>{column.label}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+export const tableRow = 'h-11 hover:bg-hover'
+export const tableCell = 'px-3 whitespace-nowrap first:max-w-0 first:rounded-l-md last:rounded-r-md'
 
 // The scrolling column a settings page's sections sit in.
 export function SettingsBody({ children }: { children: ReactNode }) {

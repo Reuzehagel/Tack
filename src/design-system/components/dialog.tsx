@@ -8,6 +8,8 @@ const sizes = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
   lg: 'max-w-2xl',
+  // A nav beside its pages (Tabs), edge to edge and one height whichever page shows, like the preferences dialog.
+  split: 'flex h-full max-h-160 max-w-4xl flex-col overflow-hidden bg-panel p-0 ring-1 ring-edge-strong sm:flex-row',
   // As large as the picture it shows (ImageDialog), up to 1rem from the viewport's edges.
   image: 'inset-4 w-fit p-3',
 }

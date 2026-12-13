@@ -2,7 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { beforeEach, describe, expect, test } from 'vitest'
-import { activity, call, comment, env, newIssue, notifications } from './api-harness'
+import { activity, call, comment, env, newIssue, notifications, rows } from './api-harness'
 import { hashToken, newToken } from './auth'
 import worker from './index'
 
@@ -69,6 +69,29 @@ describe('agent routes', () => {
     expect((await call('POST', '/api/agents/grace/token')).status).toBe(404)
     const asAgent = await fetchAs(token)('https://tack.test/api/agents', { method: 'POST', body: JSON.stringify({ name: 'Sneaky' }) })
     expect(asAgent.status).toBe(403)
+  })
+
+  test('members lists people, then agents without their placeholder email', async () => {
+    const members = (await call('GET', '/api/members')).body
+    expect(members.map((member: any) => [member.name, member.email, member.agent, member.canSignIn])).toEqual([
+      ['Ada Lovelace', 'ada@tack.test', false, true],
+      ['Alan Turing', 'alan@tack.test', false, false],
+      ['Grace Hopper', 'grace@tack.test', false, false],
+      ['Claude', null, true, true],
+    ])
+  })
+
+  test('deleting an account signs it out and unassigns its issues; its comments stay; not yourself, not by token', async () => {
+    const issue = await newIssue({ assignee: 'claude' })
+    await comment(issue.number, 'From Claude', { as: 'claude' })
+    expect((await fetchAs(token)('https://tack.test/api/members/grace', { method: 'DELETE' })).status).toBe(403)
+    expect((await call('DELETE', '/api/members/ada')).status).toBe(400)
+    expect((await call('DELETE', '/api/members/nobody')).status).toBe(404)
+
+    expect((await call('DELETE', '/api/members/claude')).status).toBe(204)
+    expect((await fetchAs(token)('https://tack.test/api/session')).status).toBe(401)
+    expect(await rows('SELECT assignee_id FROM issues WHERE number = ?', issue.number)).toEqual([{ assignee_id: null }])
+    expect(await rows("SELECT body FROM issue_events WHERE user_id = 'claude' AND kind = 'comment'")).toEqual([{ body: 'From Claude' }])
   })
 })
 

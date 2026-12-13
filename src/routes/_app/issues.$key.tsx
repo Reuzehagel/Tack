@@ -15,6 +15,7 @@ import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } fr
 import { uploadImage } from '@/data/uploads'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 import { keyParams } from './-key-params'
+import EmptyState from '@/design-system/components/empty-state'
 
 export const Route = createFileRoute('/_app/issues/$key')({ params: keyParams, component: IssueDetail })
 
@@ -40,12 +41,12 @@ function IssueDetail() {
     return (
       <>
         <PageHeader title="Issue not found" />
-        <p className="px-4 py-12 text-center text-pretty text-fg-muted">
+        <EmptyState>
           There’s no {key}.{' '}
           <Link to="/issues" className="text-fg-accent hover:underline">
             Back to issues
           </Link>
-        </p>
+        </EmptyState>
       </>
     )
   }

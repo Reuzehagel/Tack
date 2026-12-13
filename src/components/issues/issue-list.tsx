@@ -16,6 +16,7 @@ import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options
 import PriorityIcon from './priority-icon'
 import SelectionBar from './selection-bar'
 import StatusIcon from './status-icon'
+import EmptyState from '@/design-system/components/empty-state'
 
 type Group = DropGroup & { icon: ReactNode; defaults: NewIssueDefaults; tint?: string }
 
@@ -150,10 +151,10 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   // An empty list only means "no issues" once the server has answered.
   if (status === 'loading') return null
-  if (status === 'error') return <p className="px-4 py-12 text-center text-pretty text-fg-muted">Couldn’t load issues. Reload to try again.</p>
+  if (status === 'error') return <EmptyState>Couldn’t load issues. Reload to try again.</EmptyState>
 
   if (shown.length === 0) {
-    return <p className="px-4 py-12 text-center text-pretty text-fg-muted">{issues.length === 0 ? emptyText : 'No issues match these filters.'}</p>
+    return <EmptyState>{issues.length === 0 ? emptyText : 'No issues match these filters.'}</EmptyState>
   }
 
   if (board) {

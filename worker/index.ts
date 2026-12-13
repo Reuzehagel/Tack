@@ -144,6 +144,19 @@ async function getIssue(db: D1Database, number: number) {
 type User = { id: string; email: string; name: string; avatarUrl: string | null }
 const userColumns = 'id, email, name, avatar_url AS avatarUrl'
 
+// Checks a file sent as the raw request body and stores it: the URL it's served at, or the error to answer.
+async function storeUpload(request: Request, env: Env, userId: string): Promise<string | Response> {
+  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
+  const bytes = new Uint8Array(await request.arrayBuffer())
+  const checked = checkUpload(bytes)
+  if (!checked.ok) return error(checked.status, checked.error)
+  const id = crypto.randomUUID()
+  // The row first: a row whose file never arrived is swept like any other, a file with no row would never be.
+  await env.DB.prepare('INSERT INTO uploads (id, uploaded_by) VALUES (?, ?)').bind(id, userId).run()
+  await env.UPLOADS.put(id, bytes, { httpMetadata: { contentType: checked.type }, customMetadata: { uploadedBy: userId } })
+  return `/api/uploads/${id}`
+}
+
 // Answers sign-in and sign-out, or returns the signed-in user for every other route (a Response when there is none).
 async function authenticate(request: Request, env: Env, path: string): Promise<Response | User> {
   const db = env.DB
@@ -370,6 +383,16 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     return Response.json(updated)
   }
 
+  // Your picture as the raw request body, stored as any upload is (the sweep keeps it while it's someone's picture);
+  // the answer is you, as PATCH /api/account answers. Not through that route's body: avatarUrl there is an https link.
+  if (path === '/api/account/avatar' && request.method === 'POST') {
+    const stored = await storeUpload(request, env, user.id)
+    if (stored instanceof Response) return stored
+    return Response.json(
+      await db.prepare(`UPDATE users SET avatar_url = ? WHERE id = ? RETURNING ${userColumns}`).bind(stored, user.id).first<User>(),
+    )
+  }
+
   if (path === '/api/account/password' && request.method === 'POST') {
     // Sign-in's limit, keyed by account: a stolen session can't guess the password faster than the login page can.
     if (!(await env.LOGIN_LIMIT.limit({ key: `password:${user.id}` })).success) {
@@ -432,6 +455,36 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
       .first()
     if (!changed) return error(404, 'No such agent')
     return token ? Response.json({ token }) : new Response(null, { status: 204 })
+  }
+
+  // Everyone in the workspace for Settings → Members. An agent's email is a placeholder, so it has none here.
+  if (path === '/api/members' && request.method === 'GET') {
+    const { results } = await db
+      .prepare(
+        `SELECT id, name, CASE WHEN is_agent = 1 THEN NULL ELSE email END AS email, avatar_url AS avatarUrl, is_agent AS agent,
+           coalesce(password_hash, token_hash) IS NOT NULL AS canSignIn, created_at AS createdAt
+         FROM users ORDER BY is_agent, name`,
+      )
+      .all<{ agent: number; canSignIn: number }>()
+    return Response.json(results.map((member) => ({ ...member, agent: member.agent === 1, canSignIn: member.canSignIn === 1 })))
+  }
+
+  // Deletes an account: it's signed out at once, its issues go unassigned and its Inbox and reactions go with it.
+  // Its comments, activity and documents stay, shown as by "Someone". Not yourself, and never with an agent's token.
+  const memberPath = path.match(/^\/api\/members\/([^/]+)$/)
+  if (memberPath && request.method === 'DELETE') {
+    const id = memberPath[1]!
+    const isAgent = await db.prepare('SELECT is_agent AS isAgent FROM users WHERE id = ?').bind(user.id).first<{ isAgent: number }>()
+    if (isAgent?.isAgent) return error(403, "Agents can't delete accounts")
+    if (id === user.id) return error(400, "You can't delete your own account")
+    const results = await db.batch([
+      db.prepare('UPDATE issues SET assignee_id = NULL WHERE assignee_id = ?').bind(id),
+      db.prepare('DELETE FROM notifications WHERE user_id = ?').bind(id),
+      db.prepare('DELETE FROM comment_reactions WHERE user_id = ?').bind(id),
+      db.prepare('DELETE FROM users WHERE id = ? RETURNING id').bind(id),
+    ])
+    if (results[3]!.results.length === 0) return error(404, 'No such account')
+    return new Response(null, { status: 204 })
   }
 
   if (path === '/api/issues' && request.method === 'GET') {
@@ -903,15 +956,8 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
 
   // A file as the raw request body; the answer is the URL it's served at.
   if (path === '/api/uploads' && request.method === 'POST') {
-    if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
-    const bytes = new Uint8Array(await request.arrayBuffer())
-    const checked = checkUpload(bytes)
-    if (!checked.ok) return error(checked.status, checked.error)
-    const id = crypto.randomUUID()
-    // The row first: a row whose file never arrived is swept like any other, a file with no row would never be.
-    await db.prepare('INSERT INTO uploads (id, uploaded_by) VALUES (?, ?)').bind(id, user.id).run()
-    await env.UPLOADS.put(id, bytes, { httpMetadata: { contentType: checked.type }, customMetadata: { uploadedBy: user.id } })
-    return Response.json({ url: `/api/uploads/${id}` }, { status: 201 })
+    const stored = await storeUpload(request, env, user.id)
+    return stored instanceof Response ? stored : Response.json({ url: stored }, { status: 201 })
   }
 
   // `cf dev` has no way to fire the Cron Trigger, so under `pnpm dev` on localhost this runs the sweep now. Elsewhere

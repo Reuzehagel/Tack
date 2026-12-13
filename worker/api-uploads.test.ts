@@ -66,6 +66,20 @@ describe('uploads', () => {
     expect((await download(body.url!)).status).toBe(404)
   })
 
+  test('POST /api/account/avatar makes an image your picture, which the sweep keeps until it stops being one', async () => {
+    const set = await send(new Request('https://tack.test/api/account/avatar', { method: 'POST', body: png }), 'ada')
+    expect(set.status).toBe(200)
+    const me = (await set.json()) as { id: string; avatarUrl: string }
+    expect(me).toMatchObject({ id: 'ada', avatarUrl: expect.stringMatching(/^\/api\/uploads\/[0-9a-f-]{36}$/) })
+    expect((await send(new Request('https://tack.test/api/account/avatar', { method: 'POST', body: 'not an image' }), 'ada')).status).toBe(415)
+
+    await sweep(Date.now() + 3 * DAY)
+    expect(await exists(me.avatarUrl)).toBe(true)
+    expect((await call('PATCH', '/api/account', { avatarUrl: null })).status).toBe(200)
+    await sweep(Date.now() + 6 * DAY)
+    expect(await exists(me.avatarUrl)).toBe(false)
+  })
+
   test('the sweep keeps an upload a description, comment, reply or document uses, however old', async () => {
     const urls = await Promise.all([1, 2, 3, 4].map(async () => (await upload(png)).body.url!))
     const issue = await newIssue({ description: markdown(urls[0]!) })

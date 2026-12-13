@@ -69,7 +69,7 @@ const holdsNoImages: Record<string, string[]> = {
   projects: ['created_at', 'key', 'name'],
   pull_requests: ['author', 'repo', 'state', 'title', 'updated_at', 'url'],
   uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
-  users: ['avatar_url', 'created_at', 'email', 'id', 'name', 'password_hash', 'token_hash'],
+  users: ['created_at', 'email', 'id', 'name', 'password_hash', 'token_hash'],
 }
 
 test("every text column is in the upload sweep's texts or holds no images, so a new one can't lose its images", () => {
@@ -80,6 +80,6 @@ test("every text column is in the upload sweep's texts or holds no images, so a 
       "SELECT m.name AS tableName, p.name AS column FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite%' AND m.name <> 'd1_migrations' AND upper(p.type) = 'TEXT'",
     )
     .all() as { tableName: string; column: string }[]
-  expect(swept).toEqual(['issues.description', 'issue_events.body', 'documents.content'])
+  expect(swept).toEqual(['issues.description', 'issue_events.body', 'documents.content', 'users.avatar_url'])
   expect(columns.map(({ tableName, column }) => `${tableName}.${column}`).toSorted()).toEqual(placed.toSorted())
 })

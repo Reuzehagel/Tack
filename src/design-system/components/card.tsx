@@ -7,7 +7,7 @@ import { cn } from '../cn'
 const variants = {
   card: 'rounded-3xl',
   panel: 'rounded-lg',
-  raised: 'rounded-lg bg-raised shadow-md',
+  raised: 'rounded-lg bg-raised shadow-md ring-1 ring-edge',
 }
 
 const paddings = {

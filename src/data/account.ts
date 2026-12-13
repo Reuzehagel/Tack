@@ -1,5 +1,6 @@
 import { api } from './api'
 import { reloadIssues } from './issues'
+import { shrinkImage } from './shrink-image'
 import { type SignedInUser, setMe } from './session'
 
 // Saves your own name or picture. getMe() has it at once; the people list (assignees, avatars) reloads with the issues.
@@ -14,3 +15,9 @@ export const changePassword = (currentPassword: string, newPassword: string) =>
 
 // Signs out every other browser you're signed in on. This one gets a new cookie, so it stays signed in.
 export const signOutOtherDevices = () => api<null>('/api/account/sign-out-others', { method: 'POST' })
+
+// Makes an image your picture, shrunk first when it's large, as uploadImage does. Saved at once, like updateAccount.
+export async function uploadAvatar(file: File) {
+  setMe(await api<SignedInUser>('/api/account/avatar', { method: 'POST', body: await shrinkImage(file) }))
+  await reloadIssues()
+}

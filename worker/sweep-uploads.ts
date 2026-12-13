@@ -3,11 +3,12 @@
 // saved text: time to undo, to cut it from one text and paste it in another, or to finish a draft.
 export const UPLOAD_GRACE_MS = 2 * 24 * 60 * 60 * 1000
 
-// The texts that hold `![name](/api/uploads/<id>)`: descriptions, comments and replies, and documents. A new column that
+// The texts that hold `![name](/api/uploads/<id>)`: descriptions, comments and replies, and documents; and pictures. A new column that
 // can hold one goes here, or its images are deleted; worker/schema.test.ts fails until every TEXT column is placed.
 export const texts = `SELECT description AS text FROM issues WHERE description LIKE '%/api/uploads/%'
   UNION ALL SELECT body FROM issue_events WHERE body LIKE '%/api/uploads/%'
-  UNION ALL SELECT content FROM documents WHERE content LIKE '%/api/uploads/%'`
+  UNION ALL SELECT content FROM documents WHERE content LIKE '%/api/uploads/%'
+  UNION ALL SELECT avatar_url FROM users WHERE avatar_url LIKE '%/api/uploads/%'`
 
 export const referencedUploads = (texts: string[]) =>
   new Set(texts.flatMap((text) => [...text.matchAll(/\/api\/uploads\/([0-9a-f-]{36})/g)].map((match) => match[1]!)))

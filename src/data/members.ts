@@ -1,0 +1,21 @@
+import { api } from './api'
+import { reloadIssues } from './issues'
+
+// Everyone in the workspace, people first. `email` is null for an agent; `canSignIn` means a password, or for an agent a token.
+export type Member = {
+  id: string
+  name: string
+  email: string | null
+  avatarUrl: string | null
+  agent: boolean
+  canSignIn: boolean
+  createdAt: string
+}
+
+export const listMembers = () => api<Member[]>('/api/members')
+
+// Deletes an account (not your own). The issues reload, since its issues come back unassigned and it leaves the people list.
+export async function deleteMember(id: string) {
+  await api<null>(`/api/members/${id}`, { method: 'DELETE' })
+  await reloadIssues()
+}

@@ -1,4 +1,4 @@
-import { ClipboardDocumentIcon } from '@heroicons/react/16/solid'
+import { ClipboardDocumentIcon, EllipsisHorizontalIcon, NoSymbolIcon, TrashIcon } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { copy } from '@/components/issues/copy'
@@ -8,7 +8,9 @@ import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import { toast } from '@/design-system/components/toast'
+import DeleteMemberDialog from './-delete-member'
 import { Row, Section, SettingsBody, useSubmit } from './-settings-parts'
 
 export const Route = createFileRoute('/_app/settings/agents')({ component: Agents })
@@ -23,6 +25,7 @@ function Agents() {
   // The token just made, shown once with the command that uses it.
   const [shown, setShown] = useState<{ agent: string; token: string } | null>(null)
   const [confirming, setConfirming] = useState<Confirming>(null)
+  const [deleting, setDeleting] = useState<Agent | null>(null)
 
   const load = () => listAgents().then(setAgents, (error: Error) => setLoadError(error.message))
   useEffect(() => {
@@ -75,11 +78,26 @@ function Agents() {
                 <Button type="button" onClick={() => (agent.connected ? setConfirming({ agent, action: 'replace' }) : confirmFresh(agent))}>
                   New token
                 </Button>
-                {agent.connected && (
-                  <Button type="button" variant="danger" onClick={() => setConfirming({ agent, action: 'revoke' })}>
-                    Revoke
-                  </Button>
-                )}
+                <Menu>
+                  <MenuTrigger render={<Button type="button" variant="ghost" aria-label={`${agent.name} actions`} />}>
+                    <EllipsisHorizontalIcon aria-hidden="true" />
+                  </MenuTrigger>
+                  <MenuContent align="end">
+                    {agent.connected && (
+                      <>
+                        <MenuItem onSelect={() => setConfirming({ agent, action: 'revoke' })}>
+                          <NoSymbolIcon aria-hidden="true" />
+                          Revoke token…
+                        </MenuItem>
+                        <MenuSeparator />
+                      </>
+                    )}
+                    <MenuItem onSelect={() => setDeleting(agent)}>
+                      <TrashIcon aria-hidden="true" />
+                      Delete agent…
+                    </MenuItem>
+                  </MenuContent>
+                </Menu>
               </Row>
             )),
             <Row key="add" label="Add an agent" hint="Its name is how it shows in the activity, like Claude." field={`${ids}-name`}>
@@ -118,6 +136,8 @@ function Agents() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <DeleteMemberDialog member={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
 
       <Dialog open={shown !== null} onOpenChange={(open) => !open && setShown(null)}>
         <DialogContent size="md" className="flex flex-col gap-4">

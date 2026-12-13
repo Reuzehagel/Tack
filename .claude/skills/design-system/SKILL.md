@@ -29,7 +29,7 @@ Check this index before building or choosing a component. Lint fails when a file
 
 ### Overlays
 
-- Dialog: a modal for focused work or a confirmation. Parts: `Dialog`, `DialogTrigger`, `DialogContent` (`size` sm, md, lg), `DialogTitle`, `DialogDescription`, `DialogClose`. Use Menu for a quick choice of actions. `@/design-system/components/dialog`
+- Dialog: a modal for focused work or a confirmation. Parts: `Dialog`, `DialogTrigger`, `DialogContent` (`size` sm, md, lg, or split for a nav beside its pages, edge to edge and outlined, like the preferences dialog), `DialogTitle`, `DialogDescription`, `DialogClose`. Use Menu for a quick choice of actions. `@/design-system/components/dialog`
 - Popover: a small non-modal panel anchored to a trigger, for details or a short form. Parts: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverTitle`, `PopoverDescription`, `PopoverClose`. Use Tooltip for plain text, Menu for a list of actions. `@/design-system/components/popover`
 - Tooltip: a short plain-text hint on hover or focus, with an optional shortcut. Parts: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipShortcut`. Nothing interactive inside: use a Popover for that. `@/design-system/components/tooltip`
 - HoverCard: a card that opens while the pointer rests on its trigger or keyboard focus stays on it, for a preview of what the trigger points to, like the issue blocking another. Parts: `HoverCard`, `HoverCardTrigger` (a link: `render={<Link />}`), `HoverCardContent`. Links inside are fine (the blocking chips' card links its issue); for a form or buttons use a Popover, for one line of text a Tooltip. `@/design-system/components/hover-card`
@@ -45,15 +45,22 @@ Check this index before building or choosing a component. Lint fails when a file
 - RichTextEditor: formatted text stored as Markdown, edited in place. Select text for a formatting toolbar (text style, lists, bold, italic, strikethrough, code, link), type `/` for blocks, or type Markdown shortcuts like `#` and `-`. Props: `label`, `value` (Markdown), `onCommit` (runs 3 seconds after typing stops, or on blur, when the text changed; resolve `true` to show "Saved"), `placeholder`, `uploadImage` (as Textarea's: the image shows at once, faded until stored, and nothing saves meanwhile). Use Textarea for plain text. `@/design-system/components/rich-text-editor`
 - SegmentedControl: picks one of two to five views or modes, all visible at once. Parts: `SegmentedControl`, `SegmentedControlItem`. Use Select for more options. `@/design-system/components/segmented-control`
 - Switch: turns a setting on or off right away. Use Checkbox for picking items or a choice saved with a form. `@/design-system/components/switch`
-- Checkbox: picks items in a list, or a yes or no in a form; `checked="indeterminate"` for a partial selection. Use Switch for a setting that applies at once. `@/design-system/components/checkbox`
+- Checkbox: picks items in a list, or a yes or no in a form; `checked="indeterminate"` for a partial selection. The box is 16px but takes clicks 8px around it, so keep 8px clear on each side. Use Switch for a setting that applies at once. `@/design-system/components/checkbox`
+
+### Navigation
+
+- NavItem: a side nav's link to a page, selected while its page shows: `icon`, `label`, an optional muted `detail` (a project's key) and `count`, plus the router's link props (`to`, `params`). The app sidebar and the settings sidebar are built from it. Use Tabs for pages with no URL of their own. `@/design-system/components/nav-item`
+- Tabs: pages of one surface with a nav beside them, the tabs reading like NavItem rows, as in the preferences dialog. Parts: `Tabs` (`orientation="vertical"` for a side nav), `TabsList`, `TabsTab` (an icon, then the label), `TabsPanel`. Use SegmentedControl to switch a view in place, NavItem for pages with their own URL. `@/design-system/components/tabs`
 
 ### Display
 
-- Card: a white surface on the canvas. `variant` card (16px corners, content blocks), panel (8px, the app surface beside the sidebar) or raised (8px with a deeper shadow, a block on the panel itself like a comment); `padding` none, md, lg. `@/design-system/components/card`
+- EmptyState: the message where a page's or list's content would be: nothing yet, nothing matches, or it couldn't load. A filtered table's "No one matches" sits in a table cell instead. `@/design-system/components/empty-state`
+
+- Card: a white surface on the canvas. `variant` card (16px corners, content blocks), panel (8px, the app surface beside the sidebar) or raised (8px with a deeper shadow and a hairline outline, a block on the panel itself like a comment or a settings card); `padding` none, md, lg. `@/design-system/components/card`
 - Collapsible: a section that shows and hides its content, like a group in a list. Parts: `Collapsible`, `CollapsibleTrigger` (draws its own chevron, marked `data-slot="collapsible-chevron"`), `CollapsiblePanel` (animates its height and clips overflow, so focus rings inside it draw inset with `focus-visible:-outline-offset-2`). `@/design-system/components/collapsible`
 - Separator: a hairline between groups; `orientation="vertical"` in a row. `@/design-system/components/separator`
 - Badge: a short label for status, priority or a tag. `tone` neutral, accent, danger, warning, success. Not clickable: use Button for that. `@/design-system/components/badge`
-- Avatar: a person's picture (`src`, a URL or null), or their initials when there's none or it fails to load. `size` sm, md, lg (Settings → Account). `@/design-system/components/avatar`
+- Avatar: a person's picture (`src`, a URL or null), or their initials when there's none or it fails to load. `size` sm, md (the preferences dialog), lg. `AvatarButton` from the same file is a picture you change by clicking it (`label` names the action): it darkens on hover and carries a small +. `@/design-system/components/avatar`
 - Markdown: Markdown shown read-only, styled like RichTextEditor's content, built as React elements so nothing runs as HTML; a newline is a line break. `highlight` sets texts off in the accent color, like the people a comment mentions. Images show only when uploaded to Tack (`trustedImage`); another site's image is a link to it, as in RichTextEditor. Use RichTextEditor to edit formatted text. `@/design-system/components/markdown`
 - Kbd: one key of a keyboard shortcut, hidden on touch screens (`pointer-coarse`). Take the keys from `useShortcutHint`, never a hard-coded ⌘, so Windows shows Ctrl. `@/design-system/components/kbd`
 
@@ -62,7 +69,7 @@ Check this index before building or choosing a component. Lint fails when a file
 - provider: `DesignSystemProvider` wraps the app once. It applies the color scheme and renders toasts. `@/design-system/provider`
 - color-scheme: the light, dark or system choice. `useColorScheme()` reads it, `colorScheme.set()` changes it. `@/design-system/color-scheme`
 - shortcuts: `useShortcut("c", fn)` for one key, `useKeySequences({ "g i": fn })` for two-key sequences, `useShortcutHint` for the platform's key label. `@/design-system/shortcuts`
-- styles: class strings that popups, popup items and field triggers share. Use them only inside primitives. `@/design-system/styles`
+- styles: class strings that popups, popup items, field triggers and nav rows (`navRow`: NavItem and TabsTab) share. Use them only inside primitives. `@/design-system/styles`
 - day: days written YYYY-MM-DD with no time zone, like a due date. `today()` on this device's calendar, `fromToday(n)`, `dayLabel(day)` ("Dec 31", with the year when it isn't this one). `@/design-system/day`
 - search-text: what search reads in a text. `searchableText(markdown)` is its words, read once and kept; `holds(text, query)` finds the query in any case; `excerpt(text, query)` is the words from just before the first match, for a result's detail. `@/design-system/search-text`
 - time-ago: `timeAgo(iso)` says how long ago a time was: "just now", "2m ago", "yesterday". `@/design-system/time-ago`
@@ -86,12 +93,13 @@ Check this index before building or choosing a component. Lint fails when a file
 - Issue colors are cues beside text, never text: `text-status-started` (amber, in progress), `text-status-review` (green, in review) and `text-status-done` (indigo) on status icons, with backlog, todo and canceled in grays. The same three wash the start of their group band in `issue-list.tsx` (`from-status-*/8` fading out by 60%); `bg-label-{red,orange,green,blue,purple,gray}` for label dots, `text-doc-{blue,purple,green,orange,red}` for a document's icon (gray is `text-fg-muted`). A label's color is picked by `useLabelColor()` in `src/components/issues/options.tsx` and rendered by `IssueLabel`.
 - `bg-accent` is a deeper blue than the bright Radix blue so white text on it passes 4.5:1. The bright blue is only `outline-ring`.
 - Text fields take `text-touch sm:text-base`, not `text-base` alone: under 16px iOS zooms the page into the field. `text-touch` is registered in `cn.ts` so tailwind-merge reads it as a size. Input, Textarea's field variant and Combobox's search already do this.
-- Text fields (Input, Textarea's field variant) also take `ring-1 ring-edge-strong` over `shadow-sm`: a hairline alone measured 1.14:1 on the white panel and the fields disappeared. A settings page lays them out with `Row` and `Section` from `src/routes/_app/-settings-parts.tsx`, as `/settings/account` does: rows on a raised Card, the name and hint on the left, the field on the right, stacking below `sm`.
+- Text fields (Input, Textarea's field variant) also take `ring-1 ring-edge-strong` over `shadow-sm`: a hairline alone measured 1.14:1 on the white panel and the fields disappeared. A settings form lays them out with `Row` and `Section` from `src/routes/_app/-settings-parts.tsx`, as the preferences dialog does: rows on a raised Card, the name and hint on the left, the field on the right, stacking below `sm`. A settings list (Members, Labels) is `SettingsTable` from the same file. A lone `Section` under a page's own title takes no `title`, so the heading isn't said twice.
 - Radius is a closed scale: `rounded-sm` keys and checkboxes, `rounded-md` badges, `xs` tag buttons, popup items, list rows and ghost or icon triggers, `rounded-lg` buttons and fields, `rounded-xl` popups, `rounded-2xl` dialogs and the command palette, `rounded-3xl` cards, `rounded-full` avatars, switches.
 - Popups, popup items and field triggers share the class strings in `src/design-system/styles.ts`. A new popup primitive uses them instead of copying them. They set icons to `text-fg-muted` through `[:where(&)_svg]:`, which adds no specificity, so an icon's own color class still wins.
 - Pickers (Select, Combobox, CommandPalette) take `items` or `groups` as data, not parts. Select and Combobox come in three `variant`s by where they sit: `field` (boxed, forms), `ghost` (plain text until hovered, the issue properties sidebar) and, Combobox only, `icon` (only the chosen icon, editing in place inside a list row). An option's `shortcut` key picks it while the search is empty: status 1–6, priority 0–4 in `options.tsx`. CommandPalette's `search(query)` returns extra groups listed after the actions, filtered and ranked by the caller, which the palette shows as they are: `_app.tsx` builds issue results with `searchIssues` (`src/components/issues/search-issues.ts`) and document results with `searchDocuments` (`src/components/documents/search-documents.ts`), and hands them to the sidebar, which holds no issue or document parts.
-- A person's picture is `Avatar` with `name` and `src` (`avatarUrl` from `usePeople()`); it falls back to initials. A feed that holds only a user id uses `PersonAvatar` in `src/components/issues`. Sizes: `sm` everywhere in rows, feeds, cards and pickers; `lg` only on Settings → Account.
-- A sidebar row (`NavItem` in `app-sidebar.tsx`) is a 16px icon, the label, then an optional `detail` (a project's key) in `text-sm text-fg-muted` and a count at the end, so every label starts in one column.
+- A person's picture is `Avatar` with `name` and `src` (`avatarUrl` from `usePeople()`); it falls back to initials. A feed that holds only a user id uses `PersonAvatar` in `src/components/issues`. Sizes: `sm` everywhere in rows, feeds, cards and pickers; `md` for your own picture in the preferences dialog.
+- Settings come in two kinds, as in Linear. A workspace setting is a full page, `src/routes/_app/settings.<name>.tsx`, with a `NavItem` in `src/components/shell/settings-nav.tsx`, which replaces the app sidebar on those pages. A setting that is only yours is a page of the preferences dialog (`src/routes/_app/-preferences-dialog.tsx`): an entry in its `groups`, shown in `Tabs`, saved at once or with its Section's button.
+- A sidebar row (`NavItem`) is a 16px icon, the label, then an optional `detail` (a project's key) in `text-sm text-fg-muted` and a count at the end, so every label starts in one column.
 - Below `sm`, a header button's text goes `max-sm:sr-only` and the icon stays: the List/Board switch and "New issue" in `view-controls.tsx`.
 - Text edited in place reads as plain text, with no hover background or focus ring (the caret shows focus): a title is `EditableText` (Textarea's `heading` variant), formatted text is `RichTextEditor` (Markdown). Both save on blur and on Ctrl/Cmd+S, and Escape reverts the title; RichTextEditor also saves 3 seconds after typing stops and says "Saved". A comment box is Textarea's `plain` variant inside a raised Card, posted with Ctrl/Cmd+Enter, with `mentions` for its @ list, and its posted text renders with `Markdown`, which looks like RichTextEditor's content; Escape handlers on it skip while the list is open (`data-open` on the textarea). A thread is one raised Card: the comment, each reply after a `Separator`, then the reply box. Every field where people write Markdown (description, document, comment, reply, the new-issue description) takes `uploadImage` from `src/data/uploads.ts`, so pasting or dropping an image works the same everywhere. A toggle that reads as a label, like a reaction, is Button's `tag` variant with `aria-pressed`, accent when on.
 - Motion, by how often a thing is seen:
@@ -199,6 +207,26 @@ Check this index before building or choosing a component. Lint fails when a file
     <div className="flex flex-col gap-0.5 pt-1">{rows}</div>
   </CollapsiblePanel>
 </Collapsible>
+
+// A nav beside its pages, as in the preferences dialog (Dialog size="split").
+<Tabs defaultValue="profile" orientation="vertical" className="flex min-h-0 flex-1 flex-col sm:flex-row">
+  <TabsList aria-label="Preferences" className="sm:w-56">
+    <TabsTab value="profile">
+      <UserIcon aria-hidden="true" />
+      <span>Profile</span>
+    </TabsTab>
+    <TabsTab value="appearance">
+      <SwatchIcon aria-hidden="true" />
+      <span>Appearance</span>
+    </TabsTab>
+  </TabsList>
+  <TabsPanel value="profile" className="flex min-h-0 flex-1 flex-col">
+    <div className="min-h-0 flex-1 overflow-y-auto p-8">{/* the page */}</div>
+  </TabsPanel>
+  <TabsPanel value="appearance" className="flex min-h-0 flex-1 flex-col">
+    <div className="min-h-0 flex-1 overflow-y-auto p-8">{/* the page */}</div>
+  </TabsPanel>
+</Tabs>
 ```
 
 `shortcut` on MenuItem and Tooltip only shows the keys. Bind them yourself with `useShortcut('c', fn)` or `useKeySequences({ 'g i': fn })` from `@/design-system/shortcuts`.
@@ -231,6 +259,11 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Not `duration-*` or `ease-*` on an element that shouldn't animate yet, put them in the same conditional class as its `transition-[...]`: alone they animate every property, since `transition-property` starts as `all`.
 - Not a Badge or other filled chip in a sidebar row's icon slot (it turns to gray on gray when the row is hovered or selected and pushes the label out of line), use a 16px icon and put the text in `NavItem`'s `detail`.
 - Not a dialog rendered beside a trigger that can be hidden, pass `container={document.body}` to its `DialogContent` and bind its key with `useShortcut`: a trigger's own `shortcut` sleeps while it's hidden, and content inside a `display: none` parent never shows. CommandPalette does both, since the sidebar holding it is hidden below md.
+- Not a Button beside a picture to change it, use `AvatarButton`, the picture itself as the button.
+- Not a hint that restates its label or says what the UI already shows ("Your initials show when there's no picture"), write no hint.
+- Not scrolling or padding on a primitive through `className` (DialogContent, TabsPanel), put an inner `div` that scrolls; lint rejects `overflow-*` and padding there.
+- Not a hand-styled link or tab in a side nav, use `NavItem` (a page) or `TabsTab` (a panel); a new primitive with that look uses `navRow` from `styles.ts`.
+- Not a hand-styled `<p>` for an empty, no-match or load-error message, use `EmptyState`.
 - Not a drag-only action, give it a menu or keyboard route too, and let Escape cancel the drag.
 - Not an array inside `cn()`, it joins it with commas; pass each class string as its own argument. Not `to-transparent` next to a stop like `to-60%`, tailwind-merge drops one of them; a gradient already ends transparent.
 - Not a hard-coded `⌘` or `Ctrl` in a key hint, use `useShortcutHint('mod+k')` and render its `text` in `Kbd`, so Windows shows Ctrl. MenuItem's and Tooltip's `shortcut` props already do this.
@@ -238,14 +271,14 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Not a Tooltip for a preview with structure (a title, then status, project and priority), use HoverCard with the thing it previews as its link trigger: Tooltip is one line of plain text on an inverted background. See `blocking-chips.tsx`, which also shows the other half: several issues list in a Menu on click, with a Tooltip giving the count.
 - Not a `DialogTrigger` inside a menu item, keep a `confirming` state that the item's `onSelect` sets, and render `<Dialog open={confirming} onOpenChange={setConfirming}>` beside the Menu. The menu closes first, and the dialog outlives it.
 - Not a shortcut bound while it does nothing, pass `undefined` as `useShortcut`'s keys until it applies: Escape clears a selection only while rows are selected, so it never steals Escape from anything else.
-- Exceptions: the preview page in `src/routes/design-system.tsx` may show any variant.
+- Exceptions: the preview page in `src/routes/_app/settings.design-system.tsx` may show any variant.
 
 ## Where things live
 
 - Index of every primitive: Components above (`index-in-sync` in `.oxlintrc.json` reads it).
 - `src/design-system/tokens.css` holds the tokens, semantic colors, type scale, radius and shadows.
 - Color scheme preference: `src/design-system/color-scheme.tsx` (its storage key is repeated in `index.html` to avoid a flash)
-- Living preview of every component in both themes: `/design-system` (`src/routes/design-system.tsx`)
+- Living preview of every component in both themes: `/settings/design-system` (`src/routes/_app/settings.design-system.tsx`)
 - Lint: outtrue's `all` design-system rules and `code-recommended` hygiene rules in `.oxlintrc.json`, with the required parts of Menu, Dialog, Tooltip and Popover. Run with `pnpm lint`; `.claude/hooks/lint-edit.mjs` also lints each file Claude edits and hands errors back.
 
 When a component, token or rule changes, update its line here, on the preview page and in `complete-composition` parts in the same change.

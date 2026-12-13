@@ -5,6 +5,7 @@ import PageHeader from '@/components/issues/page-header'
 import { createDocument, useDocuments, useDocumentsStatus } from '@/data/documents'
 import Button from '@/design-system/components/button'
 import { toast } from '@/design-system/components/toast'
+import EmptyState from '@/design-system/components/empty-state'
 
 export const Route = createFileRoute('/_app/documents/')({ component: Documents })
 
@@ -34,7 +35,7 @@ function Documents() {
         </Button>
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {status === 'error' && <p className="px-4 py-12 text-center text-pretty text-fg-muted">Couldn’t load documents. Reload to try again.</p>}
+        {status === 'error' && <EmptyState>Couldn’t load documents. Reload to try again.</EmptyState>}
         {status === 'ready' && documents.length === 0 && (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
             <p className="text-pretty text-fg-muted">No documents yet. Keep specs, notes and plans here, next to the issues.</p>

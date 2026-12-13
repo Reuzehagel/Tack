@@ -14,7 +14,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 
 ## App
 
-- Pages: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts, and the `<main>` landmark); pages inside it live in `src/routes/_app/`, and `/design-system` sits outside it.
+- Pages: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts, and the `<main>` landmark); pages inside it live in `src/routes/_app/`, the workspace settings and the design system preview under `/settings`.
 - Composites live in `src/components/<surface>`: `issues`, `documents` and `shell`. Routes compose across surfaces; composites don't import another surface.
 - Read `docs/app.md` before changing a page or a composite: what each surface holds and which file does what, plus documents, labels, projects, accounts and sign-in.
 - Read `docs/data.md` before changing a route, a table, a store, the activity feed, the Inbox, image uploads or the GitHub webhook: D1 (binding `DB`) behind `worker/index.ts`, client stores in `src/data/`, what the activity records, how the Inbox triggers fill `notifications`, and how to rebuild a table to change a CHECK.

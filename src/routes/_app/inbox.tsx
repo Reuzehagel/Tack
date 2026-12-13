@@ -4,6 +4,7 @@ import InboxList from '@/components/issues/inbox-list'
 import PageHeader from '@/components/issues/page-header'
 import { inboxEntries, markRead, useInbox } from '@/data/inbox'
 import Button from '@/design-system/components/button'
+import EmptyState from '@/design-system/components/empty-state'
 
 export const Route = createFileRoute('/_app/inbox')({ component: Inbox })
 
@@ -24,9 +25,7 @@ function Inbox() {
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {entries?.length === 0 && (
-          <p className="px-4 py-12 text-center text-pretty text-fg-muted">
-            Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.
-          </p>
+          <EmptyState>Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.</EmptyState>
         )}
         {entries && entries.length > 0 && <InboxList entries={entries} />}
       </div>

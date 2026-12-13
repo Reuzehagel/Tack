@@ -2,7 +2,7 @@ import { Bars3Icon } from '@heroicons/react/16/solid'
 import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useIssues, useProjects } from '@/data/issues'
 import { hasSession } from '@/data/session'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/dialog'
@@ -12,6 +12,8 @@ import NewIssueDialog from '@/components/issues/new-issue-dialog'
 import { descriptionMatch, searchIssues } from '@/components/issues/search-issues'
 import StatusIcon from '@/components/issues/status-icon'
 import AppSidebar from '@/components/shell/app-sidebar'
+import SettingsNav from '@/components/shell/settings-nav'
+import PreferencesDialog from './_app/-preferences-dialog'
 import DocumentIcon from '@/components/documents/document-icon'
 import { searchDocuments } from '@/components/documents/search-documents'
 import { useDocuments } from '@/data/documents'
@@ -36,8 +38,16 @@ function useCurrentProjectId() {
   return undefined
 }
 
+// The last app page outside settings, where settings' "Back to app" goes.
+let lastAppPage = '/issues'
+
 function AppLayout() {
   const navigate = useNavigate()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const inSettings = pathname.startsWith('/settings')
+  useEffect(() => {
+    if (!inSettings) lastAppPage = pathname
+  }, [inSettings, pathname])
   // The key remounts the dialog on each open, so its draft starts from that open's defaults.
   const [dialog, setDialog] = useState({ open: false, key: 0, defaults: {} as NewIssueDefaults })
   const projectId = useCurrentProjectId()
@@ -46,6 +56,11 @@ function AppLayout() {
     setDialog((current) => ({ open: true, key: current.key + 1, defaults: { projectId, ...defaults } }))
   // Below md the sidebar lives in a dialog behind the menu button, so the page keeps the full width.
   const [navOpen, setNavOpen] = useState(false)
+  const [preferencesOpen, setPreferencesOpen] = useState(false)
+  const openPreferences = () => {
+    setNavOpen(false)
+    setPreferencesOpen(true)
+  }
   const issues = useIssues()
   const documents = useDocuments()
   // Issues by key, title or description, then documents by title or text; an item found in its text says where.
@@ -75,14 +90,24 @@ function AppLayout() {
     'g i': () => navigate({ to: '/issues' }),
     'g m': () => navigate({ to: '/my-issues' }),
     'g o': () => navigate({ to: '/documents' }),
-    'g d': () => navigate({ to: '/design-system' }),
+    'g d': () => navigate({ to: '/settings/design-system' }),
     'g s': () => navigate({ to: '/settings' }),
   })
 
   return (
     <NewIssueContext.Provider value={openNewIssue}>
       <div className="flex h-dvh">
-        <AppSidebar onNewIssue={() => openNewIssue()} search={search} projectId={projectId} className="hidden md:flex" />
+        {inSettings ? (
+          <SettingsNav back={lastAppPage} className="hidden md:flex" />
+        ) : (
+          <AppSidebar
+            onNewIssue={() => openNewIssue()}
+            onOpenPreferences={openPreferences}
+            search={search}
+            projectId={projectId}
+            className="hidden md:flex"
+          />
+        )}
         <Card variant="panel" padding="none" className="my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col md:ml-0">
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2 font-semibold md:hidden">
             <Button variant="ghost" aria-label="Open navigation" onClick={() => setNavOpen(true)}>
@@ -99,15 +124,20 @@ function AppLayout() {
             <DialogTitle className="sr-only">Navigation</DialogTitle>
             {/* Following a link inside closes the dialog, so the new page isn't left behind it. */}
             <div onClickCapture={(event) => (event.target as Element).closest('a') && setNavOpen(false)}>
-              <AppSidebar
-                onNewIssue={() => {
-                  setNavOpen(false)
-                  openNewIssue()
-                }}
-                search={search}
-                projectId={projectId}
-                className="w-full p-0"
-              />
+              {inSettings ? (
+                <SettingsNav back={lastAppPage} className="w-full p-0" />
+              ) : (
+                <AppSidebar
+                  onNewIssue={() => {
+                    setNavOpen(false)
+                    openNewIssue()
+                  }}
+                  onOpenPreferences={openPreferences}
+                  search={search}
+                  projectId={projectId}
+                  className="w-full p-0"
+                />
+              )}
             </div>
           </DialogContent>
         </Dialog>
@@ -117,6 +147,7 @@ function AppLayout() {
           open={dialog.open}
           onOpenChange={(open) => setDialog((current) => ({ ...current, open }))}
         />
+        <PreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
       </div>
     </NewIssueContext.Provider>
   )
