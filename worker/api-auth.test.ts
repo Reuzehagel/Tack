@@ -128,6 +128,75 @@ describe('your account', () => {
   })
 })
 
+describe('signing up', () => {
+  const account = { name: '  New Person ', password: 'a long enough password' }
+
+  test('POST /api/setup makes the first account only while nobody can sign in, and signs it in', async () => {
+    expect((await call('GET', '/api/setup', undefined, { as: null })).body).toEqual({ needed: false })
+    const first = { email: 'first@tack.test', ...account }
+    expect(await call('POST', '/api/setup', first, { as: null, ip: 'setup-1' })).toMatchObject({ status: 409 })
+
+    await rows('UPDATE users SET password_hash = NULL')
+    expect((await call('GET', '/api/setup', undefined, { as: null })).body).toEqual({ needed: true })
+    expect((await call('POST', '/api/setup', { ...first, email: 'no-at-sign' }, { as: null, ip: 'setup-1' })).status).toBe(400)
+    expect((await call('POST', '/api/setup', { ...first, password: 'short' }, { as: null, ip: 'setup-1' })).status).toBe(400)
+
+    const made = await call('POST', '/api/setup', first, { as: null, ip: 'setup-1' })
+    expect(made).toMatchObject({ status: 201, body: { email: 'first@tack.test', name: 'New Person' } })
+    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(made) })).body).toMatchObject({ email: 'first@tack.test' })
+    expect((await call('GET', '/api/setup', undefined, { as: null })).body).toEqual({ needed: false })
+    expect((await call('POST', '/api/setup', { ...first, email: 'second@tack.test' }, { as: null, ip: 'setup-1' })).status).toBe(409)
+  })
+
+  test('an invite link makes one account, once, and signs it in', async () => {
+    expect((await call('POST', '/api/invites', { email: 'nope' })).status).toBe(400)
+    expect(await call('POST', '/api/invites', { email: 'ADA@tack.test' })).toMatchObject({ status: 409 })
+
+    const invited = await call('POST', '/api/invites', { email: ' new@tack.test ' })
+    expect(invited).toMatchObject({ status: 201, body: { invite: { email: 'new@tack.test', invitedBy: 'ada' }, token: expect.any(String) } })
+    expect((await call('GET', '/api/invites')).body).toEqual([invited.body.invite])
+    const { token } = invited.body
+    expect((await call('GET', `/api/join/${token}`, undefined, { as: null })).body).toEqual({ email: 'new@tack.test' })
+
+    const join = (body: object) => call('POST', '/api/join', body, { as: null, ip: 'join-1' })
+    expect((await join({ token, name: account.name, password: 'short' })).status).toBe(400)
+    expect((await join({ token: 'wrong', ...account })).status).toBe(404)
+    const joined = await join({ token, ...account })
+    expect(joined).toMatchObject({ status: 201, body: { email: 'new@tack.test', name: 'New Person' } })
+    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(joined) })).body).toMatchObject({ email: 'new@tack.test' })
+    expect((await join({ token, ...account })).status).toBe(404)
+    expect((await call('GET', '/api/invites')).body).toEqual([])
+  })
+
+  test("an invite to someone who can't sign in yet gives them that account", async () => {
+    const { token } = (await call('POST', '/api/invites', { email: 'grace@tack.test' })).body
+    const joined = await call('POST', '/api/join', { token, ...account }, { as: null, ip: 'join-2' })
+    expect(joined).toMatchObject({ status: 201, body: { id: 'grace', name: 'New Person' } })
+  })
+
+  test('inviting again replaces the link; an expired or revoked one stops working', async () => {
+    const first = (await call('POST', '/api/invites', { email: 'new@tack.test' })).body
+    const second = (await call('POST', '/api/invites', { email: 'new@tack.test' })).body
+    expect(second.invite.id).toBe(first.invite.id)
+    expect((await call('GET', `/api/join/${first.token}`, undefined, { as: null })).status).toBe(404)
+    expect((await call('GET', `/api/join/${second.token}`, undefined, { as: null })).status).toBe(200)
+
+    await rows("UPDATE invites SET expires_at = '2000-01-01'")
+    expect((await call('GET', `/api/join/${second.token}`, undefined, { as: null })).status).toBe(404)
+    expect((await call('POST', '/api/join', { token: second.token, ...account }, { as: null, ip: 'join-3' })).status).toBe(404)
+
+    expect((await call('DELETE', `/api/invites/${second.invite.id}`)).status).toBe(204)
+    expect((await call('DELETE', `/api/invites/${second.invite.id}`)).status).toBe(404)
+  })
+
+  test("agents can't invite people, and nobody signed out can list invites", async () => {
+    await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
+    expect((await call('POST', '/api/invites', { email: 'new@tack.test' }, { as: 'claude' })).status).toBe(403)
+    expect((await call('POST', '/api/invites', { email: 'claude@agents.invalid' })).status).toBe(409)
+    expect((await call('GET', '/api/invites', undefined, { as: null })).status).toBe(401)
+  })
+})
+
 describe('failures', () => {
   test('an unknown route is a JSON 404, and every /api route but health and login needs a session', async () => {
     expect(await call('GET', '/api/nope')).toMatchObject({ status: 404, body: { error: 'Not found' } })

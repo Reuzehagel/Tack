@@ -27,6 +27,28 @@ export function parseAccountPatch(body: unknown): Parsed<Partial<AccountInput>> 
   return { ok: true, value }
 }
 
+// An email as `pnpm add-user` takes it, trimmed, then something@something, at most 254 characters (the most SMTP
+// carries). Every character must be visible, or `ada<U+200B>@x` would be an account that passes for ada@x.
+export function parseEmail(body: unknown): Parsed<{ email: string }> {
+  const { email } = (body ?? {}) as Record<string, unknown>
+  const trimmed = typeof email === 'string' ? email.trim() : ''
+  if (length(trimmed) > 254 || !/^[^@]+@[^@]+$/.test(trimmed) || [...trimmed].some((char) => !visible(char))) {
+    return { ok: false, error: "That doesn't look like an email address." }
+  }
+  return { ok: true, value: { email: trimmed } }
+}
+
+// A new account's name, by the rule for your own name, and its password, by the rule for a new one.
+export function parseNewAccount(body: unknown): Parsed<{ name: string; password: string }> {
+  const { name, password } = (body ?? {}) as Record<string, unknown>
+  const parsed = parseAccountPatch({ name })
+  if (!parsed.ok) return parsed
+  if (typeof password !== 'string') return { ok: false, error: 'password is required' }
+  if (password.length < 12) return { ok: false, error: 'Use a password of at least 12 characters.' }
+  if (password.length > 1000) return { ok: false, error: 'Use a password of at most 1000 characters.' }
+  return { ok: true, value: { name: parsed.value.name!, password } }
+}
+
 // Same minimum as `pnpm add-user`, counted as it counts (JavaScript's length). The cap keeps a huge body from costing
 // a long hash. A body that isn't an object has neither field.
 export function parsePasswordChange(body: unknown): Parsed<{ currentPassword: string; newPassword: string }> {

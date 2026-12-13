@@ -10,7 +10,7 @@ import {
   sessionCookie,
   verifySession,
 } from './auth'
-import { parseAccountPatch, parsePasswordChange } from './account-input'
+import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
 import { parsePullRequestEvent, verifySignature } from './github'
@@ -194,6 +194,64 @@ async function authenticate(request: Request, env: Env, path: string): Promise<R
   return user || (await devUser(request, env)) || error(401, 'Sign in first')
 }
 
+// Makes an account with no session: the first one, while nobody can sign in, or one from an invite. Both also take
+// over an account that can't sign in yet (a person with no password, never an agent) at the same email.
+async function signUpRoutes(request: Request, env: Env, path: string): Promise<Response | null> {
+  const db = env.DB
+  const nobodyCanSignIn = 'NOT EXISTS (SELECT 1 FROM users WHERE password_hash IS NOT NULL)'
+  if (path === '/api/setup' && request.method === 'GET') {
+    const { needed } = (await db.prepare(`SELECT ${nobodyCanSignIn} AS needed`).first<{ needed: number }>())!
+    return Response.json({ needed: needed === 1 })
+  }
+  const invite = path.match(/^\/api\/join\/([^/]+)$/)
+  if (invite && request.method === 'GET') {
+    const found = await db
+      .prepare(`SELECT email FROM invites WHERE token_hash = ? AND expires_at > ${now}`)
+      .bind(await hashToken(decodeURIComponent(invite[1]!)))
+      .first()
+    return found ? Response.json(found) : error(404, 'This invite has expired or was taken back. Ask for a new one.')
+  }
+  if (!((path === '/api/setup' || path === '/api/join') && request.method === 'POST')) return null
+
+  // Sign-in's limit, per IP: each try costs a password hash.
+  const ip = request.headers.get('cf-connecting-ip') ?? 'local'
+  if (!(await env.LOGIN_LIMIT.limit({ key: ip })).success) return error(429, 'Too many attempts. Wait a minute and try again.')
+  const body = await readJson(request)
+  const account = parseNewAccount(body)
+  if (!account.ok) return error(400, account.error)
+  const { name, password } = account.value
+  const claim = `ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash
+    WHERE users.password_hash IS NULL AND users.is_agent = 0
+    RETURNING ${userColumns}, session_version AS sessionVersion`
+
+  let created: (User & { sessionVersion: number }) | null
+  if (path === '/api/setup') {
+    const email = parseEmail(body)
+    if (!email.ok) return error(400, email.error)
+    // One statement, so two people setting up at once can't both get in.
+    created = await db
+      .prepare(`INSERT INTO users (id, email, name, password_hash) SELECT ?, ?, ?, ? WHERE ${nobodyCanSignIn} ${claim}`)
+      .bind(crypto.randomUUID(), email.value.email, name, await hashPassword(password))
+      .first()
+    if (!created) return error(409, 'Tack is already set up. Sign in instead.')
+  } else {
+    const { token } = (body ?? {}) as { token?: unknown }
+    if (typeof token !== 'string') return error(400, 'token is required')
+    const tokenHash = await hashToken(token)
+    created = await db
+      .prepare(
+        `INSERT INTO users (id, email, name, password_hash) SELECT ?, email, ?, ? FROM invites WHERE token_hash = ? AND expires_at > ${now} ${claim}`,
+      )
+      .bind(crypto.randomUUID(), name, await hashPassword(password), tokenHash)
+      .first()
+    // No row: no such invite, or its email got an account that can sign in since.
+    if (!created) return error(404, 'This invite has expired or was taken back. Ask for a new one.')
+    await db.prepare('DELETE FROM invites WHERE token_hash = ?').bind(tokenHash).run()
+  }
+  const { sessionVersion, ...signedIn } = created
+  return Response.json(signedIn, { status: 201, headers: { 'set-cookie': await sessionCookieFor(env, created.id, sessionVersion) } })
+}
+
 const sessionCookieFor = async (env: Env, userId: string, version: number) => sessionCookie(await createSession(userId, version, env.SESSION_SECRET))
 
 // Bumps the user's session version, which signs out every cookie they hold, and gives this browser a new one.
@@ -359,6 +417,8 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
 
   // Fails closed: without the secret nobody can sign in, and every other route stays locked.
   if (!env.SESSION_SECRET) return error(503, "Sign-in isn't set up on this server")
+  const signUp = await signUpRoutes(request, env, path)
+  if (signUp) return signUp
   const user = await authenticate(request, env, path)
   if (user instanceof Response) return user
   if (path === '/api/mcp') return handleMcp(request, user, (call) => route(call, env, new URL(call.url).pathname, user))
@@ -413,10 +473,42 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
 
   if (path === '/api/account/sign-out-others' && request.method === 'POST') return signOutOthers(env, user.id)
 
-  // Agents (migration 0024), managed from Settings → Agents by people only: a token can't make or change tokens.
-  if (path === '/api/agents' || path.startsWith('/api/agents/')) {
+  // Agents (migration 0024) and invites (0026), managed from Settings by people only: a token can't make accounts or tokens.
+  if (/^\/api\/(agents|invites)(\/|$)/.test(path)) {
     const isAgent = await db.prepare('SELECT is_agent AS isAgent FROM users WHERE id = ?').bind(user.id).first<{ isAgent: number }>()
-    if (isAgent?.isAgent) return error(403, "Agents can't manage agents")
+    if (isAgent?.isAgent) return error(403, path.startsWith('/api/agents') ? "Agents can't manage agents" : "Agents can't invite people")
+  }
+
+  const inviteColumns = 'id, email, invited_by AS invitedBy, created_at AS createdAt, expires_at AS expiresAt'
+  if (path === '/api/invites' && request.method === 'GET') {
+    return Response.json((await db.prepare(`SELECT ${inviteColumns} FROM invites ORDER BY created_at DESC`).all()).results)
+  }
+
+  // A link for one email, good for 7 days, answered once with its token. The same email again gets a new link and
+  // the old one stops working. An email whose account can already sign in (or an agent's) is a 409.
+  if (path === '/api/invites' && request.method === 'POST') {
+    const parsed = parseEmail(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    const { email } = parsed.value
+    const taken = await db.prepare('SELECT 1 FROM users WHERE email = ? AND (password_hash IS NOT NULL OR is_agent = 1)').bind(email).first()
+    if (taken) return error(409, `${email} already has an account`)
+    const token = newToken()
+    const invite = await db
+      .prepare(
+        `INSERT INTO invites (id, email, token_hash, invited_by, expires_at) VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+7 days'))
+         ON CONFLICT (email) DO UPDATE SET token_hash = excluded.token_hash, invited_by = excluded.invited_by,
+           created_at = excluded.created_at, expires_at = excluded.expires_at
+         RETURNING ${inviteColumns}`,
+      )
+      .bind(crypto.randomUUID(), email, await hashToken(token), user.id)
+      .first()
+    return Response.json({ invite, token }, { status: 201 })
+  }
+
+  const invitePath = path.match(/^\/api\/invites\/([^/]+)$/)
+  if (invitePath && request.method === 'DELETE') {
+    const deleted = await db.prepare('DELETE FROM invites WHERE id = ? RETURNING id').bind(invitePath[1]).first()
+    return deleted ? new Response(null, { status: 204 }) : error(404, 'No such invite')
   }
 
   if (path === '/api/agents' && request.method === 'GET') {

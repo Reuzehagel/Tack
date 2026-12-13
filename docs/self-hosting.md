@@ -2,7 +2,7 @@
 
 Tack runs one Worker (`worker/index.ts`) two ways. Pick one per install; the code, the SQL and `migrations/` are the same.
 
-- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup (secrets, first user, GitHub webhook) is the First deploy item in `docs/roadmap.md`. Accounts: `pnpm add-user --remote`.
+- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup (secrets, GitHub webhook) is the First deploy item in `docs/roadmap.md`. The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
 - **Self-hosted**: the same Worker on Node, with its data in a folder: `pnpm start` or a Docker image. The rest of this page.
 
 ## Self-hosted
@@ -13,18 +13,18 @@ Node 24 or later (`node:sqlite`; tested on 26) and pnpm, or Docker.
 pnpm install
 pnpm build    # cf build: the Worker bundle and the app, under .cloudflare/output
 pnpm start    # applies migrations/, then serves http://127.0.0.1:3000
-pnpm add-user --self-hosted   # the first account, once the server has started once
 ```
+
+Then open it: the first visit makes your account, and Settings → Members invites the rest. `pnpm add-user --self-hosted` adds one or sets a new password from a terminal.
 
 Or in Docker, with the data in a volume:
 
 ```sh
 docker build -t tack .
 docker run -d --name tack -p 3000:3000 -v tack-data:/app/data --restart unless-stopped tack
-docker exec -it tack node scripts/add-user.ts --self-hosted
 ```
 
-`pnpm add-agent --self-hosted` and `pnpm db:sql "<SQL>" --self-hosted` work the same way (in Docker: `node scripts/add-agent.ts --self-hosted`). They open the SQLite file directly, so they work while the server runs.
+`pnpm add-user --self-hosted`, `pnpm add-agent --self-hosted` and `pnpm db:sql "<SQL>" --self-hosted` work the same way (in Docker: `docker exec -it tack node scripts/add-user.ts --self-hosted`). They open the SQLite file directly, so they work while the server runs.
 
 Settings, as environment variables:
 

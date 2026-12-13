@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
+import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as AppDocumentsIndexRouteImport } from './routes/_app/documents.index'
 import { Route as AppDocumentsIdRouteImport } from './routes/_app/documents.$id'
 import { Route as AppInboxKeyRouteImport } from './routes/_app/inbox.$key'
@@ -49,6 +50,11 @@ const AppMyIssuesRoute = AppMyIssuesRouteImport.update({
   id: '/my-issues',
   path: '/my-issues',
   getParentRoute: () => AppRoute,
+} as any)
+const JoinTokenRoute = JoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppDocumentsIndexRoute = AppDocumentsIndexRouteImport.update({
   id: '/documents/',
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
+  '/join/$token': typeof JoinTokenRoute
   '/documents/$id': typeof AppDocumentsIdRoute
   '/inbox/$key': typeof AppInboxKeyRoute
   '/issues/$key': typeof AppIssuesKeyRoute
@@ -128,6 +135,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
+  '/join/$token': typeof JoinTokenRoute
   '/documents/$id': typeof AppDocumentsIdRoute
   '/inbox/$key': typeof AppInboxKeyRoute
   '/issues/$key': typeof AppIssuesKeyRoute
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/inbox': typeof AppInboxRouteWithChildren
   '/_app/my-issues': typeof AppMyIssuesRoute
+  '/join/$token': typeof JoinTokenRoute
   '/_app/documents/$id': typeof AppDocumentsIdRoute
   '/_app/inbox/$key': typeof AppInboxKeyRoute
   '/_app/issues/$key': typeof AppIssuesKeyRoute
@@ -166,6 +175,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/inbox'
     | '/my-issues'
+    | '/join/$token'
     | '/documents/$id'
     | '/inbox/$key'
     | '/issues/$key'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/inbox'
     | '/my-issues'
+    | '/join/$token'
     | '/documents/$id'
     | '/inbox/$key'
     | '/issues/$key'
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/inbox'
     | '/_app/my-issues'
+    | '/join/$token'
     | '/_app/documents/$id'
     | '/_app/inbox/$key'
     | '/_app/issues/$key'
@@ -218,6 +230,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  JoinTokenRoute: typeof JoinTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -256,6 +269,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/my-issues'
       preLoaderRoute: typeof AppMyIssuesRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/join/$token': {
+      id: '/join/$token'
+      path: '/join/$token'
+      fullPath: '/join/$token'
+      preLoaderRoute: typeof JoinTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/documents/': {
       id: '/_app/documents/'
@@ -385,6 +405,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  JoinTokenRoute: JoinTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

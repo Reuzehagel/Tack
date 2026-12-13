@@ -57,6 +57,7 @@ test('a due date is a day SQLite writes back the same, or NULL', () => {
 const holdsNoImages: Record<string, string[]> = {
   comment_reactions: ['created_at', 'emoji', 'user_id'],
   documents: ['author_id', 'color', 'created_at', 'icon', 'last_edited_by', 'title', 'updated_at'],
+  invites: ['created_at', 'email', 'expires_at', 'id', 'invited_by', 'token_hash'],
   issue_events: ['created_at', 'edited_at', 'from_value', 'kind', 'mentions', 'to_value', 'user_id'],
   issue_former_keys: ['key'],
   issue_labels: ['label_name'],

@@ -16,21 +16,40 @@ export function getMe(): SignedInUser {
   return user
 }
 
-// Resolves to an error message, or undefined once signed in.
-export async function signIn(email: string, password: string): Promise<string | undefined> {
-  const response = await fetch('/api/login', {
+// Each resolves to an error message, or undefined once signed in.
+export const signIn = (email: string, password: string) => startSession('/api/login', { email, password })
+// The first account, while nobody can sign in yet.
+export const setUp = (email: string, name: string, password: string) => startSession('/api/setup', { email, name, password })
+export const join = (token: string, name: string, password: string) => startSession('/api/join', { token, name, password })
+
+async function startSession(path: string, body: object): Promise<string | undefined> {
+  const response = await fetch(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(body),
   }).catch(() => undefined)
   if (!response) return "Couldn't reach the server. Check your connection and try again."
   if (response.ok) {
     user = (await response.json()) as SignedInUser
     return undefined
   }
-  const body = (await response.json().catch(() => ({}))) as { error?: string }
-  return body.error ?? 'Sign-in failed. Try again.'
+  const answer = (await response.json().catch(() => ({}))) as { error?: string }
+  return answer.error ?? 'Something went wrong. Try again.'
 }
+
+// Whether this server has nobody who can sign in yet, so the login page offers to make the first account.
+export const setupNeeded = () =>
+  fetch('/api/setup')
+    .then((response) => response.json() as Promise<{ needed?: boolean }>)
+    .then((answer) => answer.needed === true)
+    .catch(() => false)
+
+// The email an invite is for, or null when the link has expired or was taken back.
+export const invitedEmail = (token: string) =>
+  fetch(`/api/join/${encodeURIComponent(token)}`)
+    .then((response) => (response.ok ? (response.json() as Promise<{ email: string }>) : null))
+    .then((answer) => answer?.email ?? null)
+    .catch(() => null)
 
 // A full page load afterwards drops everything held in memory.
 export async function signOut() {

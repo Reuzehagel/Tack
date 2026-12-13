@@ -1,18 +1,31 @@
-import { EllipsisHorizontalIcon, TrashIcon } from '@heroicons/react/16/solid'
+import {
+  ArrowPathIcon,
+  ClipboardDocumentIcon,
+  EllipsisHorizontalIcon,
+  EnvelopeIcon,
+  NoSymbolIcon,
+  TrashIcon,
+  UserPlusIcon,
+} from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useId, useState } from 'react'
+import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
+import { type Invite, invite, listInvites, revokeInvite } from '@/data/invites'
 import { isCompleted, useIssues } from '@/data/issues'
 import { type Member, listMembers } from '@/data/members'
 import { getMe } from '@/data/session'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
+import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
+import { toast } from '@/design-system/components/toast'
 import { dayLabel } from '@/design-system/day'
 import { holds } from '@/design-system/search-text'
 import DeleteMemberDialog from './-delete-member'
-import { SettingsTable, tableCell, tableRow } from './-settings-parts'
+import { SettingsTable, tableCell, tableRow, useSubmit } from './-settings-parts'
 import EmptyState from '@/design-system/components/empty-state'
 
 export const Route = createFileRoute('/_app/settings/members')({ component: Members })
@@ -26,28 +39,68 @@ const columns = [
 ]
 
 function Members() {
+  const ids = useId()
   const [members, setMembers] = useState<Member[]>()
+  const [invites, setInvites] = useState<Invite[]>([])
   const [loadError, setLoadError] = useState<string>()
   const [filter, setFilter] = useState('')
   const [deleting, setDeleting] = useState<Member | null>(null)
+  const [inviting, setInviting] = useState(false)
+  const [email, setEmail] = useState('')
+  // The link just made, shown once: only its hash is kept.
+  const [link, setLink] = useState<{ email: string; url: string } | null>(null)
   const issues = useIssues()
-  const load = () => listMembers().then(setMembers, (error: Error) => setLoadError(error.message))
+  const load = () =>
+    Promise.all([listMembers(), listInvites()]).then(
+      ([people, pending]) => {
+        setMembers(people)
+        setInvites(pending)
+      },
+      (error: Error) => setLoadError(error.message),
+    )
   useEffect(() => {
     load()
   }, [])
 
-  const shown = (members ?? []).filter(
-    (member) => filter.trim() === '' || holds(member.name, filter) || (member.email !== null && holds(member.email, filter)),
-  )
-  const groups = [
-    { label: 'People', members: shown.filter((member) => !member.agent) },
-    { label: 'Agents', members: shown.filter((member) => member.agent) },
-  ].filter((group) => group.members.length > 0)
+  const showLink = async (to: string) => {
+    setLink({ email: to, url: await invite(to) })
+    setInviting(true)
+    load()
+  }
+  const { error, pending, submit } = useSubmit(() => showLink(email.trim()))
+  const linkFor = (to: string) => showLink(to).catch((failure: Error) => toast("Couldn't make an invite link", { description: failure.message }))
+  const revoke = (pendingInvite: Invite) =>
+    revokeInvite(pendingInvite.id).then(
+      () => {
+        toast(`${pendingInvite.email}'s invite link no longer works`)
+        load()
+      },
+      (failure: Error) => toast("Couldn't revoke the invite", { description: failure.message }),
+    )
+  const closeInvite = () => {
+    setInviting(false)
+    setLink(null)
+    setEmail('')
+  }
+
+  const matches = (...texts: (string | null)[]) => filter.trim() === '' || texts.some((text) => text !== null && holds(text, filter))
+  const shown = (members ?? []).filter((member) => matches(member.name, member.email))
+  const shownInvites = invites.filter((pendingInvite) => matches(pendingInvite.email))
   const assigned = (id: string) => issues.filter((issue) => issue.assigneeId === id && !isCompleted(issue)).length
+  const groups = [
+    { label: 'People', rows: shown.filter((member) => !member.agent).map(memberRow) },
+    { label: 'Invited', rows: shownInvites.map(inviteRow) },
+    { label: 'Agents', rows: shown.filter((member) => member.agent).map(memberRow) },
+  ].filter((group) => group.rows.length > 0)
 
   return (
     <>
-      <PageHeader title="Members" />
+      <PageHeader title="Members">
+        <Button variant="primary" size="sm" onClick={() => setInviting(true)}>
+          <UserPlusIcon aria-hidden="true" />
+          <span className="max-sm:sr-only">Invite</span>
+        </Button>
+      </PageHeader>
       {loadError && <EmptyState>Couldn’t load members. Reload to try again.</EmptyState>}
       {members && (
         <SettingsTable caption="Members" columns={columns} filter={filter} onFilterChange={setFilter} filterLabel="Filter by name or email">
@@ -55,42 +108,10 @@ function Members() {
             <Fragment key={group.label}>
               <tr>
                 <th scope="colgroup" colSpan={columns.length} className="h-8 px-3 pt-2 text-sm font-normal text-fg-muted">
-                  {group.label} <span className="tabular-nums">{group.members.length}</span>
+                  {group.label} <span className="tabular-nums">{group.rows.length}</span>
                 </th>
               </tr>
-              {group.members.map((member) => (
-                <tr key={member.id} className={tableRow}>
-                  <td className={tableCell}>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Avatar name={member.name} src={member.avatarUrl} size="sm" />
-                      <div className="flex min-w-0 flex-col">
-                        <span className="truncate font-medium">{member.name}</span>
-                        {!member.canSignIn && <span className="truncate text-sm text-fg-muted">{member.agent ? 'No token' : 'Can’t sign in'}</span>}
-                        {member.canSignIn && member.email && <span className="truncate text-sm text-fg-muted sm:hidden">{member.email}</span>}
-                      </div>
-                    </div>
-                  </td>
-                  <td className={cn(tableCell, 'text-fg-muted max-sm:hidden')}>{member.email}</td>
-                  <td className={cn(tableCell, 'text-fg-muted tabular-nums max-sm:hidden')}>{assigned(member.id) || ''}</td>
-                  {/* shortcut: the day in UTC, a day off near midnight; read it as a local date if that ever matters. */}
-                  <td className={cn(tableCell, 'text-fg-muted')}>{dayLabel(member.createdAt.slice(0, 10))}</td>
-                  <td className={cn(tableCell, 'text-right')}>
-                    {member.id !== getMe().id && (
-                      <Menu>
-                        <MenuTrigger render={<Button variant="ghost" size="sm" aria-label={`${member.name} actions`} />}>
-                          <EllipsisHorizontalIcon aria-hidden="true" />
-                        </MenuTrigger>
-                        <MenuContent align="end">
-                          <MenuItem onSelect={() => setDeleting(member)}>
-                            <TrashIcon aria-hidden="true" />
-                            Delete…
-                          </MenuItem>
-                        </MenuContent>
-                      </Menu>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {group.rows}
             </Fragment>
           ))}
           {groups.length === 0 && (
@@ -103,6 +124,146 @@ function Members() {
         </SettingsTable>
       )}
       <DeleteMemberDialog member={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
+
+      <Dialog open={inviting} onOpenChange={(open) => !open && closeInvite()}>
+        <DialogContent size="sm">
+          {link ? (
+            <div className="flex flex-col gap-4">
+              <DialogTitle>Invite link for {link.email}</DialogTitle>
+              <DialogDescription>Send it to them yourself. It makes one account, works for 7 days, and is shown only now.</DialogDescription>
+              <pre className="rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{link.url}</pre>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => copy(link.url, 'link')}>
+                  <ClipboardDocumentIcon aria-hidden="true" />
+                  <span>Copy link</span>
+                </Button>
+                <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={submit} className="flex flex-col gap-4">
+              <DialogTitle>Invite someone</DialogTitle>
+              <DialogDescription>You get a link to send them, where they pick their name and password.</DialogDescription>
+              <label htmlFor={`${ids}-email`} className="sr-only">
+                Email
+              </label>
+              <Input
+                id={`${ids}-email`}
+                type="email"
+                required
+                autoFocus
+                placeholder="name@example.com"
+                value={email}
+                onValueChange={setEmail}
+                aria-invalid={error ? true : undefined}
+                className="w-full"
+              />
+              {error && (
+                <p role="alert" className="text-sm text-pretty text-fg-danger">
+                  {error}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <DialogClose render={<Button />}>Cancel</DialogClose>
+                <Button type="submit" variant="primary" disabled={pending}>
+                  {pending ? 'Making link…' : 'Make link'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   )
+
+  function memberRow(member: Member) {
+    // A person who can't sign in yet (no password) can be sent a link to take their account.
+    const invitable = !member.agent && !member.canSignIn && member.email !== null
+    return (
+      <tr key={member.id} className={tableRow}>
+        <td className={tableCell}>
+          <div className="flex min-w-0 items-center gap-2">
+            <Avatar name={member.name} src={member.avatarUrl} size="sm" />
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate font-medium">{member.name}</span>
+              {!member.canSignIn && <span className="truncate text-sm text-fg-muted">{member.agent ? 'No token' : 'Can’t sign in'}</span>}
+              {member.canSignIn && member.email && <span className="truncate text-sm text-fg-muted sm:hidden">{member.email}</span>}
+            </div>
+          </div>
+        </td>
+        <td className={cn(tableCell, 'text-fg-muted max-sm:hidden')}>{member.email}</td>
+        <td className={cn(tableCell, 'text-fg-muted tabular-nums max-sm:hidden')}>{assigned(member.id) || ''}</td>
+        {/* shortcut: the day in UTC, a day off near midnight; read it as a local date if that ever matters. */}
+        <td className={cn(tableCell, 'text-fg-muted')}>{dayLabel(member.createdAt.slice(0, 10))}</td>
+        <td className={cn(tableCell, 'text-right')}>
+          {member.id !== getMe().id &&
+            actions(
+              member.name,
+              <>
+                {invitable && (
+                  <MenuItem onSelect={() => linkFor(member.email!)}>
+                    <EnvelopeIcon aria-hidden="true" />
+                    Make invite link
+                  </MenuItem>
+                )}
+                <MenuItem onSelect={() => setDeleting(member)}>
+                  <TrashIcon aria-hidden="true" />
+                  Delete…
+                </MenuItem>
+              </>,
+            )}
+        </td>
+      </tr>
+    )
+  }
+
+  function inviteRow(pendingInvite: Invite) {
+    const expired = pendingInvite.expiresAt < new Date().toISOString()
+    const by = members?.find((member) => member.id === pendingInvite.invitedBy)?.name
+    return (
+      <tr key={pendingInvite.id} className={tableRow}>
+        <td className={tableCell}>
+          <div className="flex min-w-0 items-center gap-2">
+            <Avatar name={pendingInvite.email} src={null} size="sm" />
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate font-medium">{pendingInvite.email}</span>
+              <span className="truncate text-sm text-fg-muted">
+                {expired ? 'Link expired' : `Link works until ${dayLabel(pendingInvite.expiresAt.slice(0, 10))}`}
+                {by && ` · invited by ${by}`}
+              </span>
+            </div>
+          </div>
+        </td>
+        <td className={cn(tableCell, 'text-fg-muted max-sm:hidden')}>{pendingInvite.email}</td>
+        <td className={cn(tableCell, 'max-sm:hidden')} />
+        <td className={tableCell} />
+        <td className={cn(tableCell, 'text-right')}>
+          {actions(
+            pendingInvite.email,
+            <>
+              <MenuItem onSelect={() => linkFor(pendingInvite.email)}>
+                <ArrowPathIcon aria-hidden="true" />
+                New link
+              </MenuItem>
+              <MenuItem onSelect={() => revoke(pendingInvite)}>
+                <NoSymbolIcon aria-hidden="true" />
+                Revoke
+              </MenuItem>
+            </>,
+          )}
+        </td>
+      </tr>
+    )
+  }
+
+  function actions(name: string, items: ReactNode) {
+    return (
+      <Menu>
+        <MenuTrigger render={<Button variant="ghost" size="sm" aria-label={`${name} actions`} />}>
+          <EllipsisHorizontalIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuContent align="end">{items}</MenuContent>
+      </Menu>
+    )
+  }
 }

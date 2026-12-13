@@ -38,8 +38,9 @@ Tack is one Cloudflare Worker serving a React app. You can host it in either of 
 ```sh
 pnpm install
 pnpm run deploy            # checks, migrates the D1 database, deploys
-pnpm add-user --remote     # your first account
 ```
+
+Then open the Worker's address: the first visit makes your account, and Settings → Members invites everyone else.
 
 The Worker's bindings (D1, R2, rate limiting, the daily cron) are set in [`cloudflare.config.ts`](cloudflare.config.ts).
 
@@ -49,7 +50,6 @@ The Worker's bindings (D1, R2, rate limiting, the daily cron) are set in [`cloud
 pnpm install
 pnpm build
 pnpm start                 # migrates, then serves http://127.0.0.1:3000
-pnpm add-user --self-hosted
 ```
 
 Or with Docker:
@@ -57,10 +57,9 @@ Or with Docker:
 ```sh
 docker build -t tack .
 docker run -d --name tack -p 3000:3000 -v tack-data:/app/data --restart unless-stopped tack
-docker exec -it tack node scripts/add-user.ts --self-hosted
 ```
 
-Self-hosted Tack keeps its data in one folder: a SQLite database and your uploads. Serve it over https (Caddy or Tailscale Serve both work), because sign-in cookies are `Secure`. [`docs/self-hosting.md`](docs/self-hosting.md) covers settings, backups and updates.
+Either way, the first visit makes your account. Self-hosted Tack keeps its data in one folder: a SQLite database and your uploads. Serve it over https (Caddy or Tailscale Serve both work), because sign-in cookies are `Secure`. [`docs/self-hosting.md`](docs/self-hosting.md) covers settings, backups and updates.
 
 ## Develop
 
