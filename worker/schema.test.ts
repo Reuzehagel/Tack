@@ -69,7 +69,7 @@ const holdsNoImages: Record<string, string[]> = {
   projects: ['created_at', 'key', 'name'],
   pull_requests: ['author', 'repo', 'state', 'title', 'updated_at', 'url'],
   uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
-  users: ['avatar_url', 'created_at', 'email', 'id', 'name', 'password_hash'],
+  users: ['avatar_url', 'created_at', 'email', 'id', 'name', 'password_hash', 'token_hash'],
 }
 
 test("every text column is in the upload sweep's texts or holds no images, so a new one can't lose its images", () => {

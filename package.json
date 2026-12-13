@@ -20,12 +20,14 @@
     "db:pending": "cf d1 migrations list 16321210-59cf-438e-8e48-14ad343ca3ef",
     "db:seed": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef --local --dir db/seed --table d1_seeds",
     "add-user": "node scripts/add-user.ts",
+    "add-agent": "node scripts/add-agent.ts",
     "dev-login": "node scripts/dev-login.ts",
     "db:sql": "node scripts/sql.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
     "@heroicons/react": "^2.2.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@tanstack/react-router": "^1.171.0",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-list": "^3.35.2",
@@ -38,7 +40,8 @@
     "@ui-sdk/react": "0.1.0-beta.25",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.3"
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.3",

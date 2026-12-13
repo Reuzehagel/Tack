@@ -76,6 +76,7 @@ function AppLayout() {
     'g m': () => navigate({ to: '/my-issues' }),
     'g o': () => navigate({ to: '/documents' }),
     'g d': () => navigate({ to: '/design-system' }),
+    'g s': () => navigate({ to: '/settings' }),
   })
 
   return (

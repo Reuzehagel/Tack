@@ -1,6 +1,6 @@
 // Accounts live in the users table (added with `pnpm add-user`). Sessions are signed cookies holding the user's id and
 // session version, so there is no sessions table: bumping users.session_version signs out every cookie made before
-// it, and changing the SESSION_SECRET secret signs everyone out.
+// it, and changing the SESSION_SECRET secret signs everyone out. Agents use a token instead (`pnpm add-agent`).
 // No imports: scripts/add-user.ts and scripts/dev-login.ts run this file directly in Node.
 
 // Workers caps PBKDF2 at 100,000 iterations.
@@ -67,6 +67,14 @@ export async function verifySession(value: string | undefined, secret: string, n
   if (!userId || !version || !expires || !signature || extra !== undefined || Number(expires) * 1000 < now) return undefined
   const expected = await sign(secret, `${userId}|${version}|${expires}`)
   return sameBytes(encoder.encode(signature), encoder.encode(expected)) ? { userId, version: Number(version) } : undefined
+}
+
+// An agent's token: random enough that it needs no slow hash or rate limit, so it's stored as its SHA-256 alone.
+export const newToken = () => `tack_${toBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`
+
+export async function hashToken(token: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token)))
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export const sessionCookie = (value: string) =>

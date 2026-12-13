@@ -1,10 +1,22 @@
-import { SESSION_COOKIE, checkPassword, clearedSessionCookie, createSession, hashPassword, readCookie, sessionCookie, verifySession } from './auth'
+import {
+  SESSION_COOKIE,
+  checkPassword,
+  clearedSessionCookie,
+  createSession,
+  hashPassword,
+  hashToken,
+  newToken,
+  readCookie,
+  sessionCookie,
+  verifySession,
+} from './auth'
 import { parseAccountPatch, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
 import { parsePullRequestEvent, verifySignature } from './github'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
+import { handleMcp } from './mcp'
 import { sweepUploads } from './sweep-uploads'
 import { MAX_UPLOAD_BYTES, checkUpload } from './uploads'
 import {
@@ -151,6 +163,15 @@ async function authenticate(request: Request, env: Env, path: string): Promise<R
   }
   if (path === '/api/logout' && request.method === 'POST') {
     return new Response(null, { status: 204, headers: { 'set-cookie': clearedSessionCookie } })
+  }
+  // An agent's token (migration 0023). A wrong one is refused outright rather than falling back to a cookie.
+  const bearer = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
+  if (bearer) {
+    const agent = await db
+      .prepare(`SELECT ${userColumns} FROM users WHERE token_hash = ?`)
+      .bind(await hashToken(bearer))
+      .first<User>()
+    return agent ?? error(401, "That token isn't valid")
   }
   const session = await verifySession(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET)
   // Looked up on every request, so deleting a user, or bumping their session version, signs them out at once.
@@ -318,8 +339,6 @@ async function githubWebhook(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
-  const db = env.DB
-
   if (path === '/api/health') return Response.json({ ok: true })
 
   // GitHub's deliveries carry no session: the signature over their exact bytes shows they came from GitHub.
@@ -329,6 +348,14 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (!env.SESSION_SECRET) return error(503, "Sign-in isn't set up on this server")
   const user = await authenticate(request, env, path)
   if (user instanceof Response) return user
+  if (path === '/api/mcp') return handleMcp(request, user, (call) => route(call, env, new URL(call.url).pathname, user))
+  return route(request, env, path, user)
+}
+
+// Every route that needs someone signed in, answered as that user. The MCP tools call it too, so they go through the
+// same checks and record the same activity as the app.
+async function route(request: Request, env: Env, path: string, user: User): Promise<Response> {
+  const db = env.DB
 
   if (path === '/api/session') return Response.json(user)
 
@@ -362,6 +389,50 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   }
 
   if (path === '/api/account/sign-out-others' && request.method === 'POST') return signOutOthers(env, user.id)
+
+  // Agents (migration 0024), managed from Settings → Agents by people only: a token can't make or change tokens.
+  if (path === '/api/agents' || path.startsWith('/api/agents/')) {
+    const isAgent = await db.prepare('SELECT is_agent AS isAgent FROM users WHERE id = ?').bind(user.id).first<{ isAgent: number }>()
+    if (isAgent?.isAgent) return error(403, "Agents can't manage agents")
+  }
+
+  if (path === '/api/agents' && request.method === 'GET') {
+    const { results } = await db
+      .prepare(
+        'SELECT id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, created_at AS createdAt FROM users WHERE is_agent = 1 ORDER BY name',
+      )
+      .all<{ connected: number }>()
+    return Response.json(results.map((agent) => ({ ...agent, connected: agent.connected === 1 })))
+  }
+
+  if (path === '/api/agents' && request.method === 'POST') {
+    // The same rule as a person's own name.
+    const parsed = parseAccountPatch({ name: ((await readJson(request)) as { name?: unknown } | undefined)?.name })
+    if (!parsed.ok) return error(400, parsed.error)
+    const id = crypto.randomUUID()
+    const token = newToken()
+    // An agent never signs in with a password, so its email only has to be unique: .invalid is reserved for that.
+    const agent = await db
+      .prepare(
+        `INSERT INTO users (id, email, name, is_agent, token_hash) VALUES (?, ?, ?, 1, ?)
+         RETURNING id, name, avatar_url AS avatarUrl, created_at AS createdAt`,
+      )
+      .bind(id, `${id}@agents.invalid`, parsed.value.name, await hashToken(token))
+      .first()
+    return Response.json({ agent: { ...agent, connected: true }, token }, { status: 201 })
+  }
+
+  // A new token replaces the agent's old one (POST), or the agent loses its token (DELETE) and stays as a person.
+  const agentToken = path.match(/^\/api\/agents\/([^/]+)\/token$/)
+  if (agentToken && (request.method === 'POST' || request.method === 'DELETE')) {
+    const token = request.method === 'POST' ? newToken() : null
+    const changed = await db
+      .prepare('UPDATE users SET token_hash = ? WHERE id = ? AND is_agent = 1 RETURNING id')
+      .bind(token && (await hashToken(token)), agentToken[1])
+      .first()
+    if (!changed) return error(404, 'No such agent')
+    return token ? Response.json({ token }) : new Response(null, { status: 204 })
+  }
 
   if (path === '/api/issues' && request.method === 'GET') {
     const [issues, labels, users, relations, projects] = await db.batch<unknown>([

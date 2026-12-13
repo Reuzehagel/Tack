@@ -13,15 +13,18 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
-import { Route as AppLabelsRouteImport } from './routes/_app/labels'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppDocumentsIndexRouteImport } from './routes/_app/documents.index'
 import { Route as AppDocumentsIdRouteImport } from './routes/_app/documents.$id'
 import { Route as AppIssuesIndexRouteImport } from './routes/_app/issues.index'
 import { Route as AppIssuesKeyRouteImport } from './routes/_app/issues.$key'
 import { Route as AppProjectsKeyRouteImport } from './routes/_app/projects.$key'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
+import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings.account'
+import { Route as AppSettingsAgentsRouteImport } from './routes/_app/settings.agents'
+import { Route as AppSettingsLabelsRouteImport } from './routes/_app/settings.labels'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -42,24 +45,19 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAccountRoute = AppAccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
-const AppLabelsRoute = AppLabelsRouteImport.update({
-  id: '/labels',
-  path: '/labels',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppMyIssuesRoute = AppMyIssuesRouteImport.update({
   id: '/my-issues',
   path: '/my-issues',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDocumentsIndexRoute = AppDocumentsIndexRouteImport.update({
@@ -87,34 +85,59 @@ const AppProjectsKeyRoute = AppProjectsKeyRouteImport.update({
   path: '/projects/$key',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsAgentsRoute = AppSettingsAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsLabelsRoute = AppSettingsLabelsRouteImport.update({
+  id: '/labels',
+  path: '/labels',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
-  '/account': typeof AppAccountRoute
   '/inbox': typeof AppInboxRoute
-  '/labels': typeof AppLabelsRoute
   '/my-issues': typeof AppMyIssuesRoute
+  '/settings': typeof AppSettingsRouteWithChildren
   '/documents/$id': typeof AppDocumentsIdRoute
   '/issues/$key': typeof AppIssuesKeyRoute
   '/projects/$key': typeof AppProjectsKeyRoute
+  '/settings/account': typeof AppSettingsAccountRoute
+  '/settings/agents': typeof AppSettingsAgentsRoute
+  '/settings/labels': typeof AppSettingsLabelsRoute
   '/documents/': typeof AppDocumentsIndexRoute
   '/issues/': typeof AppIssuesIndexRoute
+  '/settings/': typeof AppSettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
-  '/account': typeof AppAccountRoute
   '/inbox': typeof AppInboxRoute
-  '/labels': typeof AppLabelsRoute
   '/my-issues': typeof AppMyIssuesRoute
   '/documents/$id': typeof AppDocumentsIdRoute
   '/issues/$key': typeof AppIssuesKeyRoute
   '/projects/$key': typeof AppProjectsKeyRoute
+  '/settings/account': typeof AppSettingsAccountRoute
+  '/settings/agents': typeof AppSettingsAgentsRoute
+  '/settings/labels': typeof AppSettingsLabelsRoute
   '/documents': typeof AppDocumentsIndexRoute
   '/issues': typeof AppIssuesIndexRoute
+  '/settings': typeof AppSettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -122,15 +145,18 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/design-system': typeof DesignSystemRoute
   '/login': typeof LoginRoute
-  '/_app/account': typeof AppAccountRoute
   '/_app/inbox': typeof AppInboxRoute
-  '/_app/labels': typeof AppLabelsRoute
   '/_app/my-issues': typeof AppMyIssuesRoute
+  '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/documents/$id': typeof AppDocumentsIdRoute
   '/_app/issues/$key': typeof AppIssuesKeyRoute
   '/_app/projects/$key': typeof AppProjectsKeyRoute
+  '/_app/settings/account': typeof AppSettingsAccountRoute
+  '/_app/settings/agents': typeof AppSettingsAgentsRoute
+  '/_app/settings/labels': typeof AppSettingsLabelsRoute
   '/_app/documents/': typeof AppDocumentsIndexRoute
   '/_app/issues/': typeof AppIssuesIndexRoute
+  '/_app/settings/': typeof AppSettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -138,44 +164,52 @@ export interface FileRouteTypes {
     | '/'
     | '/design-system'
     | '/login'
-    | '/account'
     | '/inbox'
-    | '/labels'
     | '/my-issues'
+    | '/settings'
     | '/documents/$id'
     | '/issues/$key'
     | '/projects/$key'
+    | '/settings/account'
+    | '/settings/agents'
+    | '/settings/labels'
     | '/documents/'
     | '/issues/'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/design-system'
     | '/login'
-    | '/account'
     | '/inbox'
-    | '/labels'
     | '/my-issues'
     | '/documents/$id'
     | '/issues/$key'
     | '/projects/$key'
+    | '/settings/account'
+    | '/settings/agents'
+    | '/settings/labels'
     | '/documents'
     | '/issues'
+    | '/settings'
   id:
     | '__root__'
     | '/'
     | '/_app'
     | '/design-system'
     | '/login'
-    | '/_app/account'
     | '/_app/inbox'
-    | '/_app/labels'
     | '/_app/my-issues'
+    | '/_app/settings'
     | '/_app/documents/$id'
     | '/_app/issues/$key'
     | '/_app/projects/$key'
+    | '/_app/settings/account'
+    | '/_app/settings/agents'
+    | '/_app/settings/labels'
     | '/_app/documents/'
     | '/_app/issues/'
+    | '/_app/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -215,13 +249,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/account': {
-      id: '/_app/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AppAccountRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/inbox': {
       id: '/_app/inbox'
       path: '/inbox'
@@ -229,18 +256,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/labels': {
-      id: '/_app/labels'
-      path: '/labels'
-      fullPath: '/labels'
-      preLoaderRoute: typeof AppLabelsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/my-issues': {
       id: '/_app/my-issues'
       path: '/my-issues'
       fullPath: '/my-issues'
       preLoaderRoute: typeof AppMyIssuesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/documents/': {
@@ -278,14 +305,59 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsKeyRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/account': {
+      id: '/_app/settings/account'
+      path: '/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof AppSettingsAccountRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/agents': {
+      id: '/_app/settings/agents'
+      path: '/agents'
+      fullPath: '/settings/agents'
+      preLoaderRoute: typeof AppSettingsAgentsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/labels': {
+      id: '/_app/settings/labels'
+      path: '/labels'
+      fullPath: '/settings/labels'
+      preLoaderRoute: typeof AppSettingsLabelsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
   }
 }
 
+interface AppSettingsRouteChildren {
+  AppSettingsAccountRoute: typeof AppSettingsAccountRoute
+  AppSettingsAgentsRoute: typeof AppSettingsAgentsRoute
+  AppSettingsLabelsRoute: typeof AppSettingsLabelsRoute
+  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+}
+
+const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsAccountRoute: AppSettingsAccountRoute,
+  AppSettingsAgentsRoute: AppSettingsAgentsRoute,
+  AppSettingsLabelsRoute: AppSettingsLabelsRoute,
+  AppSettingsIndexRoute: AppSettingsIndexRoute,
+}
+
+const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
+  AppSettingsRouteChildren,
+)
+
 interface AppRouteChildren {
-  AppAccountRoute: typeof AppAccountRoute
   AppInboxRoute: typeof AppInboxRoute
-  AppLabelsRoute: typeof AppLabelsRoute
   AppMyIssuesRoute: typeof AppMyIssuesRoute
+  AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppDocumentsIdRoute: typeof AppDocumentsIdRoute
   AppIssuesKeyRoute: typeof AppIssuesKeyRoute
   AppProjectsKeyRoute: typeof AppProjectsKeyRoute
@@ -294,10 +366,9 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppAccountRoute: AppAccountRoute,
   AppInboxRoute: AppInboxRoute,
-  AppLabelsRoute: AppLabelsRoute,
   AppMyIssuesRoute: AppMyIssuesRoute,
+  AppSettingsRoute: AppSettingsRouteWithChildren,
   AppDocumentsIdRoute: AppDocumentsIdRoute,
   AppIssuesKeyRoute: AppIssuesKeyRoute,
   AppProjectsKeyRoute: AppProjectsKeyRoute,

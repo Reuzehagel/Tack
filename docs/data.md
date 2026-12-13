@@ -55,6 +55,16 @@ Setting it up, at deploy time:
 
 3. To test without GitHub, sign a body yourself and post it with its `X-GitHub-Event: pull_request` and `X-Hub-Signature-256` headers. `worker/api-github.test.ts` shows the payload's shape.
 
+## Agents and MCP
+
+An agent (Claude, a script) is a user with a token instead of a password, added with `pnpm add-agent` (`scripts/add-agent.ts`). It can be assigned issues, mentioned and told in its Inbox like anyone, and its changes show under its own name.
+
+- **The token.** `users.token_hash` holds the SHA-256 of the token, never the token (migration 0023). `authenticate` in `worker/index.ts` takes `Authorization: Bearer <token>` on every route that needs someone signed in. A wrong token is a 401 and never falls back to a cookie. A token can't sign in on `/api/login`, and the same name again in `pnpm add-agent` replaces it. Deleting the user's `token_hash` takes it back.
+- **The MCP server.** `/api/mcp` (`worker/mcp.ts`, the official SDK's stateless Streamable HTTP transport) serves the tools `workspace`, `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment`, `relate`, `inbox`, `list_documents`, `get_document` and `write_document`. They name issues by key (TCK-12), projects by key and people by name (or "me"), and they call the app's own routes through `route()`, so every write meets the same parsers and checks and records the same activity. A mistake the agent can fix (an unknown key, label or person) comes back as a tool error listing what exists. A person's session cookie works on `/api/mcp` too.
+- **Managing them.** Settings → Agents calls `GET /api/agents` (every agent, `connected` while it has a token), `POST /api/agents` (a name by the account name rule, answered with the agent and its token, once), and `POST` or `DELETE /api/agents/:id/token` (a new token replacing the old, or none). `users.is_agent` (migration 0024) marks agents, so one stays listed after its token goes. An agent's own token gets a 403 on all of them: a token can't make tokens.
+- **Connecting.** `claude mcp add --transport http tack <Tack's address>/api/mcp --header "Authorization: Bearer <token>"`, which `pnpm add-agent` prints. Claude.ai's connectors need OAuth, which Tack doesn't have yet.
+- `worker/api-mcp.test.ts` drives it with the SDK's own client.
+
 ## Projects
 
 Every issue is in one project (`issues.project_id`, `projects`). Its key, like WEB-3, is its project's key and its number in that project (`issues.key_number`); `issues.number` stays the id every route, parent, relation, event and the Inbox use, and the app's URLs use the key in lowercase (`/issues/web-3`, `/projects/web`; capitals open the same page). Triggers from `migrations/0013_projects.sql` number an issue from its project's `next_number` when it is created, and again when it moves; a move keeps the old key in `issue_former_keys`, so old links still open it. Numbers are never reused. The Worker moves an issue with `key_number = NULL` in the same UPDATE, so its old number never clashes in the new project. Labels, documents, relations and sub-issues are shared across projects. A move is a `project` event in the issue's activity, from and to holding project ids (migration 0016).

@@ -182,10 +182,11 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
         key={group.id}
         open={!view.collapsed.includes(group.id)}
         onOpenChange={(_, details) => {
-          // A mouse click folds the group only on the chevron; the rest of the band takes a double-click.
-          // Keyboard and assistive tech clicks have detail 0 and always fold.
+          // A mouse click folds the group only on the chevron, every click however fast (the panel's height transition
+          // reverses mid-way); the rest of the band takes a double-click. Keyboard and assistive tech clicks have
+          // detail 0 and always fold.
           const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
-          if (click && (!onChevron(click.target) || click.detail > 1)) return
+          if (click && !onChevron(click.target)) return
           toggleGroup(group.id)
         }}
       >

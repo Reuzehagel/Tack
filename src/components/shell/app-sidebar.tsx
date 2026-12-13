@@ -3,6 +3,9 @@ import {
   ArchiveBoxIcon,
   ArchiveBoxXMarkIcon,
   ArrowRightStartOnRectangleIcon,
+  ChevronDownIcon,
+  Cog6ToothIcon,
+  CpuChipIcon,
   DocumentPlusIcon,
   DocumentTextIcon,
   FolderIcon,
@@ -23,11 +26,21 @@ import {
 } from '@heroicons/react/16/solid'
 import { Link, type LinkProps, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
+import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
 import { useShortcutHint } from '@/design-system/shortcuts'
-import { Menu, MenuContent, MenuContextTrigger } from '@/design-system/components/menu'
+import {
+  Menu,
+  MenuContent,
+  MenuContextTrigger,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@/design-system/components/menu'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { cn } from '@/design-system/cn'
 import { colorScheme } from '@/design-system/color-scheme'
@@ -40,17 +53,64 @@ import { archiveProject } from './archive-project'
 import NewProjectDialog from './new-project-dialog'
 import { type ProjectDialog, ProjectDialogs, ProjectMenuItems } from './project-actions'
 
-function NavItem({ icon, label, detail, count, ...link }: LinkProps & { icon: ReactNode; label: string; detail?: string; count?: number }) {
+// className places it, like a primitive's: the settings nav lays its rows out in a line on a phone.
+export function NavItem({
+  icon,
+  label,
+  detail,
+  count,
+  className,
+  ...link
+}: LinkProps & { icon: ReactNode; label: string; detail?: string; count?: number; className?: string }) {
   return (
     <Link
       {...link}
-      className="relative flex h-7 items-center gap-2 rounded-md px-2 text-base before:absolute before:inset-x-0 before:-inset-y-px text-fg-muted transition-colors duration-100 ease-out hover:bg-hover hover:text-fg data-[status=active]:bg-selected data-[status=active]:text-fg [&_svg]:size-4"
+      className={cn(
+        className,
+        'relative flex h-7 items-center gap-2 rounded-md px-2 text-base before:absolute before:inset-x-0 before:-inset-y-px text-fg-muted transition-colors duration-100 ease-out hover:bg-hover hover:text-fg data-[status=active]:bg-selected data-[status=active]:text-fg [&_svg]:size-4',
+      )}
     >
       {icon}
       <span className="truncate">{label}</span>
       {detail && <span className="shrink-0 text-sm text-fg-muted">{detail}</span>}
       {count !== undefined && <span className="ml-auto text-sm text-fg-muted tabular-nums">{count}</span>}
     </Link>
+  )
+}
+
+// You, by picture and name: opens the menu for your account, Settings and signing out.
+function WorkspaceMenu() {
+  const navigate = useNavigate()
+  // Saving the account reloads the issues, which renders the sidebar and this again with the new name and picture.
+  const me = getMe()
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" className="min-w-0 flex-1 justify-start" />}>
+        <Avatar name={me.name} src={me.avatarUrl} size="sm" className="-ml-1.5" />
+        <span className="truncate font-medium text-fg">{me.name}</span>
+        <ChevronDownIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuContent align="start" className="w-56">
+        <MenuGroup>
+          <MenuGroupLabel>
+            <span className="block truncate">{me.email}</span>
+          </MenuGroupLabel>
+          <MenuItem onSelect={() => navigate({ to: '/settings/account' })}>
+            <UserIcon aria-hidden="true" />
+            Account
+          </MenuItem>
+          <MenuItem onSelect={() => navigate({ to: '/settings' })}>
+            <Cog6ToothIcon aria-hidden="true" />
+            Settings
+          </MenuItem>
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuItem onSelect={signOut}>
+          <ArrowRightStartOnRectangleIcon aria-hidden="true" />
+          Sign out
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   )
 }
 
@@ -94,7 +154,9 @@ export default function AppSidebar({
       )
     }
     if (action === 'design-system') navigate({ to: '/design-system' })
-    if (action === 'labels') navigate({ to: '/labels' })
+    if (action === 'labels') navigate({ to: '/settings/labels' })
+    if (action === 'settings') navigate({ to: '/settings' })
+    if (action === 'agents') navigate({ to: '/settings/agents' })
     if (action === 'create-project') setNewProject(true)
     if (current && action === 'edit-project') setProjectDialog({ id: current.id, dialog: 'edit' })
     if (current && action === 'delete-project') setProjectDialog({ id: current.id, dialog: 'delete' })
@@ -104,15 +166,14 @@ export default function AppSidebar({
     if (action.startsWith('document:')) navigate({ to: '/documents/$id', params: { id: action.slice('document:'.length) } })
     if (action === 'create') onNewIssue()
     if (action === 'light' || action === 'dark') colorScheme.set(action)
-    if (action === 'account') navigate({ to: '/account' })
+    if (action === 'account') navigate({ to: '/settings/account' })
     if (action === 'sign-out') signOut()
   }
 
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 px-3 py-3', className)}>
-      <div className="flex items-center gap-2 px-1">
-        <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">T</span>
-        <span className="flex-1 font-semibold">Tack</span>
+      <div className="flex items-center gap-2">
+        <WorkspaceMenu />
         <Tooltip shortcut="c">
           <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New issue" onClick={onNewIssue} />}>
             <PencilSquareIcon aria-hidden="true" />
@@ -146,7 +207,9 @@ export default function AppSidebar({
               { value: 'issues', label: 'Go to all issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
               { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
               { value: 'documents', label: 'Go to documents', icon: <DocumentTextIcon />, keys: ['G', 'O'] },
+              { value: 'settings', label: 'Go to settings', icon: <Cog6ToothIcon />, keys: ['G', 'S'] },
               { value: 'labels', label: 'Go to labels', icon: <TagIcon /> },
+              { value: 'agents', label: 'Go to agents', icon: <CpuChipIcon />, keywords: ['claude', 'mcp', 'token'] },
               { value: 'design-system', label: 'Go to design system', icon: <SwatchIcon />, keys: ['G', 'D'] },
             ],
           },
@@ -244,16 +307,6 @@ export default function AppSidebar({
         dialog={projectDialog.dialog}
         onClose={() => setProjectDialog((state) => ({ ...state, dialog: null }))}
       />
-
-      <nav aria-label="Tools" className="mt-auto flex flex-col gap-0.5">
-        <NavItem to="/labels" icon={<TagIcon aria-hidden="true" />} label="Labels" />
-        <NavItem to="/design-system" icon={<SwatchIcon aria-hidden="true" />} label="Design system" />
-        <NavItem to="/account" icon={<UserIcon aria-hidden="true" />} label="Account" />
-        <Button variant="ghost" onClick={signOut} className="w-full justify-start">
-          <ArrowRightStartOnRectangleIcon aria-hidden="true" />
-          <span>Sign out</span>
-        </Button>
-      </nav>
     </aside>
   )
 }
