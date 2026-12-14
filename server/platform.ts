@@ -87,6 +87,13 @@ export function bucket(folder: string) {
         writeHttpMetadata: (headers: Headers) => contentType && headers.set('content-type', contentType),
       }
     },
+    // head and list are R2's too; the API tests (worker/api-harness.ts) read the bucket with them.
+    async head(key: string) {
+      return existsSync(path(key)) ? { key } : null
+    },
+    async list() {
+      return { objects: readdirSync(folder).flatMap((name) => (name.endsWith('.json') ? [] : [{ key: name }])) }
+    },
     async delete(keys: string | string[]) {
       for (const key of [keys].flat()) {
         rmSync(path(key), { force: true })

@@ -1,20 +1,26 @@
-// The Worker's routes against a real local D1, shared by the worker/api-*.test.ts files. Miniflare, the engine `cf dev`
-// runs, holds the database (every migration applied), the uploads bucket and the login rate limit; the Worker's fetch
-// runs here in Node with those bindings. Each test file that imports this gets its own Miniflare, so the files run in
-// parallel, and every test starts from the same three people.
-import { readFileSync, readdirSync } from 'node:fs'
+// The Worker's routes against a database with every migration applied, shared by the worker/api-*.test.ts files; the
+// Worker's fetch runs here in Node with the bindings, and every test starts from the same three people. By default the
+// bindings are the self-hosted server's (server/platform.ts: node:sqlite, a folder, an in-memory limit), in this process,
+// so a file runs in about a quarter of the time. TACK_HARNESS=workerd puts them on Miniflare, the engine `cf dev` runs,
+// as on Cloudflare: `pnpm test:workerd`, which `pnpm run deploy` runs first. Each test file gets its own bindings, so
+// the files run in parallel.
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest'
 import { SESSION_COOKIE, createSession, hashPassword } from './auth'
 import worker from './index'
+import { bucket, d1, limiter, migrate } from '../server/platform'
 
 export const SECRET = 'test-secret'
 export const HOOK_SECRET = 'hook-secret'
 export const PASSWORD = 'correct horse battery staple'
 export const passwordHash = hashPassword(PASSWORD)
-export let mf: Miniflare
 export let env: Env
+let mf: Miniflare | undefined
+let uploads: string | undefined
 
 // A migration's statements, as `cf d1 migrations apply` runs them. D1's exec takes one statement per line, so a
 // statement ends at a ';' that ends a line, and a trigger at its END;.
@@ -35,7 +41,17 @@ export function statements(sql: string) {
   return found
 }
 
+const secrets = { SESSION_SECRET: SECRET, GITHUB_WEBHOOK_SECRET: HOOK_SECRET, DEV_AUTO_SIGN_IN: '' }
+const migrations = join(import.meta.dirname, '../migrations')
+
 beforeAll(async () => {
+  if (process.env.TACK_HARNESS !== 'workerd') {
+    const db = new DatabaseSync(':memory:')
+    migrate(db, migrations)
+    uploads = mkdtempSync(join(tmpdir(), 'tack-test-uploads-'))
+    env = { DB: d1(db), LOGIN_LIMIT: limiter({ limit: 5, period: 60 }), UPLOADS: bucket(uploads), ...secrets } as unknown as Env
+    return
+  }
   mf = new Miniflare({
     workers: [
       {
@@ -53,14 +69,16 @@ beforeAll(async () => {
     ],
   })
   const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS'>>()
-  env = { ...bindings, SESSION_SECRET: SECRET, GITHUB_WEBHOOK_SECRET: HOOK_SECRET, DEV_AUTO_SIGN_IN: '' } as Env
-  const folder = join(import.meta.dirname, '../migrations')
-  for (const file of readdirSync(folder).sort()) {
-    await env.DB.batch(statements(readFileSync(join(folder, file), 'utf8')).map((sql) => env.DB.prepare(sql)))
+  env = { ...bindings, ...secrets } as Env
+  for (const file of readdirSync(migrations).sort()) {
+    await env.DB.batch(statements(readFileSync(join(migrations, file), 'utf8')).map((sql) => env.DB.prepare(sql)))
   }
 })
 
-afterAll(() => mf?.dispose())
+afterAll(async () => {
+  await mf?.dispose()
+  if (uploads) rmSync(uploads, { recursive: true, force: true })
+})
 
 // Every test starts from the same three people, Ada the only one who can sign in, and the Tack project.
 beforeEach(async () => {

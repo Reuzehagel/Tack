@@ -70,7 +70,7 @@ pnpm dev-login                    # signs you in as the sample user, Ada
 pnpm dev                          # http://localhost:5173
 ```
 
-`pnpm check` runs the typecheck, lint, format check and tests. The pre-commit hook runs it too.
+`pnpm check` runs the typecheck, lint, format check and tests at the same time. The pre-commit hook runs it too.
 
 **Built with** React 19, TanStack Router, Tailwind v4, Tiptap and ui-sdk on the front end. On the back end, a Cloudflare Worker with D1 and R2, or Node with `node:sqlite` when self-hosted.
 

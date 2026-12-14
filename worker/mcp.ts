@@ -49,9 +49,15 @@ const fail = (message: string): never => {
 }
 
 const closed = ['done', 'canceled']
-const INSTRUCTIONS = `Tack is an issue tracker. Issues are named by keys like TCK-12 (a project's key and a number). Start with
-workspace to see the projects, labels and people. Statuses: ${statuses.join(', ')}. Your changes show in each issue's
-activity under your own name, and comments are Markdown; mention someone with @ and their full name.`
+const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.
+
+1. Call workspace once: it lists the projects, labels, people and statuses.
+2. Before filing, list_issues with a query, so you don't file a duplicate.
+3. Picking one up: assign it to yourself and set it in-progress.
+4. Done: set it done and comment what changed and what you didn't check.
+5. Work you leave unfinished, a bug you find in passing, an open question: file each as a backlog issue.
+
+Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.`
 
 export async function handleMcp(request: Request, me: { id: string; name: string }, route: (request: Request) => Promise<Response>) {
   const api = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
