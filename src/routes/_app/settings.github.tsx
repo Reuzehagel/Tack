@@ -1,4 +1,4 @@
-import { ArrowPathIcon, EllipsisHorizontalIcon, LinkSlashIcon } from '@heroicons/react/16/solid'
+import { ArrowPathIcon, EllipsisHorizontalIcon, LinkSlashIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import PageHeader from '@/components/issues/page-header'
@@ -6,6 +6,7 @@ import { useProjects } from '@/data/issues'
 import { type GitHubStatus, type Repo, createGitHubApp, disconnectGitHub, getGitHub, setAutoStatus, setProjectRepos, syncGitHub } from '@/data/github'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
+import Combobox from '@/design-system/components/combobox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
@@ -70,7 +71,7 @@ function GitHub() {
                   }
                   hint={`Made by ${status.app.owner}`}
                 >
-                  <Button render={<a href={status.app.installUrl} />}>Install</Button>
+                  <Button render={<a href={status.app.installUrl} />}>{status.installations.length ? 'Choose repositories' : 'Install'}</Button>
                   <Menu>
                     <MenuTrigger render={<Button type="button" variant="ghost" aria-label="App actions" />}>
                       <EllipsisHorizontalIcon aria-hidden="true" />
@@ -162,10 +163,16 @@ function Connect() {
   )
 }
 
-// Each repository the app can see, linked to the project its pull requests belong to.
+// The repositories linked to a project, each with its project and a way to unlink it, then a search over the rest the
+// app can see. A repository picked there goes to the first open project; its row's picker moves it.
 function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (status: GitHubStatus) => void }) {
   const projects = useProjects()
+  const open = projects.filter((project) => !project.archived)
   const accounts = status.installations.map((one) => one.account).join(', ')
+  const linked = status.repos.filter((repo) => repo.projectId !== null)
+  const unlinked = status.repos.filter((repo) => repo.projectId === null)
+  // Keyed by what's linked, so the search empties after each link.
+  const pickerKey = linked.map((repo) => repo.id).join()
 
   // The API sets a project's whole list, so moving one repository sends its new project's list with it added, or its
   // old project's without it.
@@ -181,41 +188,67 @@ function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (s
     }
   }
 
-  const items = (repo: Repo) => [
-    { value: 'none', label: 'No project' },
-    ...projects
+  const items = (repo: Repo) =>
+    projects
       .filter((project) => !project.archived || project.id === repo.projectId)
-      .map((project) => ({ value: String(project.id), label: project.name })),
-  ]
+      .map((project) => ({ value: String(project.id), label: project.name }))
 
   return (
     <Section
       title="Repositories"
       description={
         accounts
-          ? `Installed on ${accounts}. Linking a repository to a project reads its recent pull requests; new ones show in Reviews and on the issues they mention either way.`
+          ? `Installed on ${accounts}. A linked repository’s recent pull requests are read once; new ones show in Reviews and on the issues they mention either way.`
           : 'Install the app on an account or organization, and choose its repositories.'
       }
       onSubmit={(event) => event.preventDefault()}
-      rows={status.repos.map((repo) => (
-        <Row
-          key={repo.id}
-          label={
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate">{repo.fullName}</span>
-              {repo.private && <Badge>Private</Badge>}
-            </span>
-          }
-        >
-          <Select
-            label={`Project for ${repo.fullName}`}
-            items={items(repo)}
-            value={repo.projectId === null ? 'none' : String(repo.projectId)}
-            onValueChange={(value) => link(repo, value === 'none' ? null : Number(value))}
-            className="w-32 sm:w-44"
-          />
-        </Row>
-      ))}
+      rows={[
+        ...linked.map((repo) => (
+          <Row
+            key={repo.id}
+            label={
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{repo.fullName}</span>
+                {repo.private && <Badge>Private</Badge>}
+              </span>
+            }
+          >
+            <Select
+              label={`Project for ${repo.fullName}`}
+              items={items(repo)}
+              value={String(repo.projectId)}
+              onValueChange={(value) => link(repo, Number(value))}
+              className="w-32 sm:w-44"
+            />
+            <Button type="button" variant="ghost" aria-label={`Unlink ${repo.fullName}`} onClick={() => link(repo, null)}>
+              <XMarkIcon aria-hidden="true" />
+            </Button>
+          </Row>
+        )),
+        ...(unlinked.length && open.length
+          ? [
+              <Row
+                key="link"
+                label="Link a repository"
+                hint={`${unlinked.length} more ${unlinked.length === 1 ? 'is' : 'are'} installed.`}
+                field={`${pickerKey}-link`}
+              >
+                <Combobox
+                  key={pickerKey}
+                  label="Repository to link"
+                  placeholder="Find a repository"
+                  emptyText="No repository matches"
+                  items={unlinked.map((repo) => ({ value: String(repo.id), label: repo.fullName }))}
+                  onValueChange={(value) => {
+                    const repo = unlinked.find((one) => String(one.id) === value)
+                    if (repo) link(repo, open[0]!.id)
+                  }}
+                  className="min-w-0 flex-1"
+                />
+              </Row>,
+            ]
+          : []),
+      ]}
     />
   )
 }
