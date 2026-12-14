@@ -6,10 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tack</title>
     <script>
-      // Applies the saved color scheme before first paint; keep the key in step with src/design-system/color-scheme.tsx.
+      // Applies the saved color scheme, or System with none saved, before first paint; keep the key in step with src/design-system/color-scheme.tsx.
       try {
         var scheme = localStorage.getItem('tack-color-scheme')
-        if (scheme === 'dark' || scheme === 'light' || scheme === 'system') document.documentElement.setAttribute('data-color-scheme', scheme)
+        document.documentElement.setAttribute('data-color-scheme', scheme === 'dark' || scheme === 'light' ? scheme : 'system')
       } catch (e) {}
     </script>
   </head>

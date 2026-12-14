@@ -15,7 +15,7 @@ function suppressTransitions() {
 
 // index.html reads the same storage key before first paint, so a saved dark choice doesn't flash light.
 export const colorScheme = createColorScheme({
-  defaultValue: 'light',
+  defaultValue: 'system',
   storage: createLocalStorage('tack-color-scheme'),
   global: true,
   onValueChange: suppressTransitions,

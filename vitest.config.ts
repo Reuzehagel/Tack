@@ -8,5 +8,6 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'worker/**/*.test.ts', 'server/**/*.test.ts'],
+    setupFiles: ['scripts/quiet-oracles.ts'],
   },
 })
