@@ -7,14 +7,27 @@ import { toast } from '@/design-system/components/toast'
 
 // The parts every settings page lays its settings out with.
 
-// One setting: its name and hint on the left, its value or field on the right. On a phone a text field drops below.
-export function Row({ label, hint, field, children }: { label: ReactNode; hint?: string; field?: string; children?: ReactNode }) {
+// One setting: its name and hint on the left, its value or field on the right. On a phone a text field drops below,
+// and so do the controls of a `wide` row (a picker), which also take the field's column so they line up with it.
+export function Row({
+  label,
+  hint,
+  field,
+  wide = field !== undefined,
+  children,
+}: {
+  label: ReactNode
+  hint?: string
+  field?: string
+  wide?: boolean
+  children?: ReactNode
+}) {
   const Name = field ? 'label' : 'span'
   return (
     <div
       className={cn(
         'flex gap-2 px-4 py-3 sm:gap-6',
-        field ? 'flex-col sm:flex-row sm:items-center sm:justify-between' : 'flex-row items-center justify-between',
+        wide ? 'flex-col sm:flex-row sm:items-center sm:justify-between' : 'flex-row items-center justify-between',
       )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -23,7 +36,7 @@ export function Row({ label, hint, field, children }: { label: ReactNode; hint?:
         </Name>
         {hint && <span className="text-sm text-pretty text-fg-muted">{hint}</span>}
       </div>
-      <div className={cn('flex shrink-0 justify-end gap-2', field ? 'sm:w-64' : 'min-w-0')}>{children}</div>
+      <div className={cn('flex shrink-0 justify-end gap-2', wide ? 'sm:w-64' : 'min-w-0')}>{children}</div>
     </div>
   )
 }

@@ -12,7 +12,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - `pnpm add-agent [--remote]`: prompts for a name (Claude) and adds an agent: a user with a token instead of a password, for the MCP server at `/api/mcp`. It prints the `claude mcp add` command with the token; the same name again replaces the token.
 - `pnpm build` / `pnpm run deploy` (runs `pnpm check`, migrates Cloudflare's database, then deploys; bare `pnpm deploy` is pnpm's own workspace command)
 - Self-hosted instead of Cloudflare: `pnpm build`, then `pnpm start` (`server/node.ts`: the same Worker on Node, SQLite and uploads in `DATA_DIR`, migrations applied on start), or the `Dockerfile`. `pnpm add-user --self-hosted` (also `add-agent`, `db:sql`) works on its database. `server/platform.ts` rebuilds the bindings: a binding method the Worker starts using needs adding there. Read `docs/self-hosting.md` before changing either.
-- `docs/roadmap.md`: what's built, dropped and still to do; add a Follow-ups line for unfinished work you leave.
+- Tack tracks itself: work to do lives as issues in the TCK project on tack.utilo.dev, through the `tack` MCP server (`list_issues`, `create_issue`, `comment`). Unfinished work you leave, a bug you find in passing and an open question each become a TCK issue in Backlog; check the list before starting something that may already be filed. `docs/roadmap.md` records what was built and dropped before that, and the fragile spots.
 
 ## App
 

@@ -92,7 +92,7 @@ function GitHub() {
                 <Row
                   key="auto"
                   label="Move issues with their pull requests"
-                  hint="A draft moves the issues it mentions to In Progress, one ready for review to In Review, and a merge to Done. Never backwards."
+                  hint="A draft moves the issues it mentions to In Progress, one ready for review to In Review, and a merge to Done. An issue never moves back."
                 >
                   <Switch
                     aria-label="Move issues with their pull requests"
@@ -178,13 +178,15 @@ function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (s
   // old project's without it.
   const link = async (repo: Repo, projectId: number | null) => {
     const target = projectId ?? repo.projectId
-    if (target === null) return
+    if (target === null) return false
     const others = status.repos.filter((one) => one.projectId === target && one.id !== repo.id).map((one) => one.id)
     try {
       const repos = await setProjectRepos(target, projectId === null ? others : [...others, repo.id])
       onChange({ ...status, repos })
+      return true
     } catch (failure) {
-      toast("Couldn't link the repository", { description: (failure as Error).message })
+      toast(projectId === null ? "Couldn't unlink the repository" : "Couldn't link the repository", { description: (failure as Error).message })
+      return false
     }
   }
 
@@ -198,7 +200,7 @@ function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (s
       title="Repositories"
       description={
         accounts
-          ? `Installed on ${accounts}. A linked repository’s recent pull requests are read once; new ones show in Reviews and on the issues they mention either way.`
+          ? `Installed on ${accounts}. New pull requests from every repository the app can read show in Reviews and on the issues they mention.`
           : 'Install the app on an account or organization, and choose its repositories.'
       }
       onSubmit={(event) => event.preventDefault()}
@@ -206,9 +208,10 @@ function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (s
         ...linked.map((repo) => (
           <Row
             key={repo.id}
+            wide
             label={
               <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate">{repo.fullName}</span>
+                <span className="min-w-0 wrap-anywhere">{repo.fullName}</span>
                 {repo.private && <Badge>Private</Badge>}
               </span>
             }
@@ -218,21 +221,25 @@ function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (s
               items={items(repo)}
               value={String(repo.projectId)}
               onValueChange={(value) => link(repo, Number(value))}
-              className="w-32 sm:w-44"
+              className="min-w-0 flex-1"
             />
-            <Button type="button" variant="ghost" aria-label={`Unlink ${repo.fullName}`} onClick={() => link(repo, null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label={`Unlink ${repo.fullName}`}
+              onClick={() =>
+                link(repo, null).then(
+                  (done) => done && toast(`Unlinked ${repo.fullName}`, { action: { label: 'Undo', onAction: () => link(repo, repo.projectId) } }),
+                )
+              }
+            >
               <XMarkIcon aria-hidden="true" />
             </Button>
           </Row>
         )),
         ...(unlinked.length && open.length
           ? [
-              <Row
-                key="link"
-                label="Link a repository"
-                hint={`${unlinked.length} more ${unlinked.length === 1 ? 'is' : 'are'} installed.`}
-                field={`${pickerKey}-link`}
-              >
+              <Row key="link" label="Link a repository" hint="Brings in its 100 latest pull requests." field={`${pickerKey}-link`}>
                 <Combobox
                   key={pickerKey}
                   label="Repository to link"

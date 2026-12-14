@@ -7,6 +7,7 @@ import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import { MenuItem, MenuSeparator } from '@/design-system/components/menu'
+import { holds } from '@/design-system/search-text'
 import { toast } from '@/design-system/components/toast'
 import { type Project, deleteProject, updateProject, useIssues, useProjects } from '@/data/issues'
 import { archiveProject } from './archive-project'
@@ -169,7 +170,9 @@ function ReposDialog({ project, open, onClose }: { project: Project; open: boole
   const [status, setStatus] = useState<GitHubStatus>()
   const [chosen, setChosen] = useState<Set<number>>(new Set())
   const [saving, setSaving] = useState(false)
+  const [query, setQuery] = useState('')
   const projects = useProjects()
+  const shown = status?.repos.filter((repo) => !query.trim() || holds(repo.fullName, query)) ?? []
   // Loaded, and GitHub shows no repository to link.
   const nothing = status !== undefined && status.repos.length === 0
   useEffect(() => {
@@ -217,12 +220,25 @@ function ReposDialog({ project, open, onClose }: { project: Project; open: boole
               </Link>
             </>
           ) : (
-            <>Linking one reads its recent pull requests, so the {project.name} issues they mention show them. New ones show in Reviews either way.</>
+            <>Linking one brings in its 100 latest pull requests. New pull requests show in Reviews and on the issues they mention, linked or not.</>
           )}
         </DialogDescription>
         {!nothing && (
-          <div className="-mx-2 flex max-h-80 flex-col overflow-y-auto">
-            {status?.repos.map((repo) => {
+          <Input
+            type="search"
+            aria-label="Find a repository"
+            placeholder="Find a repository"
+            value={query}
+            onValueChange={setQuery}
+            autoFocus
+            className="w-full"
+          />
+        )}
+        {/* As tall as every repository's rows (36px each, up to 320), so the dialog keeps its size while a search narrows them. */}
+        {!nothing && status && (
+          <div className="-mx-2 flex flex-col overflow-y-auto" style={{ height: Math.min(status.repos.length * 36, 320) }}>
+            {shown.length === 0 && <p className="px-3 py-2 text-sm text-pretty text-fg-muted">No repository matches “{query.trim()}”.</p>}
+            {shown.map((repo) => {
               const elsewhere = repo.projectId !== null && repo.projectId !== project.id && projects.find((one) => one.id === repo.projectId)
               return (
                 <label key={repo.id} className="flex h-9 shrink-0 items-center gap-3 rounded-md px-3 hover:bg-hover">

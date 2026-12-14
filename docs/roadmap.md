@@ -1,6 +1,6 @@
 # Roadmap
 
-Features we've agreed to build. Tick one off when its work is merged into `main`, and note where it's being built while in progress.
+What was built and dropped before Tack tracked itself. New work, follow-ups and open questions are issues in the TCK project on tack.utilo.dev, reached through the `tack` MCP server.
 
 - [x] **Projects**: separate issue tracking per project, with keys counted per project (WEB-3). Projects can be renamed, rekeyed (old issue and project links keep working), archived and unarchived, and deleted while empty, from the project page's menu, its sidebar row's right-click menu or ⌘K; a move between projects shows in the activity. Left out: per-project labels, members, icons and colors.
 - [x] **Board view**: issues in columns by status, dragged between them to change it. Left out: ordering cards by hand within a column, dragging on touch screens (the long-press menu moves them), and the Blocked badge on cards.
@@ -24,14 +24,6 @@ Features we've agreed to build. Tick one off when its work is merged into `main`
 ## Dropped
 
 - **Saved views**: named filters, grouping and ordering. Dropped while Tack has one user: the filters and layout already stay saved in the browser.
-
-## Follow-ups
-
-- **The hand-made webhook on Reuzehagel/Tack**: once the GitHub App is made and installed on tack.utilo.dev, delete that repository's own webhook on GitHub, then the `GITHUB_WEBHOOK_SECRET` secret and its fallback in `githubWebhook` (`worker/github-webhook.ts`), the `bindings.secret()` in `cloudflare.config.ts` and its line in `server/node.ts` and `docs/self-hosting.md`. Until then both secrets sign deliveries.
-
-Unfinished work found along the way, written here when it comes up and struck off when it lands.
-
-- **Flaky rate-limit test**: `POST /api/account/password needs the current password, and five tries a minute` in `worker/api-auth.test.ts` failed once (403 where it expected 429) and passed on three reruns. `LOGIN_LIMIT` is Cloudflare's rate-limit binding, whose local window likely resets on a clock-minute boundary mid-test; the login test next to it has the same shape.
 
 ## Fragile spots
 
