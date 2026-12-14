@@ -5,6 +5,7 @@ import { hasSession } from '@/data/session'
 import { useEffect, useState } from 'react'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
+import { toast } from '@/design-system/components/toast'
 import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/dialog'
 import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
 import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-issue'
@@ -56,10 +57,19 @@ function AppLayout() {
     setDialog((current) => ({ open: true, key: current.key + 1, defaults: { projectId, ...defaults } }))
   // Below md the sidebar lives in a dialog behind the menu button, so the page keeps the full width.
   const [navOpen, setNavOpen] = useState(false)
-  const [preferencesOpen, setPreferencesOpen] = useState(false)
+  // GitHub's sign-in sends the browser back with ?preferences=connections (and ?error= when it failed): the dialog
+  // opens on that page, and the address loses the parameters.
+  const [returnedTo] = useState(() => new URLSearchParams(location.search))
+  const [preferences, setPreferences] = useState({ open: returnedTo.has('preferences'), page: returnedTo.get('preferences') ?? 'profile' })
+  useEffect(() => {
+    if (!returnedTo.has('preferences')) return
+    const problem = returnedTo.get('error')
+    if (problem) toast("Couldn't link your GitHub account", { description: problem })
+    history.replaceState(history.state, '', location.pathname)
+  }, [returnedTo])
   const openPreferences = () => {
     setNavOpen(false)
-    setPreferencesOpen(true)
+    setPreferences({ open: true, page: 'profile' })
   }
   const issues = useIssues()
   const documents = useDocuments()
@@ -89,6 +99,7 @@ function AppLayout() {
     'g n': () => navigate({ to: '/inbox' }),
     'g i': () => navigate({ to: '/issues' }),
     'g m': () => navigate({ to: '/my-issues' }),
+    'g r': () => navigate({ to: '/reviews' }),
     'g o': () => navigate({ to: '/documents' }),
     'g d': () => navigate({ to: '/settings/design-system' }),
     'g s': () => navigate({ to: '/settings' }),
@@ -147,7 +158,11 @@ function AppLayout() {
           open={dialog.open}
           onOpenChange={(open) => setDialog((current) => ({ ...current, open }))}
         />
-        <PreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
+        <PreferencesDialog
+          open={preferences.open}
+          page={preferences.page}
+          onOpenChange={(open) => setPreferences((current) => ({ ...current, open }))}
+        />
       </div>
     </NewIssueContext.Provider>
   )

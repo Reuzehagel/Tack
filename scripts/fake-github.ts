@@ -1,0 +1,193 @@
+// pnpm fake-github <command>: plays GitHub against the local dev server, so pull requests, reviews, checks and commits
+// can be tried without a real repository. Each command sends the signed webhook delivery GitHub would send to
+// POST /api/github/webhook, so the same parsers, storage, status moves and activity run as in production. Pull
+// requests live in a fake repository, tack-dev/fake; their state is read back from the local database.
+//
+//   pnpm fake-github open TCK-1 [TCK-2 …] [--draft] [--mine] [--title "Fix the login"]
+//   pnpm fake-github ready <number>              out of draft, ready for review
+//   pnpm fake-github draft <number>              back to draft
+//   pnpm fake-github review <number> approve|changes|comment|dismiss
+//   pnpm fake-github checks <number> pass|fail|running
+//   pnpm fake-github merge <number>
+//   pnpm fake-github close <number>
+//   pnpm fake-github push TCK-1 "Fix the redirect"
+//
+// --mine opens it as you (the dev user, Ada): it links Ada to a fake GitHub account first, so it shows under Reviews →
+// Created. The dev server's address is http://localhost:5173 unless TACK_URL says otherwise.
+import { createHmac, randomBytes } from 'node:crypto'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { querySql, runSql } from './d1.ts'
+
+const REPO = 'tack-dev/fake'
+const repository = { full_name: REPO, id: 1 }
+const url = process.env.TACK_URL ?? 'http://localhost:5173'
+// The words that aren't flags, nor the value after --title.
+const [command, ...rest] = process.argv.slice(2).filter((arg, index, args) => !arg.startsWith('--') && args[index - 1] !== '--title')
+const flag = (name: string) => process.argv.includes(`--${name}`)
+const option = (name: string) => {
+  const at = process.argv.indexOf(`--${name}`)
+  return at === -1 ? undefined : process.argv[at + 1]
+}
+
+function fail(message: string): never {
+  console.error(message)
+  process.exit(1)
+}
+
+// The dev server checks deliveries against GITHUB_WEBHOOK_SECRET in .dev.vars. Without one, add it; the server reads
+// .dev.vars only when it starts.
+function secret() {
+  const vars = existsSync('.dev.vars') ? readFileSync('.dev.vars', 'utf8') : ''
+  const found = vars.match(/^GITHUB_WEBHOOK_SECRET=(.+)$/m)?.[1]
+  if (found) return found
+  appendFileSync('.dev.vars', `${vars && !vars.endsWith('\n') ? '\n' : ''}GITHUB_WEBHOOK_SECRET=${randomBytes(32).toString('base64url')}\n`)
+  fail('Added GITHUB_WEBHOOK_SECRET to .dev.vars. Restart the dev server (pnpm dev), then run this again.')
+}
+
+async function deliver(event: string, payload: unknown) {
+  const body = JSON.stringify(payload)
+  const response = await fetch(`${url}/api/github/webhook`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-github-event': event,
+      'x-hub-signature-256': `sha256=${createHmac('sha256', secret()).update(body).digest('hex')}`,
+    },
+    body,
+  }).catch(() => fail(`Nothing answered at ${url}. Start the dev server (pnpm dev), or set TACK_URL to its address.`))
+  if (response.status === 401) fail('The dev server refused the signature. Restart it so it reads GITHUB_WEBHOOK_SECRET from .dev.vars.')
+  if (!response.ok) fail(`The dev server answered ${response.status}: ${await response.text()}`)
+}
+
+type Row = { number: number; title: string; state: string; draft: number; head_sha: string; author: string; author_id: number }
+const one = (sql: string) => {
+  const [result] = querySql(sql) as unknown as { columns: string[]; rows: unknown[][] }[]
+  const row = result?.rows[0]
+  return row && (Object.fromEntries(result.columns.map((column, index) => [column, row[index]])) as Record<string, unknown>)
+}
+const quote = (text: string) => `'${text.replaceAll("'", "''")}'`
+
+function stored(numberText: string | undefined): Row {
+  const number = Number(numberText)
+  if (!Number.isInteger(number) || number < 1) fail('Name the pull request by its number, like: pnpm fake-github ready 3')
+  const row = one(
+    `SELECT number, title, state, draft, head_sha, author, author_id FROM pull_requests WHERE repo = ${quote(REPO)} AND number = ${number}`,
+  )
+  if (!row) fail(`No fake pull request #${number}. Open one with: pnpm fake-github open TCK-1`)
+  return row as unknown as Row
+}
+
+// The pull request as a delivery describes it, from what's stored plus the change.
+const pullRequest = (row: Row, change: Partial<{ state: string; merged: boolean; draft: boolean }> = {}) => ({
+  number: row.number,
+  title: row.title,
+  body: null,
+  html_url: `https://github.com/${REPO}/pull/${row.number}`,
+  state: change.state ?? (row.state === 'open' ? 'open' : 'closed'),
+  merged: change.merged ?? row.state === 'merged',
+  draft: change.draft ?? row.draft === 1,
+  user: { login: row.author, id: row.author_id },
+  head: { ref: `fake-${row.number}`, sha: row.head_sha },
+})
+
+// The dev user's GitHub account, made up and linked once, so --mine pull requests are theirs.
+function me() {
+  const ada = one("SELECT github_id, github_login FROM users WHERE email = 'ada@tack.test'")
+  if (!ada) fail('No ada@tack.test in the local database. Run pnpm db:seed first.')
+  if (ada.github_login) return { login: String(ada.github_login), id: Number(ada.github_id) }
+  runSql("UPDATE users SET github_id = 4242, github_login = 'ada-dev' WHERE email = 'ada@tack.test'", [])
+  console.log('Linked Ada to the fake GitHub account ada-dev.')
+  return { login: 'ada-dev', id: 4242 }
+}
+
+const sha = () => randomBytes(20).toString('hex')
+
+switch (command) {
+  case 'open': {
+    if (!rest.length) fail('Name the issues it mentions, like: pnpm fake-github open TCK-1')
+    const number = Number(one(`SELECT coalesce(max(number), 0) + 1 AS next FROM pull_requests WHERE repo = ${quote(REPO)}`)!.next)
+    const author = flag('mine') ? me() : { login: 'octocat', id: 583231 }
+    const title = `${option('title') ?? 'Fake change for'} ${rest.join(' ')}`
+    const row: Row = { number, title, state: 'open', draft: Number(flag('draft')), head_sha: sha(), author: author.login, author_id: author.id }
+    await deliver('pull_request', { action: 'opened', pull_request: pullRequest(row), repository })
+    console.log(`Opened #${number} "${title}"${flag('draft') ? ' as a draft' : ''}.`)
+    break
+  }
+  case 'ready':
+  case 'draft': {
+    const row = stored(rest[0])
+    const draft = command === 'draft'
+    await deliver('pull_request', {
+      action: draft ? 'converted_to_draft' : 'ready_for_review',
+      pull_request: pullRequest(row, { draft }),
+      repository,
+    })
+    console.log(`#${row.number} is ${draft ? 'a draft again' : 'ready for review'}.`)
+    break
+  }
+  case 'review': {
+    const row = stored(rest[0])
+    const states: Record<string, string> = { approve: 'approved', changes: 'changes_requested', comment: 'commented', dismiss: 'approved' }
+    const state = states[rest[1] ?? '']
+    if (!state) fail('Say how: pnpm fake-github review <number> approve|changes|comment|dismiss')
+    const action = rest[1] === 'dismiss' ? 'dismissed' : 'submitted'
+    await deliver('pull_request_review', {
+      action,
+      pull_request: { number: row.number },
+      review: { state, user: { login: 'grace-dev', id: 5001 } },
+      repository,
+    })
+    console.log(`grace-dev ${action === 'dismissed' ? 'had their review dismissed' : `reviewed #${row.number}: ${state}`}.`)
+    break
+  }
+  case 'checks': {
+    const row = stored(rest[0])
+    const outcome = rest[1]
+    if (outcome !== 'pass' && outcome !== 'fail' && outcome !== 'running') fail('Say how: pnpm fake-github checks <number> pass|fail|running')
+    const running = outcome === 'running'
+    // A new run each time, as a rerun is: the newest run of a check is the one that counts.
+    await deliver('check_run', {
+      action: running ? 'created' : 'completed',
+      check_run: {
+        id: Date.now(),
+        head_sha: row.head_sha,
+        name: 'test',
+        status: running ? 'in_progress' : 'completed',
+        conclusion: running ? null : outcome === 'pass' ? 'success' : 'failure',
+      },
+      repository,
+    })
+    console.log(`Checks on #${row.number}: ${outcome === 'pass' ? 'passing' : outcome === 'fail' ? 'failing' : 'running'}.`)
+    break
+  }
+  case 'merge':
+  case 'close': {
+    const row = stored(rest[0])
+    const merged = command === 'merge'
+    await deliver('pull_request', { action: 'closed', pull_request: pullRequest(row, { state: 'closed', merged }), repository })
+    console.log(`#${row.number} ${merged ? 'merged' : 'closed without merging'}.`)
+    break
+  }
+  case 'push': {
+    const [key, message] = rest
+    if (!key || !message) fail('Name the issue and the message, like: pnpm fake-github push TCK-1 "Fix the redirect"')
+    const id = sha()
+    await deliver('push', {
+      ref: 'refs/heads/main',
+      deleted: false,
+      repository,
+      commits: [
+        { id, message: `${message} (${key})`, url: `https://github.com/${REPO}/commit/${id}`, author: { name: 'Ada', username: me().login } },
+      ],
+    })
+    console.log(`Pushed ${id.slice(0, 7)} "${message} (${key})".`)
+    break
+  }
+  default:
+    fail(
+      readFileSync(new URL(import.meta.url), 'utf8')
+        .match(/^\/\/ {3}pnpm.*$/gm)!
+        .map((line) => line.slice(3))
+        .join('\n'),
+    )
+}

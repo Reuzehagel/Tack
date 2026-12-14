@@ -55,10 +55,17 @@ test('a due date is a day SQLite writes back the same, or NULL', () => {
 
 // Text columns that never hold Markdown someone writes, so never an uploaded image: names, ids, times, keys, values.
 const holdsNoImages: Record<string, string[]> = {
+  check_runs: ['conclusion', 'head_sha', 'name', 'repo', 'status', 'updated_at'],
   comment_reactions: ['created_at', 'emoji', 'user_id'],
+  commit_statuses: ['context', 'repo', 'sha', 'state', 'updated_at'],
+  commits: ['author', 'message', 'pushed_at', 'repo', 'sha', 'url'],
+  github_app: ['client_id', 'client_secret', 'created_at', 'html_url', 'owner', 'private_key', 'slug', 'webhook_secret'],
+  github_installations: ['account', 'account_type', 'created_at'],
+  github_repos: ['full_name'],
   documents: ['author_id', 'color', 'created_at', 'icon', 'last_edited_by', 'title', 'updated_at'],
   invites: ['created_at', 'email', 'expires_at', 'id', 'invited_by', 'token_hash'],
   issue_events: ['created_at', 'edited_at', 'from_value', 'kind', 'mentions', 'to_value', 'user_id'],
+  issue_commits: ['repo', 'sha'],
   issue_former_keys: ['key'],
   issue_labels: ['label_name'],
   issue_pull_requests: ['repo'],
@@ -68,9 +75,10 @@ const holdsNoImages: Record<string, string[]> = {
   notifications: ['archived_at', 'created_at', 'read_at', 'reason', 'user_id'],
   project_former_keys: ['key'],
   projects: ['created_at', 'key', 'name'],
-  pull_requests: ['author', 'repo', 'state', 'title', 'updated_at', 'url'],
+  pull_request_reviews: ['repo', 'reviewer', 'state', 'updated_at'],
+  pull_requests: ['author', 'head_sha', 'repo', 'state', 'title', 'updated_at', 'url'],
   uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
-  users: ['created_at', 'email', 'id', 'name', 'password_hash', 'token_hash'],
+  users: ['created_at', 'email', 'github_login', 'id', 'name', 'password_hash', 'token_hash'],
 }
 
 test("every text column is in the upload sweep's texts or holds no images, so a new one can't lose its images", () => {

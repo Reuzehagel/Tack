@@ -13,7 +13,9 @@ import {
 import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
-import { parsePullRequestEvent, verifySignature } from './github'
+import { githubCallbacks, githubRoutes } from './github-routes'
+import { githubWebhook } from './github-webhook'
+import { keyOf, now } from './sql'
 import { mentionedIds, parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
 import { handleMcp } from './mcp'
@@ -53,9 +55,6 @@ type IssueRow = {
   formerKeys: string
 }
 
-// An issue's key: its project's key and its number in that project (migration 0013).
-const keyOf = (issues: string) => `(SELECT key FROM projects WHERE id = ${issues}.project_id) || '-' || ${issues}.key_number`
-
 const selectIssues = `
   SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
     project_id AS projectId, sort_order AS sortOrder, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt,
@@ -64,7 +63,19 @@ const selectIssues = `
     (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys
   FROM issues`
 
-const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+// A pull request's draft flag, its reviews (changes requested wins over approved, as on GitHub) and the checks on its
+// head commit: failing when the latest run of any check or any status failed, running while one hasn't finished,
+// passing once there's any and all passed, else null. A rerun's newer run of a check replaces the older one.
+const prColumns = (pr: string) => `${pr}.draft = 1 AS draft,
+  (SELECT CASE WHEN max(state = 'changes_requested') THEN 'changes_requested' WHEN max(state = 'approved') THEN 'approved' END
+    FROM pull_request_reviews WHERE repo = ${pr}.repo AND pr_number = ${pr}.number) AS review,
+  (SELECT CASE WHEN sum(failing) > 0 THEN 'failing' WHEN sum(running) > 0 THEN 'running' WHEN count(*) > 0 THEN 'passing' END FROM (
+    SELECT conclusion IN ('failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure') AS failing, status <> 'completed' AS running
+      FROM check_runs WHERE id IN (SELECT max(id) FROM check_runs WHERE repo = ${pr}.repo AND head_sha = ${pr}.head_sha GROUP BY name)
+    UNION ALL SELECT state IN ('failure', 'error'), state = 'pending' FROM commit_statuses WHERE repo = ${pr}.repo AND sha = ${pr}.head_sha)) AS checks`
+
+// The Tack person whose linked GitHub account wrote a pull request (Preferences → Connections), or null.
+const authorOf = (pr: string) => `(SELECT id FROM users WHERE github_login = ${pr}.author COLLATE NOCASE)`
 
 // Only these columns can be written, so building SET from a parsed patch is safe.
 const columns: Record<keyof IssueInput | 'sortOrder', string> = {
@@ -94,14 +105,14 @@ const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", t
   mentions, ${reactionsOf('issue_events.id')} AS reactions`
 type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null }
 // A labels event holds JSON lists of names, a parent event issue numbers or null, a project event project ids, a
-// relation event relations as JSON { type, number } or null, a pr-merged event's to its pull request as JSON; every other
+// relation event relations as JSON { type, number } or null, a pull request event's (pr-merged, pr-linked, pr-closed, pr-moved, pr-review) to its pull request as JSON; every other
 // value is plain text. Only comments carry reactions and mentions (the ids of the people they mention).
 const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
   row.kind === 'labels'
     ? { ...row, from: JSON.parse(row.from ?? '[]') as string[], to: JSON.parse(row.to ?? '[]') as string[] }
     : row.kind === 'parent' || row.kind === 'project' || row.kind === 'relation'
       ? { ...row, from: row.from && (JSON.parse(row.from) as unknown), to: row.to && (JSON.parse(row.to) as unknown) }
-      : row.kind === 'pr-merged'
+      : row.kind.startsWith('pr-')
         ? { ...row, to: JSON.parse(row.to!) as unknown }
         : row.kind === 'comment'
           ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
@@ -349,66 +360,6 @@ const keyTakenMessage = (key: string) => `The key ${key} is taken: another proje
 const lastOpenProject = async (db: D1Database, id: number) =>
   (await db.prepare('SELECT 1 FROM projects WHERE archived = 0 AND id <> ?').bind(id).first()) === null
 
-// A pull_request delivery: stores the pull request as it says, links it to the issues it mentions now (by their key
-// or one they had before a move), and on a merge moves each of them to Done, unless it's already Done or Canceled.
-async function githubWebhook(request: Request, env: Env): Promise<Response> {
-  // Fails closed, like sign-in: without the secret no delivery can be checked.
-  if (!env.GITHUB_WEBHOOK_SECRET) return error(503, "The GitHub link isn't set up on this server")
-  const bytes = new Uint8Array(await request.arrayBuffer())
-  if (!(await verifySignature(env.GITHUB_WEBHOOK_SECRET, bytes, request.headers.get('x-hub-signature-256')))) {
-    return error(401, "The signature doesn't match")
-  }
-  // The ping GitHub sends when the webhook is added, or any other event: nothing for Tack.
-  if (request.headers.get('x-github-event') !== 'pull_request') return new Response(null, { status: 204 })
-  let body: unknown
-  try {
-    body = JSON.parse(new TextDecoder().decode(bytes))
-  } catch {
-    body = undefined
-  }
-  const db = env.DB
-  // Current and former keys: a PR named before a project's key changed still finds its issues.
-  const projects = await db.prepare('SELECT key FROM projects UNION SELECT key FROM project_former_keys').all<{ key: string }>()
-  const parsed = parsePullRequestEvent(
-    body,
-    projects.results.map((project) => project.key),
-  )
-  if (!parsed.ok) return error(400, parsed.error)
-  if (!parsed.value) return new Response(null, { status: 204 })
-  const { action, repo, number, title, url, state, author, keys } = parsed.value
-  // ?1 is the keys as JSON.
-  const mentioned = `SELECT number FROM issues WHERE ${keyOf('issues')} IN (SELECT value FROM json_each(?1))
-    UNION SELECT issue_number FROM issue_former_keys WHERE key IN (SELECT value FROM json_each(?1))`
-  const open = "status NOT IN ('done', 'canceled')"
-  const merged = action === 'closed' && state === 'merged'
-  const [, , linked, , done] = await db.batch([
-    db
-      .prepare(
-        `INSERT INTO pull_requests (repo, number, title, url, state, author) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (repo, number) DO UPDATE SET title = excluded.title, url = excluded.url, state = excluded.state, author = excluded.author, updated_at = ${now}`,
-      )
-      .bind(repo, number, title, url, state, author),
-    db.prepare('DELETE FROM issue_pull_requests WHERE repo = ? AND pr_number = ?').bind(repo, number),
-    db
-      .prepare(`INSERT INTO issue_pull_requests (issue_number, repo, pr_number) SELECT number, ?2, ?3 FROM (${mentioned}) RETURNING issue_number`)
-      .bind(JSON.stringify(keys), repo, number),
-    // The event first, so it reads the status the issue leaves. The notify_event trigger tells the assignee.
-    ...(merged
-      ? [
-          db
-            .prepare(
-              `INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned}) AND ${open}`,
-            )
-            .bind(JSON.stringify(keys), JSON.stringify({ repo, number, title, url })),
-          db
-            .prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned}) AND ${open} RETURNING number`)
-            .bind(JSON.stringify(keys)),
-        ]
-      : []),
-  ])
-  return Response.json({ linked: linked!.results.length, done: done?.results.length ?? 0 })
-}
-
 async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/health') return Response.json({ ok: true })
 
@@ -417,6 +368,8 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
 
   // Fails closed: without the secret nobody can sign in, and every other route stays locked.
   if (!env.SESSION_SECRET) return error(503, "Sign-in isn't set up on this server")
+  const callback = await githubCallbacks(request, env, path)
+  if (callback) return callback
   const signUp = await signUpRoutes(request, env, path)
   if (signUp) return signUp
   const user = await authenticate(request, env, path)
@@ -473,11 +426,18 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
 
   if (path === '/api/account/sign-out-others' && request.method === 'POST') return signOutOthers(env, user.id)
 
-  // Agents (migration 0024) and invites (0026), managed from Settings by people only: a token can't make accounts or tokens.
-  if (/^\/api\/(agents|invites)(\/|$)/.test(path)) {
+  // Agents (migration 0024), invites (0026) and GitHub (0027), managed from Settings by people only: a token can't make
+  // accounts or tokens, or change the GitHub link.
+  if (/^\/api\/(agents|invites|github)(\/|$)|^\/api\/projects\/\d+\/repos$/.test(path)) {
     const isAgent = await db.prepare('SELECT is_agent AS isAgent FROM users WHERE id = ?').bind(user.id).first<{ isAgent: number }>()
-    if (isAgent?.isAgent) return error(403, path.startsWith('/api/agents') ? "Agents can't manage agents" : "Agents can't invite people")
+    if (isAgent?.isAgent) {
+      const what = path.startsWith('/api/agents') ? 'manage agents' : path.startsWith('/api/invites') ? 'invite people' : 'change the GitHub link'
+      return error(403, `Agents can't ${what}`)
+    }
   }
+
+  const github = await githubRoutes(request, env, path, user)
+  if (github) return github
 
   const inviteColumns = 'id, email, invited_by AS invitedBy, created_at AS createdAt, expires_at AS expiresAt'
   if (path === '/api/invites' && request.method === 'GET') {
@@ -785,13 +745,39 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   if (pulls && request.method === 'GET') {
     const { results } = await db
       .prepare(
-        `SELECT pull_requests.repo, number, title, url, state, author FROM pull_requests
+        `SELECT pull_requests.repo, number, title, url, state, author, ${authorOf('pull_requests')} AS authorId, ${prColumns('pull_requests')} FROM pull_requests
          JOIN issue_pull_requests AS link ON link.repo = pull_requests.repo AND link.pr_number = pull_requests.number
          WHERE link.issue_number = ? ORDER BY pull_requests.updated_at DESC, number DESC`,
       )
       .bind(Number(pulls[1]))
+      .all<{ draft: number }>()
+    return Response.json(results.map((pr) => ({ ...pr, draft: pr.draft === 1 })))
+  }
+
+  // The commits pushed to a branch whose message mentions the issue, newest first.
+  const commitsPath = path.match(/^\/api\/issues\/(\d+)\/commits$/)
+  if (commitsPath && request.method === 'GET') {
+    const { results } = await db
+      .prepare(
+        `SELECT commits.repo, commits.sha, message, url, author, (SELECT id FROM users WHERE github_login = commits.author COLLATE NOCASE) AS authorId,
+           pushed_at AS pushedAt FROM commits JOIN issue_commits AS link ON link.repo = commits.repo AND link.sha = commits.sha
+         WHERE link.issue_number = ? ORDER BY pushed_at DESC LIMIT 50`,
+      )
+      .bind(Number(commitsPath[1]))
       .all()
     return Response.json(results)
+  }
+
+  // The Reviews page: the 300 pull requests GitHub changed last, from every repository, each with the issues it mentions.
+  if (path === '/api/pull-requests' && request.method === 'GET') {
+    const { results } = await db
+      .prepare(
+        `SELECT pr.repo, pr.number, pr.title, pr.url, pr.state, pr.author, ${authorOf('pr')} AS authorId, ${prColumns('pr')}, pr.updated_at AS updatedAt,
+           (SELECT json_group_array(link.issue_number) FROM issue_pull_requests AS link WHERE link.repo = pr.repo AND link.pr_number = pr.number) AS issues
+         FROM pull_requests AS pr ORDER BY pr.updated_at DESC, pr.number DESC LIMIT 300`,
+      )
+      .all<{ issues: string; draft: number }>()
+    return Response.json(results.map((pr) => ({ ...pr, draft: pr.draft === 1, issues: JSON.parse(pr.issues) as number[] })))
   }
 
   const comments = path.match(/^\/api\/issues\/(\d+)\/comments$/)
@@ -1146,5 +1132,11 @@ export default {
   },
   async scheduled(controller, env) {
     await sweepUploads(env, controller.scheduledTime)
+    // Checks and statuses only matter on a pull request's head commit; a month untouched, they're on an old one.
+    const month = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM check_runs WHERE updated_at < ${month}`),
+      env.DB.prepare(`DELETE FROM commit_statuses WHERE updated_at < ${month}`),
+    ])
   },
 } satisfies ExportedHandler<Env>

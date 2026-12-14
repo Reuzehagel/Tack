@@ -29,6 +29,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import NavItem from '@/design-system/components/nav-item'
+import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import Button from '@/design-system/components/button'
 import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
 import Kbd from '@/design-system/components/kbd'
@@ -251,6 +252,7 @@ export default function AppSidebar({
           count={open.filter((issue) => openProjects.some((project) => project.id === issue.projectId)).length}
         />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
+        <NavItem to="/reviews" icon={<PullRequestIcon />} label="Reviews" />
         <NavItem to="/documents" icon={<DocumentTextIcon aria-hidden="true" />} label="Documents" />
       </nav>
 

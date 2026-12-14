@@ -13,5 +13,9 @@ export const eventKinds = [
   'due',
   'project',
   'pr-merged',
+  'pr-linked',
+  'pr-closed',
+  'pr-moved',
+  'pr-review',
 ] as const
 export type EventKind = (typeof eventKinds)[number]

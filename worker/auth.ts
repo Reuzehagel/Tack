@@ -69,6 +69,22 @@ export async function verifySession(value: string | undefined, secret: string, n
   return sameBytes(encoder.encode(signature), encoder.encode(expected)) ? { userId, version: Number(version) } : undefined
 }
 
+// The state of a round trip through another site (GitHub's app and sign-in pages): <purpose>.<user id>.<expires>.<signature>,
+// good for 10 minutes. The way back is a cross-site navigation, which carries no SameSite=Strict cookie, so the state
+// says who started it.
+export async function createState(purpose: string, userId: string, secret: string, now = Date.now()) {
+  const expires = Math.floor(now / 1000) + 600
+  return `${purpose}.${userId}.${expires}.${await sign(secret, `state|${purpose}|${userId}|${expires}`)}`
+}
+
+// The user id a state was made for, or undefined when it's for another purpose, expired or forged.
+export async function verifyState(value: string | null, purpose: string, secret: string, now = Date.now()) {
+  const [given, userId, expires, signature, extra] = (value ?? '').split('.')
+  if (given !== purpose || !userId || !expires || !signature || extra !== undefined || Number(expires) * 1000 < now) return undefined
+  const expected = await sign(secret, `state|${purpose}|${userId}|${expires}`)
+  return sameBytes(encoder.encode(signature), encoder.encode(expected)) ? userId : undefined
+}
+
 // An agent's token: random enough that it needs no slow hash or rate limit, so it's stored as its SHA-256 alone.
 export const newToken = () => `tack_${toBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`
 

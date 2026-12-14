@@ -20,6 +20,7 @@ import { type ReactNode } from 'react'
 import PageHeader from '@/components/issues/page-header'
 import Avatar, { AvatarButton } from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
+import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import Checkbox from '@/design-system/components/checkbox'
@@ -247,6 +248,15 @@ function DesignSystem() {
                 High
               </Badge>
               <Badge tone="danger">Urgent</Badge>
+            </Tile>
+
+            <Tile title="PullRequestIcon">
+              <PullRequestIcon state="open" />
+              <PullRequestIcon state="merged" />
+              <PullRequestIcon state="closed" />
+              <span className="text-fg-muted">
+                <PullRequestIcon />
+              </span>
             </Tile>
 
             <Tile title="Avatar, AvatarButton, Kbd and Separator">

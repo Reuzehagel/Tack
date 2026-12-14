@@ -8,8 +8,9 @@ on what they return.
 verifySignature(secret, body, 'sha256=' + hmacHex) // → true: lowercase hex HMAC-SHA256 of the body's bytes under the secret
 verifySignature(secret, body, 'sha256=' + hmacHex.toUpperCase()) // → false
 verifySignature(secret, body, header) // → imports the secret only as a non-extractable HMAC-SHA256 verify key
-parsePullRequestEvent({ action: 'synchronize', … }, keys) // → ok, null: ignored
+parsePullRequestEvent({ action: 'labeled', … }, keys) // → ok, null: ignored
 parsePullRequestEvent({ action: 'closed', pull_request: { merged: true, state: 'closed', … }, … }, keys) // → ok, state 'merged'
+parsePullRequestEvent({ action: 'ready_for_review', pull_request: { draft: false, head: { sha }, user: { id }, … }, repository: { id }, … }, keys) // → ok, draft, headSha, authorId, repoId as given
 parsePullRequestEvent({ …, pull_request: { title: 'Fix tck-12', head: { ref: 'tck-123-x' } } }, ['TCK']) // → keys TCK-12 and TCK-123
 ```
 
@@ -21,8 +22,9 @@ reads the Kelvin sign as a K.
 
 Three parts decide the answers. The digest: HMAC-SHA256 of the delivery's
 exact bytes under `GITHUB_WEBHOOK_SECRET`, sent as `sha256=` and lowercase
-hex in `X-Hub-Signature-256`. The action: opened, edited, reopened and closed
-are read, any other is ignored. The runs: a key is a listed project key in any
+hex in `X-Hub-Signature-256`. The action: opened, edited, reopened, closed,
+ready_for_review, converted_to_draft, review_requested and synchronize are
+read, any other is ignored. The runs: a key is a listed project key in any
 ASCII case, a hyphen and a number with no leading zero, with no letter or
 digit touching either end.
 
@@ -31,19 +33,22 @@ when the secret isn't empty and the header is `sha256=` and the digest in
 lowercase hex; anything else is false, and it never throws. Each key it
 imports from the secret is HMAC-SHA256, not extractable, and usable only to
 verify, so the secret never becomes exportable key material. For every object
-body whose `action` is a string other than the four, the parser answers
+body whose `action` is a string other than the eight, the parser answers
 ignored (ok, null), whatever the rest holds. For every other body, it accepts
-exactly when `pull_request.number` is a positive integer, `title` a string,
-`body` a string or null, `html_url` a string starting `https://`, `state` open
-or closed, `user.login` and `repository.full_name` non-empty strings and
-`head.ref` a string, and returns them as given, with state `merged` when
-`pull_request.merged` is exactly true; anything else is refused with one
-message, and it never throws. For every title, body, branch and list of
-project keys, `keys` is the set of keys written in them, in capitals, each
-once, in any order. The sources are GitHub's "Validating webhook deliveries"
-(the header, "sha256=", the hex digest of the payload) and its pull_request
-webhook payload, and a decision by Nick (GitHub Reuzehagel), 2026-12-12: these
-five laws, uppercase hex refused, and `merged: true` alone means merged.
+exactly when `pull_request.number`, `pull_request.user.id` and
+`repository.id` are positive integers, `title` a string, `body` a string or
+null, `html_url` a string starting `https://`, `state` open or closed, `draft`
+true or false, `user.login` and `repository.full_name` non-empty strings,
+`head.ref` a string and `head.sha` 40 or 64 lowercase hex digits, and returns
+them as given, with state `merged` when `pull_request.merged` is exactly true;
+anything else is refused with one message, and it never throws. For every
+title, body, branch and list of project keys, `keys` is the set of keys
+written in them, in capitals, each once, in any order. The sources are
+GitHub's "Validating webhook deliveries" (the header, "sha256=", the hex
+digest of the payload) and its pull_request webhook payload, and decisions by
+Nick (GitHub Reuzehagel): on 2026-12-12 these five laws, uppercase hex
+refused, and `merged: true` alone means merged; on 2026-12-14 the four more
+actions and the ids, draft and head commit.
 
 The model reads the digest from WebCrypto's HMAC sign, which the driver
 records beside the header it sends, never from production's verify. The body
@@ -59,9 +64,12 @@ value. Duplicate JSON keys are not generated.
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
 import { parsePullRequestEvent, verifySignature } from './github'
+import { keysIn } from './github-keys-model'
 
 const DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-12: the signature, key, ignored actions, fields and keys laws, uppercase hex refused, merged: true alone means merged'
+const APP_DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-14: ready_for_review, converted_to_draft, review_requested and synchronize are read too, and a read delivery carries the repository and author ids, draft and the head commit (40 or 64 lowercase hex digits)'
 
 const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value: unknown) =>
   trace.map((observation) => (observation.checkpoint === checkpoint ? { ...observation, value } : observation))
@@ -264,7 +272,7 @@ oracleProperty({
 // The body laws: ignored actions and fields. One payload shape, each field drawn from right and wrong values;
 // undefined leaves the field out.
 
-const READ_ACTIONS = ['opened', 'edited', 'reopened', 'closed']
+const READ_ACTIONS = ['opened', 'edited', 'reopened', 'closed', 'ready_for_review', 'converted_to_draft', 'review_requested', 'synchronize']
 const ERR = 'Not a pull request event Tack can read'
 type Json = string | number | boolean | null | undefined | Json[] | { [key: string]: Json }
 type BodyHistory = {
@@ -278,14 +286,37 @@ type BodyHistory = {
   url: Json
   state: Json
   merged: Json
+  draft: Json
   user: 'object' | 'missing' | 'string'
   login: Json
+  authorId: Json
   head: 'object' | 'missing' | 'null'
   ref: Json
+  sha: Json
   repository: 'object' | 'missing' | 'null'
   repo: Json
+  repoId: Json
 }
 const text = fc.string({ unit: 'binary', maxLength: 12 })
+// A commit: 40 lowercase hex digits (SHA-1), or 64 in a SHA-256 repository.
+const hexDigit = fc.constantFrom(...'0123456789abcdef')
+const sha = fc.oneof(fc.string({ unit: hexDigit, minLength: 40, maxLength: 40 }), fc.string({ unit: hexDigit, minLength: 64, maxLength: 64 }))
+const SHA = 'a'.repeat(40)
+const wrongShas: Json[] = [
+  'A'.repeat(40),
+  'a'.repeat(39),
+  'a'.repeat(41),
+  'a'.repeat(63),
+  'a'.repeat(65),
+  'g'.repeat(40),
+  ` ${'a'.repeat(39)}`,
+  '',
+  40,
+  null,
+  undefined,
+]
+const id = fc.integer({ min: 1, max: 2 ** 31 })
+const wrongIds: Json[] = [0, -1, 1.5, '7', null, undefined, true]
 const field = <T extends Json>(right: fc.Arbitrary<T>, wrong: Json[]) =>
   fc.oneof({ arbitrary: right as fc.Arbitrary<Json>, weight: 12 }, { arbitrary: fc.constantFrom<Json>(...wrong), weight: 1 })
 const bodyArbitrary: fc.Arbitrary<BodyHistory> = fc.record({
@@ -296,7 +327,18 @@ const bodyArbitrary: fc.Arbitrary<BodyHistory> = fc.record({
   action: fc.oneof(
     { arbitrary: fc.constantFrom<Json>(...READ_ACTIONS), weight: 10 },
     {
-      arbitrary: fc.constantFrom<Json>('synchronize', 'labeled', 'assigned', 'ready_for_review', 'Opened', 'merged', 'toString', '__proto__', ''),
+      arbitrary: fc.constantFrom<Json>(
+        'labeled',
+        'assigned',
+        'auto_merge_enabled',
+        'review_request_removed',
+        'Opened',
+        'Synchronize',
+        'merged',
+        'toString',
+        '__proto__',
+        '',
+      ),
       weight: 3,
     },
     { arbitrary: fc.constantFrom<Json>(undefined, null, 42, ['opened']), weight: 1 },
@@ -321,21 +363,25 @@ const bodyArbitrary: fc.Arbitrary<BodyHistory> = fc.record({
   ]),
   state: field(fc.constantFrom('open', 'closed'), ['merged', 'Open', '', null, undefined, 1]),
   merged: fc.constantFrom<Json>(true, false, null, undefined, 'true', 1),
+  draft: field(fc.boolean(), ['false', 0, null, undefined]),
   user: fc.oneof(
     { arbitrary: fc.constant('object' as const), weight: 30 },
     { arbitrary: fc.constantFrom('missing' as const, 'string' as const), weight: 1 },
   ),
   login: field(fc.constantFrom('octocat', 'Reuzehagel', 'a'), ['', 5, null, undefined]),
+  authorId: field(id, wrongIds),
   head: fc.oneof(
     { arbitrary: fc.constant('object' as const), weight: 30 },
     { arbitrary: fc.constantFrom('missing' as const, 'null' as const), weight: 1 },
   ),
   ref: field(text, [5, null, undefined]),
+  sha: field(sha, wrongShas),
   repository: fc.oneof(
     { arbitrary: fc.constant('object' as const), weight: 30 },
     { arbitrary: fc.constantFrom('missing' as const, 'null' as const), weight: 1 },
   ),
   repo: field(fc.constantFrom('Reuzehagel/Tack', 'a/b'), ['', 5, null, undefined]),
+  repoId: field(id, wrongIds),
 })
 
 // The delivery as JSON text, the way GitHub sends it.
@@ -343,12 +389,20 @@ function bodyText(h: BodyHistory): string {
   if (h.shape === 'null') return 'null'
   if (h.shape === 'string') return JSON.stringify('opened')
   if (h.shape === 'array') return JSON.stringify([{ action: h.action }])
-  const pr: Record<string, Json> = { number: h.number, title: h.title, body: h.body, html_url: h.url, state: h.state, merged: h.merged }
-  if (h.user !== 'missing') pr.user = h.user === 'string' ? 'octocat' : { login: h.login }
-  if (h.head !== 'missing') pr.head = h.head === 'null' ? null : { ref: h.ref }
+  const pr: Record<string, Json> = {
+    number: h.number,
+    title: h.title,
+    body: h.body,
+    html_url: h.url,
+    state: h.state,
+    merged: h.merged,
+    draft: h.draft,
+  }
+  if (h.user !== 'missing') pr.user = h.user === 'string' ? 'octocat' : { login: h.login, id: h.authorId }
+  if (h.head !== 'missing') pr.head = h.head === 'null' ? null : { ref: h.ref, sha: h.sha }
   const event: Record<string, Json> = { action: h.action }
   if (h.pullRequest !== 'missing') event.pull_request = h.pullRequest === 'object' ? pr : h.pullRequest === 'array' ? [pr] : 'pr'
-  if (h.repository !== 'missing') event.repository = h.repository === 'null' ? null : { full_name: h.repo }
+  if (h.repository !== 'missing') event.repository = h.repository === 'null' ? null : { full_name: h.repo, id: h.repoId }
   const json = JSON.stringify(event)
   // An action only under an own "__proto__" key, which JSON.parse keeps as a plain property.
   if (!h.protoAction || h.action !== undefined) return json
@@ -357,6 +411,9 @@ function bodyText(h: BodyHistory): string {
 
 type BodyOutcome = { ok: true; value: null | Record<string, Json> } | { ok: false; error: string }
 const isText = (value: Json): value is string => typeof value === 'string'
+const isId = (value: Json) => typeof value === 'number' && Number.isInteger(value) && value >= 1
+const isSha = (value: Json) =>
+  isText(value) && (value.length === 40 || value.length === 64) && [...value].every((c) => '0123456789abcdef'.includes(c))
 // The rule each field must meet, from the law: the shape GitHub's payload has.
 function bodyModel(h: BodyHistory): { outcome: BodyOutcome; states: string[] } {
   const refused = (state: string) => ({ outcome: { ok: false as const, error: ERR }, states: [state] })
@@ -380,7 +437,11 @@ function bodyModel(h: BodyHistory): { outcome: BodyOutcome; states: string[] } {
     isText(h.ref) &&
     h.repository === 'object' &&
     isText(h.repo) &&
-    h.repo !== ''
+    h.repo !== '' &&
+    isId(h.repoId) &&
+    isId(h.authorId) &&
+    typeof h.draft === 'boolean' &&
+    isSha(h.sha)
   if (!fieldsRight) return refused('refused-field')
   const state = h.merged === true ? 'merged' : (h.state as string)
   return {
@@ -393,10 +454,14 @@ function bodyModel(h: BodyHistory): { outcome: BodyOutcome; states: string[] } {
         title: h.title as string,
         url: h.url as string,
         state,
+        draft: h.draft as boolean,
+        headSha: h.sha as string,
         author: h.login as string,
+        authorId: h.authorId as number,
+        repoId: h.repoId as number,
       },
     },
-    states: [`accepted-${state}`],
+    states: [`accepted-${state}`, ...(h.draft === true ? ['draft'] : [])],
   }
 }
 
@@ -411,12 +476,16 @@ const right: BodyHistory = {
   url: 'https://github.com/Reuzehagel/Tack/pull/7',
   state: 'open',
   merged: false,
+  draft: false,
   user: 'object',
   login: 'octocat',
+  authorId: 583231,
   head: 'object',
   ref: 'main',
+  sha: SHA,
   repository: 'object',
   repo: 'Reuzehagel/Tack',
+  repoId: 7701,
 }
 const bodyDriver = (h: BodyHistory, observe: (checkpoint: string, value: unknown) => void) => {
   try {
@@ -435,8 +504,8 @@ oracleProperty({
   owns: ['worker/github.ts#parsePullRequestEvent'],
   law: {
     statement:
-      'For every object body whose action is a string other than opened, edited, reopened and closed, parsePullRequestEvent answers ignored (ok, null), whatever the rest of the body holds.',
-    authority: `GitHub docs, pull_request webhook ("action" names the activity); ${DECISION}`,
+      'For every object body whose action is a string other than opened, edited, reopened, closed, ready_for_review, converted_to_draft, review_requested and synchronize, parsePullRequestEvent answers ignored (ok, null), whatever the rest of the body holds.',
+    authority: `GitHub docs, pull_request webhook ("action" names the activity); ${DECISION}; ${APP_DECISION}`,
     limits: 'Bodies are bounded mutations of one payload shape.',
   },
   histories: {
@@ -444,9 +513,10 @@ oracleProperty({
     runs: 200,
     fixedSeeds: [20261212],
     states: ['ignored'],
-    measured: ['accepted-open', 'accepted-closed', 'accepted-merged', 'refused-field', 'no-action', 'not-an-object'],
+    measured: ['accepted-open', 'accepted-closed', 'accepted-merged', 'draft', 'refused-field', 'no-action', 'not-an-object'],
     constructed: [
-      { name: 'synchronize', enters: ['ignored'], build: (): BodyHistory => ({ ...right, action: 'synchronize' }) },
+      { name: 'labeled', enters: ['ignored'], build: (): BodyHistory => ({ ...right, action: 'labeled' }) },
+      { name: 'a read action in another case', enters: ['ignored'], build: (): BodyHistory => ({ ...right, action: 'Synchronize' }) },
       { name: 'a prototype name', enters: ['ignored'], build: (): BodyHistory => ({ ...right, action: 'toString' }) },
       {
         name: 'ignored with broken fields',
@@ -478,18 +548,37 @@ oracleProperty({
   owns: ['worker/github.ts#parsePullRequestEvent'],
   law: {
     statement:
-      'For every body that is not an ignored action, parsePullRequestEvent accepts exactly when pull_request.number is a positive integer, title a string, body a string or null, html_url a string starting "https://", state "open" or "closed", user.login and repository.full_name non-empty strings and head.ref a string, and returns action, repo, number, title, url, state and author as given, with state "merged" when pull_request.merged is exactly true; it refuses the rest, a non-object body or a missing or non-string action included, with one message, and never throws.',
-    authority: `GitHub docs, pull_request webhook payload (pull_request.number, title, body, html_url, state, merged, user.login, head.ref, repository.full_name); ${DECISION}`,
+      'For every body that is not an ignored action, parsePullRequestEvent accepts exactly when pull_request.number, pull_request.user.id and repository.id are positive integers, title a string, body a string or null, html_url a string starting "https://", state "open" or "closed", draft true or false, user.login and repository.full_name non-empty strings, head.ref a string and head.sha 40 or 64 lowercase hex digits, and returns action, repo, repoId, number, title, url, state, draft, headSha, author and authorId as given, with state "merged" when pull_request.merged is exactly true; it refuses the rest, a non-object body or a missing or non-string action included, with one message, and never throws.',
+    authority: `GitHub docs, pull_request webhook payload (pull_request.number, title, body, html_url, state, merged, draft, user.login, user.id, head.ref, head.sha, repository.full_name, repository.id); ${DECISION}; ${APP_DECISION}`,
     limits: 'Bodies are bounded mutations of one payload shape. Duplicate JSON keys are not generated.',
   },
   histories: {
     arbitrary: bodyArbitrary,
     runs: 200,
     fixedSeeds: [20261212],
-    states: ['accepted-open', 'accepted-closed', 'accepted-merged', 'refused-field', 'no-action', 'not-an-object'],
+    states: ['accepted-open', 'accepted-closed', 'accepted-merged', 'draft', 'refused-field', 'no-action', 'not-an-object'],
     measured: ['ignored'],
     constructed: [
       { name: 'opened', enters: ['accepted-open'], build: (): BodyHistory => right },
+      {
+        name: 'converted to a draft',
+        enters: ['accepted-open', 'draft'],
+        build: (): BodyHistory => ({ ...right, action: 'converted_to_draft', draft: true, sha: 'f'.repeat(64) }),
+      },
+      { name: 'ready for review', enters: ['accepted-open'], build: (): BodyHistory => ({ ...right, action: 'ready_for_review' }) },
+      { name: 'review requested', enters: ['accepted-open'], build: (): BodyHistory => ({ ...right, action: 'review_requested' }) },
+      {
+        name: 'synchronize',
+        enters: ['accepted-open'],
+        build: (): BodyHistory => ({ ...right, action: 'synchronize', sha: '0123456789abcdef'.repeat(4) }),
+      },
+      { name: 'an uppercase sha', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, sha: 'A'.repeat(40) }) },
+      { name: 'a 41-digit sha', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, sha: 'a'.repeat(41) }) },
+      { name: 'no draft field', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, draft: undefined }) },
+      { name: 'an author id as text', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, authorId: '7' }) },
+      { name: 'a repository id of 0', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, repoId: 0 }) },
+      { name: 'no repository', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, repository: 'missing' }) },
+      { name: 'no pull request', enters: ['refused-field'], build: (): BodyHistory => ({ ...right, pullRequest: 'missing' }) },
       {
         name: 'closed unmerged',
         enters: ['accepted-closed'],
@@ -521,6 +610,28 @@ oracleProperty({
       : (differs('result', FIELDS_LAW, withoutKeys(observed(observations, 'result')), expected.outcome) ?? pass),
   calibrations: [
     {
+      name: 'an uppercase sha accepted',
+      law: FIELDS_LAW,
+      history: { constructed: 'an uppercase sha' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            action: 'opened',
+            repo: 'Reuzehagel/Tack',
+            number: 7,
+            title: 'Fix login',
+            url: 'https://github.com/Reuzehagel/Tack/pull/7',
+            state: 'open',
+            draft: false,
+            headSha: 'A'.repeat(40),
+            author: 'octocat',
+            authorId: 583231,
+            repoId: 7701,
+          },
+        }),
+    },
+    {
       name: 'merged read from state',
       law: FIELDS_LAW,
       history: { constructed: 'merged' },
@@ -534,7 +645,11 @@ oracleProperty({
             title: 'Fix login',
             url: 'https://github.com/Reuzehagel/Tack/pull/7',
             state: 'closed',
+            draft: false,
+            headSha: SHA,
             author: 'octocat',
+            authorId: 583231,
+            repoId: 7701,
           },
         }),
     },
@@ -552,7 +667,11 @@ oracleProperty({
             title: 'Fix login',
             url: 'http://github.com/pull/7',
             state: 'open',
+            draft: false,
+            headSha: SHA,
             author: 'octocat',
+            authorId: 583231,
+            repoId: 7701,
           },
         }),
     },
@@ -612,28 +731,6 @@ const resolveKeys = (h: KeysHistory): KeysPlan => ({
   branch: h.branch.map(render).join(''),
 })
 
-// A text's keys, from the law: at every hyphen, the whole run of letters and digits before it must be a listed key
-// in ASCII letters of any case, and the whole run after it a number with no leading zero.
-const wordChar = (c: string) => /^[\p{L}\p{N}]$/u.test(c)
-function keysIn(text: string, projects: string[]) {
-  const chars = [...text]
-  const found: string[] = []
-  const nearMisses: string[] = []
-  chars.forEach((c, i) => {
-    if (c !== '-') return
-    let start = i
-    while (start > 0 && wordChar(chars[start - 1]!)) start--
-    let end = i + 1
-    while (end < chars.length && wordChar(chars[end]!)) end++
-    const before = chars.slice(start, i).join('')
-    const after = chars.slice(i + 1, end).join('')
-    const ascii = /^[A-Za-z0-9]+$/.test(before)
-    if (ascii && projects.includes(before.toUpperCase()) && /^[1-9][0-9]*$/.test(after)) found.push(`${before.toUpperCase()}-${after}`)
-    // Reach only: a hyphen whose run holds a listed key once compatibility forms fold (the Kelvin sign to K).
-    else if (projects.some((key) => before.normalize('NFKC').toUpperCase().includes(key))) nearMisses.push(before)
-  })
-  return { found, nearMisses }
-}
 function keysModel(plan: KeysPlan) {
   const parts = { title: keysIn(plan.title, plan.projects), body: keysIn(plan.body ?? '', plan.projects), branch: keysIn(plan.branch, plan.projects) }
   const all = [...parts.title.found, ...parts.body.found, ...parts.branch.found]
@@ -741,10 +838,11 @@ oracleProperty({
         html_url: 'https://github.com/a/b/pull/1',
         state: 'open',
         merged: false,
-        user: { login: 'a' },
-        head: { ref: plan.branch },
+        draft: false,
+        user: { login: 'a', id: 1 },
+        head: { ref: plan.branch, sha: SHA },
       },
-      repository: { full_name: 'a/b' },
+      repository: { full_name: 'a/b', id: 1 },
     }
     try {
       const result = parsePullRequestEvent(event, plan.projects)

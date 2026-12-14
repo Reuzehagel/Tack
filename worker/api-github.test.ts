@@ -1,8 +1,10 @@
 // The GitHub webhook, against a real local D1 (worker/api-harness.ts).
-import { createHmac } from 'node:crypto'
-import { describe, expect, test } from 'vitest'
+import { createHmac, generateKeyPairSync } from 'node:crypto'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { HOOK_SECRET, env, call, rows, notifications, newIssue, activity } from './api-harness'
 import worker from './index'
+
+const SHA = 'a'.repeat(40)
 
 describe('GitHub webhook', () => {
   // A pull_request delivery as GitHub sends it, signed with the secret unless told otherwise.
@@ -15,11 +17,12 @@ describe('GitHub webhook', () => {
       html_url: 'https://github.com/Reuzehagel/Tack/pull/42',
       state: 'open',
       merged: false,
-      user: { login: 'octocat' },
-      head: { ref: 'main' },
+      draft: false,
+      user: { login: 'octocat', id: 583231 },
+      head: { ref: 'main', sha: SHA },
       ...pr,
     },
-    repository: { full_name: 'Reuzehagel/Tack' },
+    repository: { full_name: 'Reuzehagel/Tack', id: 11 },
   })
   async function deliver(payload: unknown, { event = 'pull_request', secret = HOOK_SECRET as string | null, sign = (text: string) => text } = {}) {
     const text = JSON.stringify(payload)
@@ -50,6 +53,10 @@ describe('GitHub webhook', () => {
         url: 'https://github.com/Reuzehagel/Tack/pull/42',
         state: 'open',
         author: 'octocat',
+        authorId: null,
+        draft: false,
+        review: null,
+        checks: null,
       },
     ])
   })
@@ -66,7 +73,7 @@ describe('GitHub webhook', () => {
     await newIssue()
     expect((await deliver({ zen: 'Keep it simple.' }, { event: 'ping' })).status).toBe(204)
     expect((await deliver(pullRequest('opened', { title: 'TCK-1' }), { event: 'issues' })).status).toBe(204)
-    expect((await deliver(pullRequest('synchronize', { title: 'TCK-1' }))).status).toBe(204)
+    expect((await deliver(pullRequest('labeled', { title: 'TCK-1' }))).status).toBe(204)
     expect(await deliver(pullRequest('opened', { title: 'TCK-1', html_url: 'javascript:alert(1)' }))).toMatchObject({
       status: 400,
       body: { error: expect.any(String) },
@@ -81,11 +88,13 @@ describe('GitHub webhook', () => {
     await newIssue()
     // TCK-3 moves to WEB as WEB-1; its old key still finds it.
     await call('PATCH', '/api/issues/3', { projectId: 2 })
-    const opened = await deliver(pullRequest('opened', { title: 'Fix tck-1', body: 'Also TCK-3, not TCK-12 or OPS-1', head: { ref: 'tck-2-login' } }))
+    const opened = await deliver(
+      pullRequest('opened', { title: 'Fix tck-1', body: 'Also TCK-3, not TCK-12 or OPS-1', head: { ref: 'tck-2-login', sha: SHA } }),
+    )
     expect(opened.body).toEqual({ linked: 3, done: 0 })
     expect((await pullRequests(3)).map((pr) => pr.number)).toEqual([42])
 
-    await deliver(pullRequest('edited', { title: 'Fix TCK-2', head: { ref: 'main' } }))
+    await deliver(pullRequest('edited', { title: 'Fix TCK-2', head: { ref: 'main', sha: SHA } }))
     expect(await pullRequests(1)).toEqual([])
     expect((await pullRequests(2)).map((pr) => pr.number)).toEqual([42])
     expect(await rows('SELECT count(*) AS n FROM pull_requests')).toEqual([{ n: 1 }])
@@ -114,5 +123,364 @@ describe('GitHub webhook', () => {
     await call('PATCH', '/api/issues/1', { status: 'todo' })
     expect((await deliver(pullRequest('closed', { title: 'TCK-1', state: 'closed', merged: false }))).body).toEqual({ linked: 1, done: 0 })
     expect((await activity(1)).filter((event) => event.kind === 'pr-merged')).toHaveLength(1)
+  })
+})
+
+describe('GitHub App', () => {
+  const APP_SECRET = 'app-secret'
+  const connect = () =>
+    env.DB.prepare(
+      `INSERT INTO github_app (id, app_id, slug, html_url, owner, client_id, client_secret, webhook_secret, private_key)
+       VALUES (1, 7, 'tack-test', 'https://github.com/apps/tack-test', 'Reuzehagel', 'Iv1.test', 'client-secret', ?, 'not a key')`,
+    )
+      .bind(APP_SECRET)
+      .run()
+  const addRepos = () =>
+    env.DB.prepare(
+      "INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (11, 5, 'Reuzehagel/Tack', 1), (12, 5, 'Reuzehagel/site', 0)",
+    ).run()
+  const deliver = (payload: unknown, secret: string = APP_SECRET, event = 'pull_request') => {
+    const text = JSON.stringify(payload)
+    return worker.fetch(
+      new Request('https://tack.test/api/github/webhook', {
+        method: 'POST',
+        headers: { 'x-github-event': event, 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(text).digest('hex')}` },
+        body: text,
+      }) as Request<unknown, IncomingRequestCfProperties>,
+      env,
+    )
+  }
+  const opened = (repo: string, number: number, title: string, pr: Record<string, unknown> = {}, action = 'opened') => ({
+    action,
+    pull_request: {
+      number,
+      title,
+      body: null,
+      html_url: `https://github.com/${repo}/pull/${number}`,
+      state: 'open',
+      merged: false,
+      draft: false,
+      user: { login: 'octocat', id: 583231 },
+      head: { ref: 'x', sha: SHA },
+      ...pr,
+    },
+    repository: { full_name: repo, id: 11 },
+  })
+
+  test('before an app is made, the page says so and never shows a secret after', async () => {
+    expect((await call('GET', '/api/github')).body).toEqual({ app: null, installations: [], repos: [], githubLogin: null })
+    await connect()
+    const { body } = await call('GET', '/api/github')
+    expect(body.app).toEqual({
+      slug: 'tack-test',
+      htmlUrl: 'https://github.com/apps/tack-test',
+      owner: 'Reuzehagel',
+      autoStatus: true,
+      installUrl: 'https://github.com/apps/tack-test/installations/new',
+    })
+    expect(JSON.stringify(body)).not.toMatch(/client-secret|app-secret|not a key/)
+  })
+
+  test("the manifest goes to the person's or an organization's new-app page, with a signed state", async () => {
+    const mine = await call('POST', '/api/github/manifest', {})
+    expect(mine.body.action).toMatch(/^https:\/\/github\.com\/settings\/apps\/new\?state=app\.ada\./)
+    expect(JSON.parse(mine.body.manifest)).toMatchObject({ redirect_url: 'https://tack.test/api/github/app/created' })
+    expect((await call('POST', '/api/github/manifest', { organization: 'utilo' })).body.action).toMatch(
+      /^https:\/\/github\.com\/organizations\/utilo\/settings\/apps\/new\?state=/,
+    )
+    expect((await call('POST', '/api/github/manifest', { organization: 'not/an org' })).status).toBe(400)
+    await connect()
+    expect((await call('POST', '/api/github/manifest', {})).status).toBe(409)
+  })
+
+  test("GitHub's way back needs a state signed for that step, and no session", async () => {
+    const forged = await call('GET', '/api/github/app/created?code=abc&state=app.ada.9999999999.forged', undefined, { as: null })
+    expect(forged.status).toBe(302)
+    expect(forged.headers.get('location')).toMatch(/^\/settings\/github\?error=/)
+    const user = await call('GET', '/api/github/user/callback?code=abc&state=nothing', undefined, { as: null })
+    expect(user.headers.get('location')).toMatch(/^\/issues\?preferences=connections&error=/)
+    expect(await rows('SELECT * FROM github_app')).toEqual([])
+  })
+
+  test('a project links repositories; linking one elsewhere moves it, and an unknown one is refused', async () => {
+    await connect()
+    await addRepos()
+    await env.DB.prepare("INSERT INTO projects (id, name, key) VALUES (2, 'Site', 'WEB')").run()
+    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [11, 12] })).status).toBe(200)
+    expect((await call('PUT', '/api/projects/2/repos', { repoIds: [12] })).status).toBe(200)
+    expect(await rows('SELECT id, project_id AS projectId FROM github_repos ORDER BY id')).toEqual([
+      { id: 11, projectId: 1 },
+      { id: 12, projectId: 2 },
+    ])
+    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [] })).body).toEqual([
+      { id: 12, fullName: 'Reuzehagel/site', private: false, projectId: 2 },
+      { id: 11, fullName: 'Reuzehagel/Tack', private: true, projectId: null },
+    ])
+    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [99] })).status).toBe(400)
+    expect((await call('PUT', '/api/projects/1/repos', { repoIds: ['11'] })).status).toBe(400)
+    expect((await call('PUT', '/api/projects/9/repos', { repoIds: [] })).status).toBe(404)
+  })
+
+  test("the app's secret signs deliveries, and Reviews lists every repository's pull requests with the issues they mention", async () => {
+    await connect()
+    await addRepos()
+    await call('PUT', '/api/projects/1/repos', { repoIds: [11] })
+    await newIssue()
+    expect((await deliver(opened('Reuzehagel/Tack', 3, 'Fix TCK-1'), APP_SECRET)).status).toBe(200)
+    expect((await deliver(opened('Reuzehagel/Tack', 4, 'Docs'), HOOK_SECRET)).status).toBe(200)
+    expect((await deliver(opened('Reuzehagel/site', 5, 'Elsewhere'), APP_SECRET)).status).toBe(200)
+    expect((await deliver(opened('Reuzehagel/Tack', 6, 'Forged'), 'wrong')).status).toBe(401)
+    await env.DB.prepare("UPDATE users SET github_id = 1, github_login = 'OctoCat' WHERE id = 'ada'").run()
+    const { body } = await call('GET', '/api/pull-requests')
+    expect(body.map((pr: { number: number; issues: number[]; authorId: string }) => [pr.number, pr.issues, pr.authorId])).toEqual([
+      [5, [], 'ada'],
+      [4, [], 'ada'],
+      [3, [1], 'ada'],
+    ])
+  })
+
+  test('with the automation switch off, a merge links its issues but leaves their status', async () => {
+    await connect()
+    await call('PATCH', '/api/github', { autoStatus: false })
+    await newIssue()
+    const merged = { ...opened('Reuzehagel/Tack', 7, 'TCK-1'), action: 'closed' }
+    merged.pull_request = { ...merged.pull_request, state: 'closed', merged: true }
+    expect(await (await deliver(merged, APP_SECRET)).json()).toEqual({ linked: 1, done: 0 })
+    expect(await rows('SELECT status FROM issues')).toEqual([{ status: 'todo' }])
+  })
+
+  test('the automation switch, signing out of GitHub and disconnecting', async () => {
+    expect((await call('PATCH', '/api/github', { autoStatus: false })).status).toBe(409)
+    await connect()
+    expect((await call('PATCH', '/api/github', { autoStatus: false })).body.app.autoStatus).toBe(false)
+    expect((await call('PATCH', '/api/github', { autoStatus: 'no' })).status).toBe(400)
+    const start = await call('POST', '/api/github/user')
+    expect(new URL(start.body.url).searchParams.get('redirect_uri')).toBe('https://tack.test/api/github/user/callback')
+    await env.DB.prepare("UPDATE users SET github_id = 1, github_login = 'octocat' WHERE id = 'ada'").run()
+    expect((await call('DELETE', '/api/github/user')).status).toBe(204)
+    expect(await rows("SELECT github_login AS login FROM users WHERE id = 'ada'")).toEqual([{ login: null }])
+    await addRepos()
+    expect((await call('DELETE', '/api/github')).status).toBe(204)
+    expect(await rows('SELECT (SELECT count(*) FROM github_app) + (SELECT count(*) FROM github_repos) AS left')).toEqual([{ left: 0 }])
+  })
+
+  test("an agent's token can't reach the GitHub settings", async () => {
+    await env.DB.prepare(
+      "INSERT INTO users (id, email, name, is_agent, token_hash) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1, 'x')",
+    ).run()
+    for (const [method, path] of [
+      ['GET', '/api/github'],
+      ['PUT', '/api/projects/1/repos'],
+    ] as const) {
+      expect((await call(method, path, method === 'GET' ? undefined : { repoIds: [] }, { as: 'claude' })).status).toBe(403)
+    }
+  })
+})
+
+describe('GitHub events', () => {
+  const SECRET = 'app-secret'
+  const connect = (privateKey = 'not a key') =>
+    env.DB.prepare(
+      `INSERT INTO github_app (id, app_id, slug, html_url, owner, client_id, client_secret, webhook_secret, private_key)
+       VALUES (1, 7, 'tack-test', 'https://github.com/apps/tack-test', 'Reuzehagel', 'Iv1.test', 'client-secret', ?, ?)`,
+    )
+      .bind(SECRET, privateKey)
+      .run()
+  const deliver = async (event: string, payload: unknown) => {
+    const text = JSON.stringify(payload)
+    const response = await worker.fetch(
+      new Request('https://tack.test/api/github/webhook', {
+        method: 'POST',
+        headers: { 'x-github-event': event, 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(text).digest('hex')}` },
+        body: text,
+      }) as Request<unknown, IncomingRequestCfProperties>,
+      env,
+    )
+    return response.status
+  }
+  const repository = { full_name: 'Reuzehagel/Tack', id: 11 }
+  const pr = (action: string, fields: Record<string, unknown> = {}) => ({
+    action,
+    pull_request: {
+      number: 5,
+      title: 'Fix TCK-1',
+      body: null,
+      html_url: 'https://github.com/Reuzehagel/Tack/pull/5',
+      state: 'open',
+      merged: false,
+      draft: false,
+      user: { login: 'Reuzehagel', id: 99 },
+      head: { ref: 'x', sha: SHA },
+      ...fields,
+    },
+    repository,
+  })
+  const statuses = async () => (await rows('SELECT status FROM issues ORDER BY number')).map((row) => row.status)
+  const pulls = async () =>
+    (await call('GET', '/api/issues/1/pull-requests')).body as { draft: boolean; review: string | null; checks: string | null }[]
+
+  test('a draft moves its issues to In Progress, ready for review to In Review, never backwards, and only on a change of stage', async () => {
+    await connect()
+    await newIssue({ status: 'backlog' })
+    await newIssue({ status: 'in-review' })
+    await newIssue({ status: 'done' })
+    expect(await deliver('pull_request', pr('opened', { title: 'TCK-1 TCK-2 TCK-3', draft: true }))).toBe(200)
+    expect(await statuses()).toEqual(['in-progress', 'in-review', 'done'])
+    const moved = (await activity(1)).filter((event) => event.kind.startsWith('pr-'))
+    expect(moved).toMatchObject([
+      { kind: 'pr-linked', to: { repo: 'Reuzehagel/Tack', number: 5 } },
+      { kind: 'pr-moved', from: 'backlog', to: { number: 5, status: 'in-progress' } },
+    ])
+    expect(await pulls()).toMatchObject([{ draft: true }])
+
+    await deliver('pull_request', pr('ready_for_review', { title: 'TCK-1 TCK-2 TCK-3' }))
+    expect(await statuses()).toEqual(['in-review', 'in-review', 'done'])
+    // Someone moves it back by hand; an edit or a new commit leaves it there, and nothing is linked twice.
+    await call('PATCH', '/api/issues/1', { status: 'in-progress' })
+    await deliver('pull_request', pr('synchronize', { title: 'TCK-1 TCK-2 TCK-3', head: { ref: 'x', sha: 'b'.repeat(40) } }))
+    expect(await statuses()).toEqual(['in-progress', 'in-review', 'done'])
+    expect((await activity(1)).filter((event) => event.kind === 'pr-linked')).toHaveLength(1)
+    // An edit that mentions a new issue moves that one.
+    await newIssue()
+    await deliver('pull_request', pr('edited', { title: 'TCK-1 TCK-2 TCK-3 TCK-4' }))
+    expect(await statuses()).toEqual(['in-progress', 'in-review', 'done', 'in-review'])
+  })
+
+  test('with moving off, links and closes are still recorded but nothing moves', async () => {
+    await connect()
+    await call('PATCH', '/api/github', { autoStatus: false })
+    await newIssue()
+    await deliver('pull_request', pr('opened'))
+    await deliver('pull_request', pr('closed', { state: 'closed' }))
+    expect(await statuses()).toEqual(['todo'])
+    expect((await activity(1)).map((event) => event.kind)).toEqual(['created', 'pr-linked', 'pr-closed'])
+  })
+
+  test("reviews: each reviewer's latest counts, a comment doesn't undo an approval, a change request wins, and the author hears of it", async () => {
+    await connect()
+    await env.DB.prepare("UPDATE users SET github_id = 99, github_login = 'Reuzehagel' WHERE id = 'ada'").run()
+    await newIssue({ assigneeId: 'grace' })
+    await deliver('pull_request', pr('opened'))
+    const review = (state: string, id: number, action = 'submitted') => ({
+      action,
+      pull_request: { number: 5 },
+      review: { state, user: { login: `r${id}`, id } },
+      repository,
+    })
+    await deliver('pull_request_review', review('approved', 1))
+    await deliver('pull_request_review', review('commented', 1))
+    expect(await pulls()).toMatchObject([{ review: 'approved' }])
+    await deliver('pull_request_review', review('changes_requested', 2))
+    expect(await pulls()).toMatchObject([{ review: 'changes_requested' }])
+    await deliver('pull_request_review', review('changes_requested', 2, 'dismissed'))
+    expect(await pulls()).toMatchObject([{ review: 'approved' }])
+
+    const reviews = (await activity(1)).filter((event) => event.kind === 'pr-review')
+    expect(reviews.map((event) => (event.to as { state: string }).state)).toEqual(['approved', 'changes_requested'])
+    expect(await notifications(reviews[0]!.id)).toEqual([
+      { who: 'ada', reason: 'mention' },
+      { who: 'grace', reason: 'activity' },
+    ])
+  })
+
+  test('checks on the head commit: a failure, then a rerun that passes, and a failing status', async () => {
+    await connect()
+    await newIssue()
+    await deliver('pull_request', pr('opened'))
+    const run = (id: number, status: string, conclusion: string | null, sha = SHA) => ({
+      action: status === 'completed' ? 'completed' : 'created',
+      check_run: { id, head_sha: sha, name: 'test', status, conclusion },
+      repository,
+    })
+    expect(await pulls()).toMatchObject([{ checks: null }])
+    await deliver('check_run', run(1, 'queued', null))
+    expect(await pulls()).toMatchObject([{ checks: 'running' }])
+    await deliver('check_run', run(1, 'completed', 'failure'))
+    expect(await pulls()).toMatchObject([{ checks: 'failing' }])
+    await deliver('check_run', run(2, 'completed', 'success'))
+    await deliver('check_run', run(3, 'completed', 'failure', 'c'.repeat(40)))
+    expect(await pulls()).toMatchObject([{ checks: 'passing' }])
+    await deliver('status', { sha: SHA, context: 'deploy', state: 'error', repository })
+    expect(await pulls()).toMatchObject([{ checks: 'failing' }])
+  })
+
+  test('a push keeps the commits that mention an issue; a tag changes nothing', async () => {
+    await connect()
+    await newIssue()
+    const commit = (sha: string, message: string) => ({
+      id: sha,
+      message,
+      url: `https://github.com/Reuzehagel/Tack/commit/${sha}`,
+      author: { name: 'Ada', username: 'Reuzehagel' },
+    })
+    const push = {
+      ref: 'refs/heads/main',
+      deleted: false,
+      repository,
+      commits: [commit(SHA, 'Fix tck-1\n\nMore words'), commit('b'.repeat(40), 'Unrelated')],
+    }
+    expect(await deliver('push', push)).toBe(204)
+    expect(await deliver('push', { ...push, ref: 'refs/tags/v1' })).toBe(204)
+    expect(await deliver('push', push)).toBe(204)
+    expect((await call('GET', '/api/issues/1/commits')).body).toEqual([
+      {
+        repo: 'Reuzehagel/Tack',
+        sha: SHA,
+        message: 'Fix tck-1',
+        url: `https://github.com/Reuzehagel/Tack/commit/${SHA}`,
+        author: 'Reuzehagel',
+        authorId: null,
+        pushedAt: expect.any(String),
+      },
+    ])
+    expect(await rows('SELECT count(*) AS n FROM commits')).toEqual([{ n: 1 }])
+  })
+
+  test('installation events add and remove repositories, and an uninstall forgets them', async () => {
+    await connect()
+    const installation = { id: 5, account: { login: 'Reuzehagel', type: 'User' } }
+    const repo = (id: number, name: string) => ({ id, full_name: name, private: false })
+    await deliver('installation_repositories', {
+      action: 'added',
+      installation,
+      repositories_added: [repo(11, 'Reuzehagel/Tack'), repo(12, 'Reuzehagel/site')],
+      repositories_removed: [],
+    })
+    await call('PUT', '/api/projects/1/repos', { repoIds: [11] })
+    await deliver('installation_repositories', {
+      action: 'removed',
+      installation,
+      repositories_added: [],
+      repositories_removed: [repo(12, 'Reuzehagel/site')],
+    })
+    expect(await rows('SELECT id, project_id AS projectId FROM github_repos')).toEqual([{ id: 11, projectId: 1 }])
+    expect(await rows('SELECT account FROM github_installations')).toEqual([{ account: 'Reuzehagel' }])
+    await deliver('installation', { action: 'deleted', installation })
+    expect(await rows('SELECT (SELECT count(*) FROM github_repos) + (SELECT count(*) FROM github_installations) AS n')).toEqual([{ n: 0 }])
+  })
+
+  describe('linking a repository', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    test('reads its recent pull requests, linking the issues they mention without moving them or recording anything', async () => {
+      const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      await connect(privateKey.export({ type: 'pkcs1', format: 'pem' }).toString())
+      await env.DB.prepare("INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (11, 5, 'Reuzehagel/Tack', 0)").run()
+      await newIssue()
+      const pull = { ...pr('opened').pull_request, title: 'Old fix for TCK-1', state: 'closed', merged_at: '2026-12-01T00:00:00Z' }
+      const asked: string[] = []
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input)
+        asked.push(url)
+        if (url.endsWith('/app/installations/5/access_tokens')) return Response.json({ token: 'installation-token' })
+        if (url.includes('/repos/Reuzehagel/Tack/pulls')) return Response.json([pull])
+        return new Response('{}', { status: 404 })
+      })
+      expect((await call('PUT', '/api/projects/1/repos', { repoIds: [11] })).status).toBe(200)
+      expect(asked).toHaveLength(2)
+      expect(await pulls()).toMatchObject([{ state: 'merged' }])
+      expect(await statuses()).toEqual(['todo'])
+      expect((await activity(1)).map((event) => event.kind)).toEqual(['created'])
+    })
   })
 })

@@ -33,5 +33,5 @@ export function DialogTitle({ className, ...props }: Placed<typeof DialogTitleBa
 }
 
 export function DialogDescription({ className, ...props }: Placed<typeof DialogDescriptionBase>) {
-  return <DialogDescriptionBase {...props} className={cn('text-base text-fg-muted', className)} />
+  return <DialogDescriptionBase {...props} className={cn('text-base text-pretty text-fg-muted', className)} />
 }

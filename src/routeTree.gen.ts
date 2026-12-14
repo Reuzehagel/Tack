@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
+import { Route as AppReviewsRouteImport } from './routes/_app/reviews'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as AppDocumentsIndexRouteImport } from './routes/_app/documents.index'
 import { Route as AppDocumentsIdRouteImport } from './routes/_app/documents.$id'
@@ -24,6 +25,7 @@ import { Route as AppProjectsKeyRouteImport } from './routes/_app/projects.$key'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAgentsRouteImport } from './routes/_app/settings.agents'
 import { Route as AppSettingsDesignSystemRouteImport } from './routes/_app/settings.design-system'
+import { Route as AppSettingsGithubRouteImport } from './routes/_app/settings.github'
 import { Route as AppSettingsLabelsRouteImport } from './routes/_app/settings.labels'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
 
@@ -49,6 +51,11 @@ const AppInboxRoute = AppInboxRouteImport.update({
 const AppMyIssuesRoute = AppMyIssuesRouteImport.update({
   id: '/my-issues',
   path: '/my-issues',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReviewsRoute = AppReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
   getParentRoute: () => AppRoute,
 } as any)
 const JoinTokenRoute = JoinTokenRouteImport.update({
@@ -101,6 +108,11 @@ const AppSettingsDesignSystemRoute = AppSettingsDesignSystemRouteImport.update({
   path: '/settings/design-system',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsGithubRoute = AppSettingsGithubRouteImport.update({
+  id: '/settings/github',
+  path: '/settings/github',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsLabelsRoute = AppSettingsLabelsRouteImport.update({
   id: '/settings/labels',
   path: '/settings/labels',
@@ -117,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
+  '/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
   '/documents/$id': typeof AppDocumentsIdRoute
   '/inbox/$key': typeof AppInboxKeyRoute
@@ -124,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/projects/$key': typeof AppProjectsKeyRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/design-system': typeof AppSettingsDesignSystemRoute
+  '/settings/github': typeof AppSettingsGithubRoute
   '/settings/labels': typeof AppSettingsLabelsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/documents/': typeof AppDocumentsIndexRoute
@@ -135,6 +149,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
+  '/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
   '/documents/$id': typeof AppDocumentsIdRoute
   '/inbox/$key': typeof AppInboxKeyRoute
@@ -142,6 +157,7 @@ export interface FileRoutesByTo {
   '/projects/$key': typeof AppProjectsKeyRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/design-system': typeof AppSettingsDesignSystemRoute
+  '/settings/github': typeof AppSettingsGithubRoute
   '/settings/labels': typeof AppSettingsLabelsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/documents': typeof AppDocumentsIndexRoute
@@ -155,6 +171,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/inbox': typeof AppInboxRouteWithChildren
   '/_app/my-issues': typeof AppMyIssuesRoute
+  '/_app/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
   '/_app/documents/$id': typeof AppDocumentsIdRoute
   '/_app/inbox/$key': typeof AppInboxKeyRoute
@@ -162,6 +179,7 @@ export interface FileRoutesById {
   '/_app/projects/$key': typeof AppProjectsKeyRoute
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/settings/design-system': typeof AppSettingsDesignSystemRoute
+  '/_app/settings/github': typeof AppSettingsGithubRoute
   '/_app/settings/labels': typeof AppSettingsLabelsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/documents/': typeof AppDocumentsIndexRoute
@@ -175,6 +193,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/inbox'
     | '/my-issues'
+    | '/reviews'
     | '/join/$token'
     | '/documents/$id'
     | '/inbox/$key'
@@ -182,6 +201,7 @@ export interface FileRouteTypes {
     | '/projects/$key'
     | '/settings/agents'
     | '/settings/design-system'
+    | '/settings/github'
     | '/settings/labels'
     | '/settings/members'
     | '/documents/'
@@ -193,6 +213,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/inbox'
     | '/my-issues'
+    | '/reviews'
     | '/join/$token'
     | '/documents/$id'
     | '/inbox/$key'
@@ -200,6 +221,7 @@ export interface FileRouteTypes {
     | '/projects/$key'
     | '/settings/agents'
     | '/settings/design-system'
+    | '/settings/github'
     | '/settings/labels'
     | '/settings/members'
     | '/documents'
@@ -212,6 +234,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/inbox'
     | '/_app/my-issues'
+    | '/_app/reviews'
     | '/join/$token'
     | '/_app/documents/$id'
     | '/_app/inbox/$key'
@@ -219,6 +242,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$key'
     | '/_app/settings/agents'
     | '/_app/settings/design-system'
+    | '/_app/settings/github'
     | '/_app/settings/labels'
     | '/_app/settings/members'
     | '/_app/documents/'
@@ -268,6 +292,13 @@ declare module '@tanstack/react-router' {
       path: '/my-issues'
       fullPath: '/my-issues'
       preLoaderRoute: typeof AppMyIssuesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reviews': {
+      id: '/_app/reviews'
+      path: '/reviews'
+      fullPath: '/reviews'
+      preLoaderRoute: typeof AppReviewsRouteImport
       parentRoute: typeof AppRoute
     }
     '/join/$token': {
@@ -340,6 +371,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsDesignSystemRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/github': {
+      id: '/_app/settings/github'
+      path: '/settings/github'
+      fullPath: '/settings/github'
+      preLoaderRoute: typeof AppSettingsGithubRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings/labels': {
       id: '/_app/settings/labels'
       path: '/settings/labels'
@@ -372,11 +410,13 @@ const AppInboxRouteWithChildren = AppInboxRoute._addFileChildren(
 interface AppRouteChildren {
   AppInboxRoute: typeof AppInboxRouteWithChildren
   AppMyIssuesRoute: typeof AppMyIssuesRoute
+  AppReviewsRoute: typeof AppReviewsRoute
   AppDocumentsIdRoute: typeof AppDocumentsIdRoute
   AppIssuesKeyRoute: typeof AppIssuesKeyRoute
   AppProjectsKeyRoute: typeof AppProjectsKeyRoute
   AppSettingsAgentsRoute: typeof AppSettingsAgentsRoute
   AppSettingsDesignSystemRoute: typeof AppSettingsDesignSystemRoute
+  AppSettingsGithubRoute: typeof AppSettingsGithubRoute
   AppSettingsLabelsRoute: typeof AppSettingsLabelsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppDocumentsIndexRoute: typeof AppDocumentsIndexRoute
@@ -387,11 +427,13 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppInboxRoute: AppInboxRouteWithChildren,
   AppMyIssuesRoute: AppMyIssuesRoute,
+  AppReviewsRoute: AppReviewsRoute,
   AppDocumentsIdRoute: AppDocumentsIdRoute,
   AppIssuesKeyRoute: AppIssuesKeyRoute,
   AppProjectsKeyRoute: AppProjectsKeyRoute,
   AppSettingsAgentsRoute: AppSettingsAgentsRoute,
   AppSettingsDesignSystemRoute: AppSettingsDesignSystemRoute,
+  AppSettingsGithubRoute: AppSettingsGithubRoute,
   AppSettingsLabelsRoute: AppSettingsLabelsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppDocumentsIndexRoute: AppDocumentsIndexRoute,

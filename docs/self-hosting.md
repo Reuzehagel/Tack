@@ -2,7 +2,7 @@
 
 Tack runs one Worker (`worker/index.ts`) two ways. Pick one per install; the code, the SQL and `migrations/` are the same.
 
-- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup (secrets, GitHub webhook) is the First deploy item in `docs/roadmap.md`. The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
+- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup: `cf deploy --secrets-file` with `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` (empty until the GitHub link, set up in `docs/data.md`). The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
 - **Self-hosted**: the same Worker on Node, with its data in a folder: `pnpm start` or a Docker image. The rest of this page.
 
 ## Self-hosted
@@ -34,11 +34,11 @@ Settings, as environment variables:
 | `HOST`                  | `127.0.0.1` (`0.0.0.0` in Docker) | The address to listen on.                                                                                                        |
 | `DATA_DIR`              | `data` (`/app/data` in Docker)    | Holds `tack.db` (SQLite), `uploads/` (pasted images) and `session-secret`. The scripts' `--self-hosted` reads the same variable. |
 | `SESSION_SECRET`        | made once into `DATA_DIR`         | Signs session cookies. Changing it signs everyone out.                                                                           |
-| `GITHUB_WEBHOOK_SECRET` | none                              | Turns on the GitHub link (`POST /api/github/webhook`, setup in `docs/data.md`).                                                  |
+| `GITHUB_WEBHOOK_SECRET` | none                              | A repository webhook made by hand. Settings → GitHub makes an app with its own secret instead (GitHub link in `docs/data.md`).   |
 
 ### Serve it over https
 
-The session cookie is `Secure`, so a browser keeps it only over https or on `localhost`/`127.0.0.1`: on `http://<homelab>:3000` signing in seems to work and then lands back on the login page. Put Tack behind a reverse proxy that terminates TLS (Caddy, Tailscale Serve) and pass the original `Host` header through.
+The session cookie is `Secure`, so a browser keeps it only over https or on `localhost`/`127.0.0.1`: on `http://<homelab>:3000` signing in seems to work and then lands back on the login page. Put Tack behind a reverse proxy that terminates TLS (Caddy, Tailscale Serve) and pass the original `Host` header through, with `X-Forwarded-Proto: https` (Caddy sends it), or the GitHub App's addresses start with http. GitHub must reach that address for its webhook, so a GitHub link needs Tack on the internet, not only on a tailnet.
 
 Behind a proxy every request comes from the proxy's address, and the sign-in limit (five a minute) is kept per address, so all sign-ins share one limit.
 

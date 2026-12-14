@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/compone
 import { ChangeText, Time, Value } from './describe-event'
 import type { Name } from './event-text'
 import StatusIcon from './status-icon'
+import PullRequestIcon from '@/design-system/components/pull-request-icon'
 
 // What happened, after the name of who did it.
 function whatHappened({ reason, event }: Notification, name: Name): ReactNode {
@@ -38,9 +39,13 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
       {unread && <span aria-hidden="true" className="absolute start-1.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />}
       {event.userId ? (
         <PersonAvatar id={event.userId} size="lg" />
-      ) : event.kind === 'pr-merged' ? (
+      ) : event.kind === 'pr-merged' || event.kind === 'pr-moved' ? (
         <span className="flex size-8 shrink-0 items-center justify-center">
-          <StatusIcon status="done" />
+          <StatusIcon status={event.kind === 'pr-moved' ? event.to.status : 'done'} />
+        </span>
+      ) : event.kind === 'pr-linked' || event.kind === 'pr-review' || event.kind === 'pr-closed' ? (
+        <span className="flex size-8 shrink-0 items-center justify-center">
+          <PullRequestIcon state={event.kind === 'pr-closed' ? 'closed' : 'open'} />
         </span>
       ) : (
         <span className="flex size-8 shrink-0 items-center justify-center">

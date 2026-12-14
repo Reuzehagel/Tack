@@ -15,9 +15,9 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 - The list (`issue-list.tsx`): rows are selected with their checkbox or `X` and a range with Shift, after which the selection bar and the right-click menu change all of them. A row dragged with a mouse or pen onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`). In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
 - The filters (`view-controls.tsx`): the Filter menu picks values per field, and `FilterBar` shows the ones that are on as chips under the header of All issues, My issues and a project, each switching its field between "is" and "is not" (`excluded` in the view), changing its values or removing itself. `visible` in `list-view.ts` applies them.
 - The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
-- A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`.
+- A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
 - The stepper to the issue above or below, with `J` and `K`.
-- Status and priority icons, labels with a colored dot, properties, sub-issues under the description, relations in the sidebar.
+- Status and priority icons, labels with a colored dot, properties, sub-issues under the description, and in the sidebar relations and the GitHub pull requests and commits that mention the issue (`pull-requests.tsx`).
 - The blocked-by and blocking chips on rows and board cards (`blocking-chips.tsx`): an icon and a count.
 - `IssueLink`: one issue as a status, key and title link, for short lists of issues.
 - The activity feed with comments (its sentences in `describe-event.tsx`, shared with the Inbox list), the Inbox list, the title edited in place, and the new-issue dialog.
@@ -35,8 +35,8 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 
 Two kinds, as in Linear:
 
-- **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings. Workspace: Members, Labels, Agents; Developer: the design system (`/settings/design-system`, `G` then `D`). Each page keeps its own `PageHeader`. `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, and `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages.
-- **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Security (password, signing out other devices) and Appearance (theme), with their nav beside them in `Tabs`.
+- **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings. Workspace: Members, Labels, Agents, GitHub (the app, where it is installed, each repository's project and the switch that moves issues with their pull requests; GitHub link in `docs/data.md`); Developer: the design system (`/settings/design-system`, `G` then `D`). Each page keeps its own `PageHeader`. `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, and `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages.
+- **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Connections (linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices) and Appearance (theme). GitHub's sign-in returns to `/issues?preferences=connections`, which `_app.tsx` opens on that page before dropping the parameters, with their nav beside them in `Tabs`.
 
 Settings → Members (`/settings/members`) lists everyone, people then agents, from `GET /api/members`, with their open assigned issues; each row's menu deletes the account (`-delete-member.tsx`, also on Agents).
 
@@ -49,6 +49,8 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - The sidebar lists them with their open counts, and its "+" opens the new-project dialog.
 - Moving an issue from its Project picker gives it the next number there.
 - The project page's "…" menu, its sidebar row's right-click menu and ⌘K (on its page or one of its issues) edit its name and key, archive or unarchive it, and delete it while it has no issues (`project-actions.tsx`).
+- Its menu's GitHub repositories… links the project's repositories, which reads their recent pull requests.
+- Reviews (`/reviews`, `G` then `R`, in the sidebar) lists pull requests from every repository Tack's GitHub App sees, as in Linear: Created (yours, once your GitHub account is linked) or All (`?all`), grouped Ready to merge (approved, checks passing, not a draft), Open, then Merged and Closed folded (`pull-request-list.tsx` in issues).
 - An archived project leaves the sidebar, All issues and the new-issue choices; its page, links and ⌘K search keep its issues.
 
 ## Accounts and sign-in

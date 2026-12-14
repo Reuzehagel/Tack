@@ -1,5 +1,6 @@
-import { LockClosedIcon, SwatchIcon, UserIcon, XMarkIcon } from '@heroicons/react/16/solid'
-import { Fragment, useId, useState } from 'react'
+import { LinkIcon, LockClosedIcon, SwatchIcon, UserIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { Fragment, useEffect, useId, useState } from 'react'
+import { getGitHub, linkGitHubAccount, unlinkGitHubAccount } from '@/data/github'
 import { changePassword, signOutOtherDevices, updateAccount, uploadAvatar } from '@/data/account'
 import { getMe } from '@/data/session'
 import { cn } from '@/design-system/cn'
@@ -167,6 +168,64 @@ function OtherDevices() {
   )
 }
 
+// Your GitHub account, linked through Tack's GitHub App, so pull requests you open show as yours.
+function Connections() {
+  const [github, setGitHub] = useState<{ connected: boolean; login: string | null }>()
+  const [busy, setBusy] = useState(false)
+  const load = () =>
+    getGitHub().then(
+      (status) => setGitHub({ connected: status.app !== null, login: status.githubLogin }),
+      (failure: Error) => toast("Couldn't load your connections", { description: failure.message }),
+    )
+  useEffect(() => {
+    load()
+  }, [])
+  const act = async (action: () => Promise<unknown>, failed: string) => {
+    setBusy(true)
+    try {
+      await action()
+      await load()
+    } catch (failure) {
+      toast(failed, { description: (failure as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Section
+      onSubmit={(event) => event.preventDefault()}
+      rows={[
+        <Row
+          key="github"
+          label="GitHub"
+          hint={
+            !github
+              ? undefined
+              : github.login
+                ? `Linked as ${github.login}`
+                : github.connected
+                  ? 'Link it so the pull requests you open show as yours.'
+                  : 'Someone connects GitHub to Tack in Settings → GitHub first.'
+          }
+        >
+          {github?.login ? (
+            <Button type="button" disabled={busy} onClick={() => act(unlinkGitHubAccount, "Couldn't unlink GitHub")}>
+              Unlink
+            </Button>
+          ) : (
+            github?.connected && (
+              <Button type="button" disabled={busy} onClick={() => act(linkGitHubAccount, "Couldn't open GitHub")}>
+                {busy ? 'Opening GitHub…' : 'Link GitHub'}
+              </Button>
+            )
+          )}
+        </Row>,
+      ]}
+    />
+  )
+}
+
 const themes = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
@@ -199,6 +258,7 @@ const groups = [
     label: 'Account',
     pages: [
       { value: 'profile', label: 'Profile', icon: <UserIcon aria-hidden="true" />, content: <Profile /> },
+      { value: 'connections', label: 'Connections', icon: <LinkIcon aria-hidden="true" />, content: <Connections /> },
       {
         value: 'security',
         label: 'Security',
@@ -219,12 +279,13 @@ const groups = [
 ]
 
 // Your own settings, over whatever page you're on, with their nav beside them; the workspace's are the full-screen /settings.
-export default function PreferencesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+// `page` is the tab it opens on.
+export default function PreferencesDialog({ open, page, onOpenChange }: { open: boolean; page: string; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="split" className="mx-4 w-auto sm:mx-auto sm:w-full">
         <DialogTitle className="sr-only">Preferences</DialogTitle>
-        <Tabs defaultValue="profile" orientation="vertical" className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <Tabs defaultValue={page} orientation="vertical" className="flex min-h-0 flex-1 flex-col sm:flex-row">
           <div className="shrink-0 border-b border-edge p-3 sm:w-56 sm:border-r sm:border-b-0 sm:pt-5">
             <TabsList aria-label="Preferences" className="gap-0.5">
               {groups.map((group, index) => (

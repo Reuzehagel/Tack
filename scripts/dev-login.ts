@@ -1,5 +1,5 @@
-// Sets up local sign-in: writes .dev.vars with a SESSION_SECRET and gives the sample user Ada a generated password,
-// written on the file's first line (it's gitignored). `pnpm dev` signs in as Ada anyway; the password is for
+// Sets up local sign-in: writes .dev.vars with a SESSION_SECRET and the GITHUB_WEBHOOK_SECRET `pnpm fake-github` signs
+// with, and gives the sample user Ada a generated password, written on the file's first line (it's gitignored). `pnpm dev` signs in as Ada anyway; the password is for
 // testing the login page. Run `pnpm db:seed` first, then `pnpm dev-login`.
 import { existsSync, writeFileSync } from 'node:fs'
 import { hashPassword } from '../worker/auth.ts'
@@ -21,5 +21,8 @@ if (
   process.exit(1)
 }
 
-writeFileSync('.dev.vars', [`# Local dev account. Sign in with ${email} / ${password}`, `SESSION_SECRET=${random(32)}`, ''].join('\n'))
+writeFileSync(
+  '.dev.vars',
+  [`# Local dev account. Sign in with ${email} / ${password}`, `SESSION_SECRET=${random(32)}`, `GITHUB_WEBHOOK_SECRET=${random(32)}`, ''].join('\n'),
+)
 console.log('Wrote .dev.vars. The dev password is on its first line. Restart the dev server to load it.')

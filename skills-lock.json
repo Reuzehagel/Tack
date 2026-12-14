@@ -28,6 +28,13 @@
       "source": "jakubkrehel/skills",
       "sourceType": "github"
     },
+    "lplan": {
+      "commit": "fef030e782c9acc4304d5bbbf185610fb03f0bd9",
+      "computedHash": "ed00b63ab16463b3336c940f97019bf13a54c4c577db24627a2146e160d93329",
+      "skillPath": "skills/lplan/SKILL.md",
+      "source": "lucasmeijer/lucas-skills",
+      "sourceType": "github"
+    },
     "state-machine": {
       "commit": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
       "computedHash": "36cc762e0b394918deb6785ece94a416996194f1c51df785ccea978fd6321625",

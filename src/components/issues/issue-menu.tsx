@@ -23,7 +23,7 @@ import {
   MenuSubTrigger,
 } from '@/design-system/components/menu'
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
-import { copy } from './copy'
+import { branchName, copy } from './copy'
 import { DueDateItems } from './due-date'
 import ParentDialog from './parent-dialog'
 import PriorityIcon from './priority-icon'
@@ -210,6 +210,9 @@ export default function IssueMenu({
                   <MenuItem onSelect={() => copy(issue.key, 'ID')}>Copy ID</MenuItem>
                   <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
                   <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
+                  <MenuItem shortcut="mod+shift+." onSelect={() => copy(branchName(issue), 'branch name')}>
+                    Copy git branch name
+                  </MenuItem>
                 </MenuSubContent>
               </MenuSub>
               <MenuItem onSelect={() => window.open(issueUrl(issue), '_blank', 'noopener')}>

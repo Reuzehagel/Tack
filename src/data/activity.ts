@@ -7,6 +7,9 @@ import type { Priority, Relation, Status } from './issues'
 // One person's emoji on a comment. A comment's reactions come oldest first.
 export type Reaction = { emoji: string; userId: string }
 
+// A pull request as an event names it.
+type PullRequestRef = { repo: string; number: number; title: string; url: string }
+
 // What each kind of event carries. The kinds come from the Worker: one it records that this doesn't describe
 // fails to compile here.
 type EveryKind<T extends Record<EventKind, object>> = T
@@ -28,11 +31,18 @@ type EventFields = EveryKind<{
   // Project ids: the issue moved from one project to another.
   project: { from: number; to: number }
   // A merged pull request that mentions the issue moved it to Done from the status in `from`. Recorded with no user.
-  'pr-merged': { from: Status; to: { repo: string; number: number; title: string; url: string } }
+  'pr-merged': { from: Status; to: PullRequestRef }
+  // A pull request mentions the issue now (its title, description or branch name), or was closed without merging.
+  'pr-linked': { to: PullRequestRef }
+  'pr-closed': { to: PullRequestRef }
+  // A pull request moved the issue forward: a draft to In Progress, one ready for review to In Review.
+  'pr-moved': { from: Status; to: PullRequestRef & { status: Status } }
+  // An approval or a change request on a pull request that mentions the issue, by the reviewer's GitHub name.
+  'pr-review': { to: PullRequestRef & { state: 'approved' | 'changes_requested'; reviewer: string } }
 }>
 
 // One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null on 'due' and
-// 'pr-merged' events, and on events from before anyone was recorded.
+// pull request events, and on events from before anyone was recorded.
 export type IssueEvent = { [K in EventKind]: { id: number; userId: string | null; createdAt: string; kind: K } & EventFields[K] }[EventKind]
 
 // The store: each issue's activity once it has been shown, oldest first.

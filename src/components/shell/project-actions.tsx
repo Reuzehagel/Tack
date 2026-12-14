@@ -1,16 +1,18 @@
-import { ArchiveBoxArrowDownIcon, ArchiveBoxXMarkIcon, PencilIcon, TrashIcon } from '@heroicons/react/16/solid'
-import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { useState } from 'react'
+import { ArchiveBoxArrowDownIcon, ArchiveBoxXMarkIcon, CodeBracketIcon, PencilIcon, TrashIcon } from '@heroicons/react/16/solid'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { type GitHubStatus, getGitHub, setProjectRepos } from '@/data/github'
+import Checkbox from '@/design-system/components/checkbox'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import { MenuItem, MenuSeparator } from '@/design-system/components/menu'
 import { toast } from '@/design-system/components/toast'
-import { type Project, deleteProject, updateProject, useIssues } from '@/data/issues'
+import { type Project, deleteProject, updateProject, useIssues, useProjects } from '@/data/issues'
 import { archiveProject } from './archive-project'
 
 // What a project's menu, its sidebar row's right-click menu and ⌘K can open.
-export type ProjectDialog = 'edit' | 'delete' | null
+export type ProjectDialog = 'edit' | 'repos' | 'delete' | null
 
 // The items for a project's menu; edit and delete open ProjectDialogs through `open`.
 export function ProjectMenuItems({ project, open }: { project: Project; open: (dialog: ProjectDialog) => void }) {
@@ -19,6 +21,10 @@ export function ProjectMenuItems({ project, open }: { project: Project; open: (d
       <MenuItem onSelect={() => open('edit')}>
         <PencilIcon aria-hidden="true" />
         Edit name and key…
+      </MenuItem>
+      <MenuItem onSelect={() => open('repos')}>
+        <CodeBracketIcon aria-hidden="true" />
+        GitHub repositories…
       </MenuItem>
       <MenuItem onSelect={() => archiveProject(project, !project.archived)}>
         {project.archived ? <ArchiveBoxXMarkIcon aria-hidden="true" /> : <ArchiveBoxArrowDownIcon aria-hidden="true" />}
@@ -40,6 +46,7 @@ export function ProjectDialogs({ project, dialog, onClose }: { project: Project 
     <>
       {/* Keyed so each open starts from the project as it is now. */}
       <EditProjectDialog key={`${project.id}-${dialog}`} project={project} open={dialog === 'edit'} onClose={onClose} />
+      <ReposDialog key={`${project.id}-repos-${dialog}`} project={project} open={dialog === 'repos'} onClose={onClose} />
       <DeleteProjectDialog project={project} open={dialog === 'delete'} onClose={onClose} />
     </>
   )
@@ -152,6 +159,89 @@ function DeleteProjectDialog({ project, open, onClose }: { project: Project; ope
             </div>
           </>
         )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// The repositories whose pull requests belong to this project. Checking one linked to another project moves it here.
+function ReposDialog({ project, open, onClose }: { project: Project; open: boolean; onClose: () => void }) {
+  const [status, setStatus] = useState<GitHubStatus>()
+  const [chosen, setChosen] = useState<Set<number>>(new Set())
+  const [saving, setSaving] = useState(false)
+  const projects = useProjects()
+  // Loaded, and GitHub shows no repository to link.
+  const nothing = status !== undefined && status.repos.length === 0
+  useEffect(() => {
+    if (!open) return
+    getGitHub().then(
+      (next) => {
+        setStatus(next)
+        setChosen(new Set(next.repos.filter((repo) => repo.projectId === project.id).map((repo) => repo.id)))
+      },
+      (error: Error) => toast("Couldn't load the repositories", { description: error.message }),
+    )
+  }, [open, project.id])
+
+  const toggle = (id: number, on: boolean) =>
+    setChosen((current) => {
+      const next = new Set(current)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      await setProjectRepos(project.id, [...chosen])
+      onClose()
+    } catch (error) {
+      toast("Couldn't link the repositories", { description: (error as Error).message })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent size="sm" container={document.body} className="flex flex-col gap-4">
+        <DialogTitle>GitHub repositories</DialogTitle>
+        {/* With nothing to link, the description says why, and where to fix it: one paragraph, no empty block. */}
+        <DialogDescription>
+          {nothing ? (
+            <>
+              {status.app ? 'Tack’s GitHub App can’t see any repositories yet.' : 'GitHub isn’t connected yet.'}{' '}
+              <Link to="/settings/github" onClick={onClose} className="whitespace-nowrap text-fg-accent hover:underline">
+                Open Settings → GitHub
+              </Link>
+            </>
+          ) : (
+            <>Linking one reads its recent pull requests, so the {project.name} issues they mention show them. New ones show in Reviews either way.</>
+          )}
+        </DialogDescription>
+        {!nothing && (
+          <div className="-mx-2 flex max-h-80 flex-col overflow-y-auto">
+            {status?.repos.map((repo) => {
+              const elsewhere = repo.projectId !== null && repo.projectId !== project.id && projects.find((one) => one.id === repo.projectId)
+              return (
+                <label key={repo.id} className="flex h-9 shrink-0 items-center gap-3 rounded-md px-3 hover:bg-hover">
+                  <Checkbox checked={chosen.has(repo.id)} onCheckedChange={(on) => toggle(repo.id, on === true)} />
+                  <span className="min-w-0 flex-1 truncate">{repo.fullName}</span>
+                  {elsewhere && <span className="shrink-0 text-sm text-fg-muted">{elsewhere.name}</span>}
+                </label>
+              )
+            })}
+          </div>
+        )}
+        <div className="flex justify-end gap-2">
+          <DialogClose render={<Button />}>{nothing ? 'Close' : 'Cancel'}</DialogClose>
+          {!nothing && (
+            <Button variant="primary" disabled={!status || saving} onClick={save}>
+              Save
+            </Button>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   )

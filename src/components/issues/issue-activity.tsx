@@ -33,6 +33,7 @@ import { useNewIssue } from './new-issue'
 import { ChangeText, Time, Value } from './describe-event'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import PriorityIcon from './priority-icon'
+import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import StatusIcon from './status-icon'
 
 type Comment = Extract<IssueEvent, { kind: 'comment' }>
@@ -67,7 +68,15 @@ function summary(changes: Change[]) {
   const fields = [
     ...new Set(
       changes.flatMap((change) =>
-        change.kind === 'created' || change.kind === 'due' ? [] : [change.kind === 'pr-merged' ? 'status' : change.kind.replace('-', ' ')],
+        change.kind === 'created' || change.kind === 'due'
+          ? []
+          : [
+              change.kind === 'pr-merged' || change.kind === 'pr-moved'
+                ? 'status'
+                : change.kind.startsWith('pr-')
+                  ? 'pull requests'
+                  : change.kind.replace('-', ' '),
+            ],
       ),
     ),
   ]
@@ -86,6 +95,10 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
       <StatusIcon status={event.to} />
     ) : event.kind === 'pr-merged' ? (
       <StatusIcon status="done" />
+    ) : event.kind === 'pr-moved' ? (
+      <StatusIcon status={event.to.status} />
+    ) : event.kind === 'pr-linked' || event.kind === 'pr-review' || event.kind === 'pr-closed' ? (
+      <PullRequestIcon state={event.kind === 'pr-closed' ? 'closed' : 'open'} />
     ) : event.kind === 'priority' ? (
       <PriorityIcon priority={event.to} />
     ) : event.kind === 'due' ? (

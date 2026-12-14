@@ -158,5 +158,31 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
           merged
         </>
       )
+    case 'pr-moved':
+      return (
+        <>
+          GitHub moved this from <Value>{statusLabels[event.from]}</Value> to <Value>{statusLabels[event.to.status]}</Value> for pull request{' '}
+          <Value>#{event.to.number}</Value>
+        </>
+      )
+    case 'pr-linked':
+      return (
+        <>
+          Pull request <Value>#{event.to.number}</Value> {event.to.title} mentions this
+        </>
+      )
+    case 'pr-closed':
+      return (
+        <>
+          Pull request <Value>#{event.to.number}</Value> was closed without merging
+        </>
+      )
+    case 'pr-review':
+      return (
+        <>
+          <Value>{event.to.reviewer}</Value> {event.to.state === 'approved' ? 'approved' : 'requested changes on'} pull request{' '}
+          <Value>#{event.to.number}</Value>
+        </>
+      )
   }
 }
