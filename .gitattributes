@@ -1,2 +1,2 @@
-# Written by the TanStack Router plugin with LF on every run: keep it LF here too, so a dev server run never shows it as modified.
-src/routeTree.gen.ts text eol=lf
+# LF on every machine, whatever core.autocrlf says: oxfmt and the TanStack Router plugin write LF, so a CRLF checkout fails `pnpm check`.
+* text=auto eol=lf

@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => ({
     name: 'tack',
     entrypoint,
     compatibilityDate: '2026-12-01',
+    domains: ['tack.utilo.dev'],
     // Workers Logs: console output and each request, queryable in the dashboard.
     observability: { enabled: true },
     // Daily at 03:00 UTC: deletes uploads no text has used for two days (worker/sweep-uploads.ts).
