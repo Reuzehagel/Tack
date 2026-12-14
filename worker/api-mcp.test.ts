@@ -117,7 +117,7 @@ describe('MCP', () => {
     expect(await notifications(id)).toEqual([{ who: 'ada', reason: 'mention' }])
 
     const issue = await tool('get_issue', { key: 'TCK-1' })
-    expect(issue).toMatchObject({ project: 'TCK', description: '', relations: [], subIssues: [] })
+    expect(issue).toMatchObject({ project: 'TCK', description: '', relations: [], subIssues: [], pullRequests: [], commits: [] })
     expect(issue.activity.at(-1)).toMatchObject({ kind: 'comment', by: 'Claude', body: 'On it, @Ada Lovelace' })
   })
 

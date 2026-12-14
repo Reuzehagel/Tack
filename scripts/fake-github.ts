@@ -11,9 +11,11 @@
 //   pnpm fake-github merge <number>
 //   pnpm fake-github close <number>
 //   pnpm fake-github push TCK-1 "Fix the redirect"
+//   pnpm fake-github app [--remove]              a fake GitHub App, installed on 17 repositories, one linked
 //
 // --mine opens it as you (the dev user, Ada): it links Ada to a fake GitHub account first, so it shows under Reviews →
-// Created. The dev server's address is http://localhost:5173 unless TACK_URL says otherwise.
+// Created. `app` fills Settings → GitHub and the project's repositories dialog without making a real app; it only
+// writes the local database, so it works without the dev server. The dev server's address is http://localhost:5173 unless TACK_URL says otherwise.
 import { createHmac, randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { querySql, runSql } from './d1.ts'
@@ -181,6 +183,40 @@ switch (command) {
       ],
     })
     console.log(`Pushed ${id.slice(0, 7)} "${message} (${key})".`)
+    break
+  }
+  case 'app': {
+    const FAKE = 'tack-dev-fake'
+    const existing = one('SELECT slug FROM github_app')
+    if (existing && existing.slug !== FAKE) fail(`The local database holds a real app, ${String(existing.slug)}; Settings → GitHub disconnects it.`)
+    runSql('DELETE FROM github_repos WHERE installation_id = 9000', [])
+    runSql('DELETE FROM github_installations WHERE id = 9000', [])
+    runSql('DELETE FROM github_app WHERE slug = ?', [FAKE])
+    if (flag('remove')) {
+      console.log('Removed the fake GitHub App and its repositories.')
+      break
+    }
+    runSql(
+      `INSERT INTO github_app (id, app_id, slug, html_url, owner, client_id, client_secret, webhook_secret, private_key)
+       VALUES (1, 1, ?, 'https://github.com/apps/tack-dev-fake', 'tack-dev', 'fake', 'fake', 'fake', 'fake')`,
+      [FAKE],
+    )
+    runSql("INSERT INTO github_installations (id, account, account_type) VALUES (9000, 'tack-dev', 'Organization')", [])
+    const names = [
+      REPO,
+      'tack-dev/a-much-longer-repository-name-for-testing',
+      ...Array.from({ length: 15 }, (_, index) => `tack-dev/repo-${index + 1}`),
+    ]
+    names.forEach((name, index) =>
+      runSql(
+        `INSERT INTO github_repos (id, installation_id, full_name, private, project_id)
+         VALUES (?, 9000, ?, ?, ${index === 0 ? '(SELECT MIN(id) FROM projects WHERE archived = 0)' : 'NULL'})`,
+        [String(9000 + index), name, String(index % 2)],
+      ),
+    )
+    console.log(
+      `Made the fake GitHub App ${FAKE}, installed on ${names.length} repositories; ${REPO} is linked to the first project. Undo it with --remove.`,
+    )
     break
   }
   default:

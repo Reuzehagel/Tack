@@ -180,14 +180,15 @@ export async function handleMcp(request: Request, me: { id: string; name: string
 
   tool(
     'get_issue',
-    'One issue in full: description, sub-issues, relations, linked document ids, pull requests and its activity with comments.',
+    'One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits that mention it and its activity with comments.',
     { key },
     async ({ key }) => {
       const ws = await workspace()
       const issue = issueIn(ws, key)
-      const [events, pullRequests] = await Promise.all([
+      const [events, pullRequests, commits] = await Promise.all([
         api<Event[]>('GET', `/api/issues/${issue.number}/activity`),
         api<unknown[]>('GET', `/api/issues/${issue.number}/pull-requests`),
+        api<unknown[]>('GET', `/api/issues/${issue.number}/commits`),
       ])
       const brief = (number: number) => {
         const other = ws.issues.find((candidate) => candidate.number === number)
@@ -201,6 +202,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         relations: issue.relations.map((relation) => ({ type: relation.type, ...brief(relation.number) })),
         documents: issue.documents,
         pullRequests,
+        commits,
         activity: events.map(({ id, kind, userId, body, from, to, createdAt, parentId }) =>
           kind === 'comment'
             ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body }
