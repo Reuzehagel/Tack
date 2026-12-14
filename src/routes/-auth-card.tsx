@@ -35,10 +35,7 @@ export function AuthCard({
           }}
         >
           <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="flex size-6 items-center justify-center rounded-md bg-accent text-sm font-semibold text-fg-on-accent">T</span>
-              <h1 className="text-lg font-semibold text-balance">{title}</h1>
-            </div>
+            <h1 className="text-lg font-semibold text-balance">{title}</h1>
             {description && <p className="text-sm text-pretty text-fg-muted">{description}</p>}
           </div>
           {children}
