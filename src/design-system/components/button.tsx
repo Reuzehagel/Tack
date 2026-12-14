@@ -20,6 +20,9 @@ const sizes = {
   xs: 'h-5 gap-1 rounded-md px-1.5 text-sm [&_svg]:size-4 [&[aria-label]]:w-5 [&[aria-label]]:px-0',
   sm: 'h-6 gap-1 px-2 text-sm [&_svg]:size-4 [&[aria-label]]:w-6 [&[aria-label]]:px-0',
   md: 'h-7 gap-1.5 px-2.5 text-base [&_svg]:size-4 [&[aria-label]]:w-7 [&[aria-label]]:px-0',
+  // A row of a property list, like the issue sidebar: a ghost Select or Combobox trigger's height, corners, padding, gap and
+  // weight, so its icon and text line up with theirs.
+  row: 'h-7 gap-2 rounded-md px-2 text-base font-normal [&_svg]:size-4 [&[aria-label]]:w-7 [&[aria-label]]:px-0',
   // For a page's own icon, like a document's above its title.
   lg: 'h-9 gap-2 px-3 text-base [&_svg]:size-5 [&[aria-label]]:w-9 [&[aria-label]]:px-0',
 }

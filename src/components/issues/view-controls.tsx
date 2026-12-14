@@ -89,7 +89,11 @@ function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issu
       plural: 'people',
       icon: <UserCircleIcon aria-hidden="true" />,
       values: [
-        ...people.map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" /> })),
+        ...people.map((person) => ({
+          value: person.id,
+          label: person.name,
+          icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" className="-mx-0.5" />,
+        })),
         { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon aria-hidden="true" /> },
       ],
     },

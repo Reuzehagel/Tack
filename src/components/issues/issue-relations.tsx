@@ -67,7 +67,7 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
         </div>
       ))}
       <Menu>
-        <MenuTrigger render={<Button variant="ghost" size="sm" className="-mx-2 self-start" />}>
+        <MenuTrigger render={<Button variant="ghost" size="row" className="-mx-2 self-start" />}>
           <LinkIcon aria-hidden="true" />
           <span className="text-fg-muted">Add relation</span>
         </MenuTrigger>

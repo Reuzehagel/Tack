@@ -73,7 +73,8 @@ export function DueDatePicker({
   }
   return (
     <Popover open={open} onOpenChange={openChange}>
-      <PopoverTrigger render={<Button variant={variant} />}>
+      {/* Ghost, it's a row of the issue sidebar's properties, lined up with the pickers above it. */}
+      <PopoverTrigger render={<Button variant={variant} size={variant === 'ghost' ? 'row' : 'md'} />}>
         <CalendarIcon aria-hidden="true" className={state ? dueText[state] : undefined} />
         <span className={cn(value && 'text-fg', state && dueText[state])}>{value ? `Due ${dayLabel(value)}` : 'Due date'}</span>
       </PopoverTrigger>

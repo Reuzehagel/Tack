@@ -94,9 +94,15 @@ export function useIssueOptions(leaveOut: Set<number>) {
 
 export const UNASSIGNED = 'unassigned'
 
+// A person's 20px avatar takes a 16px icon's room (-mx-0.5) and shares its center, so names line up with the labels
+// of the rows and options beside it: Unassigned's icon, and Status and Priority in the issue sidebar.
 export function useAssigneeOptions() {
   return [
     { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon className="text-fg-subtle" /> },
-    ...usePeople().map((person) => ({ value: person.id, label: person.name, icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" /> })),
+    ...usePeople().map((person) => ({
+      value: person.id,
+      label: person.name,
+      icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" className="-mx-0.5" />,
+    })),
   ]
 }
