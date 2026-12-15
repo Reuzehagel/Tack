@@ -34,8 +34,9 @@ the document says what it did in words.
 
 `git push -u origin HEAD`, then `gh pr create --base main --title "<commit subject>" --body-file <file>`:
 
-- `Fixes TCK-N` for your issue. Write any other issue's key with a non-breaking hyphen, `TCK‑20` (U+2011): Tack links
-  a PR to every key in its title, body and branch, and moves those with it.
+- `Fixes TCK-N` for your issue: a key in the title, the branch, or after close/fix/resolve/complete on the same line
+  moves with the PR (In Review, then Done on merge). Any other key only links the PR to that issue, so follow-ups and
+  related issues can be named plainly.
 - What it does and why in a few lines; what changed by area; how you checked it and what's unverified; follow-ups.
 - Screenshots: a link to the review document.
 
