@@ -40,3 +40,15 @@ test('one image shows no steps', () => {
   expect(screen.getByRole('dialog', { hidden: true }).querySelector('img')?.getAttribute('alt')).toBe('solo')
   expect(screen.queryByRole('button', { name: 'Next image', hidden: true })).toBeNull()
 })
+
+test('a click on the image or the dock keeps it open; a click on the page around it closes it', () => {
+  render(<Markdown>{`![solo](${upload(1)})`}</Markdown>)
+  const trigger = screen.getByRole('button', { name: 'Open solo' })
+  fireEvent.click(trigger)
+  const dialog = screen.getByRole('dialog', { hidden: true })
+  fireEvent.click(dialog.querySelector('img')!)
+  fireEvent.click(screen.getByText('solo'))
+  expect(trigger.hasAttribute('data-open')).toBe(true)
+  fireEvent.click(dialog)
+  expect(trigger.hasAttribute('data-open')).toBe(false)
+})

@@ -94,11 +94,6 @@
   }
 }
 
-/* How tall ImageDialog shows a picture: the viewport, less the dialog's inset, padding and its link row. */
-:root {
-  --image-dialog-height: calc(100dvh - 7rem);
-}
-
 /* Semantic variables: the only colors, fonts, sizes, radii and shadows Tailwind knows about. */
 @theme {
   --color-*: initial;
