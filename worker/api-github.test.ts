@@ -56,6 +56,7 @@ describe('GitHub webhook', () => {
         authorId: null,
         draft: false,
         review: null,
+        reviewers: [],
         checks: null,
       },
     ])
@@ -317,7 +318,12 @@ describe('GitHub events', () => {
   })
   const statuses = async () => (await rows('SELECT status FROM issues ORDER BY number')).map((row) => row.status)
   const pulls = async () =>
-    (await call('GET', '/api/issues/1/pull-requests')).body as { draft: boolean; review: string | null; checks: string | null }[]
+    (await call('GET', '/api/issues/1/pull-requests')).body as {
+      draft: boolean
+      review: string | null
+      reviewers: unknown[]
+      checks: string | null
+    }[]
 
   test('a draft moves its issues to In Progress, ready for review to In Review, never backwards, and only on a change of stage', async () => {
     await connect()
@@ -374,6 +380,29 @@ describe('GitHub events', () => {
     expect(await pulls()).toMatchObject([{ review: 'changes_requested' }])
     await deliver('pull_request_review', review('changes_requested', 2, 'dismissed'))
     expect(await pulls()).toMatchObject([{ review: 'approved' }])
+    // The dismissed reviewer drops out; Ada's linked GitHub account names her; GitHub's user type Bot, not the login,
+    // makes an agent.
+    await deliver('pull_request_review', review('commented', 99))
+    const typed = (login: string, id: number, type: string) => ({
+      ...review('commented', id),
+      review: { state: 'commented', user: { login, id, type } },
+    })
+    await deliver('pull_request_review', typed('Copilot', 7, 'Bot'))
+    await deliver('pull_request_review', typed('not-a[bot]', 8, 'User'))
+    // Reviews delivered in the same millisecond tie on updated_at, so the order isn't checked.
+    const reviewers = (await pulls())[0]!.reviewers
+    expect(reviewers).toHaveLength(4)
+    expect(reviewers).toEqual(
+      expect.arrayContaining([
+        { login: 'r1', state: 'approved', bot: false, userId: null },
+        { login: 'Copilot', state: 'commented', bot: true, userId: null },
+        { login: 'not-a[bot]', state: 'commented', bot: false, userId: null },
+        { login: 'r99', state: 'commented', bot: false, userId: 'ada' },
+      ]),
+    )
+    // A later review by the same account takes its latest type.
+    await deliver('pull_request_review', typed('Copilot', 7, 'User'))
+    expect((await pulls())[0]!.reviewers).toContainEqual({ login: 'Copilot', state: 'commented', bot: false, userId: null })
 
     const reviews = (await activity(1)).filter((event) => event.kind === 'pr-review')
     expect(reviews.map((event) => (event.to as { state: string }).state)).toEqual(['approved', 'changes_requested'])

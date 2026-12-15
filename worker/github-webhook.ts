@@ -138,7 +138,7 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
       const parsed = parseReviewEvent(body)
       if (!parsed.ok) return error(400, parsed.error)
       if (!parsed.value) return done()
-      const { repo, number, reviewer, reviewerId, state } = parsed.value
+      const { repo, number, reviewer, reviewerId, bot, state } = parsed.value
       const pr = await db
         .prepare(
           `SELECT title, url, (SELECT json_array(id) FROM users WHERE github_id = pull_requests.author_id) AS author FROM pull_requests WHERE repo = ? AND number = ?`,
@@ -148,11 +148,11 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
       const statements = [
         db
           .prepare(
-            `INSERT INTO pull_request_reviews (repo, pr_number, reviewer_id, reviewer, state) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (repo, pr_number, reviewer_id) DO UPDATE SET reviewer = excluded.reviewer, updated_at = ${now},
+            `INSERT INTO pull_request_reviews (repo, pr_number, reviewer_id, reviewer, reviewer_bot, state) VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (repo, pr_number, reviewer_id) DO UPDATE SET reviewer = excluded.reviewer, reviewer_bot = excluded.reviewer_bot, updated_at = ${now},
                state = CASE WHEN excluded.state = 'commented' AND state IN ('approved', 'changes_requested') THEN state ELSE excluded.state END`,
           )
-          .bind(repo, number, reviewerId, reviewer, state),
+          .bind(repo, number, reviewerId, reviewer, Number(bot), state),
       ]
       if (pr && (state === 'approved' || state === 'changes_requested')) {
         statements.push(
