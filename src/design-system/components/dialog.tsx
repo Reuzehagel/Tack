@@ -11,10 +11,9 @@ const sizes = {
   // A nav beside its pages (Tabs), edge to edge and one height whichever page shows, like the preferences dialog.
   // Its pages sit on bg-panel, so their raised cards stand out.
   split: 'flex h-full max-h-160 max-w-4xl flex-col overflow-hidden bg-panel p-0 sm:flex-row',
-  // As large as the picture it shows (ImageDialog), up to 1rem from the viewport's edges.
-  image: 'inset-4 w-fit p-3',
-  // ImageDialog stepping through several: the whole viewport less 1rem, so stepping never resizes it.
-  gallery: 'inset-4 w-auto p-3',
+  // ImageDialog: no panel, a transparent layer over the whole screen holding the picture and its dock. Sideways swipes
+  // are ImageDialog's; the page still scrolls up and down.
+  image: 'h-full max-h-none max-w-none touch-pan-y rounded-none bg-transparent p-0 shadow-none ring-0',
 }
 
 export function DialogContent({ size = 'md', className, ...props }: Placed<typeof DialogContentBase> & { size?: keyof typeof sizes }) {
