@@ -6,7 +6,8 @@
 //   pnpm fake-github open TCK-1 [TCK-2 …] [--draft] [--mine] [--title "Fix the login"]
 //   pnpm fake-github ready <number>              out of draft, ready for review
 //   pnpm fake-github draft <number>              back to draft
-//   pnpm fake-github review <number> approve|changes|comment|dismiss [--bot]   as grace-dev, or claude[bot]
+//   pnpm fake-github review <number> approve|changes|comment|dismiss [--bot|--mine|--as <login>]
+//                                                as grace-dev, claude[bot], you, or anyone (a [bot] login is a bot)
 //   pnpm fake-github checks <number> pass|fail|running
 //   pnpm fake-github merge <number>
 //   pnpm fake-github close <number>
@@ -23,8 +24,10 @@ import { querySql, runSql } from './d1.ts'
 const REPO = 'tack-dev/fake'
 const repository = { full_name: REPO, id: 1 }
 const url = process.env.TACK_URL ?? 'http://localhost:5173'
-// The words that aren't flags, nor the value after --title.
-const [command, ...rest] = process.argv.slice(2).filter((arg, index, args) => !arg.startsWith('--') && args[index - 1] !== '--title')
+// The words that aren't flags, nor the value after --title or --as.
+const [command, ...rest] = process.argv
+  .slice(2)
+  .filter((arg, index, args) => !arg.startsWith('--') && args[index - 1] !== '--title' && args[index - 1] !== '--as')
 const flag = (name: string) => process.argv.includes(`--${name}`)
 const option = (name: string) => {
   const at = process.argv.indexOf(`--${name}`)
@@ -133,7 +136,11 @@ switch (command) {
     const state = states[rest[1] ?? '']
     if (!state) fail('Say how: pnpm fake-github review <number> approve|changes|comment|dismiss')
     const action = rest[1] === 'dismiss' ? 'dismissed' : 'submitted'
-    const user = flag('bot') ? { login: 'claude[bot]', id: 5002, type: 'Bot' } : { login: 'grace-dev', id: 5001, type: 'User' }
+    // A login ending in [bot] is a GitHub App's account; any other login gets a made-up id of its own.
+    const login = option('as') ?? (flag('bot') ? 'claude[bot]' : 'grace-dev')
+    const known: Record<string, number> = { 'grace-dev': 5001, 'claude[bot]': 5002 }
+    const id = known[login] ?? 6000 + [...login].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 90000, 0)
+    const user = flag('mine') ? { ...me(), type: 'User' } : { login, id, type: login.endsWith('[bot]') ? 'Bot' : 'User' }
     await deliver('pull_request_review', {
       action,
       pull_request: { number: row.number },
