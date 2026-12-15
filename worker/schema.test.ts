@@ -78,7 +78,8 @@ const holdsNoImages: Record<string, string[]> = {
   pull_request_reviews: ['repo', 'reviewer', 'state', 'updated_at'],
   pull_requests: ['author', 'head_sha', 'repo', 'state', 'title', 'updated_at', 'url'],
   uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
-  users: ['created_at', 'email', 'github_login', 'id', 'name', 'password_hash', 'token_hash'],
+  users: ['created_at', 'email', 'github_login', 'id', 'name', 'password_hash', 'token_hash', 'webhook_secret', 'webhook_url'],
+  webhook_deliveries: ['reason', 'user_id'],
 }
 
 test("every text column is in the upload sweep's texts or holds no images, so a new one can't lose its images", () => {

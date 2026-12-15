@@ -13,6 +13,8 @@ import {
 import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
+import { deliverWebhooks, isLocalHost, newWebhookSecret, parseWebhookUrl } from './agent-webhooks'
+import { publicOrigin } from './github-app'
 import { githubCallbacks, githubRoutes } from './github-routes'
 import { githubWebhook } from './github-webhook'
 import { keyOf, now } from './sql'
@@ -280,12 +282,11 @@ async function signOutOthers(env: Env, userId: string, passwordHash: string | nu
 // Local dev skips sign-in: when DEV_AUTO_SIGN_IN holds an email (cloudflare.config.ts sets it only under `pnpm dev`),
 // a request with no session counts as that user. Only on a localhost address, so it does nothing on a deployed Worker.
 async function devUser(request: Request, env: Env) {
-  const email = env.DEV_AUTO_SIGN_IN
-  const host = new URL(request.url).hostname
-  const local = host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]'
-  if (!email || !local) return null
-  return env.DB.prepare(`SELECT ${userColumns} FROM users WHERE email = ?`).bind(email).first<User>()
+  if (!localDev(request, env)) return null
+  return env.DB.prepare(`SELECT ${userColumns} FROM users WHERE email = ?`).bind(env.DEV_AUTO_SIGN_IN).first<User>()
 }
+
+const localDev = (request: Request, env: Env) => !!env.DEV_AUTO_SIGN_IN && isLocalHost(new URL(request.url).hostname)
 
 async function labelsExist(db: D1Database, names: string[]) {
   if (names.length === 0) return true
@@ -474,7 +475,8 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   if (path === '/api/agents' && request.method === 'GET') {
     const { results } = await db
       .prepare(
-        'SELECT id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, created_at AS createdAt FROM users WHERE is_agent = 1 ORDER BY name',
+        `SELECT id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt
+         FROM users WHERE is_agent = 1 ORDER BY name`,
       )
       .all<{ connected: number }>()
     return Response.json(results.map((agent) => ({ ...agent, connected: agent.connected === 1 })))
@@ -507,6 +509,24 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
       .first()
     if (!changed) return error(404, 'No such agent')
     return token ? Response.json({ token }) : new Response(null, { status: 204 })
+  }
+
+  // An agent's webhook (migration 0029): a new URL gets a new secret, answered once; DELETE turns it off.
+  const agentWebhook = path.match(/^\/api\/agents\/([^/]+)\/webhook$/)
+  if (agentWebhook && (request.method === 'PUT' || request.method === 'DELETE')) {
+    let url: string | null = null
+    if (request.method === 'PUT') {
+      const parsed = parseWebhookUrl(await readJson(request), localDev(request, env))
+      if (!parsed.ok) return error(400, parsed.error)
+      url = parsed.value.url
+    }
+    const secret = url && newWebhookSecret()
+    const changed = await db
+      .prepare('UPDATE users SET webhook_url = ?, webhook_secret = ? WHERE id = ? AND is_agent = 1 RETURNING id')
+      .bind(url, secret, agentWebhook[1])
+      .first()
+    if (!changed) return error(404, 'No such agent')
+    return url ? Response.json({ webhookUrl: url, secret }) : new Response(null, { status: 204 })
   }
 
   // Everyone in the workspace for Settings → Members. An agent's email is a placeholder, so it has none here.
@@ -1119,11 +1139,15 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
 }
 
 export default {
-  async fetch(request, env) {
+  // ctx is absent only when a test calls fetch directly; then nothing is delivered.
+  async fetch(request, env, ctx?: ExecutionContext) {
     const path = new URL(request.url).pathname
     if (!path.startsWith('/api/')) return new Response('Not found', { status: 404 })
     try {
-      return await handleApi(request, env, path)
+      const response = await handleApi(request, env, path)
+      // After the write committed, without making the person wait; a delivery that fails never fails the change.
+      if (request.method !== 'GET' && request.method !== 'HEAD') ctx?.waitUntil(deliverWebhooks(env, publicOrigin(request)))
+      return response
     } catch (cause) {
       // A D1 error or a bug: Workers Logs keeps the details, the app gets the same { error } shape as any other failure.
       console.error(`${request.method} ${path} failed`, cause)

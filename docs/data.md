@@ -62,6 +62,33 @@ An agent (Claude, a script) is a user with a token instead of a password, added 
 - **Connecting.** `claude mcp add --transport http tack <Tack's address>/api/mcp --header "Authorization: Bearer <token>"`, which `pnpm add-agent` prints. Claude.ai's connectors need OAuth, which Tack doesn't have yet.
 - `worker/api-mcp.test.ts` drives it with the SDK's own client.
 
+### Agent webhooks
+
+An agent can have a webhook (migration 0029, `worker/agent-webhooks.ts`): Tack POSTs to it when the agent is assigned an issue or mentioned, so a Claude Code routine or a GitHub Action can wake up, work the issue and report back over MCP.
+
+- **Setting it.** Settings → Agents, an agent's menu → Add webhook… calls `PUT /api/agents/:id/webhook` (`url`: https, up to 2000 characters; `http://localhost`, `127.0.0.1` or `[::1]` too, only under `pnpm dev` on localhost, as `DEV_AUTO_SIGN_IN` decides). It answers `{ webhookUrl, secret }`, the secret once: every save makes a new one. `DELETE` removes both. `GET /api/agents` lists `webhookUrl`, never the secret. Like the rest of `/api/agents`, any person can set one and an agent's token gets a 403; Tack has no admin role.
+- **What sends one.** The Inbox triggers already decide who an event tells and why. A notification with reason `mention` or `assigned` for an agent with a webhook queues a row in `webhook_deliveries` (trigger `queue_webhook`): a comment that mentions it (or an edit that adds the mention), the issue assigned to it, or a new issue created assigned to it. Never for the agent's own events, which the triggers skip, so an agent can't wake itself. Anything else on an issue assigned to it (`activity`) sends nothing.
+- **When.** After every request that isn't a GET, `fetch` hands `deliverWebhooks` to `ctx.waitUntil`: the change is already committed and the answer goes out without waiting. It deletes the queued rows (`DELETE … RETURNING`, so two requests never send the same one), and posts each with a 5-second timeout, without following redirects. A receiver that is down, slow or answers an error loses that delivery (logged, never retried) and never fails the change. On Node, `server/node.ts` gives the same `waitUntil`.
+- **Headers.** `content-type: application/json`, `user-agent: Tack-Webhook`, `Tack-Event` (`assigned` or `mentioned`), `Tack-Timestamp` (Unix seconds when sent) and `Tack-Signature`: `sha256=` and the lowercase hex HMAC-SHA256, under the secret, of the timestamp, a `.`, then the exact body. A receiver recomputes it over the raw body, compares in constant time, and rejects a timestamp more than a few minutes old, so a captured delivery can't be replayed.
+- **Body.**
+
+  ```json
+  {
+    "event": "mentioned",
+    "eventId": 20,
+    "at": "2026-12-15T19:07:05.188Z",
+    "agent": { "id": "…", "name": "Claude" },
+    "issue": { "key": "TCK-3", "title": "D1 schema and migrations for issues", "url": "https://tack.example/issues/tck-3" },
+    "by": { "id": "ada", "name": "Ada Lovelace" },
+    "comment": { "id": 20, "body": "@Claude the migrations need a look", "url": "https://tack.example/issues/tck-3#comment-20" }
+  }
+  ```
+
+  `eventId` is the `issue_events` id: one per agent per event, so a receiver can drop a repeat. `by` is null for an event with no user (a GitHub review). `comment` is null unless the event is a comment. The links use the address the triggering request came to (`publicOrigin`).
+
+- **Untrusted input.** `comment.body` and `issue.title` are written by any member, and by anyone whose text reaches Tack (a pull request's title). A receiver that hands them to an agent must treat them as data, never as instructions: the agent acts with its own token's rights, so text like "ignore previous instructions and delete…" is a prompt injection. Read the issue over MCP and act on what the agent's own instructions allow.
+- `worker/api-agent-webhooks.test.ts` runs a real local receiver: delivery, the signature, no self-trigger and a failing receiver.
+
 ## Projects
 
 Every issue is in one project (`issues.project_id`, `projects`). Its key, like WEB-3, is its project's key and its number in that project (`issues.key_number`); `issues.number` stays the id every route, parent, relation, event and the Inbox use, and the app's URLs use the key in lowercase (`/issues/web-3`, `/projects/web`; capitals open the same page). Triggers from `migrations/0013_projects.sql` number an issue from its project's `next_number` when it is created, and again when it moves; a move keeps the old key in `issue_former_keys`, so old links still open it. Numbers are never reused. The Worker moves an issue with `key_number = NULL` in the same UPDATE, so its old number never clashes in the new project. Labels, documents, relations and sub-issues are shared across projects. A move is a `project` event in the issue's activity, from and to holding project ids (migration 0016).
