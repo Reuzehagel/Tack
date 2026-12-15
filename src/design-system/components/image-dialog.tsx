@@ -1,6 +1,7 @@
 import { ArrowTopRightOnSquareIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/16/solid'
 import { Dialog, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { cn } from '../cn'
 import Button from './button'
 import { DialogContent } from './dialog'
 
@@ -63,7 +64,7 @@ export default function ImageDialog({ images, index = 0, children, open, onOpenC
       ) : null}
       {/* On the body: in a comment the picture sits inside a paragraph, which can hold neither a dialog nor its heading. */}
       <DialogContent
-        size="image"
+        size={many ? 'gallery' : 'image'}
         container={globalThis.document?.body}
         // Focus starts on the step that goes somewhere, not the first button, which is the disabled "Previous" at the start.
         initialFocus={many ? `[aria-label='${index === images.length - 1 ? 'Previous' : 'Next'} image']` : undefined}
@@ -76,7 +77,8 @@ export default function ImageDialog({ images, index = 0, children, open, onOpenC
           event.preventDefault()
         }}
       >
-        <div className="relative flex min-h-0 justify-center">
+        {/* Stepping through several, the frame keeps one size, so the buttons below never move whatever the picture's size. */}
+        <div className={cn('flex min-h-0 items-center justify-center', many && 'h-(--image-dialog-height)')}>
           <img
             src={src}
             alt={alt}
@@ -96,49 +98,38 @@ export default function ImageDialog({ images, index = 0, children, open, onOpenC
               touch.current = undefined
             }}
           />
+        </div>
+        {/* Three equal columns keep the steps in the middle whatever the name's length. */}
+        <div className={cn('items-center gap-4', many ? 'grid grid-cols-3' : 'flex justify-between')}>
+          <DialogTitle className="min-w-0 truncate text-base text-fg-muted">{alt || 'Image'}</DialogTitle>
+          <span aria-live="polite" aria-atomic="true" className="sr-only">
+            {many ? `${alt || 'Image'}, ${shown + 1} of ${images.length}` : null}
+          </span>
           {many ? (
-            <>
+            // A fixed width, so "9 / 12" becoming "10 / 12" doesn't nudge the buttons.
+            <div className="flex w-32 items-center justify-self-center">
               {/* Focusable while disabled, so focus stays on it at the first or last image instead of leaving the dialog. */}
-              <Button
-                aria-label="Previous image"
-                disabled={shown === 0}
-                focusableWhenDisabled
-                onClick={() => step(-1)}
-                className="absolute top-1/2 left-2 -translate-y-1/2"
-              >
+              <Button variant="ghost" size="sm" aria-label="Previous image" disabled={shown === 0} focusableWhenDisabled onClick={() => step(-1)}>
                 <ChevronLeftIcon aria-hidden="true" />
               </Button>
+              <span aria-hidden="true" className="flex-1 text-center text-sm whitespace-nowrap text-fg-muted tabular-nums">
+                {shown + 1} / {images.length}
+              </span>
               <Button
+                variant="ghost"
+                size="sm"
                 aria-label="Next image"
                 disabled={shown === images.length - 1}
                 focusableWhenDisabled
                 onClick={() => step(1)}
-                className="absolute top-1/2 right-2 -translate-y-1/2"
               >
                 <ChevronRightIcon aria-hidden="true" />
               </Button>
-            </>
+            </div>
           ) : null}
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <DialogTitle className="min-w-0 truncate text-base text-fg-muted">{alt || 'Image'}</DialogTitle>
-            <span aria-live="polite" aria-atomic="true" className="shrink-0 text-sm text-fg-muted tabular-nums">
-              {many ? (
-                <>
-                  <span aria-hidden="true">
-                    {shown + 1} / {images.length}
-                  </span>
-                  <span className="sr-only">
-                    {alt || 'Image'}, {shown + 1} of {images.length}
-                  </span>
-                </>
-              ) : null}
-            </span>
-          </div>
-          <Button size="sm" variant="ghost" render={<a href={src} target="_blank" rel="noreferrer" />}>
+          <Button size="sm" variant="ghost" render={<a href={src} target="_blank" rel="noreferrer" />} className="justify-self-end">
             <ArrowTopRightOnSquareIcon aria-hidden="true" />
-            <span>Open original</span>
+            <span className={cn(many && 'max-sm:sr-only')}>Open original</span>
           </Button>
         </div>
       </DialogContent>

@@ -13,6 +13,8 @@ const sizes = {
   split: 'flex h-full max-h-160 max-w-4xl flex-col overflow-hidden bg-panel p-0 sm:flex-row',
   // As large as the picture it shows (ImageDialog), up to 1rem from the viewport's edges.
   image: 'inset-4 w-fit p-3',
+  // ImageDialog stepping through several: the whole viewport less 1rem, so stepping never resizes it.
+  gallery: 'inset-4 w-auto p-3',
 }
 
 export function DialogContent({ size = 'md', className, ...props }: Placed<typeof DialogContentBase> & { size?: keyof typeof sizes }) {
