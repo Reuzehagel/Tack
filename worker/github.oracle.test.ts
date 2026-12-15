@@ -82,10 +82,12 @@ across spaces and tabs: a key on the next line, or wrapped in Markdown
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
 import { parsePullRequestEvent, verifySignature } from './github'
-import { keysIn } from './github-keys-model'
+import { keysIn, movesIn } from './github-keys-model'
 
 const DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-12: the signature, key, ignored actions, fields and keys laws, uppercase hex refused, merged: true alone means merged'
+const MOVES_DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-15 (TCK-26): keys in the title or branch move, and in the body only after a closing word (close, fix, resolve, complete and their -s and -d forms, no -ing) or joined to a moving key by a comma or "and" on the same line; every other key only mentions'
 const APP_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-14: ready_for_review, converted_to_draft, review_requested and synchronize are read too, and a read delivery carries the repository and author ids, draft and the head commit (40 or 64 lowercase hex digits)'
 
@@ -508,8 +510,8 @@ const right: BodyHistory = {
 const bodyDriver = (h: BodyHistory, observe: (checkpoint: string, value: unknown) => void) => {
   try {
     const result = parsePullRequestEvent(JSON.parse(bodyText(h)), ['TCK'])
-    // Keys are the keys law's; the body laws compare the rest.
-    observe('result', result.ok && result.value ? { ok: true, value: { ...result.value, keys: undefined } } : result)
+    // Keys are the keys and moves laws'; the body laws compare the rest.
+    observe('result', result.ok && result.value ? { ok: true, value: { ...result.value, keys: undefined, moves: undefined } } : result)
   } catch (error) {
     observe('result', { threw: String(error) })
   }
@@ -892,6 +894,189 @@ oracleProperty({
       law: KEYS_LAW,
       history: { constructed: 'a lowercase key in the title' },
       corrupt: (trace) => withValue(trace, 'keys', ['tck-12']),
+    },
+  ],
+})
+
+// The moves law: the keys texts above, with closing words, joins and their near misses in the body (the long s, which
+// case-insensitive matching reads as s; a word that only ends in one; a colon with no space; a line break).
+
+const movesTextArbitrary = fc.record({
+  kind: fc.constant('text' as const),
+  text: fc.constantFrom(
+    'Fixes ',
+    'fixes',
+    'Closes: ',
+    'CLOSED ',
+    'resolve ',
+    'Completed\t',
+    'fix:',
+    ' ',
+    'Prefixes ',
+    'cloſes ',
+    'closing ',
+    'see ',
+    ', ',
+    ',',
+    ' and ',
+    'AND ',
+    ', and ',
+    ':',
+    '\t',
+    '\n',
+  ),
+})
+const bodyTokens = fc.array(
+  fc.oneof({ arbitrary: tokenArbitrary, weight: 5 }, { arbitrary: movesTextArbitrary as fc.Arbitrary<KeyToken>, weight: 4 }),
+  {
+    maxLength: 8,
+  },
+)
+const movesArbitrary: fc.Arbitrary<KeysHistory> = fc.record({
+  projects: fc.subarray(PROJECTS, { minLength: 0 }),
+  title: tokens,
+  body: fc.option(bodyTokens, { nil: null }),
+  branch: tokens,
+})
+
+function movesModel(plan: KeysPlan) {
+  const named = [...keysIn(plan.title, plan.projects).found, ...keysIn(plan.branch, plan.projects).found]
+  const body = movesIn(plan.body ?? '', plan.projects)
+  const moves = new Set([...named, ...body.moves])
+  const mentioned = keysIn(plan.body ?? '', plan.projects).found.filter((key) => !moves.has(key))
+  const states = [
+    ...(named.length > 0 ? ['title-or-branch'] : []),
+    ...(body.moves.length > 0 ? ['closing'] : []),
+    ...(body.joined ? ['joined'] : []),
+    ...(mentioned.length > 0 ? ['mention'] : []),
+    ...(body.nearMiss ? ['near-miss'] : []),
+  ]
+  return { moves: [...moves].sort(), states }
+}
+
+const MOVES_LAW = 'moves'
+oracleProperty({
+  id: 'github/moves',
+  owns: ['worker/github.ts#parsePullRequestEvent'],
+  law: {
+    statement:
+      'For every title, body, branch name and list of project keys, moves is the set of the keys (as the keys law reads them) written in the title or the branch name, or in the body after a closing word (close, closes, closed, fix, fixes, fixed, resolve, resolves, resolved, complete, completes or completed, in any ASCII case, no letter or digit touching either end), an optional colon and one or more spaces or tabs, or joined to a moving key by a comma, the word "and" (any ASCII case) or both with only spaces or tabs around them, in any order; every other key is only mentioned.',
+    authority: `${MOVES_DECISION}; Linear's closing words ("magic words"), which the TCK-26 proposal follows`,
+    limits:
+      'Texts are up to six tokens in the title and branch and eight in the body, from a fixed set of keys, closing words, joins and the characters around them. A negation is not read: "doesn\'t fix TCK-7" moves TCK-7.',
+  },
+  histories: {
+    arbitrary: movesArbitrary,
+    runs: 200,
+    fixedSeeds: [20261215],
+    states: ['title-or-branch', 'closing', 'joined', 'mention', 'near-miss'],
+    constructed: [
+      {
+        name: 'a follow-up mention',
+        enters: ['title-or-branch', 'mention'],
+        build: (): KeysHistory => ({ projects: ['TCK'], title: [word('fix '), key('TCK', '7')], body: [word('see '), key('TCK', '12')], branch: [] }),
+      },
+      {
+        name: 'a branch name',
+        enters: ['title-or-branch'],
+        build: (): KeysHistory => ({ projects: ['TCK'], title: [], body: null, branch: [key('TCK', '7', 'lower'), word('-'), word('login')] }),
+      },
+      {
+        name: 'a list',
+        enters: ['closing', 'joined'],
+        build: (): KeysHistory => ({
+          projects: ['TCK'],
+          title: [],
+          body: [word('Closes: '), key('TCK', '1'), word(', '), key('TCK', '12', 'mixed'), word(' and '), key('TCK', '123')],
+          branch: [],
+        }),
+      },
+      {
+        name: 'a list that ends',
+        enters: ['closing', 'mention'],
+        build: (): KeysHistory => ({
+          projects: ['TCK'],
+          title: [],
+          body: [word('Fixes '), key('TCK', '7'), word(', '), word('see '), key('TCK', '12'), word(' and '), key('TCK', '1')],
+          branch: [],
+        }),
+      },
+      {
+        name: 'near misses',
+        enters: ['near-miss', 'mention'],
+        build: (): KeysHistory => ({
+          projects: ['TCK'],
+          title: [],
+          body: [word('Prefixes '), key('TCK', '1'), word('\n'), word('cloſes '), key('TCK', '7'), word('\n'), word('fix:'), key('TCK', '12')],
+          branch: [],
+        }),
+      },
+      {
+        name: 'a line break',
+        enters: ['mention'],
+        build: (): KeysHistory => ({ projects: ['TCK'], title: [], body: [word('fixes'), word('\n'), key('TCK', '7')], branch: [] }),
+      },
+      {
+        name: 'a list through another project',
+        enters: ['closing', 'joined', 'mention'],
+        build: (): KeysHistory => ({
+          projects: ['TCK'],
+          title: [],
+          body: [word('CLOSED '), key('TCK', '1'), word(', and '), key('TCK', '7'), word(', '), key('XYZ', '1'), word(', '), key('TCK', '12')],
+          branch: [],
+        }),
+      },
+    ],
+  },
+  resolve: resolveKeys,
+  model: (plan) => movesModel(plan),
+  reached: (_plan, _trace, expected) => expected.states,
+  driver: (plan, observe) => {
+    const event = {
+      action: 'opened',
+      pull_request: {
+        number: 1,
+        title: plan.title,
+        body: plan.body,
+        html_url: 'https://github.com/a/b/pull/1',
+        state: 'open',
+        merged: false,
+        draft: false,
+        user: { login: 'a', id: 1 },
+        head: { ref: plan.branch, sha: SHA },
+      },
+      repository: { full_name: 'a/b', id: 1 },
+    }
+    try {
+      const result = parsePullRequestEvent(event, plan.projects)
+      observe('moves', result.ok && result.value ? result.value.moves : result)
+    } catch (error) {
+      observe('moves', { threw: String(error) })
+    }
+  },
+  // Any order: both sides compare sorted, so a repeated key still differs.
+  check: (_plan, observations, expected): Verdict => {
+    const moves = observed(observations, 'moves')
+    return differs('moves', MOVES_LAW, Array.isArray(moves) ? [...(moves as string[])].sort() : moves, expected.moves) ?? pass
+  },
+  calibrations: [
+    {
+      name: 'a follow-up moves',
+      law: MOVES_LAW,
+      history: { constructed: 'a follow-up mention' },
+      corrupt: (trace) => withValue(trace, 'moves', ['TCK-12', 'TCK-7']),
+    },
+    {
+      name: 'one closing word per key',
+      law: MOVES_LAW,
+      history: { constructed: 'a list' },
+      corrupt: (trace) => withValue(trace, 'moves', ['TCK-1']),
+    },
+    {
+      name: 'the long s read as s',
+      law: MOVES_LAW,
+      history: { constructed: 'near misses' },
+      corrupt: (trace) => withValue(trace, 'moves', ['TCK-7']),
     },
   ],
 })

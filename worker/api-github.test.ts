@@ -58,6 +58,7 @@ describe('GitHub webhook', () => {
         review: null,
         reviewers: [],
         checks: null,
+        fixes: true,
       },
     ])
   })
@@ -99,6 +100,35 @@ describe('GitHub webhook', () => {
     expect(await pullRequests(1)).toEqual([])
     expect((await pullRequests(2)).map((pr) => pr.number)).toEqual([42])
     expect(await rows('SELECT count(*) AS n FROM pull_requests')).toEqual([{ n: 1 }])
+  })
+
+  test('a key the description only mentions links the issue but never moves it, and a merge leaves it', async () => {
+    await newIssue()
+    await newIssue()
+    await newIssue()
+    const status = async () => (await call('GET', '/api/issues')).body.issues.map((issue: { status: string }) => issue.status)
+    const opened = await deliver(pullRequest('opened', { title: 'Fix TCK-1', body: 'Closes TCK-2. Follow-ups: TCK-3' }))
+    expect(opened.body).toEqual({ linked: 3, done: 0 })
+    expect(await status()).toEqual(['in-review', 'in-review', 'todo'])
+    expect(await pullRequests(1)).toMatchObject([{ number: 42, fixes: true }])
+    expect(await pullRequests(3)).toMatchObject([{ number: 42, fixes: false }])
+    expect((await activity(3)).map((event) => [event.kind, (event.to as { fixes?: boolean } | null)?.fixes])).toEqual([
+      ['created', undefined],
+      ['pr-linked', false],
+    ])
+    expect((await activity(1)).find((event) => event.kind === 'pr-linked')!.to).toMatchObject({ fixes: true })
+
+    // An edit that adds a closing word moves it then, the first delivery that moves it.
+    await deliver(pullRequest('edited', { title: 'Fix TCK-1', body: 'Closes TCK-2, fixes TCK-3' }))
+    expect(await status()).toEqual(['in-review', 'in-review', 'in-review'])
+    expect(await pullRequests(3)).toMatchObject([{ fixes: true }])
+
+    // Merged only mentioning TCK-3 again: TCK-1 is Done, TCK-3 stays, and TCK-2 is unlinked.
+    const merged = pullRequest('closed', { title: 'Fix TCK-1', body: 'Follow-ups: TCK-3', state: 'closed', merged: true })
+    expect((await deliver(merged)).body).toEqual({ linked: 2, done: 1 })
+    expect(await status()).toEqual(['done', 'in-review', 'in-review'])
+    expect(await pullRequests(2)).toEqual([])
+    expect((await activity(3)).filter((event) => event.kind === 'pr-merged')).toEqual([])
   })
 
   test('merging moves each issue it mentions to Done, records it and tells the assignee, once', async () => {

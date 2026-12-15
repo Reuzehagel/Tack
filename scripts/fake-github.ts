@@ -3,7 +3,7 @@
 // POST /api/github/webhook, so the same parsers, storage, status moves and activity run as in production. Pull
 // requests live in a fake repository, tack-dev/fake; their state is read back from the local database.
 //
-//   pnpm fake-github open TCK-1 [TCK-2 …] [--draft] [--mine] [--title "Fix the login"]
+//   pnpm fake-github open TCK-1 [TCK-2 …] [--draft] [--mine] [--title "Fix the login"] [--mention TCK-3,TCK-4]
 //   pnpm fake-github ready <number>              out of draft, ready for review
 //   pnpm fake-github draft <number>              back to draft
 //   pnpm fake-github review <number> approve|changes|comment|dismiss [--bot|--mine|--as <login>]
@@ -14,7 +14,8 @@
 //   pnpm fake-github push TCK-1 "Fix the redirect"
 //   pnpm fake-github app [--remove]              a fake GitHub App, installed on 17 repositories, one linked
 //
-// --mine opens it as you (the dev user, Ada): it links Ada to a fake GitHub account first, so it shows under Reviews →
+// The keys after open go in its title, so it moves those issues; --mention puts more in its description with no closing
+// word, so it only mentions them, and their status stays. --mine opens it as you (the dev user, Ada): it links Ada to a fake GitHub account first, so it shows under Reviews →
 // Created. `app` fills Settings → GitHub and the project's repositories dialog without making a real app; it only
 // writes the local database, so it works without the dev server. The dev server's address is this checkout's
 // (`pnpm worktree:setup` port, else 5173) unless TACK_URL says otherwise.
@@ -26,10 +27,10 @@ import { devUrl } from './dev-port.ts'
 const REPO = 'tack-dev/fake'
 const repository = { full_name: REPO, id: 1 }
 const url = devUrl()
-// The words that aren't flags, nor the value after --title or --as.
+// The words that aren't flags, nor the value after --title, --as or --mention.
 const [command, ...rest] = process.argv
   .slice(2)
-  .filter((arg, index, args) => !arg.startsWith('--') && args[index - 1] !== '--title' && args[index - 1] !== '--as')
+  .filter((arg, index, args) => !arg.startsWith('--') && !['--title', '--as', '--mention'].includes(args[index - 1]!))
 const flag = (name: string) => process.argv.includes(`--${name}`)
 const option = (name: string) => {
   const at = process.argv.indexOf(`--${name}`)
@@ -66,7 +67,17 @@ async function deliver(event: string, payload: unknown) {
   if (!response.ok) fail(`The dev server answered ${response.status}: ${await response.text()}`)
 }
 
-type Row = { number: number; title: string; state: string; draft: number; head_sha: string; author: string; author_id: number }
+// mentions: the keys its description only mentions, like "TCK-3, TCK-4", or null.
+type Row = {
+  number: number
+  title: string
+  state: string
+  draft: number
+  head_sha: string
+  author: string
+  author_id: number
+  mentions: string | null
+}
 const one = (sql: string) => {
   const [result] = querySql(sql) as unknown as { columns: string[]; rows: unknown[][] }[]
   const row = result?.rows[0]
@@ -78,7 +89,11 @@ function stored(numberText: string | undefined): Row {
   const number = Number(numberText)
   if (!Number.isInteger(number) || number < 1) fail('Name the pull request by its number, like: pnpm fake-github ready 3')
   const row = one(
-    `SELECT number, title, state, draft, head_sha, author, author_id FROM pull_requests WHERE repo = ${quote(REPO)} AND number = ${number}`,
+    `SELECT number, title, state, draft, head_sha, author, author_id,
+       (SELECT group_concat((SELECT key FROM projects WHERE id = issues.project_id) || '-' || issues.key_number, ', ')
+        FROM issue_pull_requests AS link JOIN issues ON issues.number = link.issue_number
+        WHERE link.repo = pull_requests.repo AND link.pr_number = pull_requests.number AND link.moves = 0) AS mentions
+     FROM pull_requests WHERE repo = ${quote(REPO)} AND number = ${number}`,
   )
   if (!row) fail(`No fake pull request #${number}. Open one with: pnpm fake-github open TCK-1`)
   return row as unknown as Row
@@ -88,7 +103,8 @@ function stored(numberText: string | undefined): Row {
 const pullRequest = (row: Row, change: Partial<{ state: string; merged: boolean; draft: boolean }> = {}) => ({
   number: row.number,
   title: row.title,
-  body: null,
+  // Keys here only mention their issues: no closing word comes before them.
+  body: row.mentions && `Follow-ups: ${row.mentions}`,
   html_url: `https://github.com/${REPO}/pull/${row.number}`,
   state: change.state ?? (row.state === 'open' ? 'open' : 'closed'),
   merged: change.merged ?? row.state === 'merged',
@@ -115,9 +131,23 @@ switch (command) {
     const number = Number(one(`SELECT coalesce(max(number), 0) + 1 AS next FROM pull_requests WHERE repo = ${quote(REPO)}`)!.next)
     const author = flag('mine') ? me() : { login: 'octocat', id: 583231 }
     const title = `${option('title') ?? 'Fake change for'} ${rest.join(' ')}`
-    const row: Row = { number, title, state: 'open', draft: Number(flag('draft')), head_sha: sha(), author: author.login, author_id: author.id }
+    const mentions =
+      option('mention')
+        ?.split(/[\s,]+/)
+        .filter(Boolean)
+        .join(', ') || null
+    const row: Row = {
+      number,
+      title,
+      state: 'open',
+      draft: Number(flag('draft')),
+      head_sha: sha(),
+      author: author.login,
+      author_id: author.id,
+      mentions,
+    }
     await deliver('pull_request', { action: 'opened', pull_request: pullRequest(row), repository })
-    console.log(`Opened #${number} "${title}"${flag('draft') ? ' as a draft' : ''}.`)
+    console.log(`Opened #${number} "${title}"${flag('draft') ? ' as a draft' : ''}${mentions ? `, mentioning ${mentions}` : ''}.`)
     break
   }
   case 'ready':

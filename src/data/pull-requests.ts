@@ -27,7 +27,9 @@ export type Reviewer = { login: string; state: 'approved' | 'changes_requested' 
 // A pushed commit whose message mentions the issue: its title (the message's first line) and its author's GitHub name.
 export type Commit = { repo: string; sha: string; message: string; url: string; author: string | null; authorId: string | null; pushedAt: string }
 
-export type GitHubLinks = { pullRequests: PullRequest[]; commits: Commit[] }
+// fixes: the pull request moves the issue (its key is in the title or branch, or after a closing word like "Fixes");
+// otherwise it only mentions it, and never changes its status.
+export type GitHubLinks = { pullRequests: (PullRequest & { fixes: boolean })[]; commits: Commit[] }
 
 // Each issue's pull requests and commits once its page has shown them.
 const lists = new Map<number, GitHubLinks>()
@@ -36,7 +38,7 @@ const listeners = new Set<() => void>()
 async function load(number: number) {
   try {
     const [pullRequests, commits] = await Promise.all([
-      api<PullRequest[]>(`/api/issues/${number}/pull-requests`),
+      api<GitHubLinks['pullRequests']>(`/api/issues/${number}/pull-requests`),
       api<Commit[]>(`/api/issues/${number}/commits`),
     ])
     lists.set(number, { pullRequests, commits })

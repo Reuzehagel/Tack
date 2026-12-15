@@ -20,27 +20,29 @@ const done = () => new Response(null, { status: 204 })
 export const projectKeys = async (db: D1Database) =>
   (await db.prepare('SELECT key FROM projects UNION SELECT key FROM project_former_keys').all<{ key: string }>()).results.map((one) => one.key)
 
-// The issues a JSON list of keys (?1) names, by their key or one they had before a move.
-const mentioned = `SELECT number FROM issues WHERE ${keyOf('issues')} IN (SELECT value FROM json_each(?1))
-  UNION SELECT issue_number FROM issue_former_keys WHERE key IN (SELECT value FROM json_each(?1))`
+// The issues a JSON list of keys (?1, or the parameter given) names, by their key or one they had before a move.
+const mentioned = (list = '?1') => `SELECT number FROM issues WHERE ${keyOf('issues')} IN (SELECT value FROM json_each(${list}))
+  UNION SELECT issue_number FROM issue_former_keys WHERE key IN (SELECT value FROM json_each(${list}))`
 const open = "status NOT IN ('done', 'canceled')"
 
 // The actions that move a pull request between draft, review and closed, after which its issues follow it.
-const moves: string[] = ['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'review_requested']
+const stages: string[] = ['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'review_requested']
 
-// Stores a pull request as GitHub describes it and links it to the issues it mentions now, replacing its old links.
-// With `record`, a newly linked issue gets a pr-linked event, a merge moves its issues to Done, a close without one is
-// recorded, and, with `autoStatus`, an open one moves them forward: a draft to In Progress, one ready for review to In
-// Review, never backwards. A backfill stores without recording. Each event comes before its UPDATE, so it reads the
-// status the issue leaves; the notify_event trigger tells the assignee.
+// Stores a pull request as GitHub describes it and links it to the issues it mentions now, replacing its old links;
+// each link says whether the PR moves the issue (its key is in the title or branch, or after a closing word) or only
+// mentions it. With `record`, a newly linked issue gets a pr-linked event and a close without a merge is recorded, and,
+// with `autoStatus`, a merge moves its moving issues to Done and an open PR moves them forward: a draft to In Progress,
+// one ready for review to In Review, never backwards. A backfill stores without recording. Each event comes before its
+// UPDATE, so it reads the status the issue leaves; the notify_event trigger tells the assignee.
 export async function storePullRequest(db: D1Database, pr: PullRequestEvent, { record, autoStatus }: { record: boolean; autoStatus: boolean }) {
-  const { action, repo, repoId, number, title, url, state, draft, headSha, author, authorId, keys } = pr
+  const { action, repo, repoId, number, title, url, state, draft, headSha, author, authorId } = pr
+  const [keys, moves] = [JSON.stringify(pr.keys), JSON.stringify(pr.moves)]
   const json = JSON.stringify({ repo, number, title, url })
   const linked = 'SELECT issue_number FROM issue_pull_requests WHERE repo = ?2 AND pr_number = ?3'
   const target = state !== 'open' ? null : draft ? 'in-progress' : 'in-review'
   const from = target === 'in-progress' ? "('backlog', 'todo')" : "('backlog', 'todo', 'in-progress')"
-  // An issue moves when the PR changed stage, or when this delivery is the first to mention it.
-  const moving = `number IN (${mentioned}) AND status IN ${from} AND (?5 OR number NOT IN (${linked}))`
+  // An issue moves when the PR changed stage, or when this delivery is the first to move it.
+  const moving = `number IN (${mentioned()}) AND status IN ${from} AND (?5 OR number NOT IN (${linked} AND moves = 1))`
   const statements = [
     db
       .prepare(
@@ -54,9 +56,11 @@ export async function storePullRequest(db: D1Database, pr: PullRequestEvent, { r
     statements.push(
       db
         .prepare(
-          `INSERT INTO issue_events (issue_number, kind, to_value) SELECT number, 'pr-linked', ?4 FROM (${mentioned}) WHERE number NOT IN (${linked})`,
+          `INSERT INTO issue_events (issue_number, kind, to_value)
+           SELECT number, 'pr-linked', json_set(?4, '$.fixes', json(iif(number IN (${mentioned('?5')}), 'true', 'false')))
+           FROM (${mentioned()}) WHERE number NOT IN (${linked})`,
         )
-        .bind(JSON.stringify(keys), repo, number, json),
+        .bind(keys, repo, number, json, moves),
     )
     if (target && autoStatus) {
       const moved = JSON.stringify({ repo, number, title, url, status: target })
@@ -65,37 +69,38 @@ export async function storePullRequest(db: D1Database, pr: PullRequestEvent, { r
           .prepare(
             `INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-moved', status, ?4 FROM issues WHERE ${moving}`,
           )
-          .bind(JSON.stringify(keys), repo, number, moved, Number(moves.includes(action))),
+          .bind(moves, repo, number, moved, Number(stages.includes(action))),
         db
           .prepare(`UPDATE issues SET status = ?4, updated_at = ${now} WHERE ${moving}`)
-          .bind(JSON.stringify(keys), repo, number, target, Number(moves.includes(action))),
+          .bind(moves, repo, number, target, Number(stages.includes(action))),
       )
     }
     if (action === 'closed' && state === 'closed') {
       statements.push(
-        db
-          .prepare(`INSERT INTO issue_events (issue_number, kind, to_value) SELECT number, 'pr-closed', ?2 FROM (${mentioned})`)
-          .bind(JSON.stringify(keys), json),
+        db.prepare(`INSERT INTO issue_events (issue_number, kind, to_value) SELECT number, 'pr-closed', ?2 FROM (${mentioned()})`).bind(keys, json),
       )
     }
     if (action === 'closed' && state === 'merged' && autoStatus) {
       statements.push(
         db
           .prepare(
-            `INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned}) AND ${open}`,
+            `INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned()}) AND ${open}`,
           )
-          .bind(JSON.stringify(keys), json),
+          .bind(moves, json),
         db
-          .prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned}) AND ${open} RETURNING number`)
-          .bind(JSON.stringify(keys)),
+          .prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned()}) AND ${open} RETURNING number`)
+          .bind(moves),
       )
     }
   }
   statements.push(
     db.prepare('DELETE FROM issue_pull_requests WHERE repo = ? AND pr_number = ?').bind(repo, number),
     db
-      .prepare(`INSERT INTO issue_pull_requests (issue_number, repo, pr_number) SELECT number, ?2, ?3 FROM (${mentioned}) RETURNING issue_number`)
-      .bind(JSON.stringify(keys), repo, number),
+      .prepare(
+        `INSERT INTO issue_pull_requests (issue_number, repo, pr_number, moves) SELECT number, ?2, ?3, number IN (${mentioned('?4')}) FROM (${mentioned()})
+         RETURNING issue_number`,
+      )
+      .bind(keys, repo, number, moves),
   )
   const results = await db.batch(statements)
   const doneCount = action === 'closed' && state === 'merged' && autoStatus && record ? results.at(-3)!.results.length : 0
@@ -210,7 +215,7 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
             .prepare('INSERT INTO commits (repo, sha, message, url, author) VALUES (?, ?, ?, ?, ?) ON CONFLICT (repo, sha) DO NOTHING')
             .bind(repo, commit.sha, commit.message, commit.url, commit.author),
           db
-            .prepare(`INSERT OR IGNORE INTO issue_commits (issue_number, repo, sha) SELECT number, ?2, ?3 FROM (${mentioned})`)
+            .prepare(`INSERT OR IGNORE INTO issue_commits (issue_number, repo, sha) SELECT number, ?2, ?3 FROM (${mentioned()})`)
             .bind(JSON.stringify(commit.keys), repo, commit.sha),
         ])
       if (statements.length) await db.batch(statements)
