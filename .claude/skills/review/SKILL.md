@@ -1,0 +1,68 @@
+---
+name: review
+description: Hands a finished TCK change to Nick for review, as a pull request plus a short review document in Tack with sharp screenshots. Use once the change is committed with `pnpm check` passing, before setting the issue In Review.
+---
+
+# Review package
+
+Nick reviews a change from Tack alone: what's different for the people and agents using it, shown, not the code. N is
+the issue number, BRANCH your branch, PORT your dev server's (`.dev-port` after `pnpm worktree:setup`, else 5173).
+
+## 1. Screenshots
+
+Every screen and state the change touches, as a reviewer would click through it: open popups, dialogs, menus, hover
+cards, empty and edge states (long names, many items), errors. Seed the local data you need for them. Shoot with
+`scripts/shots.ts` (headless Edge, 2× pixels; the Browser pane's screenshots are too soft), from a script in your
+scratchpad; the dev server signs you in as Ada:
+
+```ts
+import { open } from 'file:///<repo, forward slashes>/scripts/shots.ts' // a file:// URL, so it works on Windows
+for (const [width, theme] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']] as const) {
+  const page = await open({ width, theme })
+  await page.goto('http://localhost:PORT/issues/tck-1')
+  await page.click({ text: 'Ada Lovelace', within: 'main aside' })
+  await page.shot(`shots/01-assignee-picker-${width}-${theme}.png`)
+  await page.close()
+}
+```
+
+Name files `NN-what-WIDTH-THEME.png`, numbered in the order Nick should look. Open each PNG and reshoot any that is cut
+off, mid-animation or wrong. A change with nothing to see (an API, MCP tools) still runs for real on the dev server, and
+the document says what it did in words.
+
+## 2. Pull request
+
+`git push -u origin HEAD`, then `gh pr create --base main --title "<commit subject>" --body-file <file>`:
+
+- `Fixes TCK-N` for your issue. Write any other issue's key with a non-breaking hyphen, `TCK‑20` (U+2011): Tack links
+  a PR to every key in its title, body and branch, and moves those with it.
+- What it does and why in a few lines; what changed by area; how you checked it and what's unverified; follow-ups.
+- Screenshots: a link to the review document.
+
+No reviewers, no auto-merge, never merge: Nick decides.
+
+## 3. Review document in Tack
+
+Upload the screenshots: `pnpm tack upload shots/*.png` prints one `![name](/api/uploads/…)` line each. Only those
+images show in Tack, and an upload nothing refers to is deleted after two days.
+
+Write the document (`write_document` on the `tack` MCP server), titled `Review: TCK-N <title>`. Text fits on one screen
+(under 2 000 characters, images aside), in plain words as told to a teammate. No code, diffs, file lists or transcripts.
+
+1. **What's different**: 3–6 bullets, each something a person or agent notices: what they can do now, what looks or
+   works differently, what got better. Biggest first.
+2. **Screenshots**: the 2–5 that show it, at 1280 light, each with a one-line caption of what to look at. Then a
+   section `More sizes and themes` with the rest, no text between them, in viewing order.
+3. **Decisions for you**, only if any: each a question with the options, your pick first.
+4. **Not checked**: a short list.
+5. One line: the PR link and the branch.
+
+For a change with nothing to see: a short table of what each new thing lets someone do, in place of screenshots.
+
+Link it to the issue (`update_issue` with `documents`, keeping the ones already there), then comment on TCK-N: what's
+ready, the PR link, the document link (`https://tack.utilo.dev/documents/<id>`) and the two to four key screenshots.
+
+## 4. Done when
+
+The PR is open, the document is linked to the issue and every image in it loads (`get_document`, or open it in the
+Browser pane), the comment is posted, and the issue is In Review. Report the PR URL and the document id.

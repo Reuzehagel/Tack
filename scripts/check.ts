@@ -1,5 +1,6 @@
-// pnpm check: typecheck, lint, format and tests at the same time, so the check takes as long as its slowest step
-// instead of their sum. Each step prints one line; a failing step also prints its whole output, and fails the check.
+// pnpm check: typecheck, lint, format, the tests, and the API tests again on Miniflare (workerd), all at the same time,
+// so the check takes as long as its slowest step instead of their sum. Each step prints one line; a failing step also
+// prints its whole output, and fails the check.
 import { spawn } from 'node:child_process'
 
 const steps = [
@@ -7,6 +8,7 @@ const steps = [
   ['lint', 'oxlint --deny-warnings'],
   ['format', 'oxfmt --check'],
   ['tests', 'vitest run'],
+  ['workerd', 'pnpm --silent test:workerd'],
 ] as const
 
 const run = ([name, command]: (typeof steps)[number]) =>

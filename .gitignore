@@ -26,6 +26,8 @@ dist-ssr
 # Cloudflare
 .cloudflare
 .dev.vars*
+# This worktree's dev server port (pnpm worktree:setup)
+.dev-port
 
 # TanStack Router plugin scratch files
 .tanstack
