@@ -1,4 +1,4 @@
-import { ClipboardDocumentIcon, EllipsisHorizontalIcon, NoSymbolIcon, TrashIcon } from '@heroicons/react/16/solid'
+import { BoltIcon, ClipboardDocumentIcon, EllipsisHorizontalIcon, NoSymbolIcon, TrashIcon } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { copy } from '@/components/issues/copy'
@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import { toast } from '@/design-system/components/toast'
+import AgentWebhookDialog from './-agent-webhook-dialog'
 import DeleteMemberDialog from './-delete-member'
 import { Row, Section, SettingsBody, useSubmit } from './-settings-parts'
 
@@ -26,6 +27,7 @@ function Agents() {
   const [shown, setShown] = useState<{ agent: string; token: string } | null>(null)
   const [confirming, setConfirming] = useState<Confirming>(null)
   const [deleting, setDeleting] = useState<Agent | null>(null)
+  const [webhookFor, setWebhookFor] = useState<Agent | null>(null)
 
   const load = () => listAgents().then(setAgents, (error: Error) => setLoadError(error.message))
   useEffect(() => {
@@ -83,6 +85,10 @@ function Agents() {
                     <EllipsisHorizontalIcon aria-hidden="true" />
                   </MenuTrigger>
                   <MenuContent align="end">
+                    <MenuItem onSelect={() => setWebhookFor(agent)}>
+                      <BoltIcon aria-hidden="true" />
+                      {agent.webhookUrl ? 'Edit webhook…' : 'Add webhook…'}
+                    </MenuItem>
                     {agent.connected && (
                       <>
                         <MenuItem onSelect={() => setConfirming({ agent, action: 'revoke' })}>
@@ -138,6 +144,8 @@ function Agents() {
       </Dialog>
 
       <DeleteMemberDialog member={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
+
+      <AgentWebhookDialog agent={webhookFor} onClose={() => setWebhookFor(null)} onChanged={load} />
 
       <Dialog open={shown !== null} onOpenChange={(open) => !open && setShown(null)}>
         <DialogContent size="md" className="flex flex-col gap-4">

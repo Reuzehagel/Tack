@@ -84,6 +84,12 @@ function asset(pathname: string) {
   })
 }
 
+// Work the Worker hands ctx.waitUntil (agent webhooks) runs on after the answer, as on Workers; Node keeps the process.
+const context = {
+  waitUntil: (promise: Promise<unknown>) => void promise.catch((cause) => console.error('Background work failed', cause)),
+  passThroughOnException() {},
+} as unknown as ExecutionContext
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
@@ -98,7 +104,7 @@ const server = createServer(async (req, res) => {
       body: hasBody ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
       duplex: 'half',
     } as RequestInit)
-    const response = url.pathname.startsWith('/api/') ? await worker.fetch!(request as never, env, {} as ExecutionContext) : asset(url.pathname)
+    const response = url.pathname.startsWith('/api/') ? await worker.fetch!(request as never, env, context) : asset(url.pathname)
     res.statusCode = response.status
     for (const [name, value] of response.headers) if (name !== 'set-cookie') res.setHeader(name, value)
     if (response.headers.getSetCookie().length > 0) res.setHeader('set-cookie', response.headers.getSetCookie())

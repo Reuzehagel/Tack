@@ -82,6 +82,7 @@ afterAll(async () => {
 
 // Every test starts from the same three people, Ada the only one who can sign in, and the Tack project.
 beforeEach(async () => {
+  await background()
   const { results } = await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
   ).all<{ name: string }>()
@@ -107,6 +108,11 @@ export async function signedIn(as: string) {
 
 export const cookieFrom = (answer: Answer) => answer.headers.get('set-cookie')!.split(';')[0]!
 
+// What the Worker hands ctx.waitUntil (agent webhooks); `background()` waits for it.
+const waiting: Promise<unknown>[] = []
+const context = { waitUntil: (promise: Promise<unknown>) => waiting.push(promise), passThroughOnException() {} } as unknown as ExecutionContext
+export const background = () => Promise.all(waiting.splice(0))
+
 // Calls the Worker as a signed-in person (or nobody, with as: null), the way the app does.
 export async function call(
   method: string,
@@ -120,7 +126,7 @@ export async function call(
   if (ip) headers.set('cf-connecting-ip', ip)
   const request = new Request(`https://tack.test${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
   // An incoming request carries Cloudflare's cf properties; the Worker reads none of them.
-  const response = await worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env)
+  const response = await worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env, context)
   const text = await response.text()
   return { status: response.status, body: text ? JSON.parse(text) : null, headers: response.headers }
 }

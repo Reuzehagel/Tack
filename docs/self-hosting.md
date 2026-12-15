@@ -59,6 +59,7 @@ Pull, `pnpm build` (or rebuild the image) and restart: the server applies any ne
 | Cron Trigger (the daily upload sweep) | The Worker's `scheduled` on start and every 24 hours                                         |
 | Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` goes to the Worker           |
 | `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                  |
+| `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                    |
 
 `server/platform.ts` has only what the Worker calls today. When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.
 
