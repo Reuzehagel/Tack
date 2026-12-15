@@ -8,7 +8,8 @@ import { setView } from './view'
 // The Worker's lists are the source; worker/schema.test.ts checks them against the database's CHECKs.
 export type Status = (typeof statuses)[number]
 export type Priority = (typeof priorities)[number]
-export type Person = { id: string; name: string; avatarUrl: string | null }
+// `agent`: a user with an MCP token instead of a password.
+export type Person = { id: string; name: string; avatarUrl: string | null; agent: boolean }
 export type LabelColor = (typeof labelColors)[number]
 export type Label = { name: string; color: LabelColor }
 // How another issue relates to this one, read from this one.

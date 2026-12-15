@@ -263,6 +263,7 @@ function DesignSystem() {
               <Avatar name="Ada Lovelace" />
               <Avatar name="Grace Hopper" size="sm" />
               <Avatar name="Alan Turing" size="lg" />
+              <Avatar name="Claude" agent />
               <AvatarButton name="Ada Lovelace" label="Change profile picture" onClick={() => toast('Pick a picture')} />
               <Separator orientation="vertical" className="h-5" />
               <span className="flex items-center gap-1 text-fg-muted">

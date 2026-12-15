@@ -71,7 +71,7 @@ function Agents() {
                 key={agent.id}
                 label={
                   <span className="flex items-center gap-2">
-                    <Avatar name={agent.name} src={agent.avatarUrl} size="sm" />
+                    <Avatar name={agent.name} src={agent.avatarUrl} agent size="sm" />
                     <span className="truncate">{agent.name}</span>
                   </span>
                 }

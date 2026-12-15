@@ -33,7 +33,9 @@ function CardBody({ issue, properties, title }: { issue: Issue; properties: Disp
         {show('id') && <span className="text-sm text-fg-muted tabular-nums">{issue.key}</span>}
         {show('project') && <span className="min-w-0 truncate text-sm text-fg-muted">{project?.name}</span>}
         {show('due') && <DueDate issue={issue} />}
-        {show('assignee') && assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" className="ml-auto" />}
+        {show('assignee') && assignee && (
+          <Avatar name={assignee.name} src={assignee.avatarUrl} agent={assignee.agent} size="sm" className="ml-auto" />
+        )}
       </div>
       {title}
       {/* Hidden while it holds nothing: no blockers and no labels shown. */}

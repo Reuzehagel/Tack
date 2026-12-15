@@ -563,7 +563,7 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     const [issues, labels, users, relations, projects] = await db.batch<unknown>([
       db.prepare(`${selectIssues} ORDER BY number`),
       db.prepare('SELECT name, color FROM labels ORDER BY name'),
-      db.prepare('SELECT id, name, avatar_url AS avatarUrl FROM users ORDER BY name'),
+      db.prepare('SELECT id, name, avatar_url AS avatarUrl, is_agent AS agent FROM users ORDER BY name'),
       db.prepare(selectRelations),
       db.prepare(`${selectProjects} ORDER BY id`),
     ])
@@ -571,7 +571,7 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     return Response.json({
       issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)),
       labels: labels!.results,
-      users: users!.results,
+      users: (users!.results as { agent: number }[]).map((user) => ({ ...user, agent: user.agent === 1 })),
       projects: (projects!.results as ProjectRow[]).map(toProject),
     })
   }

@@ -16,8 +16,9 @@ import { cn } from '../cn'
 import { useShortcut, useShortcutHint } from '../shortcuts'
 import { fieldTrigger, ghostTrigger, iconTrigger, popup, popupItem } from '../styles'
 
-// `shortcut` is one key that picks the option while the search field is empty.
-export type ComboboxOption = { value: string; label: string; icon?: ReactNode; shortcut?: string }
+// `shortcut` is one key that picks the option while the search field is empty. `detail` is muted text after the
+// label, like "Agent".
+export type ComboboxOption = { value: string; label: string; icon?: ReactNode; detail?: string; shortcut?: string }
 
 export type ComboboxProps = {
   label: string
@@ -137,6 +138,7 @@ export function MultiCombobox({
             <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
               {item.icon}
               <span className="min-w-0 truncate">{item.label}</span>
+              {item.detail && <span className="shrink-0 text-sm text-fg-muted">{item.detail}</span>}
               <ComboboxItemIndicator className="ml-auto flex">
                 <CheckIcon aria-hidden="true" />
               </ComboboxItemIndicator>
@@ -241,6 +243,7 @@ export default function Combobox({
             <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
               {item.icon}
               <span className="min-w-0 truncate">{item.label}</span>
+              {item.detail && <span className="shrink-0 text-sm text-fg-muted">{item.detail}</span>}
               <span className="ml-auto flex items-center gap-3">
                 <ComboboxItemIndicator className="flex">
                   <CheckIcon aria-hidden="true" />

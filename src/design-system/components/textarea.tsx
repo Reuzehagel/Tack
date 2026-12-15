@@ -24,10 +24,12 @@ const variants = {
   plain: 'min-h-10 px-3 pt-2.5 pb-1 text-touch outline-none sm:text-base',
 }
 
+type Mentionable = { value: string; label: string; avatarUrl?: string | null; agent?: boolean }
+
 export type TextareaProps = Placed<typeof TextareaBase> & {
   variant?: keyof typeof variants
   // People to mention: typing @ lists them, and choosing one inserts "@" and their name.
-  mentions?: { value: string; label: string }[]
+  mentions?: Mentionable[]
   // Stores a pasted or dropped image and resolves to its URL, which goes into the text as ![name](url).
   uploadImage?: (file: File) => Promise<string>
 }
@@ -97,10 +99,11 @@ export default function Textarea({ variant = 'field', mentions, uploadImage, cla
       <TriggerMenuContent className={cn(popup, 'w-56 p-1')}>
         <TriggerMenuList className="max-h-72 overflow-y-auto overscroll-contain">
           {(state) =>
-            (state.items as TriggerMenuDataItem[]).map((item) => (
+            (state.items as (TriggerMenuDataItem & Mentionable)[]).map((item) => (
               <TriggerMenuItem key={item.value} value={item.value} label={item.label} className={popupItem}>
-                <Avatar name={item.label} size="sm" />
-                {item.label}
+                <Avatar name={item.label} src={item.avatarUrl} agent={item.agent} size="sm" />
+                <span className="min-w-0 truncate">{item.label}</span>
+                {item.agent && <span className="shrink-0 text-sm text-fg-muted">Agent</span>}
               </TriggerMenuItem>
             ))
           }
