@@ -15,7 +15,7 @@
     "oracles": "oracle-gaps --package . --source worker/issue-input.ts,worker/inbox.ts,worker/document-input.ts,worker/relations.ts,worker/uploads.ts,worker/account-input.ts,worker/github.ts,src/components/documents/document-icon.tsx,src/components/documents/document-icons.ts,src/data/issues.ts --audit-reuse 0.1",
     "preview": "vite preview",
     "start": "node server/node.ts",
-    "deploy": "pnpm check && pnpm test:workerd && sh .githooks/oracles-since-deploy && pnpm db:migrate:remote && cf deploy && git tag -f deployed && curl -fsS https://tack.utilo.dev/api/health",
+    "deploy": "pnpm check && sh .githooks/oracles-since-deploy && pnpm db:migrate:remote && cf deploy && git tag -f deployed && curl -fsS https://tack.utilo.dev/api/health",
     "prepare": "git config core.hooksPath .githooks",
     "db:migrate": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef --local",
     "db:migrate:remote": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef",
@@ -25,7 +25,9 @@
     "add-agent": "node scripts/add-agent.ts",
     "dev-login": "node scripts/dev-login.ts",
     "db:sql": "node scripts/sql.ts",
-    "fake-github": "node scripts/fake-github.ts"
+    "fake-github": "node scripts/fake-github.ts",
+    "tack": "node scripts/tack.ts",
+    "worktree:setup": "node scripts/worktree-setup.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

@@ -16,14 +16,16 @@
 //
 // --mine opens it as you (the dev user, Ada): it links Ada to a fake GitHub account first, so it shows under Reviews →
 // Created. `app` fills Settings → GitHub and the project's repositories dialog without making a real app; it only
-// writes the local database, so it works without the dev server. The dev server's address is http://localhost:5173 unless TACK_URL says otherwise.
+// writes the local database, so it works without the dev server. The dev server's address is this checkout's
+// (`pnpm worktree:setup` port, else 5173) unless TACK_URL says otherwise.
 import { createHmac, randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { querySql, runSql } from './d1.ts'
+import { devUrl } from './dev-port.ts'
 
 const REPO = 'tack-dev/fake'
 const repository = { full_name: REPO, id: 1 }
-const url = process.env.TACK_URL ?? 'http://localhost:5173'
+const url = devUrl()
 // The words that aren't flags, nor the value after --title or --as.
 const [command, ...rest] = process.argv
   .slice(2)

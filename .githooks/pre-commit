@@ -1,4 +1,8 @@
 #!/bin/sh
+# A branch with no package.json (no code: images, notes) has nothing to check. Worktrees share this hook by an
+# absolute core.hooksPath, so it runs there too.
+[ -f package.json ] || exit 0
+
 # Applied migrations are never edited: a schema change is a new numbered file in migrations/.
 edited=$(git diff --cached --name-only --diff-filter=MDR -- migrations/)
 if [ -n "$edited" ]; then
@@ -6,6 +10,7 @@ if [ -n "$edited" ]; then
   echo "$edited"
   exit 1
 fi
+node scripts/migration-numbers.ts || exit 1
 
 pnpm --silent check || exit 1
 

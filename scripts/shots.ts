@@ -1,0 +1,168 @@
+// Sharp screenshots (2× pixels) with headless Edge or Chrome over the DevTools protocol, for review documents: the
+// Browser pane's screenshots are low resolution. A dev server on localhost signs you in as Ada, so no login.
+//
+//   import { open } from 'file:///<repo>/scripts/shots.ts'   (a file:// URL, so it works on Windows)
+//   const page = await open({ width: 1280, theme: 'dark' })
+//   await page.goto('http://localhost:5174/issues/tck-1')
+//   await page.click({ text: 'Ada Lovelace', within: 'main aside' })
+//   await page.shot('shots/01-assignee-picker-1280-dark.png')
+//   await page.close()
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const browsers = [
+  process.env.SHOTS_BROWSER,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/microsoft-edge',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+]
+
+// A CSS selector, or a control (button, link, menu item…) by its text: exact first, else containing it, the nth one
+// (0 first), optionally inside the `within` selector.
+export type Target = string | { text: string; within?: string; nth?: number }
+
+type Options = { width?: number; height?: number; theme?: 'light' | 'dark'; scale?: number }
+type Message = { id?: number; result?: unknown; error?: { message: string } }
+
+export async function open({ width = 1280, height = width < 768 ? 844 : 900, theme = 'light', scale = 2 }: Options = {}) {
+  const executable = browsers.find((path) => path && existsSync(path))
+  if (!executable) throw new Error('No Edge or Chrome found: set SHOTS_BROWSER to one')
+  const profile = mkdtempSync(join(tmpdir(), 'shots-'))
+  const browser = spawn(
+    executable,
+    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', 'about:blank'],
+    {
+      stdio: 'ignore',
+    },
+  )
+  const portFile = join(profile, 'DevToolsActivePort')
+  for (let tries = 0; !existsSync(portFile) || !readFileSync(portFile, 'utf8').includes('\n'); tries++) {
+    if (tries > 100) throw new Error(`${executable} did not start`)
+    await sleep(100)
+  }
+  const port = readFileSync(portFile, 'utf8').split('\n')[0]
+  const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]
+  const socket = new WebSocket(targets.find((target) => target.type === 'page')!.webSocketDebuggerUrl)
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve
+    socket.onerror = reject
+  })
+
+  let lastId = 0
+  const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(String(data)) as Message
+    const waiter = message.id === undefined ? undefined : pending.get(message.id)
+    if (!waiter) return
+    pending.delete(message.id!)
+    if (message.error) waiter.reject(new Error(message.error.message))
+    else waiter.resolve(message.result)
+  }
+  const send = <T = unknown>(method: string, params: object = {}) =>
+    new Promise<T>((resolve, reject) => {
+      const id = ++lastId
+      pending.set(id, { resolve: resolve as (value: unknown) => void, reject })
+      socket.send(JSON.stringify({ id, method, params }))
+    })
+  // Runs a JavaScript expression in the page (promises awaited) and returns its value.
+  const evaluate = async <T = unknown>(expression: string) => {
+    const { result, exceptionDetails } = await send<{
+      result: { value: T }
+      exceptionDetails?: { text: string; exception?: { description?: string } }
+    }>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
+    return result.value
+  }
+  const waitFor = async (expression: string, timeout = 10_000) => {
+    for (const started = Date.now(); !(await evaluate<boolean>(`!!(${expression})`)); await sleep(100)) {
+      if (Date.now() - started > timeout) throw new Error(`Timed out waiting for ${expression}`)
+    }
+  }
+
+  await send('Page.enable')
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: width < 768 })
+  await send('Emulation.setEmulatedMedia', {
+    features: [
+      { name: 'prefers-color-scheme', value: theme },
+      { name: 'prefers-reduced-motion', value: 'reduce' },
+    ],
+  })
+  if (width < 768) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+
+  const find = (target: Target) => {
+    if (typeof target === 'string') return `document.querySelector(${JSON.stringify(target)})`
+    const root = target.within ? `document.querySelector(${JSON.stringify(target.within)})` : 'document.body'
+    const controls =
+      'button,a,input,textarea,label,summary,[role=button],[role=combobox],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=switch],[contenteditable=true]'
+    return `(() => { const root = ${root}; if (!root) return null;
+      const all = [...root.querySelectorAll('*')].filter((e) => e.getClientRects().length), text = ${JSON.stringify(target.text)};
+      const pick = (l) => [...new Set(l.filter((e) => !l.some((o) => o !== e && e.contains(o))).map((e) => e.closest(${JSON.stringify(controls)}) ?? e))][${target.nth ?? 0}];
+      return pick(all.filter((e) => e.textContent.trim() === text)) ?? pick(all.filter((e) => e.textContent.includes(text))) })()`
+  }
+  const center = async (target: Target) => {
+    await waitFor(find(target))
+    return evaluate<{ x: number; y: number }>(
+      `(() => { const e = ${find(target)}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+    )
+  }
+  const mouse = (type: string, point: { x: number; y: number }, button = 'left') =>
+    send('Input.dispatchMouseEvent', { type, ...point, button, clickCount: 1 })
+  const keyCodes: Record<string, number> = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
+
+  return {
+    send,
+    evaluate,
+    waitFor,
+    sleep,
+    // Loads a page and waits for it to settle (data loaded, fonts in).
+    async goto(url: string, settle = 1200) {
+      await send('Page.navigate', { url })
+      await waitFor(`document.readyState === 'complete'`)
+      await sleep(settle)
+    },
+    async click(target: Target, settle = 400) {
+      const point = await center(target)
+      await mouse('mouseMoved', point, 'none')
+      await mouse('mousePressed', point)
+      await mouse('mouseReleased', point)
+      await sleep(settle)
+    },
+    async hover(target: Target, settle = 600) {
+      await mouse('mouseMoved', await center(target), 'none')
+      await sleep(settle)
+    },
+    async type(text: string, settle = 300) {
+      await send('Input.insertText', { text })
+      await sleep(settle)
+    },
+    // A key by its DOM name: 'Enter', 'Escape', 'ArrowRight', 'c'…
+    async key(key: string, settle = 300) {
+      const single = key.length === 1
+      const code = single ? `Key${key.toUpperCase()}` : key
+      const windowsVirtualKeyCode = keyCodes[key] ?? key.toUpperCase().charCodeAt(0)
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode })
+      if (single) await send('Input.dispatchKeyEvent', { type: 'char', key, text: key })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode })
+      await sleep(settle)
+    },
+    // A PNG of the viewport, or of the whole document with fullPage.
+    async shot(path: string, { fullPage = false } = {}) {
+      const { data } = await send<{ data: string }>('Page.captureScreenshot', { format: 'png', captureBeyondViewport: fullPage })
+      writeFileSync(path, Buffer.from(data, 'base64'))
+      return path
+    },
+    async close() {
+      socket.close()
+      browser.kill()
+      await sleep(300)
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+    },
+  }
+}
