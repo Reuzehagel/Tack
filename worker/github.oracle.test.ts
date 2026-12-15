@@ -12,6 +12,10 @@ parsePullRequestEvent({ action: 'labeled', … }, keys) // → ok, null: ignored
 parsePullRequestEvent({ action: 'closed', pull_request: { merged: true, state: 'closed', … }, … }, keys) // → ok, state 'merged'
 parsePullRequestEvent({ action: 'ready_for_review', pull_request: { draft: false, head: { sha }, user: { id }, … }, repository: { id }, … }, keys) // → ok, draft, headSha, authorId, repoId as given
 parsePullRequestEvent({ …, pull_request: { title: 'Fix tck-12', head: { ref: 'tck-123-x' } } }, ['TCK']) // → keys TCK-12 and TCK-123
+parsePullRequestEvent({ …, pull_request: { title: 'Agents (TCK-7)', body: 'Follow-ups: TCK-24', head: { ref: 'main' } } }, ['TCK'])
+  // → keys TCK-7 and TCK-24, moves TCK-7: TCK-24 is only mentioned
+parsePullRequestEvent({ …, pull_request: { title: 'Agents', body: 'Fixes: TCK-8, TCK-9 and TCK-10. Prefixes TCK-11', … } }, ['TCK'])
+  // → moves TCK-8, TCK-9 and TCK-10; TCK-11 is only mentioned
 ```
 
 Why does branch `tck-123-login` mention TCK-123 and not TCK-12, while
@@ -20,13 +24,19 @@ before a hyphen, and the whole run after it: a search for the text `TCK-12`
 finds it inside TCK-123, XTCK-12 and TCK-12a, and a case-insensitive regex
 reads the Kelvin sign as a K.
 
-Three parts decide the answers. The digest: HMAC-SHA256 of the delivery's
+Four parts decide the answers. The digest: HMAC-SHA256 of the delivery's
 exact bytes under `GITHUB_WEBHOOK_SECRET`, sent as `sha256=` and lowercase
 hex in `X-Hub-Signature-256`. The action: opened, edited, reopened, closed,
 ready_for_review, converted_to_draft, review_requested and synchronize are
 read, any other is ignored. The runs: a key is a listed project key in any
 ASCII case, a hyphen and a number with no leading zero, with no letter or
-digit touching either end.
+digit touching either end. The closing words: close, closes, closed, fix,
+fixes, fixed, resolve, resolves, resolved, complete, completes and
+completed, in any ASCII case, with no letter or digit touching either end.
+In the body a key moves when it follows a closing word, an optional colon
+and one or more spaces or tabs, or follows a moving key joined by a comma,
+the word "and" or both, with only spaces or tabs around them: so "Fixes
+TCK-7, TCK-8" moves both, while "Fixes TCK-7, see TCK-8" moves only TCK-7.
 
 For every secret, body and header, `verifySignature` resolves true exactly
 when the secret isn't empty and the header is `sha256=` and the digest in
@@ -43,12 +53,17 @@ true or false, `user.login` and `repository.full_name` non-empty strings,
 them as given, with state `merged` when `pull_request.merged` is exactly true;
 anything else is refused with one message, and it never throws. For every
 title, body, branch and list of project keys, `keys` is the set of keys
-written in them, in capitals, each once, in any order. The sources are
+written in them, in capitals, each once, in any order. For every title,
+body, branch and list of project keys, `moves` is the set of those keys
+written in the title or the branch name, or in the body after a closing word
+or a moving key as above, in any order; every other key is only mentioned:
+the pull request shows on its issue, and never changes its status. The sources are
 GitHub's "Validating webhook deliveries" (the header, "sha256=", the hex
 digest of the payload) and its pull_request webhook payload, and decisions by
 Nick (GitHub Reuzehagel): on 2026-12-12 these five laws, uppercase hex
 refused, and `merged: true` alone means merged; on 2026-12-14 the four more
-actions and the ids, draft and head commit.
+actions and the ids, draft and head commit; on 2026-12-15 which keys
+move (TCK-26, after Linear's closing words).
 
 The model reads the digest from WebCrypto's HMAC sign, which the driver
 records beside the header it sends, never from production's verify. The body
@@ -59,7 +74,10 @@ parsed, so they are the shapes `request.json()` gives. The checks compare the
 whole result; keys compare sorted, so their order is free and a repeat shows.
 
 Limits. Bodies are bounded mutations of one payload shape, not every JSON
-value. Duplicate JSON keys are not generated.
+value. Duplicate JSON keys are not generated. A closing word reaches only
+across spaces and tabs: a key on the next line, or wrapped in Markdown
+(`**TCK-7**`, `[TCK-7](…)`, a code span), is only mentioned, and a negation
+("doesn't fix TCK-7") still moves it.
 */
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
