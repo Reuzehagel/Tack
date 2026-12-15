@@ -1113,6 +1113,11 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   }
 
   const document = path.match(/^\/api\/documents\/(\d+)$/)
+  if (document && request.method === 'GET') {
+    const found = await db.prepare(`${selectDocuments} WHERE id = ?`).bind(Number(document[1])).first()
+    return found ? Response.json(found) : error(404, 'No such document')
+  }
+
   if (document && request.method === 'PATCH') {
     const parsed = parseDocumentPatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)

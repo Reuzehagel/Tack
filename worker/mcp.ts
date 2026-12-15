@@ -4,8 +4,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { z } from 'zod'
-import { priorities, statuses } from './issue-input'
+import { documentColors } from './document-input'
+import { labelColors, priorities, statuses } from './issue-input'
 import { relationTypes } from './relations'
+import { checkUpload } from './uploads'
 
 type Issue = {
   number: number
@@ -39,14 +41,30 @@ type Event = {
   to: unknown
   createdAt: string
   parentId?: number | null
+  reactions?: { emoji: string; userId: string }[]
 }
-type Document = { id: number; title: string; content: string; updatedAt: string }
+type Document = { id: number; title: string; content: string; icon: string | null; color: string | null; updatedAt: string }
+type Project = { key: string; name: string; archived: boolean }
+type PullRequest = { authorId: string | null; state: string; issues: number[] }
 
 // A mistake the agent can fix, answered as a tool error rather than a server failure.
 class ToolError extends Error {}
 const fail = (message: string): never => {
   throw new ToolError(message)
 }
+
+// The text with one passage, old (which must occur exactly once), replaced by new; without old, new added as a paragraph
+// at the end.
+const edited = (text: string, { old, new: replacement }: { old?: string; new: string }) => {
+  if (old === undefined) return text.trim() ? `${text.trimEnd()}\n\n${replacement}` : replacement
+  const at = old ? text.indexOf(old) : -1
+  if (at === -1) fail("edit.old doesn't occur in the text")
+  if (text.indexOf(old, at + 1) !== -1) fail('edit.old occurs more than once; include more of the text around it')
+  return text.slice(0, at) + replacement + text.slice(at + old.length)
+}
+
+// Well below an upload's 10 MB: a picture shows at avatar size, and the base64 travels inside the JSON-RPC body.
+const MAX_PICTURE_BYTES = 1024 * 1024
 
 const closed = ['done', 'canceled']
 const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.
@@ -57,11 +75,14 @@ const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a 
 4. Done: set it done and comment what changed and what you didn't check.
 5. Work you leave unfinished, a bug you find in passing, an open question: file each as a backlog issue.
 
-Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.`
+Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.
+
+Long text: update_issue and write_document take edit, { old, new }, to change one passage (old must occur exactly once), or { new } alone to add a paragraph at the end, so you don't resend the whole text or undo someone else's change. Likewise addLabels and removeLabels change single labels where labels replaces the set. Labels, projects, your comments, reactions, the Inbox, documents and pull requests each have tools of their own, and set_my_picture sets your own profile picture.`
 
 export async function handleMcp(request: Request, me: { id: string; name: string }, route: (request: Request) => Promise<Response>) {
-  const api = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const init = { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }
+  // A body of bytes goes as it is, with its type; anything else as JSON.
+  const api = async <T>(method: string, path: string, body?: unknown, type = 'application/json'): Promise<T> => {
+    const init = { method, headers: { 'content-type': type }, body: body === undefined || body instanceof Uint8Array ? body : JSON.stringify(body) }
     const response = await route(new Request(new URL(path, request.url), init))
     const text = await response.text()
     const data = text ? (JSON.parse(text) as unknown) : null
@@ -101,6 +122,8 @@ export async function handleMcp(request: Request, me: { id: string; name: string
 
   const nameOf = (ws: Workspace, id: string | null) => (id ? (ws.users.find((user) => user.id === id)?.name ?? id) : undefined)
   const keyOf = (ws: Workspace, number: number | null) => (number ? ws.issues.find((issue) => issue.number === number)?.key : undefined)
+  const reactionsBy = (ws: Workspace, reactions: Event['reactions']) =>
+    reactions?.length ? reactions.map(({ emoji, userId }) => ({ emoji, by: nameOf(ws, userId) })) : undefined
   const summary = (ws: Workspace, issue: Issue) => ({
     key: issue.key,
     title: issue.title,
@@ -131,6 +154,13 @@ export async function handleMcp(request: Request, me: { id: string; name: string
 
   const key = z.string().describe('An issue key, like TCK-12')
   const who = z.string().nullable().describe('"me", a person\'s name (a first name will do), or null for nobody')
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A day like 2026-12-31')
+  const edit = z
+    .object({
+      old: z.string().optional().describe('Text that occurs exactly once; leave it out to add new as a paragraph at the end'),
+      new: z.string(),
+    })
+    .optional()
 
   tool(
     'workspace',
@@ -161,11 +191,14 @@ export async function handleMcp(request: Request, me: { id: string; name: string
       label: z.string().optional(),
       query: z.string().optional().describe('Words that must all appear in the title or description'),
       includeClosed: z.boolean().optional(),
+      dueBefore: day.optional().describe("Only issues due before this day; today's date gives the overdue ones"),
+      parent: z.string().optional().describe('An issue key: only its sub-issues'),
       limit: z.number().int().min(1).max(200).default(50),
     },
-    async ({ project, status, assignee, label, query, includeClosed, limit }) => {
+    async ({ project, status, assignee, label, query, includeClosed, dueBefore, parent, limit }) => {
       const ws = await workspace()
       const projectId = project === undefined ? undefined : projectIn(ws, project).id
+      const parentNumber = parent === undefined ? undefined : issueIn(ws, parent).number
       const assigneeId = assignee === undefined ? undefined : personIn(ws, assignee)
       const [labelName] = label === undefined ? [] : labelsIn(ws, [label])
       const words = query?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
@@ -176,6 +209,8 @@ export async function handleMcp(request: Request, me: { id: string; name: string
             (status ? status.includes(issue.status as (typeof statuses)[number]) : includeClosed || !closed.includes(issue.status)) &&
             (assigneeId === undefined || issue.assigneeId === assigneeId) &&
             (labelName === undefined || issue.labels.includes(labelName)) &&
+            (dueBefore === undefined || (issue.dueDate !== null && issue.dueDate < dueBefore)) &&
+            (parentNumber === undefined || issue.parentNumber === parentNumber) &&
             words.every((word) => `${issue.title}\n${issue.description}`.toLowerCase().includes(word)),
         )
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -209,9 +244,9 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         documents: issue.documents,
         pullRequests,
         commits,
-        activity: events.map(({ id, kind, userId, body, from, to, createdAt, parentId }) =>
+        activity: events.map(({ id, kind, userId, body, from, to, createdAt, parentId, reactions }) =>
           kind === 'comment'
-            ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body }
+            ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
             : kind === 'assignee'
               ? { kind, by: nameOf(ws, userId), at: createdAt, from: nameOf(ws, from as string | null), to: nameOf(ws, to as string | null) }
               : { kind, by: nameOf(ws, userId), at: createdAt, from, to },
@@ -228,6 +263,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     priority: z.enum(priorities).optional(),
     assignee: who.optional(),
     labels: z.array(z.string()).optional().describe('Existing label names; on an update, the whole new set'),
+    documents: z.array(z.number().int()).optional().describe('Ids of documents to link; on an update, the whole new set'),
     dueDate: z.string().nullable().optional().describe('YYYY-MM-DD, or null for none'),
     parent: z.string().nullable().optional().describe('The key of the issue this is a sub-issue of, or null for none'),
     project: z.string().optional().describe('A project key'),
@@ -255,11 +291,31 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     },
   )
 
-  tool('update_issue', 'Changes the fields given and leaves the rest.', { key, ...fields }, async ({ key, ...args }) => {
-    const ws = await workspace()
-    const updated = await api<Issue>('PATCH', `/api/issues/${issueIn(ws, key).number}`, bodyFor(ws, args))
-    return summary(ws, updated)
-  })
+  tool(
+    'update_issue',
+    'Changes the fields given and leaves the rest.',
+    {
+      key,
+      ...fields,
+      edit: edit.describe('Changes one passage of the description instead of replacing it'),
+      addLabels: z.array(z.string()).optional().describe('Label names to add, keeping the others'),
+      removeLabels: z.array(z.string()).optional().describe('Label names to take off, keeping the others'),
+    },
+    async ({ key, edit, addLabels, removeLabels, ...args }) => {
+      const ws = await workspace()
+      const issue = issueIn(ws, key)
+      // shortcut: reads the issue, then writes the whole description or label set, so a change landing in between is
+      // lost; a route that applied the edit in SQL would close that window.
+      if (edit) args.description = args.description === undefined ? edited(issue.description, edit) : fail('Give description or edit, not both')
+      if (addLabels || removeLabels) {
+        if (args.labels) fail('Give labels, or addLabels and removeLabels, not both')
+        const removed = labelsIn(ws, removeLabels ?? [])
+        args.labels = [...new Set([...issue.labels, ...labelsIn(ws, addLabels ?? [])])].filter((name) => !removed.includes(name))
+      }
+      const updated = await api<Issue>('PATCH', `/api/issues/${issue.number}`, bodyFor(ws, args))
+      return summary(ws, updated)
+    },
+  )
 
   tool(
     'comment',
@@ -269,6 +325,28 @@ export async function handleMcp(request: Request, me: { id: string; name: string
       const ws = await workspace()
       const created = await api<Event>('POST', `/api/issues/${issueIn(ws, key).number}/comments`, { body, parentId: replyTo })
       return { id: created.id }
+    },
+  )
+
+  const commentId = z.number().int().describe('The id of a comment, from get_issue')
+  tool('edit_comment', 'Replaces the text of one of your own comments.', { key, id: commentId, body: z.string() }, async ({ key, id, body }) => {
+    await api('PATCH', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`, { body })
+    return { ok: true }
+  })
+
+  tool('delete_comment', 'Deletes one of your own comments, and its replies with it.', { key, id: commentId }, async ({ key, id }) => {
+    await api('DELETE', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`)
+    return { ok: true }
+  })
+
+  tool(
+    'react',
+    "Adds your emoji reaction to anyone's comment, or takes it back if it's already there. Answers the comment's reactions.",
+    { key, id: commentId, emoji: z.string().describe('One emoji') },
+    async ({ key, id, emoji }) => {
+      const ws = await workspace()
+      const reactions = await api<Event['reactions']>('POST', `/api/issues/${issueIn(ws, key).number}/comments/${id}/reactions`, { emoji })
+      return reactionsBy(ws, reactions) ?? []
     },
   )
 
@@ -290,21 +368,42 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     { all: z.boolean().optional(), markRead: z.boolean().optional().describe('Mark the issues listed as read') },
     async ({ all, markRead }) => {
       const today = new Date().toISOString().slice(0, 10)
-      type Item = { reason: string; readAt: string | null; issue: { number: number; key: string; title: string; status: string }; event: Event }
+      type Item = {
+        reason: string
+        readAt: string | null
+        archivedAt: string | null
+        issue: { number: number; key: string; title: string; status: string }
+        event: Event
+      }
       const items = (await api<Item[]>('GET', `/api/inbox?today=${today}`)).filter((item) => all || !item.readAt).slice(0, 50)
       if (markRead && items.length) await api('PATCH', '/api/inbox', { issues: [...new Set(items.map((item) => item.issue.number))], read: true })
       const ws = await workspace()
-      return items.map(({ reason, readAt, issue, event }) => ({
+      return items.map(({ reason, readAt, archivedAt, issue, event }) => ({
         key: issue.key,
         title: issue.title,
         status: issue.status,
         reason,
         read: !!readAt,
+        archived: archivedAt ? true : undefined,
         what: event.kind,
         by: nameOf(ws, event.userId),
         at: event.createdAt,
         body: event.body ?? undefined,
       }))
+    },
+  )
+
+  tool(
+    'mark_inbox',
+    'Marks what you were told about these issues read or unread, or archives it (which marks it read) or brings it back.',
+    { keys: z.array(key).min(1), read: z.boolean().optional(), archived: z.boolean().optional() },
+    async ({ keys, read, archived }) => {
+      if (read === undefined && archived === undefined) fail('Give read, archived or both')
+      const ws = await workspace()
+      const numbers = [...new Set(keys.map((key) => issueIn(ws, key).number))]
+      if (archived !== undefined) await Promise.all(numbers.map((number) => api(archived ? 'PUT' : 'DELETE', `/api/inbox/archived/${number}`)))
+      if (read !== undefined) await api('PATCH', '/api/inbox', { issues: numbers, read })
+      return { ok: true }
     },
   )
 
@@ -321,19 +420,123 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     'One document with its Markdown content.',
     { id: z.number().int() },
     async ({ id }) => {
-      const found = (await api<Document[]>('GET', '/api/documents')).find((document) => document.id === id) ?? fail(`No document ${id}`)
-      return { id: found.id, title: found.title, content: found.content, updatedAt: found.updatedAt }
+      const { title, content, icon, color, updatedAt } = await api<Document>('GET', `/api/documents/${id}`)
+      return { id, title, content, icon, color, updatedAt }
     },
     true,
   )
 
   tool(
     'write_document',
-    'Creates a document, or with an id changes its title or content (content replaces the whole text).',
-    { id: z.number().int().optional(), title: z.string().optional(), content: z.string().optional().describe('Markdown') },
-    async ({ id, ...change }) => {
+    'Creates a document, or with an id changes the fields given (content replaces the whole text, edit one passage).',
+    {
+      id: z.number().int().optional(),
+      title: z.string().optional(),
+      content: z.string().optional().describe('Markdown'),
+      edit: edit.describe('Changes one passage of the content instead of replacing it'),
+      icon: z.string().nullable().optional().describe('An icon name, like book, flag, rocket-launch or code-bracket; null for the plain page'),
+      color: z.enum(documentColors).nullable().optional().describe("The icon's color; null for gray"),
+    },
+    async ({ id, edit, ...change }) => {
+      // shortcut: reads the document, then writes its whole content, so a save landing in between is lost; a route
+      // that applied the edit in SQL would close that window.
+      if (edit) {
+        if (id === undefined || change.content !== undefined) fail('edit needs an id, and no content')
+        change.content = edited((await api<Document>('GET', `/api/documents/${id}`)).content, edit)
+      }
       const saved = await api<Document>(id === undefined ? 'POST' : 'PATCH', id === undefined ? '/api/documents' : `/api/documents/${id}`, change)
       return { id: saved.id, title: saved.title }
+    },
+  )
+
+  tool('delete_document', 'Deletes a document and unlinks it from its issues.', { id: z.number().int() }, async ({ id }) => {
+    await api('DELETE', `/api/documents/${id}`)
+    return { ok: true }
+  })
+
+  const labelColor = z.enum(labelColors).optional()
+  tool(
+    'create_label',
+    'Creates a label. Without a color it takes the one fewest labels use.',
+    { name: z.string(), color: labelColor },
+    async (label) => api('POST', '/api/labels', label),
+  )
+
+  // A label's route names it in the case it was created with.
+  const labelPath = async (name: string) => `/api/labels/${encodeURIComponent(labelsIn(await workspace(), [name])[0]!)}`
+  tool(
+    'update_label',
+    'Renames a label (its issues keep it) or changes its color.',
+    { name: z.string().describe('The label as it is called now'), newName: z.string().optional(), color: labelColor },
+    async ({ name, newName, color }) => api('PATCH', await labelPath(name), { name: newName, color }),
+  )
+
+  tool('delete_label', 'Deletes a label and takes it off every issue.', { name: z.string() }, async ({ name }) => {
+    await api('DELETE', await labelPath(name))
+    return { ok: true }
+  })
+
+  tool(
+    'create_project',
+    'Creates a project. Its key, 2 to 5 letters or digits, starts the key of every issue in it.',
+    { name: z.string(), key: z.string() },
+    async (project) => {
+      const { key, name } = await api<Project>('POST', '/api/projects', project)
+      return { key, name }
+    },
+  )
+
+  tool(
+    'update_project',
+    'Renames a project, or archives it (its issues stay, new ones go elsewhere) or brings it back.',
+    { key: z.string().describe('A project key'), name: z.string().optional(), archived: z.boolean().optional() },
+    async ({ key, ...change }) => {
+      const saved = await api<Project>('PATCH', `/api/projects/${projectIn(await workspace(), key).id}`, change)
+      return { key: saved.key, name: saved.name, archived: saved.archived }
+    },
+  )
+
+  tool(
+    'list_pull_requests',
+    'Pull requests from every linked GitHub repository, most recently changed first, with the issues each mentions: what the Reviews page shows.',
+    {
+      mine: z.boolean().optional().describe('Only the ones you wrote, through the GitHub account linked to you in Tack'),
+      state: z.enum(['open', 'closed', 'merged']).optional(),
+      limit: z.number().int().min(1).max(300).default(50),
+    },
+    async ({ mine, state, limit }) => {
+      const [pullRequests, ws] = await Promise.all([api<PullRequest[]>('GET', '/api/pull-requests'), workspace()])
+      const found = pullRequests.filter((pr) => (!mine || pr.authorId === me.id) && (!state || pr.state === state))
+      return {
+        total: found.length,
+        pullRequests: found.slice(0, limit).map((pr) => ({ ...pr, authorId: undefined, issues: pr.issues.map((number) => keyOf(ws, number)) })),
+      }
+    },
+    true,
+  )
+
+  // Only ever the caller's own account, through the routes a person uses for theirs.
+  const imageTypes = ['png', 'jpeg', 'webp', 'gif'] as const
+  tool(
+    'set_my_picture',
+    'Sets your own profile picture from an image as base64, up to 1 MB; a square image around 256 px is enough. data null removes it.',
+    {
+      data: z.string().max(1_400_000).nullable().describe('The image file as base64, or null to go back to initials'),
+      type: z.enum(imageTypes).optional().describe('The image type; needed with data'),
+    },
+    async ({ data, type }) => {
+      if (data === null) return { picture: (await api<{ avatarUrl: string | null }>('PATCH', '/api/account', { avatarUrl: null })).avatarUrl }
+      if (!type) fail('type is needed with data')
+      let bytes = new Uint8Array()
+      try {
+        bytes = Uint8Array.from(atob(data.replace(/\s/g, '')), (char) => char.charCodeAt(0))
+      } catch {
+        fail('data must be base64')
+      }
+      if (bytes.length > MAX_PICTURE_BYTES) fail('A picture can be up to 1 MB; a square image around 256 px is enough')
+      const checked = checkUpload(bytes)
+      if (checked.ok && checked.type !== `image/${type}`) fail(`That image is ${checked.type}, not image/${type}`)
+      return { picture: (await api<{ avatarUrl: string }>('POST', '/api/account/avatar', bytes, `image/${type}`)).avatarUrl }
     },
   )
 

@@ -26,7 +26,7 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 
 ## Documents (`src/components/documents`)
 
-- Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `O`). The `documents` table, `GET`/`POST /api/documents` and `PATCH`/`DELETE /api/documents/:id`, validated by `worker/document-input.ts`; the author is the signed-in user. `src/data/documents.ts` is their store, built like the issues one.
+- Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `O`). The `documents` table, `GET`/`POST /api/documents` and `GET`/`PATCH`/`DELETE /api/documents/:id` (the `GET` is the MCP server's `get_document`), validated by `worker/document-input.ts`; the author is the signed-in user. `src/data/documents.ts` is their store, built like the issues one.
 - A new document starts as "Untitled".
 - Each has an icon and color picked from `document-icons.ts` (the name is stored; an unknown name shows the plain page), and the Worker records who saved it last (`last_edited_by`), shown in the "Updated 2m ago" popover under the title.
 - The document list, and the linked-documents block on an issue page.
