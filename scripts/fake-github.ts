@@ -7,7 +7,7 @@
 //   pnpm fake-github ready <number>              out of draft, ready for review
 //   pnpm fake-github draft <number>              back to draft
 //   pnpm fake-github review <number> approve|changes|comment|dismiss [--bot|--mine|--as <login>]
-//                                                as grace-dev, claude[bot], you, or anyone (a [bot] login is a bot)
+//                                                as grace-dev, claude[bot], you, or anyone (--bot or a [bot] login sends user type Bot)
 //   pnpm fake-github checks <number> pass|fail|running
 //   pnpm fake-github merge <number>
 //   pnpm fake-github close <number>
@@ -136,11 +136,11 @@ switch (command) {
     const state = states[rest[1] ?? '']
     if (!state) fail('Say how: pnpm fake-github review <number> approve|changes|comment|dismiss')
     const action = rest[1] === 'dismiss' ? 'dismissed' : 'submitted'
-    // A login ending in [bot] is a GitHub App's account; any other login gets a made-up id of its own.
+    // --bot, or a login ending in [bot] as GitHub Apps' do, sends user type Bot; an unknown login gets a made-up id of its own.
     const login = option('as') ?? (flag('bot') ? 'claude[bot]' : 'grace-dev')
     const known: Record<string, number> = { 'grace-dev': 5001, 'claude[bot]': 5002 }
     const id = known[login] ?? 6000 + [...login].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 90000, 0)
-    const user = flag('mine') ? { ...me(), type: 'User' } : { login, id, type: login.endsWith('[bot]') ? 'Bot' : 'User' }
+    const user = flag('mine') ? { ...me(), type: 'User' } : { login, id, type: flag('bot') || login.endsWith('[bot]') ? 'Bot' : 'User' }
     await deliver('pull_request_review', {
       action,
       pull_request: { number: row.number },

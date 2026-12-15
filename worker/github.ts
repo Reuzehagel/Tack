@@ -123,11 +123,13 @@ export type ReviewEvent = {
   number: number
   reviewer: string
   reviewerId: number
+  bot: boolean
   state: (typeof reviewStates)[number] | 'dismissed'
 }
 
 // A pull_request_review delivery: who reviewed which pull request, and how. A dismissal undoes the review, whatever it
-// said, so its state is dismissed.
+// said, so its state is dismissed. The reviewer is a bot only when GitHub's user type says exactly Bot; anything else
+// reads as a person rather than refusing the review.
 export function parseReviewEvent(body: unknown): Parsed<ReviewEvent | null> {
   if (!isObject(body) || !isText(body.action)) return unread
   const action = reviewActions.find((one) => one === body.action)
@@ -135,11 +137,11 @@ export function parseReviewEvent(body: unknown): Parsed<ReviewEvent | null> {
   const { pull_request: pr, review } = body
   const repository = repositoryOf(body.repository)
   if (!isObject(pr) || !isId(pr.number) || !isObject(review) || !isObject(review.user) || !repository) return unread
-  const { login, id } = review.user
+  const { login, id, type } = review.user
   if (!isFilled(login) || !isId(id)) return unread
   if (action !== 'dismissed' && !oneOf(reviewStates, review.state)) return unread
   const state = action === 'dismissed' ? 'dismissed' : (review.state as ReviewEvent['state'])
-  return { ok: true, value: { action, ...repository, number: pr.number, reviewer: login, reviewerId: id, state } }
+  return { ok: true, value: { action, ...repository, number: pr.number, reviewer: login, reviewerId: id, bot: type === 'Bot', state } }
 }
 
 const checkActions = ['created', 'completed', 'rerequested'] as const

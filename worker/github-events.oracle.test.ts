@@ -7,6 +7,8 @@ installation. It owns `parseReviewEvent`, `parseCheckRunEvent`,
 
 ```ts
 parseReviewEvent({ action: 'dismissed', review: { state: 'approved', … }, … }) // → ok, state 'dismissed'
+parseReviewEvent({ review: { user: { login: 'Copilot', type: 'Bot', … }, … }, … }) // → ok, bot true
+parseReviewEvent({ review: { user: { login: 'claude[bot]', type: 'bot', … }, … }, … }) // → ok, bot false: only 'Bot' is a bot
 parseCheckRunEvent({ action: 'created', check_run: { status: 'queued', conclusion: 'success', … }, … }) // → refused: no conclusion before completed
 parseStatusEvent({ sha, context: 'ci', state: 'error', repository }) // → ok, as given
 parsePushEvent({ ref: 'refs/tags/v1', deleted: false, … }, keys) // → ok, null: not a branch
@@ -37,7 +39,10 @@ set and otherwise accepts exactly when `pull_request.number` and
 `review.user.id` are positive integers, `review.user.login` a non-empty
 string, the repository right and, unless the action is dismissed,
 `review.state` exactly approved, changes_requested or commented; a dismissal's
-state is dismissed whatever the review said. For every check run body,
+state is dismissed whatever the review said, and the reviewer is a bot exactly
+when `review.user.type` is the string `Bot`: any other value, another case or
+none at all reads as a person and never refuses the body, so an odd payload
+still records its review. For every check run body,
 `parseCheckRunEvent` accepts a read action exactly when `check_run.id` is a
 positive integer, `head_sha` 40 or 64 lowercase hex digits, `name` a
 non-empty string, `status` one of GitHub's six, `conclusion` null until the
@@ -60,8 +65,9 @@ with a positive `id`, a non-empty `full_name` and `private` true or false.
 Every parser refuses a body that isn't a JSON object, or (but a status) has
 no string action, and never throws. The sources are GitHub's webhook events
 and payloads (pull_request_review, check_run, status, push, installation,
-installation_repositories) and a decision by Nick (GitHub Reuzehagel),
-2026-12-14: these five laws as proposed.
+installation_repositories) and decisions by Nick (GitHub Reuzehagel):
+2026-12-14, these five laws as proposed; 2026-12-15 (TCK-20), a reviewer is a
+bot exactly when GitHub's `review.user.type` is `Bot`.
 
 The models walk the fields of the plan, which the drivers turn into JSON text
 and parse, so the bodies are what `request.json()` gives. The push model
@@ -83,6 +89,8 @@ import { keysIn } from './github-keys-model'
 
 const DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-14: the review, check run, status, push and installation laws as proposed; a dismissal reads as dismissed, a conclusion is null until completed, and a push link comes from commit messages only'
+const BOT_DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-15 (TCK-20): a reviewer is a bot exactly when review.user.type is the string Bot; any other value, missing included, is a person and does not refuse the body'
 const ERR = 'Not an event Tack can read'
 
 const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value: unknown) =>
@@ -165,9 +173,12 @@ type ReviewHistory = RepositoryChoice & {
   user: 'object' | 'missing'
   login: Json
   reviewerId: Json
+  // review.user.type: GitHub's three account types, then near misses (another case, empty, not a string, absent).
+  userType: Json
   state: Json
 }
 const REVIEW_ACTIONS = ['submitted', 'edited', 'dismissed']
+const USER_TYPES = ['Bot', 'User', 'Organization']
 const REVIEW_STATES = ['approved', 'changes_requested', 'commented']
 const reviewArbitrary: fc.Arbitrary<ReviewHistory> = fc.record({
   shape: bodyShape,
@@ -178,6 +189,10 @@ const reviewArbitrary: fc.Arbitrary<ReviewHistory> = fc.record({
   user: shapeOf<'object' | 'missing'>('object', ['missing']),
   login: field(fc.constantFrom('octocat', 'Reuzehagel'), ['', 5, null, undefined]),
   reviewerId: field(id, wrongIds),
+  userType: fc.oneof(
+    { arbitrary: fc.constantFrom<Json>(...USER_TYPES), weight: 6 },
+    { arbitrary: fc.constantFrom<Json>('bot', 'BOT', 'Bot ', '', null, undefined, 1, true), weight: 2 },
+  ),
   state: field(fc.constantFrom(...REVIEW_STATES), ['APPROVED', 'pending', 'dismissed', '', null, undefined, 3]),
   ...repositoryArbitraries,
 })
@@ -185,11 +200,13 @@ function reviewText(h: ReviewHistory) {
   const event: Record<string, Json> = { action: h.action }
   if (h.pullRequest === 'object') event.pull_request = { number: h.number }
   if (h.review !== 'missing')
-    event.review = h.review === 'null' ? null : { state: h.state, ...(h.user === 'object' && { user: { login: h.login, id: h.reviewerId } }) }
+    event.review =
+      h.review === 'null' ? null : { state: h.state, ...(h.user === 'object' && { user: { login: h.login, id: h.reviewerId, type: h.userType } }) }
   if (h.repository !== 'missing') event.repository = repositoryJson(h)
   return asText(h.shape, event)
 }
-// From the law: the read set first, then each field, then a dismissal's state.
+// From the law: the read set first, then each field, then a dismissal's state, and a bot only by the exact type Bot
+// (BOT_DECISION), which never refuses: the reach records which side of that line an accepted reviewer fell on.
 function reviewModel(h: ReviewHistory) {
   if (h.shape !== 'object') return refused('not-an-object')
   if (!isText(h.action)) return refused('no-action')
@@ -205,6 +222,7 @@ function reviewModel(h: ReviewHistory) {
     repositoryRight(h) &&
     (dismissed || (isText(h.state) && REVIEW_STATES.includes(h.state)))
   if (!right) return refused('refused-field')
+  const bot = h.userType === 'Bot'
   return accepted(
     {
       action: h.action,
@@ -213,9 +231,13 @@ function reviewModel(h: ReviewHistory) {
       number: h.number,
       reviewer: h.login,
       reviewerId: h.reviewerId,
+      bot,
       state: dismissed ? 'dismissed' : h.state,
     },
-    [dismissed ? 'accepted-dismissed' : 'accepted-review'],
+    [
+      dismissed ? 'accepted-dismissed' : 'accepted-review',
+      bot ? 'reviewer-bot' : isText(h.userType) && USER_TYPES.includes(h.userType) ? 'reviewer-person' : 'reviewer-odd-type',
+    ],
   )
 }
 const RIGHT_REVIEW: ReviewHistory = {
@@ -227,6 +249,7 @@ const RIGHT_REVIEW: ReviewHistory = {
   user: 'object',
   login: 'octocat',
   reviewerId: 583231,
+  userType: 'User',
   state: 'approved',
   ...RIGHT_REPOSITORY,
 }
@@ -237,17 +260,49 @@ oracleProperty({
   owns: ['worker/github.ts#parseReviewEvent'],
   law: {
     statement:
-      'For every body, parseReviewEvent refuses a non-object or one without a string action, ignores (ok, null) an action other than submitted, edited and dismissed, and otherwise accepts exactly when pull_request.number and review.user.id are positive integers, review.user.login is a non-empty string, repository.full_name a non-empty string and repository.id a positive integer and, unless the action is dismissed, review.state is exactly approved, changes_requested or commented; it returns them as given, with state dismissed for a dismissal, and never throws.',
-    authority: `GitHub docs, pull_request_review webhook (action, review.state, review.user, pull_request.number); ${DECISION}`,
+      'For every body, parseReviewEvent refuses a non-object or one without a string action, ignores (ok, null) an action other than submitted, edited and dismissed, and otherwise accepts exactly when pull_request.number and review.user.id are positive integers, review.user.login is a non-empty string, repository.full_name a non-empty string and repository.id a positive integer and, unless the action is dismissed, review.state is exactly approved, changes_requested or commented; it returns them as given, with state dismissed for a dismissal, and bot true exactly when review.user.type is the string Bot (anything else, missing included, is a person), and never throws.',
+    authority: `GitHub docs, pull_request_review webhook (action, review.state, review.user, pull_request.number; review.user.type Bot, User or Organization); ${DECISION}; ${BOT_DECISION}`,
     limits: 'Bodies are bounded mutations of one payload shape. Duplicate JSON keys are not generated.',
   },
   histories: {
     arbitrary: reviewArbitrary,
     runs: 200,
     fixedSeeds: [20261214],
-    states: ['accepted-review', 'accepted-dismissed', 'ignored', 'refused-field', 'no-action', 'not-an-object'],
+    states: [
+      'accepted-review',
+      'accepted-dismissed',
+      'reviewer-bot',
+      'reviewer-person',
+      'reviewer-odd-type',
+      'ignored',
+      'refused-field',
+      'no-action',
+      'not-an-object',
+    ],
     constructed: [
-      { name: 'approved', enters: ['accepted-review'], build: (): ReviewHistory => RIGHT_REVIEW },
+      { name: 'approved', enters: ['accepted-review', 'reviewer-person'], build: (): ReviewHistory => RIGHT_REVIEW },
+      { name: 'approved by a bot', enters: ['accepted-review', 'reviewer-bot'], build: (): ReviewHistory => ({ ...RIGHT_REVIEW, userType: 'Bot' }) },
+      {
+        name: "a bot's review dismissed",
+        enters: ['accepted-dismissed', 'reviewer-bot'],
+        build: (): ReviewHistory => ({ ...RIGHT_REVIEW, action: 'dismissed', userType: 'Bot' }),
+      },
+      {
+        name: 'approved by an organization',
+        enters: ['accepted-review', 'reviewer-person'],
+        build: (): ReviewHistory => ({ ...RIGHT_REVIEW, userType: 'Organization' }),
+      },
+      {
+        name: 'type in lowercase',
+        enters: ['accepted-review', 'reviewer-odd-type'],
+        build: (): ReviewHistory => ({ ...RIGHT_REVIEW, userType: 'bot' }),
+      },
+      { name: 'no type', enters: ['accepted-review', 'reviewer-odd-type'], build: (): ReviewHistory => ({ ...RIGHT_REVIEW, userType: undefined }) },
+      {
+        name: 'type not a string',
+        enters: ['accepted-review', 'reviewer-odd-type'],
+        build: (): ReviewHistory => ({ ...RIGHT_REVIEW, userType: true }),
+      },
       {
         name: 'changes requested, edited',
         enters: ['accepted-review'],
@@ -287,6 +342,7 @@ oracleProperty({
             number: 44,
             reviewer: 'octocat',
             reviewerId: 583231,
+            bot: false,
             state: 'approved',
           },
         }),
@@ -305,9 +361,54 @@ oracleProperty({
             number: 44,
             reviewer: 'octocat',
             reviewerId: 583231,
+            bot: false,
             state: 'approved',
           },
         }),
+    },
+    {
+      name: 'a bot read as a person',
+      law: REVIEW_LAW,
+      history: { constructed: 'approved by a bot' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            action: 'submitted',
+            repo: 'Reuzehagel/Tack',
+            repoId: 7701,
+            number: 44,
+            reviewer: 'octocat',
+            reviewerId: 583231,
+            bot: false,
+            state: 'approved',
+          },
+        }),
+    },
+    {
+      name: 'a lowercase type read as a bot',
+      law: REVIEW_LAW,
+      history: { constructed: 'type in lowercase' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            action: 'submitted',
+            repo: 'Reuzehagel/Tack',
+            repoId: 7701,
+            number: 44,
+            reviewer: 'octocat',
+            reviewerId: 583231,
+            bot: true,
+            state: 'approved',
+          },
+        }),
+    },
+    {
+      name: 'a missing type refused',
+      law: REVIEW_LAW,
+      history: { constructed: 'no type' },
+      corrupt: (trace) => withValue(trace, 'result', { ok: false, error: ERR }),
     },
   ],
 })

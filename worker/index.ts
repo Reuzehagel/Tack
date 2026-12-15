@@ -68,13 +68,12 @@ const selectIssues = `
 // A pull request's draft flag, its reviews (changes requested wins over approved, as on GitHub), each reviewer whose
 // review stands (oldest first, as JSON, with the Tack person whose linked GitHub account it is) and the checks on its
 // head commit: failing when the latest run of any check or any status failed, running while one hasn't finished,
-// passing once there's any and all passed, else null. A rerun's newer run of a check replaces the older one.
-// shortcut: a reviewer is a bot when their login ends in [bot], as GitHub Apps' do; Copilot's may not. Store
-// review.user.type once the review law reads it (TCK-20).
+// passing once there's any and all passed, else null. A rerun's newer run of a check replaces the older one. A
+// reviewer is a bot as GitHub's review said (reviewer_bot).
 const prColumns = (pr: string) => `${pr}.draft = 1 AS draft,
   (SELECT CASE WHEN max(state = 'changes_requested') THEN 'changes_requested' WHEN max(state = 'approved') THEN 'approved' END
     FROM pull_request_reviews WHERE repo = ${pr}.repo AND pr_number = ${pr}.number) AS review,
-  (SELECT json_group_array(json_object('login', reviewer, 'state', state, 'bot', json(CASE WHEN reviewer LIKE '%[bot]' THEN 'true' ELSE 'false' END),
+  (SELECT json_group_array(json_object('login', reviewer, 'state', state, 'bot', json(CASE WHEN reviewer_bot THEN 'true' ELSE 'false' END),
       'userId', (SELECT id FROM users WHERE github_id = reviewer_id)))
     FROM (SELECT * FROM pull_request_reviews WHERE repo = ${pr}.repo AND pr_number = ${pr}.number AND state <> 'dismissed' ORDER BY updated_at, reviewer_id)) AS reviewers,
   (SELECT CASE WHEN sum(failing) > 0 THEN 'failing' WHEN sum(running) > 0 THEN 'running' WHEN count(*) > 0 THEN 'passing' END FROM (
