@@ -1,4 +1,3 @@
-import { CpuChipIcon } from '@heroicons/react/16/solid'
 import { Avatar as AvatarBase, AvatarFallback, AvatarImage } from '@ui-sdk/react/avatar'
 import { cn } from '../cn'
 
@@ -13,7 +12,7 @@ export type AvatarProps = {
   // null or a picture that fails to load shows the initials.
   src?: string | null
   size?: keyof typeof sizes
-  // An agent's picture is a rounded square, with a chip in place of initials, so it never reads as a person.
+  // An agent looks like anyone: its own picture or initials. Only screen readers hear "(agent)" after the name.
   agent?: boolean
   className?: string
 }
@@ -32,14 +31,13 @@ export default function Avatar({ name, src, size = 'md', agent, className }: Ava
       role="img"
       aria-label={agent ? `${name} (agent)` : name}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden bg-accent-subtle font-medium text-fg-accent select-none',
-        agent ? 'rounded-md' : 'rounded-full',
+        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-subtle font-medium text-fg-accent select-none',
         sizes[size],
         className,
       )}
     >
       {src && <AvatarImage src={src} alt="" className="size-full object-cover" />}
-      <AvatarFallback aria-hidden="true">{agent ? <CpuChipIcon className="size-4" /> : initials(name)}</AvatarFallback>
+      <AvatarFallback aria-hidden="true">{initials(name)}</AvatarFallback>
     </AvatarBase>
   )
 }

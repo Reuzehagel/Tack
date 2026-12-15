@@ -1,9 +1,9 @@
-import { BoltIcon, ClipboardDocumentIcon, EllipsisHorizontalIcon, NoSymbolIcon, TrashIcon } from '@heroicons/react/16/solid'
+import { BoltIcon, ClipboardDocumentIcon, EllipsisHorizontalIcon, NoSymbolIcon, PhotoIcon, TrashIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
-import { type Agent, addAgent, connectCommand, listAgents, newAgentToken, revokeAgentToken } from '@/data/agents'
+import { type Agent, addAgent, connectCommand, listAgents, newAgentToken, removeAgentAvatar, revokeAgentToken, setAgentAvatar } from '@/data/agents'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
@@ -12,7 +12,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/desig
 import { toast } from '@/design-system/components/toast'
 import AgentWebhookDialog from './-agent-webhook-dialog'
 import DeleteMemberDialog from './-delete-member'
-import { Row, Section, SettingsBody, useSubmit } from './-settings-parts'
+import { Row, Section, SettingsBody, pickImage, useSubmit } from './-settings-parts'
 
 export const Route = createFileRoute('/_app/settings/agents')({ component: Agents })
 
@@ -71,7 +71,7 @@ function Agents() {
                 key={agent.id}
                 label={
                   <span className="flex items-center gap-2">
-                    <Avatar name={agent.name} src={agent.avatarUrl} agent size="sm" />
+                    <Avatar name={agent.name} src={agent.avatarUrl} size="sm" />
                     <span className="truncate">{agent.name}</span>
                   </span>
                 }
@@ -85,6 +85,17 @@ function Agents() {
                     <EllipsisHorizontalIcon aria-hidden="true" />
                   </MenuTrigger>
                   <MenuContent align="end">
+                    <MenuItem onSelect={() => pickImage((file) => changePicture(agent, () => setAgentAvatar(agent.id, file)))}>
+                      <PhotoIcon aria-hidden="true" />
+                      Change picture…
+                    </MenuItem>
+                    {agent.avatarUrl && (
+                      <MenuItem onSelect={() => changePicture(agent, () => removeAgentAvatar(agent.id))}>
+                        <XMarkIcon aria-hidden="true" />
+                        Remove picture
+                      </MenuItem>
+                    )}
+                    <MenuSeparator />
                     <MenuItem onSelect={() => setWebhookFor(agent)}>
                       <BoltIcon aria-hidden="true" />
                       {agent.webhookUrl ? 'Edit webhook…' : 'Add webhook…'}
@@ -165,6 +176,11 @@ function Agents() {
       </Dialog>
     </>
   )
+
+  // A picture saves the moment it's uploaded or removed, as your own does.
+  function changePicture(agent: Agent, save: () => Promise<Agent>) {
+    save().then(load, (failure: Error) => toast(`Couldn't change ${agent.name}'s picture`, { description: failure.message }))
+  }
 
   // An agent with no token has nothing to lose, so it gets one without asking.
   function confirmFresh(agent: Agent) {

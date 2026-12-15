@@ -529,6 +529,25 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     return url ? Response.json({ webhookUrl: url, secret }) : new Response(null, { status: 204 })
   }
 
+  // An agent's picture, set by a person as the raw request body and stored as your own picture is (POST), or taken
+  // away (DELETE). The answer is the agent, as GET /api/agents lists it. An agent sets its own with /api/account/avatar.
+  const agentAvatar = path.match(/^\/api\/agents\/([^/]+)\/avatar$/)
+  if (agentAvatar && (request.method === 'POST' || request.method === 'DELETE')) {
+    const id = agentAvatar[1]!
+    // Checked first, so an upload for no agent isn't stored.
+    if (!(await db.prepare('SELECT 1 FROM users WHERE id = ? AND is_agent = 1').bind(id).first())) return error(404, 'No such agent')
+    const stored = request.method === 'POST' ? await storeUpload(request, env, user.id) : null
+    if (stored instanceof Response) return stored
+    const agent = await db
+      .prepare(
+        `UPDATE users SET avatar_url = ? WHERE id = ? AND is_agent = 1
+         RETURNING id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt`,
+      )
+      .bind(stored, id)
+      .first<{ connected: number }>()
+    return Response.json({ ...agent, connected: agent?.connected === 1 })
+  }
+
   // Everyone in the workspace for Settings → Members. An agent's email is a placeholder, so it has none here.
   if (path === '/api/members' && request.method === 'GET') {
     const { results } = await db

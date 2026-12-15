@@ -1,5 +1,6 @@
 import { api } from './api'
 import { reloadIssues } from './issues'
+import { shrinkImage } from './shrink-image'
 
 // An agent (Claude, a script) acts in Tack as its own user, with a token for the MCP server instead of a password.
 export type Agent = { id: string; name: string; avatarUrl: string | null; connected: boolean; webhookUrl: string | null; createdAt: string }
@@ -27,3 +28,17 @@ export const removeAgentWebhook = (id: string) => api<null>(`/api/agents/${id}/w
 // The command that connects Claude Code to this Tack with the token.
 export const connectCommand = (token: string) =>
   `claude mcp add --transport http tack ${location.origin}/api/mcp --header "Authorization: Bearer ${token}"`
+
+// Makes an image the agent's picture, shrunk first when it's large, as your own is. The people list reloads, so the
+// picture shows everywhere at once.
+export async function setAgentAvatar(id: string, file: File) {
+  const agent = await api<Agent>(`/api/agents/${id}/avatar`, { method: 'POST', body: await shrinkImage(file) })
+  await reloadIssues()
+  return agent
+}
+
+export async function removeAgentAvatar(id: string) {
+  const agent = await api<Agent>(`/api/agents/${id}/avatar`, { method: 'DELETE' })
+  await reloadIssues()
+  return agent
+}
