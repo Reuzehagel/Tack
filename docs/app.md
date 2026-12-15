@@ -17,7 +17,7 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 - The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
 - A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
 - The stepper to the issue above or below, with `J` and `K`.
-- Status and priority icons, labels with a colored dot, properties, sub-issues under the description, and in the sidebar relations and the GitHub pull requests and commits that mention the issue (`pull-requests.tsx`).
+- Status and priority icons, labels with a colored dot, properties, sub-issues under the description, and in the sidebar relations and the GitHub pull requests and commits that mention the issue, a pull request that only mentions it marked Mentions (`pull-requests.tsx`).
 - The blocked-by and blocking chips on rows and board cards (`blocking-chips.tsx`): an icon and a count.
 - `IssueLink`: one issue as a status, key and title link, for short lists of issues.
 - The activity feed with comments (its sentences in `describe-event.tsx`, shared with the Inbox list), the Inbox list, the title edited in place, and the new-issue dialog.

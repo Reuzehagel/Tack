@@ -56,7 +56,7 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
 }
 
 // The pull requests and commits on GitHub that mention the issue's key, each opening on GitHub. Shows nothing until
-// there's one: they come from GitHub, not from Tack.
+// there's one: they come from GitHub, not from Tack. A PR that only mentions the issue, and never moves it, says so.
 export default function PullRequests({ issue }: { issue: Issue }) {
   const links = usePullRequests(issue.number, issue.updatedAt)
   const pullsHeading = useId()
@@ -81,12 +81,13 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                       <span className="sr-only">{pullRequestStates[pr.state].label}:</span>
                       <span className="shrink-0 text-sm text-fg-muted tabular-nums">#{pr.number}</span>
                       <span className="flex-1 truncate">{pr.title}</span>
+                      {!pr.fixes && <span className="shrink-0 text-sm text-fg-muted">Mentions</span>}
                       <PullRequestSignals pr={pr} />
                       {pr.authorId && <PersonAvatar id={pr.authorId} />}
                     </TooltipTrigger>
                     <TooltipContent>
                       {pullRequestStates[pr.state].label}
-                      {signals && `, ${signals}`} · {pr.repo}#{pr.number} by {pr.author}
+                      {signals && `, ${signals}`} · {pr.fixes ? 'Fixes' : 'Only mentions'} this issue · {pr.repo}#{pr.number} by {pr.author}
                     </TooltipContent>
                   </Tooltip>
                   {pr.state === 'open' && <Reviewers reviewers={pr.reviewers} />}

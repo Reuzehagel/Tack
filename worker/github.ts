@@ -28,6 +28,39 @@ function keysIn(text: string, projectKeys: string[]) {
   return [...keys]
 }
 
+// A closing word ("Fixes", "closes:"), spaces or tabs, then keys joined by commas or "and": the keys a description
+// says the pull request is for. Letters are ASCII and matched without the i flag: under it, ſ would read as s.
+const closingWords = new Set([
+  'close',
+  'closes',
+  'closed',
+  'fix',
+  'fixes',
+  'fixed',
+  'resolve',
+  'resolves',
+  'resolved',
+  'complete',
+  'completes',
+  'completed',
+])
+const join = String.raw`[ \t]*(?:,[ \t]*(?:[Aa][Nn][Dd][ \t]+)?|[Aa][Nn][Dd][ \t]+)`
+const closing = new RegExp(String.raw`(?<![\p{L}\p{N}])([A-Za-z]+):?[ \t]+((?:${keyPattern.source})(?:${join}(?:${keyPattern.source}))*)`, 'gu')
+
+// The keys a description closes: each list after a closing word, up to its first key of another project.
+function closedIn(text: string, projectKeys: string[]) {
+  const keys: string[] = []
+  for (const [, word, list] of text.matchAll(closing)) {
+    if (!closingWords.has(word!.toLowerCase())) continue
+    for (const [, project, number] of list!.matchAll(keyPattern)) {
+      const key = project!.toUpperCase()
+      if (!projectKeys.includes(key)) break
+      keys.push(`${key}-${number}`)
+    }
+  }
+  return keys
+}
+
 // A JSON array passes too, and is refused all the same: it has none of the named fields.
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string'
@@ -65,10 +98,12 @@ export type PullRequestEvent = {
   authorId: number
   repoId: number
   keys: string[]
+  // The keys it moves, out of keys: those in the title or branch name, or after a closing word in the body.
+  moves: string[]
 }
 
-// A signed pull_request delivery: null for an action Tack ignores, else the pull request and the keys its title, body
-// and branch name mention.
+// A signed pull_request delivery: null for an action Tack ignores, else the pull request, the keys its title, body
+// and branch name mention, and those it moves.
 export function parsePullRequestEvent(body: unknown, projectKeys: string[]): Parsed<PullRequestEvent | null> {
   if (!isObject(body) || !isText(body.action)) return refused
   const action = actions.find((one) => one === body.action)
@@ -94,6 +129,9 @@ export function parsePullRequestEvent(body: unknown, projectKeys: string[]): Par
   ) {
     return refused
   }
+  // One text: a newline touches no key, so a key can't run from one part into the next.
+  const keys = keysIn([title, text ?? '', ref].join('\n'), projectKeys)
+  const moving = new Set([...keysIn(`${title}\n${ref}`, projectKeys), ...closedIn(text ?? '', projectKeys)])
   return {
     ok: true,
     value: {
@@ -108,8 +146,8 @@ export function parsePullRequestEvent(body: unknown, projectKeys: string[]): Par
       author: login,
       authorId,
       repoId: repository.repoId,
-      // One text: a newline touches no key, so a key can't run from one part into the next.
-      keys: keysIn([title, text ?? '', ref].join('\n'), projectKeys),
+      keys,
+      moves: keys.filter((key) => moving.has(key)),
     },
   }
 }

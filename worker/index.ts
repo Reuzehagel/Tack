@@ -784,18 +784,20 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     return Response.json(results.map(toEvent))
   }
 
-  // The pull requests that mention the issue now, most recently updated first.
+  // The pull requests that mention the issue now, most recently updated first; fixes when the PR moves it.
   const pulls = path.match(/^\/api\/issues\/(\d+)\/pull-requests$/)
   if (pulls && request.method === 'GET') {
     const { results } = await db
       .prepare(
-        `SELECT pull_requests.repo, number, title, url, state, author, ${authorOf('pull_requests')} AS authorId, ${prColumns('pull_requests')} FROM pull_requests
-         JOIN issue_pull_requests AS link ON link.repo = pull_requests.repo AND link.pr_number = pull_requests.number
+        `SELECT pull_requests.repo, number, title, url, state, author, ${authorOf('pull_requests')} AS authorId, ${prColumns('pull_requests')}, link.moves AS fixes
+         FROM pull_requests JOIN issue_pull_requests AS link ON link.repo = pull_requests.repo AND link.pr_number = pull_requests.number
          WHERE link.issue_number = ? ORDER BY pull_requests.updated_at DESC, number DESC`,
       )
       .bind(Number(pulls[1]))
-      .all<{ draft: number; reviewers: string }>()
-    return Response.json(results.map((pr) => ({ ...pr, draft: pr.draft === 1, reviewers: JSON.parse(pr.reviewers) as unknown })))
+      .all<{ draft: number; reviewers: string; fixes: number }>()
+    return Response.json(
+      results.map((pr) => ({ ...pr, draft: pr.draft === 1, reviewers: JSON.parse(pr.reviewers) as unknown, fixes: pr.fixes === 1 })),
+    )
   }
 
   // The commits pushed to a branch whose message mentions the issue, newest first.

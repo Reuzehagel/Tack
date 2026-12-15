@@ -33,7 +33,8 @@ type EventFields = EveryKind<{
   // A merged pull request that mentions the issue moved it to Done from the status in `from`. Recorded with no user.
   'pr-merged': { from: Status; to: PullRequestRef }
   // A pull request mentions the issue now (its title, description or branch name), or was closed without merging.
-  'pr-linked': { to: PullRequestRef }
+  // fixes: it moves the issue (title, branch or a closing word); absent on events from before links said so.
+  'pr-linked': { to: PullRequestRef & { fixes?: boolean } }
   'pr-closed': { to: PullRequestRef }
   // A pull request moved the issue forward: a draft to In Progress, one ready for review to In Review.
   'pr-moved': { from: Status; to: PullRequestRef & { status: Status } }

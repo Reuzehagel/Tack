@@ -168,7 +168,7 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
     case 'pr-linked':
       return (
         <>
-          Pull request <Value>#{event.to.number}</Value> {event.to.title} mentions this
+          Pull request <Value>#{event.to.number}</Value> {event.to.title} {event.to.fixes ? 'fixes' : 'mentions'} this
         </>
       )
     case 'pr-closed':
