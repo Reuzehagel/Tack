@@ -3,7 +3,7 @@ import { Fragment, type ReactNode, useMemo } from 'react'
 import { cn } from '../cn'
 import { highlightedCode } from '../code-highlight'
 import { parseMarkdown, safeHref, trustedImage } from '../markdown'
-import ImageDialog from './image-dialog'
+import ImageDialog, { type ImageDialogProps } from './image-dialog'
 
 export type MarkdownProps = {
   children: string
@@ -45,8 +45,18 @@ function renderText(node: JSONContent, pattern: RegExp | null): ReactNode {
   return content
 }
 
-function renderNode(node: JSONContent, key: number, pattern: RegExp | null): ReactNode {
-  const children = node.content?.map((child, index) => renderNode(child, index, pattern))
+// What renderNode needs from the whole text: the highlight pattern, and its uploaded images in order, for the viewer
+// to step through.
+type Context = { pattern: RegExp | null; imageNodes: JSONContent[]; images: ImageDialogProps['images'] }
+
+function trustedImages(node: JSONContent): JSONContent[] {
+  if (node.type === 'image') return trustedImage(node.attrs?.src) ? [node] : []
+  return node.content?.flatMap(trustedImages) ?? []
+}
+
+function renderNode(node: JSONContent, key: number, context: Context): ReactNode {
+  const { pattern } = context
+  const children = node.content?.map((child, index) => renderNode(child, index, context))
   switch (node.type) {
     case 'text':
       return <Fragment key={key}>{renderText(node, pattern)}</Fragment>
@@ -57,7 +67,7 @@ function renderNode(node: JSONContent, key: number, pattern: RegExp | null): Rea
       const { src, alt, title } = node.attrs ?? {}
       if (trustedImage(src)) {
         return (
-          <ImageDialog key={key} src={src} alt={alt ?? ''}>
+          <ImageDialog key={key} images={context.images} index={context.imageNodes.indexOf(node)}>
             <img src={src} alt={alt ?? ''} title={title ?? undefined} loading="lazy" />
           </ImageDialog>
         )
@@ -129,5 +139,8 @@ export default function Markdown({ children, highlight = [], className }: Markdo
   // Longest first, so "@Ada Lovelace" wins over an "@Ada".
   const texts = [...highlight].sort((a, b) => b.length - a.length).map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   const pattern = texts.length > 0 ? new RegExp(`(${texts.join('|')})`, 'iu') : null
-  return <div className={cn('rich-text break-words', className)}>{doc.content?.map((node, index) => renderNode(node, index, pattern))}</div>
+  const imageNodes = useMemo(() => trustedImages(doc), [doc])
+  const images = useMemo(() => imageNodes.map((node) => ({ src: node.attrs?.src, alt: node.attrs?.alt ?? '' })), [imageNodes])
+  const context = { pattern, imageNodes, images }
+  return <div className={cn('rich-text break-words', className)}>{doc.content?.map((node, index) => renderNode(node, index, context))}</div>
 }

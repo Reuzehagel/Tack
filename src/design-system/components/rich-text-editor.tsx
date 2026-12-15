@@ -23,6 +23,7 @@ import { Placeholder } from '@tiptap/extensions'
 import { Markdown } from '@tiptap/markdown'
 import { type Editor, EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { Toggle } from '@ui-sdk/react/toggle'
@@ -40,7 +41,7 @@ import { cn } from '../cn'
 import { ImageNode, altText, imageFiles, parseMarkdown, trustedImage } from '../markdown'
 import { popup, popupItem } from '../styles'
 import { tiptapAdapter } from '../tiptap-adapter'
-import ImageDialog from './image-dialog'
+import ImageDialog, { type ImageDialogProps } from './image-dialog'
 import Input from './input'
 import { toast } from './toast'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './menu'
@@ -89,6 +90,18 @@ export type RichTextEditorProps = {
 
 const AUTOSAVE_MS = 3000
 
+// The text's uploaded images in order, for ImageDialog, opened at the one at `pos`.
+function viewImages(doc: ProseMirrorNode, pos: number) {
+  const images: ImageDialogProps['images'] = []
+  let index = 0
+  doc.descendants((node, at) => {
+    if (node.type.name !== 'image' || !trustedImage(node.attrs.src)) return
+    if (at === pos) index = images.length
+    images.push({ src: node.attrs.src, alt: node.attrs.alt ?? '' })
+  })
+  return { images, index, open: true }
+}
+
 // Rich text stored as Markdown: a toolbar over selected text, a / menu for blocks, and Markdown shortcuts as you type.
 export default function RichTextEditor({ label, value, onCommit, placeholder, uploadImage, className }: RichTextEditorProps) {
   // The editor's handlers are created once, so they read the current value and callbacks from here.
@@ -101,7 +114,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
   const [menuOpen, setMenuOpen] = useState(false)
   const [saved, setSaved] = useState(false)
   // The image open in ImageDialog. It stays set while the dialog closes, so the picture fades out with it.
-  const [viewing, setViewing] = useState<{ src: string; alt: string; open: boolean }>()
+  const [viewing, setViewing] = useState<ReturnType<typeof viewImages>>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The key handler below is created once, before the editor exists, so it reaches the editor through this.
   const editorRef = useRef<Editor | null>(null)
@@ -182,8 +195,8 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
         class: 'rich-text -mx-2 w-full rounded-md px-2 py-1 outline-none',
       },
       // A click on an uploaded image opens it large; so does Enter once the arrow keys have selected it.
-      handleClickOn: (_view, _pos, node) => {
-        if (node.type.name === 'image' && trustedImage(node.attrs.src)) setViewing({ src: node.attrs.src, alt: node.attrs.alt ?? '', open: true })
+      handleClickOn: (view, _pos, node, nodePos) => {
+        if (node.type.name === 'image' && trustedImage(node.attrs.src)) setViewing(viewImages(view.state.doc, nodePos))
         return false
       },
       // Ctrl+S (⌘S on a Mac) saves now instead of opening the browser's save dialog.
@@ -195,7 +208,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
           selection.node.type.name === 'image' &&
           trustedImage(selection.node.attrs.src)
         ) {
-          setViewing({ src: selection.node.attrs.src, alt: selection.node.attrs.alt ?? '', open: true })
+          setViewing(viewImages(view.state.doc, selection.from))
           return true
         }
         if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false
@@ -279,7 +292,9 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
         </TriggerMenuContent>
       </TriggerMenu>
       {editor && <SelectionToolbar editor={editor} />}
-      {viewing && <ImageDialog src={viewing.src} alt={viewing.alt} open={viewing.open} onOpenChange={(open) => setViewing({ ...viewing, open })} />}
+      {viewing && (
+        <ImageDialog images={viewing.images} index={viewing.index} open={viewing.open} onOpenChange={(open) => setViewing({ ...viewing, open })} />
+      )}
       {/* The visible note stays mounted so it can fade out; screen readers hear the status line change instead. */}
       <p
         aria-hidden="true"

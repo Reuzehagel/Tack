@@ -77,6 +77,20 @@ const people = ['Ada Lovelace', 'Grace Hopper', 'Alan Turing', 'Katherine Johnso
   icon: <Avatar name={name} size="sm" />,
 }))
 
+// Stand-ins for a review's screenshots, wide and tall, for ImageDialog to step through.
+const screenshots = [
+  [1280, 800],
+  [390, 844],
+  [1280, 800],
+  [800, 600],
+  [390, 844],
+].map(([width, height], index) => ({
+  src: `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#e8e8ec"/><text x="50%" y="50%" font-family="sans-serif" font-size="64" text-anchor="middle" dominant-baseline="middle" fill="#60646c">${index + 1}</text></svg>`,
+  )}`,
+  alt: `Screenshot ${index + 1}, ${width} wide`,
+}))
+
 const commands = [
   {
     label: 'Navigation',
@@ -374,9 +388,18 @@ function DesignSystem() {
                 </DialogContent>
               </Dialog>
 
-              <ImageDialog src="/favicon.svg" alt="The Tack logo">
+              <ImageDialog images={[{ src: '/favicon.svg', alt: 'The Tack logo' }]}>
                 <img src="/favicon.svg" alt="The Tack logo" className="size-7" />
               </ImageDialog>
+
+              {/* One text's images: each opens the viewer at itself, and the arrows step through all five. */}
+              <div className="flex gap-1">
+                {screenshots.map((shot, index) => (
+                  <ImageDialog key={shot.src} images={screenshots} index={index}>
+                    <img src={shot.src} alt={shot.alt} className="h-7 rounded-sm" />
+                  </ImageDialog>
+                ))}
+              </div>
 
               <Button
                 onClick={() =>

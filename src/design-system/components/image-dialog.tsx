@@ -1,35 +1,141 @@
-import { ArrowTopRightOnSquareIcon } from '@heroicons/react/16/solid'
+import { ArrowTopRightOnSquareIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/16/solid'
 import { Dialog, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Button from './button'
 import { DialogContent } from './dialog'
 
 export type ImageDialogProps = {
-  src: string
-  alt: string
+  // Every image of the text the opened one is in, in order: the viewer steps through them.
+  images: { src: string; alt: string }[]
+  // Which of `images` opens.
+  index?: number
   // The picture as it shows in the text. It becomes a button that opens the dialog; without it, `open` does.
   children?: ReactNode
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
-// An uploaded image shown large, with a link to the file itself. Escape or a click outside closes it.
-export default function ImageDialog({ src, alt, children, open, onOpenChange }: ImageDialogProps) {
+// How far a finger moves sideways before it counts as a swipe, in pixels.
+const SWIPE = 40
+
+// An uploaded image shown large, with a link to the file itself, and the arrow keys, the edge buttons or a swipe for
+// the text's other images. Escape or a click outside closes it.
+export default function ImageDialog({ images, index = 0, children, open, onOpenChange }: ImageDialogProps) {
+  const [ownOpen, setOwnOpen] = useState(false)
+  const isOpen = open ?? ownOpen
+  const [shown, setShown] = useState(index)
+  // Each opening starts at the image that opened it, whatever the last one stepped to.
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) setShown(index)
+  }
+  const touch = useRef<{ x: number; y: number }>(undefined)
+  const image = images[shown] ?? images[0]
+  const many = images.length > 1
+
+  // The neighbors load ahead, so a step shows the next picture at once.
+  useEffect(() => {
+    if (!isOpen) return
+    for (const near of [images[shown - 1], images[shown + 1]]) if (near) new Image().src = near.src
+  }, [isOpen, images, shown])
+
+  // The ends stop: no wrapping round.
+  const step = (by: number) => setShown((current) => Math.min(Math.max(current + by, 0), images.length - 1))
+
+  if (!image) return null
+  const { src, alt } = image
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(next) => {
+        setOwnOpen(next)
+        onOpenChange?.(next)
+      }}
+    >
       {children ? (
         <DialogTrigger
-          render={<button type="button" aria-label={alt ? `Open ${alt}` : 'Open image'} />}
+          render={<button type="button" aria-label={images[index]?.alt ? `Open ${images[index].alt}` : 'Open image'} />}
           className="inline-block cursor-zoom-in rounded-lg align-bottom focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {children}
         </DialogTrigger>
       ) : null}
       {/* On the body: in a comment the picture sits inside a paragraph, which can hold neither a dialog nor its heading. */}
-      <DialogContent size="image" container={globalThis.document?.body} className="flex flex-col gap-3">
-        <img src={src} alt={alt} className="max-h-(--image-dialog-height) max-w-full min-w-0 self-center rounded-lg object-contain" />
+      <DialogContent
+        size="image"
+        container={globalThis.document?.body}
+        // Focus starts on the step that goes somewhere, not the first button, which is the disabled "Previous" at the start.
+        initialFocus={many ? `[aria-label='${index === images.length - 1 ? 'Previous' : 'Next'} image']` : undefined}
+        className="flex flex-col gap-3"
+        onKeyDown={(event) => {
+          if (!many || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+          if (event.key === 'ArrowLeft') step(-1)
+          else if (event.key === 'ArrowRight') step(1)
+          else return
+          event.preventDefault()
+        }}
+      >
+        <div className="relative flex min-h-0 justify-center">
+          <img
+            src={src}
+            alt={alt}
+            // Sideways swipes are ours; the page still scrolls up and down.
+            className="max-h-(--image-dialog-height) max-w-full min-w-0 touch-pan-y rounded-lg object-contain"
+            onPointerDown={(event) => {
+              touch.current = event.pointerType === 'mouse' ? undefined : { x: event.clientX, y: event.clientY }
+            }}
+            onPointerUp={(event) => {
+              const start = touch.current
+              touch.current = undefined
+              if (!many || !start) return
+              const dx = event.clientX - start.x
+              if (Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(event.clientY - start.y)) step(dx < 0 ? 1 : -1)
+            }}
+            onPointerCancel={() => {
+              touch.current = undefined
+            }}
+          />
+          {many ? (
+            <>
+              {/* Focusable while disabled, so focus stays on it at the first or last image instead of leaving the dialog. */}
+              <Button
+                aria-label="Previous image"
+                disabled={shown === 0}
+                focusableWhenDisabled
+                onClick={() => step(-1)}
+                className="absolute top-1/2 left-2 -translate-y-1/2"
+              >
+                <ChevronLeftIcon aria-hidden="true" />
+              </Button>
+              <Button
+                aria-label="Next image"
+                disabled={shown === images.length - 1}
+                focusableWhenDisabled
+                onClick={() => step(1)}
+                className="absolute top-1/2 right-2 -translate-y-1/2"
+              >
+                <ChevronRightIcon aria-hidden="true" />
+              </Button>
+            </>
+          ) : null}
+        </div>
         <div className="flex items-center justify-between gap-4">
-          <DialogTitle className="min-w-0 truncate text-base text-fg-muted">{alt || 'Image'}</DialogTitle>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <DialogTitle className="min-w-0 truncate text-base text-fg-muted">{alt || 'Image'}</DialogTitle>
+            <span aria-live="polite" aria-atomic="true" className="shrink-0 text-sm text-fg-muted tabular-nums">
+              {many ? (
+                <>
+                  <span aria-hidden="true">
+                    {shown + 1} / {images.length}
+                  </span>
+                  <span className="sr-only">
+                    {alt || 'Image'}, {shown + 1} of {images.length}
+                  </span>
+                </>
+              ) : null}
+            </span>
+          </div>
           <Button size="sm" variant="ghost" render={<a href={src} target="_blank" rel="noreferrer" />}>
             <ArrowTopRightOnSquareIcon aria-hidden="true" />
             <span>Open original</span>
