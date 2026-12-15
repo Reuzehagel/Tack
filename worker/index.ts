@@ -65,12 +65,18 @@ const selectIssues = `
     (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys
   FROM issues`
 
-// A pull request's draft flag, its reviews (changes requested wins over approved, as on GitHub) and the checks on its
+// A pull request's draft flag, its reviews (changes requested wins over approved, as on GitHub), each reviewer whose
+// review stands (oldest first, as JSON, with the Tack person whose linked GitHub account it is) and the checks on its
 // head commit: failing when the latest run of any check or any status failed, running while one hasn't finished,
 // passing once there's any and all passed, else null. A rerun's newer run of a check replaces the older one.
+// shortcut: a reviewer is a bot when their login ends in [bot], as GitHub Apps' do; Copilot's may not. Store
+// review.user.type once the review law reads it (TCK-20).
 const prColumns = (pr: string) => `${pr}.draft = 1 AS draft,
   (SELECT CASE WHEN max(state = 'changes_requested') THEN 'changes_requested' WHEN max(state = 'approved') THEN 'approved' END
     FROM pull_request_reviews WHERE repo = ${pr}.repo AND pr_number = ${pr}.number) AS review,
+  (SELECT json_group_array(json_object('login', reviewer, 'state', state, 'bot', json(CASE WHEN reviewer LIKE '%[bot]' THEN 'true' ELSE 'false' END),
+      'userId', (SELECT id FROM users WHERE github_id = reviewer_id)))
+    FROM (SELECT * FROM pull_request_reviews WHERE repo = ${pr}.repo AND pr_number = ${pr}.number AND state <> 'dismissed' ORDER BY updated_at, reviewer_id)) AS reviewers,
   (SELECT CASE WHEN sum(failing) > 0 THEN 'failing' WHEN sum(running) > 0 THEN 'running' WHEN count(*) > 0 THEN 'passing' END FROM (
     SELECT conclusion IN ('failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure') AS failing, status <> 'completed' AS running
       FROM check_runs WHERE id IN (SELECT max(id) FROM check_runs WHERE repo = ${pr}.repo AND head_sha = ${pr}.head_sha GROUP BY name)
@@ -789,8 +795,8 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
          WHERE link.issue_number = ? ORDER BY pull_requests.updated_at DESC, number DESC`,
       )
       .bind(Number(pulls[1]))
-      .all<{ draft: number }>()
-    return Response.json(results.map((pr) => ({ ...pr, draft: pr.draft === 1 })))
+      .all<{ draft: number; reviewers: string }>()
+    return Response.json(results.map((pr) => ({ ...pr, draft: pr.draft === 1, reviewers: JSON.parse(pr.reviewers) as unknown })))
   }
 
   // The commits pushed to a branch whose message mentions the issue, newest first.
@@ -815,8 +821,15 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
            (SELECT json_group_array(link.issue_number) FROM issue_pull_requests AS link WHERE link.repo = pr.repo AND link.pr_number = pr.number) AS issues
          FROM pull_requests AS pr ORDER BY pr.updated_at DESC, pr.number DESC LIMIT 300`,
       )
-      .all<{ issues: string; draft: number }>()
-    return Response.json(results.map((pr) => ({ ...pr, draft: pr.draft === 1, issues: JSON.parse(pr.issues) as number[] })))
+      .all<{ issues: string; draft: number; reviewers: string }>()
+    return Response.json(
+      results.map((pr) => ({
+        ...pr,
+        draft: pr.draft === 1,
+        reviewers: JSON.parse(pr.reviewers) as unknown,
+        issues: JSON.parse(pr.issues) as number[],
+      })),
+    )
   }
 
   const comments = path.match(/^\/api\/issues\/(\d+)\/comments$/)

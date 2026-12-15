@@ -6,7 +6,7 @@
 //   pnpm fake-github open TCK-1 [TCK-2 …] [--draft] [--mine] [--title "Fix the login"]
 //   pnpm fake-github ready <number>              out of draft, ready for review
 //   pnpm fake-github draft <number>              back to draft
-//   pnpm fake-github review <number> approve|changes|comment|dismiss
+//   pnpm fake-github review <number> approve|changes|comment|dismiss [--bot]   as grace-dev, or claude[bot]
 //   pnpm fake-github checks <number> pass|fail|running
 //   pnpm fake-github merge <number>
 //   pnpm fake-github close <number>
@@ -133,13 +133,14 @@ switch (command) {
     const state = states[rest[1] ?? '']
     if (!state) fail('Say how: pnpm fake-github review <number> approve|changes|comment|dismiss')
     const action = rest[1] === 'dismiss' ? 'dismissed' : 'submitted'
+    const user = flag('bot') ? { login: 'claude[bot]', id: 5002, type: 'Bot' } : { login: 'grace-dev', id: 5001, type: 'User' }
     await deliver('pull_request_review', {
       action,
       pull_request: { number: row.number },
-      review: { state, user: { login: 'grace-dev', id: 5001 } },
+      review: { state, user },
       repository,
     })
-    console.log(`grace-dev ${action === 'dismissed' ? 'had their review dismissed' : `reviewed #${row.number}: ${state}`}.`)
+    console.log(`${user.login} ${action === 'dismissed' ? 'had their review dismissed' : `reviewed #${row.number}: ${state}`}.`)
     break
   }
   case 'checks': {

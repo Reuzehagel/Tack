@@ -4,7 +4,8 @@ import { api } from './api'
 
 // A GitHub pull request that mentions an issue's key, as its latest webhook delivery described it. authorId: the Tack
 // person whose linked GitHub account opened it (Preferences → Connections), or null. review: changes requested wins
-// over approved. checks: the checks and statuses on its head commit, null while there are none.
+// over approved. reviewers: each standing review, oldest first. checks: the checks and statuses on its head commit, null
+// while there are none.
 export type PullRequest = {
   repo: string
   number: number
@@ -15,8 +16,13 @@ export type PullRequest = {
   authorId: string | null
   draft: boolean
   review: 'approved' | 'changes_requested' | null
+  reviewers: Reviewer[]
   checks: 'passing' | 'running' | 'failing' | null
 }
+
+// A reviewer's latest review that still stands (a dismissed one doesn't): their GitHub login, whether it's a bot (an
+// agent like Claude or Codex), and the Tack person whose linked GitHub account it is, or null.
+export type Reviewer = { login: string; state: 'approved' | 'changes_requested' | 'commented'; bot: boolean; userId: string | null }
 
 // A pushed commit whose message mentions the issue: its title (the message's first line) and its author's GitHub name.
 export type Commit = { repo: string; sha: string; message: string; url: string; author: string | null; authorId: string | null; pushedAt: string }

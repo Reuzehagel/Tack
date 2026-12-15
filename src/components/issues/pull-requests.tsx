@@ -1,15 +1,56 @@
 import { CodeBracketIcon } from '@heroicons/react/16/solid'
 import { useId } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
+import Avatar from '@/design-system/components/avatar'
+import { cn } from '@/design-system/cn'
 import type { Issue } from '@/data/issues'
-import { usePullRequests } from '@/data/pull-requests'
+import { usePullRequests, type Reviewer } from '@/data/pull-requests'
 import PersonAvatar from './person-avatar'
 import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import { signalText } from './pull-request-signal-text'
 import PullRequestSignals from './pull-request-signals'
+import { reviewStates } from './review-states'
 import { pullRequestStates } from './pull-request-states'
 
 const row = 'flex h-7 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover'
+
+// An open pull request's reviewers, people and agents (GitHub bots) apart, as in Linear, each with their review's icon.
+function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
+  return [
+    { label: 'People', rows: reviewers.filter((reviewer) => !reviewer.bot) },
+    { label: 'Agents', rows: reviewers.filter((reviewer) => reviewer.bot) },
+  ].map(
+    ({ label, rows }) =>
+      rows.length > 0 && (
+        <div key={label} className="flex flex-col pl-8">
+          <h3 className="flex h-6 items-center text-sm text-balance text-fg-muted">{label}</h3>
+          <ul className="flex flex-col">
+            {rows.map((reviewer) => {
+              const name = reviewer.login.replace(/\[bot\]$/, '')
+              const review = reviewStates[reviewer.state]
+              return (
+                <li key={reviewer.login}>
+                  <Tooltip>
+                    <TooltipTrigger render={<span className="flex h-7 items-center gap-2 pr-2 text-base text-fg" />}>
+                      {reviewer.userId ? <PersonAvatar id={reviewer.userId} /> : <Avatar name={name} size="sm" />}
+                      <span className="flex-1 truncate">{name}</span>
+                      <span className={cn('flex shrink-0', review.color)}>
+                        <review.Icon aria-hidden="true" className="size-4" />
+                        <span className="sr-only">{review.label}</span>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {review.label} by {reviewer.login}
+                    </TooltipContent>
+                  </Tooltip>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ),
+  )
+}
 
 // The pull requests and commits on GitHub that mention the issue's key, each opening on GitHub. Shows nothing until
 // there's one: they come from GitHub, not from Tack.
@@ -45,6 +86,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                       {signals && `, ${signals}`} · {pr.repo}#{pr.number} by {pr.author}
                     </TooltipContent>
                   </Tooltip>
+                  {pr.state === 'open' && <Reviewers reviewers={pr.reviewers} />}
                 </li>
               )
             })}
