@@ -4,19 +4,24 @@
 // fake-github and `pnpm tack --local` read, and has its own config in .claude/launch.json (`tack-<port>`).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { connect } from 'node:net'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { devPortFile } from './dev-port.ts'
 
 const ports = [5174, 5175, 5176, 5177, 5178, 5179]
 
-const free = (port: number) =>
+// Free when nothing answers on it over IPv4 or IPv6: `cf dev` may listen on either, so binding one proves nothing.
+const answers = (port: number, host: string) =>
   new Promise<boolean>((resolve) => {
-    const server = createServer()
-    server.once('error', () => resolve(false))
-    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)))
+    const socket = connect({ port, host })
+    socket.once('connect', () => {
+      socket.destroy()
+      resolve(true)
+    })
+    socket.once('error', () => resolve(false))
   })
+const free = async (port: number) => !(await answers(port, '127.0.0.1')) && !(await answers(port, '::1'))
 
 // The ports other checkouts of this repository already chose.
 const taken = execFileSync('git', ['worktree', 'list', '--porcelain'], { encoding: 'utf8' })
@@ -26,7 +31,9 @@ const taken = execFileSync('git', ['worktree', 'list', '--porcelain'], { encodin
   .filter((file) => existsSync(file) && file !== resolve(fileURLToPath(devPortFile)))
   .map((file) => Number(readFileSync(file, 'utf8').trim()))
 
-for (const step of ['install', 'db:migrate', 'db:seed', 'dev-login']) {
+// Safe to run again: migrations and seeds apply only what's new, and an existing .dev.vars keeps its password.
+const steps = ['install', 'db:migrate', 'db:seed', ...(existsSync('.dev.vars') ? [] : ['dev-login'])]
+for (const step of steps) {
   console.log(`\n> pnpm ${step}`)
   if (spawnSync('pnpm', [step], { stdio: 'inherit', shell: true }).status !== 0) process.exit(1)
 }
