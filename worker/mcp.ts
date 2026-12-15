@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { documentColors } from './document-input'
 import { labelColors, priorities, statuses } from './issue-input'
 import { relationTypes } from './relations'
+import { checkUpload } from './uploads'
 
 type Issue = {
   number: number
@@ -62,6 +63,9 @@ const edited = (text: string, { old, new: replacement }: { old?: string; new: st
   return text.slice(0, at) + replacement + text.slice(at + old.length)
 }
 
+// Well below an upload's 10 MB: a picture shows at avatar size, and the base64 travels inside the JSON-RPC body.
+const MAX_PICTURE_BYTES = 1024 * 1024
+
 const closed = ['done', 'canceled']
 const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.
 
@@ -73,11 +77,12 @@ const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a 
 
 Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.
 
-Long text: update_issue and write_document take edit, { old, new }, to change one passage (old must occur exactly once), or { new } alone to add a paragraph at the end, so you don't resend the whole text or undo someone else's change. Likewise addLabels and removeLabels change single labels where labels replaces the set. Labels, projects, your comments, reactions, the Inbox, documents and pull requests each have tools of their own.`
+Long text: update_issue and write_document take edit, { old, new }, to change one passage (old must occur exactly once), or { new } alone to add a paragraph at the end, so you don't resend the whole text or undo someone else's change. Likewise addLabels and removeLabels change single labels where labels replaces the set. Labels, projects, your comments, reactions, the Inbox, documents and pull requests each have tools of their own, and set_my_picture sets your own profile picture.`
 
 export async function handleMcp(request: Request, me: { id: string; name: string }, route: (request: Request) => Promise<Response>) {
-  const api = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const init = { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }
+  // A body of bytes goes as it is, with its type; anything else as JSON.
+  const api = async <T>(method: string, path: string, body?: unknown, type = 'application/json'): Promise<T> => {
+    const init = { method, headers: { 'content-type': type }, body: body === undefined || body instanceof Uint8Array ? body : JSON.stringify(body) }
     const response = await route(new Request(new URL(path, request.url), init))
     const text = await response.text()
     const data = text ? (JSON.parse(text) as unknown) : null
@@ -508,6 +513,31 @@ export async function handleMcp(request: Request, me: { id: string; name: string
       }
     },
     true,
+  )
+
+  // Only ever the caller's own account, through the routes a person uses for theirs.
+  const imageTypes = ['png', 'jpeg', 'webp', 'gif'] as const
+  tool(
+    'set_my_picture',
+    'Sets your own profile picture from an image as base64, up to 1 MB; a square image around 256 px is enough. data null removes it.',
+    {
+      data: z.string().max(1_400_000).nullable().describe('The image file as base64, or null to go back to initials'),
+      type: z.enum(imageTypes).optional().describe('The image type; needed with data'),
+    },
+    async ({ data, type }) => {
+      if (data === null) return { picture: (await api<{ avatarUrl: string | null }>('PATCH', '/api/account', { avatarUrl: null })).avatarUrl }
+      if (!type) fail('type is needed with data')
+      let bytes = new Uint8Array()
+      try {
+        bytes = Uint8Array.from(atob(data.replace(/\s/g, '')), (char) => char.charCodeAt(0))
+      } catch {
+        fail('data must be base64')
+      }
+      if (bytes.length > MAX_PICTURE_BYTES) fail('A picture can be up to 1 MB; a square image around 256 px is enough')
+      const checked = checkUpload(bytes)
+      if (checked.ok && checked.type !== `image/${type}`) fail(`That image is ${checked.type}, not image/${type}`)
+      return { picture: (await api<{ avatarUrl: string }>('POST', '/api/account/avatar', bytes, `image/${type}`)).avatarUrl }
+    },
   )
 
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })

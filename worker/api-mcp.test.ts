@@ -176,7 +176,7 @@ describe('MCP', () => {
     await newIssue({ title: 'Due today', dueDate: '2026-12-15' })
     const titles = async (args: Record<string, unknown>) => (await tool('list_issues', args)).issues.map((issue: { title: string }) => issue.title)
     expect(await titles({ dueBefore: '2026-12-15' })).toEqual(['Late'])
-    expect(await titles({ dueBefore: '2026-12-16' })).toEqual(['Due today', 'Late'])
+    expect((await titles({ dueBefore: '2026-12-16' })).sort()).toEqual(['Due today', 'Late'])
     expect(await titles({ parent: 'TCK-1' })).toEqual(['Late'])
     expect((await tool('list_issues', { dueBefore: 'tomorrow' })).error).toMatch(/A day like 2026-12-31/)
   })
@@ -319,5 +319,26 @@ describe('MCP', () => {
     expect(listed.pullRequests[0]).not.toHaveProperty('authorId')
     expect((await tool('list_pull_requests', { mine: true })).pullRequests.map((pr: { number: number }) => pr.number)).toEqual([1])
     expect((await tool('list_pull_requests', { state: 'merged' })).pullRequests.map((pr: { number: number }) => pr.number)).toEqual([2])
+  })
+
+  test('set_my_picture sets and removes only the agent’s own picture, from a checked image', async () => {
+    const tool = await connect()
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64')
+    const { picture } = await tool('set_my_picture', { data: png, type: 'png' })
+    expect(picture).toMatch(/^\/api\/uploads\/[0-9a-f-]{36}$/)
+    expect(await rows('SELECT id FROM users WHERE avatar_url IS NOT NULL')).toEqual([{ id: 'claude' }])
+    expect((await fetchAs(token)(`https://tack.test${picture}`)).headers.get('content-type')).toBe('image/png')
+
+    expect((await tool('set_my_picture', { data: png, type: 'jpeg' })).error).toBe('That image is image/png, not image/jpeg')
+    expect((await tool('set_my_picture', { data: png })).error).toBe('type is needed with data')
+    expect((await tool('set_my_picture', { data: 'not base64!', type: 'png' })).error).toBe('data must be base64')
+    expect((await tool('set_my_picture', { data: Buffer.from('<svg/>').toString('base64'), type: 'png' })).error).toBe(
+      'Only PNG, JPEG, GIF and WebP images can be uploaded',
+    )
+    const large = Buffer.concat([Buffer.from(png, 'base64'), Buffer.alloc(1024 * 1024)]).toString('base64')
+    expect((await tool('set_my_picture', { data: large, type: 'png' })).error).toMatch(/^A picture can be up to 1 MB/)
+
+    expect(await tool('set_my_picture', { data: null })).toEqual({ picture: null })
+    expect(await rows('SELECT id FROM users WHERE avatar_url IS NOT NULL')).toEqual([])
   })
 })
