@@ -183,7 +183,7 @@ function Members() {
       <tr key={member.id} className={tableRow}>
         <td className={tableCell}>
           <div className="flex min-w-0 items-center gap-2">
-            <Avatar name={member.name} src={member.avatarUrl} size="sm" />
+            <Avatar name={member.name} src={member.avatarUrl} agent={member.agent} size="sm" />
             <div className="flex min-w-0 flex-col">
               <span className="truncate font-medium">{member.name}</span>
               {!member.canSignIn && <span className="truncate text-sm text-fg-muted">{member.agent ? 'No token' : 'Can’t sign in'}</span>}

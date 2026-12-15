@@ -12,6 +12,8 @@ export type AvatarProps = {
   // null or a picture that fails to load shows the initials.
   src?: string | null
   size?: keyof typeof sizes
+  // An agent looks like anyone: its own picture or initials. Only screen readers hear "(agent)" after the name.
+  agent?: boolean
   className?: string
 }
 
@@ -23,11 +25,11 @@ const initials = (name: string) =>
     .map((word) => word[0]?.toUpperCase())
     .join('')
 
-export default function Avatar({ name, src, size = 'md', className }: AvatarProps) {
+export default function Avatar({ name, src, size = 'md', agent, className }: AvatarProps) {
   return (
     <AvatarBase
       role="img"
-      aria-label={name}
+      aria-label={agent ? `${name} (agent)` : name}
       className={cn(
         'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-subtle font-medium text-fg-accent select-none',
         sizes[size],

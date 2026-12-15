@@ -41,7 +41,7 @@ type Comment = Extract<IssueEvent, { kind: 'comment' }>
 type Block = { comment: Comment } | { changes: Change[] }
 
 // Everyone, for the @ list in a comment box.
-const useMentionable = () => usePeople().map((person) => ({ value: person.id, label: person.name }))
+const useMentionable = () => usePeople().map((person) => ({ value: person.id, label: person.name, avatarUrl: person.avatarUrl, agent: person.agent }))
 
 // A run longer than this folds into one "Show N events" line.
 const FOLD_AFTER = 3

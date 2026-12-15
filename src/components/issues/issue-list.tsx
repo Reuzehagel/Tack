@@ -47,7 +47,7 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
       ...people.map((person) => ({
         id: `assignee:${person.id}`,
         label: person.name,
-        icon: <Avatar name={person.name} src={person.avatarUrl} size="sm" className="-mx-0.5" />,
+        icon: <Avatar name={person.name} src={person.avatarUrl} agent={person.agent} size="sm" className="-mx-0.5" />,
         issues: issues.filter((issue) => issue.assigneeId === person.id),
         defaults: { assignee: person.id },
         patch: { assigneeId: person.id },

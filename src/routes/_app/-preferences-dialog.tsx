@@ -12,16 +12,7 @@ import Input from '@/design-system/components/input'
 import Select from '@/design-system/components/select'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/design-system/components/tabs'
 import { toast } from '@/design-system/components/toast'
-import { Row, Section, useSubmit } from './-settings-parts'
-
-// Asks for an image file, without a file field on the page: the picture row has only its buttons.
-function pickImage(onPick: (file: File) => void) {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = 'image/png,image/jpeg,image/gif,image/webp'
-  input.addEventListener('change', () => input.files?.[0] && onPick(input.files[0]))
-  input.click()
-}
+import { Row, Section, pickImage, useSubmit } from './-settings-parts'
 
 // The picture saves the moment it's uploaded or removed; the name saves with the form.
 function Picture() {

@@ -15,8 +15,9 @@ describe('issues', () => {
     expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', parentNumber: 99 })).status).toBe(400)
   })
 
-  test('GET /api/issues lists every issue with the labels and the people', async () => {
+  test('GET /api/issues lists every issue with the labels and the people, agents marked', async () => {
     await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red')")
+    await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
     await newIssue({ title: 'First' })
     await newIssue({ title: 'Second', parentNumber: 1 })
     const { status, body } = await call('GET', '/api/issues')
@@ -28,9 +29,10 @@ describe('issues', () => {
     expect(body.labels).toEqual([{ name: 'Bug', color: 'red' }])
     expect(body.projects).toEqual([{ id: 1, name: 'Tack', key: 'TCK', archived: false, formerKeys: [] }])
     expect(body.users).toEqual([
-      { id: 'ada', name: 'Ada Lovelace', avatarUrl: null },
-      { id: 'alan', name: 'Alan Turing', avatarUrl: null },
-      { id: 'grace', name: 'Grace Hopper', avatarUrl: null },
+      { id: 'ada', name: 'Ada Lovelace', avatarUrl: null, agent: false },
+      { id: 'alan', name: 'Alan Turing', avatarUrl: null, agent: false },
+      { id: 'claude', name: 'Claude', avatarUrl: null, agent: true },
+      { id: 'grace', name: 'Grace Hopper', avatarUrl: null, agent: false },
     ])
   })
 

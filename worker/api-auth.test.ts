@@ -55,6 +55,7 @@ describe('your account', () => {
       id: 'ada',
       name: 'Ada King',
       avatarUrl: 'https://example.com/ada.png',
+      agent: false,
     })
 
     // A field left out keeps its value; null takes the picture away.

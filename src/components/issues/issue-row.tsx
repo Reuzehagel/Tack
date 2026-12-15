@@ -101,7 +101,9 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       {show('project') && <span className="hidden w-20 shrink-0 truncate text-sm text-fg-muted md:block">{project?.name}</span>}
       {show('due') && <DueDate issue={issue} row />}
       {show('assignee') && (
-        <span className="flex w-5 justify-center">{assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} size="sm" />}</span>
+        <span className="flex w-5 justify-center">
+          {assignee && <Avatar name={assignee.name} src={assignee.avatarUrl} agent={assignee.agent} size="sm" />}
+        </span>
       )}
       {show('created') && (
         <time dateTime={issue.createdAt} className="w-12 shrink-0 text-right text-sm text-fg-muted">

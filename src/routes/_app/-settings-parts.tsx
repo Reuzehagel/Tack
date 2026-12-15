@@ -117,6 +117,16 @@ export function useSubmit(save: () => Promise<unknown>, done?: string) {
   return { error, pending, submit }
 }
 
+// Asks for an image file, without a file field on the page: your picture and an agent's are changed from a button or
+// a menu item.
+export function pickImage(onPick: (file: File) => void) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/png,image/jpeg,image/gif,image/webp'
+  input.addEventListener('change', () => input.files?.[0] && onPick(input.files[0]))
+  input.click()
+}
+
 // A column of a SettingsTable. `className` sets its width or hides it on a phone (`max-sm:hidden`, on its cells too);
 // `hidden` keeps the heading for screen readers only, like an actions column's.
 export type Column = { label: string; className?: string; hidden?: boolean }

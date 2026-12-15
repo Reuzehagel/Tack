@@ -1,6 +1,7 @@
 // Uploads and the daily sweep, against a real local D1 (worker/api-harness.ts).
 import { describe, expect, test } from 'vitest'
 import { env, signedIn, call, newIssue, comment } from './api-harness'
+import { hashToken, newToken } from './auth'
 import worker from './index'
 
 describe('uploads', () => {
@@ -78,6 +79,43 @@ describe('uploads', () => {
     expect((await call('PATCH', '/api/account', { avatarUrl: null })).status).toBe(200)
     await sweep(Date.now() + 6 * DAY)
     expect(await exists(me.avatarUrl)).toBe(false)
+  })
+
+  test("POST and DELETE /api/agents/:id/avatar set and remove an agent's picture, for people only", async () => {
+    const token = newToken()
+    await env.DB.prepare("INSERT INTO users (id, email, name, is_agent, token_hash) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1, ?)")
+      .bind(await hashToken(token))
+      .run()
+    const avatar = (id: string, method: string, body?: BodyInit) => new Request(`https://tack.test/api/agents/${id}/avatar`, { method, body })
+
+    const set = await send(avatar('claude', 'POST', png), 'ada')
+    expect(set.status).toBe(200)
+    const agent = (await set.json()) as { avatarUrl: string }
+    expect(agent).toMatchObject({
+      id: 'claude',
+      name: 'Claude',
+      connected: true,
+      avatarUrl: expect.stringMatching(/^\/api\/uploads\/[0-9a-f-]{36}$/),
+    })
+    expect((await call('GET', '/api/issues')).body.users).toContainEqual({ id: 'claude', name: 'Claude', avatarUrl: agent.avatarUrl, agent: true })
+
+    expect((await send(avatar('claude', 'POST', 'not an image'), 'ada')).status).toBe(415)
+    // A person isn't an agent, and nobody stores a file for an agent that isn't there.
+    const before = await stored()
+    expect((await send(avatar('grace', 'POST', png), 'ada')).status).toBe(404)
+    expect((await send(avatar('nobody', 'DELETE'), 'ada')).status).toBe(404)
+    expect(await stored()).toBe(before)
+    // An agent changes its own picture through /api/account/avatar, never another agent's here.
+    const asAgent = avatar('claude', 'POST', png)
+    asAgent.headers.set('authorization', `Bearer ${token}`)
+    expect((await send(asAgent, null)).status).toBe(403)
+
+    await sweep(Date.now() + 3 * DAY)
+    expect(await exists(agent.avatarUrl)).toBe(true)
+    const removed = await send(avatar('claude', 'DELETE'), 'ada')
+    expect(await removed.json()).toMatchObject({ id: 'claude', avatarUrl: null })
+    await sweep(Date.now() + 6 * DAY)
+    expect(await exists(agent.avatarUrl)).toBe(false)
   })
 
   test('the sweep keeps an upload a description, comment, reply or document uses, however old', async () => {
