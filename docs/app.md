@@ -7,7 +7,7 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 - An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues. Keys are lowercase in URLs and either case opens the page (`keyParams` in `src/routes/_app/-key-params.ts`).
 - The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette and the Projects section. Its top row is you, by picture and name, opening a menu of Preferences, Settings and Sign out. Below `md` it hides and a menu button opens it in a dialog.
 - Each page names its browser tab through `PageHeader`'s `pageTitle`.
-- ⌘K searches issues by key, title and description (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
+- ⌘K searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results. Comments stay on the server: the palette hands its text to `searchComments` (`src/data/comment-search.ts`), which fetches matches for `searchIssues` to rank after descriptions.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do. It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project.
 
 ## Issues (`src/components/issues`)

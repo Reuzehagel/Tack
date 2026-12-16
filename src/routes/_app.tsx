@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/d
 import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
 import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-issue'
 import NewIssueDialog from '@/components/issues/new-issue-dialog'
-import { descriptionMatch, searchIssues } from '@/components/issues/search-issues'
+import { matchDetail, searchIssues } from '@/components/issues/search-issues'
 import StatusIcon from '@/components/issues/status-icon'
 import AppSidebar from '@/components/shell/app-sidebar'
 import SettingsNav from '@/components/shell/settings-nav'
@@ -18,6 +18,7 @@ import PreferencesDialog from './_app/-preferences-dialog'
 import DocumentIcon from '@/components/documents/document-icon'
 import { searchDocuments } from '@/components/documents/search-documents'
 import { useDocuments } from '@/data/documents'
+import { searchComments, useCommentMatches } from '@/data/comment-search'
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: async () => {
@@ -73,13 +74,14 @@ function AppLayout() {
   }
   const issues = useIssues()
   const documents = useDocuments()
-  // Issues by key, title or description, then documents by title or text; an item found in its text says where.
+  const comments = useCommentMatches()
+  // Issues by key, title, description or comment, then documents by title or text; an item found in its text says where.
   const search = (query: string) => {
-    const issueResults = searchIssues(issues, query).map((issue) => ({
+    const issueResults = searchIssues(issues, query, comments).map((issue) => ({
       value: `issue:${issue.key}`,
       prefix: issue.key,
       label: issue.title,
-      detail: descriptionMatch(issue, query),
+      detail: matchDetail(issue, query, comments),
       icon: <StatusIcon status={issue.status} />,
     }))
     const documentResults = searchDocuments(documents, query).map(({ document, detail }) => ({
@@ -115,6 +117,7 @@ function AppLayout() {
             onNewIssue={() => openNewIssue()}
             onOpenPreferences={openPreferences}
             search={search}
+            onSearchChange={searchComments}
             projectId={projectId}
             className="hidden md:flex"
           />
@@ -145,6 +148,7 @@ function AppLayout() {
                   }}
                   onOpenPreferences={openPreferences}
                   search={search}
+                  onSearchChange={searchComments}
                   projectId={projectId}
                   className="w-full p-0"
                 />

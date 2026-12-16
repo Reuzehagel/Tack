@@ -833,6 +833,20 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     )
   }
 
+  // The newest comments and replies holding ?q= anywhere in their Markdown, for ⌘K, which checks their words itself.
+  // shortcut: LIKE ignores case for ASCII only and scans every comment; move to an FTS5 table if search gets slow.
+  if (path === '/api/comments' && request.method === 'GET') {
+    const query = new URL(request.url).searchParams.get('q')?.trim() ?? ''
+    if (!query) return Response.json([])
+    const { results } = await db
+      .prepare(
+        "SELECT issue_number AS issueNumber, body FROM issue_events WHERE kind = 'comment' AND body LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 50",
+      )
+      .bind(`%${query.replace(/[\\%_]/g, '\\$&')}%`)
+      .all()
+    return Response.json(results)
+  }
+
   const comments = path.match(/^\/api\/issues\/(\d+)\/comments$/)
   if (comments && request.method === 'POST') {
     const parsed = parseNewComment(await readJson(request))
