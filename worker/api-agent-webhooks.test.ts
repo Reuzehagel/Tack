@@ -136,6 +136,41 @@ describe('deliveries', () => {
     expect(await rows('SELECT * FROM webhook_deliveries')).toEqual([])
   })
 
+  test('an answer to a question the agent asked posts answered, with the question and the option picked, each time', async () => {
+    const issue = await newIssue()
+    const options = [
+      { label: 'Approve', reason: 'The law reads right' },
+      { label: 'Change', reason: 'Something is off' },
+    ]
+    const asked = await call('POST', `/api/issues/${issue.number}/questions`, { body: 'Approve the law?', options, askedOf: 'ada' }, { as: 'claude' })
+    await background()
+    expect(received).toEqual([])
+
+    const first = await call('POST', `/api/issues/${issue.number}/questions/${asked.body.id}/answer`, { option: 0 })
+    await background()
+    expect(received).toHaveLength(1)
+    const [delivery] = received as [Received]
+    expect(verified(delivery)).toBe(true)
+    expect(delivery.headers['tack-event']).toBe('answered')
+    const url = `https://tack.test/issues/${issue.key.toLowerCase()}`
+    expect(JSON.parse(delivery.body)).toEqual({
+      event: 'answered',
+      eventId: first.body.answer.eventId,
+      at: expect.any(String),
+      agent: { id: 'claude', name: 'Claude' },
+      issue: { key: issue.key, title: 'An issue', url },
+      by: { id: 'ada', name: 'Ada Lovelace' },
+      comment: { id: first.body.answer.eventId, body: 'Approve', url: `${url}#comment-${first.body.answer.eventId}` },
+      question: { id: asked.body.id, body: 'Approve the law?', options, answer: { option: 0, label: 'Approve' } },
+    })
+
+    received = []
+    await call('POST', `/api/issues/${issue.number}/questions/${asked.body.id}/answer`, { body: 'Neither, split it' })
+    await background()
+    expect(received.map(({ headers }) => headers['tack-event'])).toEqual(['answered'])
+    expect(JSON.parse(received[0]!.body).question.answer).toEqual({ option: null, label: null })
+  })
+
   test("a receiver that fails or isn't there never fails the change", async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     answer = 500

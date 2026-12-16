@@ -1,5 +1,5 @@
-// An agent's webhook (migration 0029): Tack POSTs to it when the agent is assigned an issue or mentioned, so a Claude
-// Code routine or a GitHub Action can wake up and work the issue over MCP. The Inbox triggers queue the deliveries in
+// An agent's webhook (migration 0029): Tack POSTs to it when the agent is assigned an issue, mentioned, or answered a
+// question it asked (migration 0032), so a Claude Code routine or a GitHub Action can wake up and work the issue over MCP. The Inbox triggers queue the deliveries in
 // webhook_deliveries; the Worker sends them after the request that recorded them, without making it wait.
 import type { Parsed } from './issue-input'
 import { keyOf } from './sql'
@@ -28,6 +28,9 @@ export async function webhookSignature(secret: string, timestamp: string, body: 
   return `sha256=${hex(await crypto.subtle.sign('HMAC', key, encoder.encode(`${timestamp}.${body}`)))}`
 }
 
+type Reason = 'mention' | 'assigned' | 'answered'
+const events: Record<Reason, string> = { mention: 'mentioned', assigned: 'assigned', answered: 'answered' }
+
 type Delivery = {
   eventId: number
   kind: string
@@ -41,6 +44,8 @@ type Delivery = {
   agentName: string
   url: string
   secret: string
+  // An answered delivery's question, as JSON: its comment id, text and options, and the option picked (null for own words).
+  question: string | null
 }
 
 // Sends every queued delivery once. Never throws: a receiver that is down or slow loses its delivery, not the change.
@@ -49,18 +54,20 @@ export async function deliverWebhooks(env: Env, origin: string) {
     const { results: queued } = await env.DB.prepare('DELETE FROM webhook_deliveries RETURNING user_id AS userId, event_id AS eventId, reason').all<{
       userId: string
       eventId: number
-      reason: 'mention' | 'assigned'
+      reason: Reason
     }>()
     await Promise.all(
       queued.map(async ({ userId, eventId, reason }) => {
         const delivery = await env.DB.prepare(
           `SELECT e.id AS eventId, e.kind, e.body, e.created_at AS at, e.user_id AS byId, actor.name AS byName,
-             ${keyOf('i')} AS key, i.title, agent.id AS agentId, agent.name AS agentName, agent.webhook_url AS url, agent.webhook_secret AS secret
+             ${keyOf('i')} AS key, i.title, agent.id AS agentId, agent.name AS agentName, agent.webhook_url AS url, agent.webhook_secret AS secret,
+             CASE WHEN ? = 'answered' THEN (SELECT json_object('id', q.comment_id, 'body', asked.body, 'options', json(q.options), 'option', q.answer_option)
+               FROM questions q JOIN issue_events asked ON asked.id = q.comment_id WHERE q.comment_id = e.parent_id) END AS question
            FROM issue_events e JOIN issues i ON i.number = e.issue_number JOIN users agent ON agent.id = ?
              LEFT JOIN users actor ON actor.id = e.user_id
            WHERE e.id = ? AND agent.webhook_url IS NOT NULL`,
         )
-          .bind(userId, eventId)
+          .bind(reason, userId, eventId)
           .first<Delivery>()
         if (delivery) await send(delivery, reason, origin)
       }),
@@ -70,9 +77,20 @@ export async function deliverWebhooks(env: Env, origin: string) {
   }
 }
 
-async function send(delivery: Delivery, reason: 'mention' | 'assigned', origin: string) {
+// The question's current answer: a delivery goes out right after the request that answered, before another can replace it.
+const questionOf = (json: string) => {
+  const { id, body, options, option } = JSON.parse(json) as {
+    id: number
+    body: string
+    options: { label: string; reason: string }[]
+    option: number | null
+  }
+  return { id, body, options, answer: { option, label: option === null ? null : options[option]!.label } }
+}
+
+async function send(delivery: Delivery, reason: Reason, origin: string) {
   const issueUrl = `${origin}/issues/${delivery.key.toLowerCase()}`
-  const event = reason === 'mention' ? 'mentioned' : 'assigned'
+  const event = events[reason]
   const body = JSON.stringify({
     event,
     eventId: delivery.eventId,
@@ -81,6 +99,7 @@ async function send(delivery: Delivery, reason: 'mention' | 'assigned', origin: 
     issue: { key: delivery.key, title: delivery.title, url: issueUrl },
     by: delivery.byId === null ? null : { id: delivery.byId, name: delivery.byName },
     comment: delivery.kind === 'comment' ? { id: delivery.eventId, body: delivery.body, url: `${issueUrl}#comment-${delivery.eventId}` } : null,
+    ...(delivery.question && { question: questionOf(delivery.question) }),
   })
   const timestamp = String(Math.floor(Date.now() / 1000))
   try {
