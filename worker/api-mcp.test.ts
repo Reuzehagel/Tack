@@ -119,6 +119,10 @@ describe('MCP', () => {
     const issue = await tool('get_issue', { key: 'TCK-1' })
     expect(issue).toMatchObject({ project: 'TCK', description: '', relations: [], subIssues: [], pullRequests: [], commits: [] })
     expect(issue.activity.at(-1)).toMatchObject({ kind: 'comment', by: 'Claude', body: 'On it, @Ada Lovelace' })
+
+    const { activity: left, ...rest } = issue
+    expect(left).toHaveLength(5)
+    expect(await tool('get_issue', { key: 'TCK-1', activity: false })).toEqual(rest)
   })
 
   test('list_issues filters, and leaves closed issues out unless asked', async () => {

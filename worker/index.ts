@@ -641,6 +641,10 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   }
 
   const match = path.match(/^\/api\/issues\/(\d+)$/)
+  if (match && request.method === 'GET') {
+    const issue = await getIssue(db, Number(match[1]))
+    return issue ? Response.json(issue) : error(404, 'No such issue')
+  }
   if (match && request.method === 'PATCH') {
     const parsed = parseIssuePatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)

@@ -36,6 +36,17 @@ describe('issues', () => {
     ])
   })
 
+  test('GET /api/issues/:number reads one issue as the list has it', async () => {
+    await newIssue({ title: 'First' })
+    await newIssue({ title: 'Second', parentNumber: 1 })
+    const { status, body } = await call('GET', '/api/issues/2')
+    expect(status).toBe(200)
+    expect(body).toEqual((await call('GET', '/api/issues')).body.issues[1])
+    expect(body).toMatchObject({ number: 2, key: 'TCK-2', title: 'Second', parentNumber: 1 })
+    expect(await call('GET', '/api/issues/99')).toMatchObject({ status: 404, body: { error: 'No such issue' } })
+    expect((await call('GET', '/api/issues/1', undefined, { as: null })).status).toBe(401)
+  })
+
   test('PATCH /api/issues/:number records each change once, a label change as both sorted lists', async () => {
     await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('API', 'blue'), ('UI', 'green')")
     await newIssue({ labels: ['UI'] })

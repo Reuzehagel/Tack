@@ -5,6 +5,7 @@ Issues, their activity and the Inbox live in D1 (binding `DB`), served by `worke
 ## Routes
 
 - `GET /api/issues`: every issue with its labels, documents, relations, `key` and `formerKeys`, plus the labels, the users and the projects.
+- `GET /api/issues/:number`: one issue, shaped like an entry of that list.
 - `POST /api/issues`: a new issue; it takes `labels`, `documents`, `parentNumber` and `projectId` too. Without `projectId` it goes to the first open (unarchived) project.
 - An issue's `dueDate` is a day written YYYY-MM-DD, with no time or time zone, or null (`issues.due_date`, migration 0015). The app reads "today" from the browser's own calendar.
 - An issue's `sortOrder` is its place in the list's Manual ordering, lower first (`issues.sort_order`, a REAL, migration 0021). A new issue without one goes above every other (the migration's trigger), so it tops its group. The app saves a drop as a number halfway between the new neighbors (`src/components/issues/manual-order.ts`) and renumbers the group one apart when they are too close. A `PATCH` of `sortOrder` alone isn't an edit: it leaves `updated_at` and records nothing.
