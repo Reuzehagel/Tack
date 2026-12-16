@@ -73,8 +73,12 @@ type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: L
 
 let state: State = { status: 'loading', issues: [], labels: [], people: [], projects: [] }
 let loading: Promise<void> | undefined
-// Changes the server has saved so far, so a load can tell whether one landed while it was on its way.
+// Changes the server has answered so far, so a load can tell whether one landed while it was on its way.
 let saves = 0
+// Changes sent and not yet answered. A copy read meanwhile may predate them and would undo them on screen, so the load
+// waits for the last one's answer (idle), then reads again.
+let pending = 0
+let idle: (() => void) | undefined
 const listeners = new Set<() => void>()
 
 const commit = (patch: Partial<State>) => {
@@ -82,13 +86,26 @@ const commit = (patch: Partial<State>) => {
   listeners.forEach((listener) => listener())
 }
 
+// Every change the store sends goes through here.
+async function send<T>(path: string, init: RequestInit) {
+  pending++
+  try {
+    return await api<T>(path, init)
+  } finally {
+    pending--
+    saves++
+    if (pending === 0) idle?.()
+  }
+}
+
 function load() {
   loading ??= (async () => {
-    // A save answered while the issues were on their way may be newer than the copy the server read: read again.
     for (let seen = -1; seen !== saves;) {
       seen = saves
       const { issues, labels, users, projects } = await api<{ issues: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }>('/api/issues')
-      if (seen === saves) commit({ status: 'ready', issues, labels, people: users, projects })
+      // A save answered meanwhile moved saves, so the loop reads again.
+      if (seen === saves && pending > 0) await new Promise<void>((resolve) => (idle = resolve))
+      else if (seen === saves) commit({ status: 'ready', issues, labels, people: users, projects })
     }
   })()
     .catch((error: Error) => {
@@ -99,10 +116,29 @@ function load() {
   return loading
 }
 
+// After a change made elsewhere, like a person renamed: a load already on its way may predate it, so it reads again.
+function reload() {
+  saves++
+  return load()
+}
+
+// Nothing pushes other people's and agents' changes, so the issues load when something starts showing them, then
+// every 15 seconds while the tab is visible and whenever the window comes back into focus.
+let timer: number | undefined
+const tick = () => document.visibilityState === 'visible' && load()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
-  if (state.status === 'loading') load()
-  return () => listeners.delete(listener)
+  if (listeners.size === 1) {
+    load()
+    window.addEventListener('focus', load)
+    timer = window.setInterval(tick, 15_000)
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size > 0) return
+    window.removeEventListener('focus', load)
+    window.clearInterval(timer)
+  }
 }
 
 const useStore = () => useSyncExternalStore(subscribe, () => state)
@@ -121,7 +157,7 @@ export const issueKey = (number: number) => state.issues.find((issue) => issue.n
 
 // Created on the server first, since the issue number comes from there.
 export async function createIssue(input: IssueFields) {
-  const issue = await api<Issue>('/api/issues', { method: 'POST', body: JSON.stringify(input) })
+  const issue = await send<Issue>('/api/issues', { method: 'POST', body: JSON.stringify(input) })
   commit({ issues: [...state.issues, issue] })
   return issue
 }
@@ -139,8 +175,7 @@ export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Is
   queue.waiting++
   const run = queue.tail.then(async () => {
     try {
-      const saved = await api<Issue>(`/api/issues/${number}`, { method: 'PATCH', body: JSON.stringify(patch) })
-      saves++
+      const saved = await send<Issue>(`/api/issues/${number}`, { method: 'PATCH', body: JSON.stringify(patch) })
       // An older answer would undo changes still on their way, so only the last one in line is shown.
       if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
       return true
@@ -179,7 +214,7 @@ export async function setRelation(number: number, other: number, type: RelationT
   })
   try {
     const path = `/api/issues/${number}/relations/${other}`
-    const saved = await api<Issue[]>(path, type ? { method: 'PUT', body: JSON.stringify({ type }) } : { method: 'DELETE' })
+    const saved = await send<Issue[]>(path, type ? { method: 'PUT', body: JSON.stringify({ type }) } : { method: 'DELETE' })
     commit({ issues: state.issues.map((issue) => saved.find((one) => one.number === issue.number) ?? issue) })
   } catch (error) {
     toast(`Couldn't change how ${issueKey(number)} relates to ${issueKey(other)}`, { description: (error as Error).message })
@@ -189,21 +224,21 @@ export async function setRelation(number: number, other: number, type: RelationT
 
 // Created on the server first, which also picks its color. Throws the server's message, like a name already taken.
 export async function createLabel(name: string, color?: LabelColor) {
-  const label = await api<Label>('/api/labels', { method: 'POST', body: JSON.stringify({ name, color }) })
+  const label = await send<Label>('/api/labels', { method: 'POST', body: JSON.stringify({ name, color }) })
   commit({ labels: [...state.labels, label].sort((a, b) => a.name.localeCompare(b.name)) })
   return label
 }
 // Renames a label or changes its color, saved on the server first. Its issues and the list filter follow the new name.
 // Throws the server's message, like a name already taken.
 export async function updateLabel(name: string, patch: Partial<Label>) {
-  const label = await api<Label>(`/api/labels/${encodeURIComponent(name)}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  const label = await send<Label>(`/api/labels/${encodeURIComponent(name)}`, { method: 'PATCH', body: JSON.stringify(patch) })
   followLabel(name, label)
   return label
 }
 
 // Deletes a label, on the server first; its issues and the list filter lose it.
 export async function deleteLabel(name: string) {
-  await api(`/api/labels/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  await send(`/api/labels/${encodeURIComponent(name)}`, { method: 'DELETE' })
   followLabel(name, null)
 }
 
@@ -218,27 +253,24 @@ function followLabel(name: string, label: Label | null) {
 
 // Created on the server first, which checks the key is free. Throws the server's message, like a key already taken.
 export async function createProject(input: Pick<Project, 'name' | 'key'>) {
-  const project = await api<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) })
+  const project = await send<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) })
   commit({ projects: [...state.projects, project] })
   return project
 }
 
 // Renames, rekeys, archives or unarchives a project. A new key changes its issues' keys, so they load again.
 export async function updateProject(id: number, patch: Partial<Pick<Project, 'name' | 'key' | 'archived'>>) {
-  const project = await api<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  const project = await send<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
   commit({ projects: state.projects.map((one) => (one.id === id ? project : one)) })
-  if (patch.key !== undefined) {
-    saves++
-    await load()
-  }
+  if (patch.key !== undefined) await load()
   return project
 }
 
 // Only a project with no issues can be deleted; the server's message says so otherwise.
 export async function deleteProject(id: number) {
-  await api(`/api/projects/${id}`, { method: 'DELETE' })
+  await send(`/api/projects/${id}`, { method: 'DELETE' })
   commit({ projects: state.projects.filter((project) => project.id !== id) })
 }
 
 // After someone's name or picture changes: the people come with the issues.
-export { load as reloadIssues }
+export { reload as reloadIssues }
