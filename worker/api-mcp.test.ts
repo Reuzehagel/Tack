@@ -125,6 +125,38 @@ describe('MCP', () => {
     expect(await tool('get_issue', { key: 'TCK-1', activity: false })).toEqual(rest)
   })
 
+  test('ask asks a person, questions and get_issue show the answer, and agents are never asked', async () => {
+    const tool = await connect()
+    await newIssue()
+    const options = [
+      { label: 'Approve', reason: 'The law reads right' },
+      { label: 'Change', reason: 'Something is off' },
+    ]
+    const asked = await tool('ask', { key: 'tck-1', question: 'Approve the law?', options, askedOf: 'grace' })
+    expect(asked).toEqual({ id: 2, url: 'https://tack.test/issues/tck-1#comment-2' })
+    expect(await notifications(asked.id)).toEqual([{ who: 'grace', reason: 'mention' }])
+    expect(await tool('ask', { key: 'TCK-1', question: 'Me?', options, askedOf: 'Claude' })).toEqual({
+      error: 'Only people can be asked, not agents',
+    })
+
+    const open = {
+      id: 2,
+      issue: 'TCK-1',
+      question: 'Approve the law?',
+      askedBy: 'Claude',
+      askedOf: 'Grace Hopper',
+      options,
+      blocking: true,
+      answer: null,
+    }
+    expect(await tool('questions', { askedByMe: true })).toEqual([open])
+    await call('POST', `/api/issues/1/questions/${asked.id}/answer`, { option: 1 }, { as: 'grace' })
+    expect(await tool('questions')).toEqual([])
+    const answered = { ...open, answer: { option: 1, label: 'Change', body: 'Change', at: expect.any(String) } }
+    expect(await tool('questions', { key: 'TCK-1', includeClosed: true })).toEqual([answered])
+    expect((await tool('get_issue', { key: 'TCK-1', activity: false })).questions).toEqual([answered])
+  })
+
   test('list_issues filters, and leaves closed issues out unless asked', async () => {
     const tool = await connect()
     await newIssue({ title: 'Open one', description: 'about the login page', assigneeId: 'claude' })
