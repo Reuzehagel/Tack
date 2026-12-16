@@ -47,7 +47,8 @@ No reviewers, no auto-merge, never merge: Nick decides.
 Upload the screenshots: `pnpm tack upload shots/*.png` prints one `![name](/api/uploads/…)` line each. Only those
 images show in Tack, and an upload nothing refers to is deleted after two days.
 
-Write the document (`write_document` on the `tack` MCP server), titled `Review: TCK-N <title>`. Text fits on one screen
+Write the document (`write_document` on the `tack` MCP server), titled `Review: TCK-N <title>`, with the plain page
+icon (no `icon` or `color`), like every other review. Text fits on one screen
 (under 2 000 characters, images aside), in plain words as told to a teammate. No code, diffs, file lists or transcripts.
 
 1. **What's different**: 3–6 bullets, each something a person or agent notices: what they can do now, what looks or

@@ -109,7 +109,8 @@ function AppLayout() {
 
   return (
     <NewIssueContext.Provider value={openNewIssue}>
-      <div className="flex h-dvh">
+      {/* Only the panels scroll: anything sticking out of them is cut off rather than scrolling the whole page. */}
+      <div className="relative flex h-dvh overflow-clip">
         {inSettings ? (
           <SettingsNav back={lastAppPage} className="hidden md:flex" />
         ) : (

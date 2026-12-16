@@ -156,7 +156,7 @@ export default function AppSidebar({
   }
 
   return (
-    <aside className={cn('flex w-60 shrink-0 flex-col gap-4 px-3 py-3', className)}>
+    <aside className={cn('flex w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-3', className)}>
       <div className="flex items-center gap-2">
         <WorkspaceMenu onOpenPreferences={onOpenPreferences} />
         <Tooltip shortcut="c">

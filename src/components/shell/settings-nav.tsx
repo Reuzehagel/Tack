@@ -10,7 +10,7 @@ export default function SettingsNav({ back, className }: { back: string; classNa
   const workspace = useId()
   const developer = useId()
   return (
-    <aside className={cn('flex w-60 shrink-0 flex-col gap-4 px-3 py-3', className)}>
+    <aside className={cn('flex w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-3', className)}>
       {/* The router types `to` as its known paths; back is one of them, read from the location. */}
       <NavItem to={back as LinkProps['to']} icon={<ChevronLeftIcon aria-hidden="true" />} label="Back to app" />
       <nav aria-labelledby={workspace} className="flex flex-col gap-0.5">
