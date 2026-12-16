@@ -236,7 +236,7 @@ function QuestionStatus({ question, name, onWriteOwn }: { question: NonNullable<
         </span>
       )}
       {canAnswer(question) && (
-        <Button variant="ghost" size="sm" onClick={onWriteOwn} className="-ml-2">
+        <Button variant="secondary" size="sm" onClick={onWriteOwn}>
           <PencilIcon aria-hidden="true" />
           <span>{question.answer ? 'Answer again in your own words' : 'Write your own'}</span>
         </Button>
