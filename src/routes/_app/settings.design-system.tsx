@@ -14,6 +14,7 @@ import {
   UserCircleIcon,
   UsersIcon,
   ViewColumnsIcon,
+  PencilIcon,
 } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
 import { type ReactNode } from 'react'
@@ -48,6 +49,7 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/design-system/components/hover-card'
 import ImageDialog from '@/design-system/components/image-dialog'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
+import ChoiceList from '@/design-system/components/choice-list'
 import { SegmentedControl, SegmentedControlItem } from '@/design-system/components/segmented-control'
 import Select from '@/design-system/components/select'
 import Separator from '@/design-system/components/separator'
@@ -251,6 +253,34 @@ function DesignSystem() {
                   <p className="text-fg-muted">People page</p>
                 </TabsPanel>
               </Tabs>
+            </Tile>
+
+            <Tile title="ChoiceList" wide>
+              <div className="flex w-full flex-col gap-4">
+                <ChoiceList
+                  label="Options"
+                  suggested="month"
+                  suggestedNote="Claude's pick"
+                  onChoose={() => {}}
+                  items={[
+                    { value: 'month', label: 'Keep it a month', description: 'Old links keep working while people move' },
+                    { value: 'now', label: 'Switch at once', description: 'One URL to support' },
+                    { value: 'own', label: 'Write your own…', marker: <PencilIcon aria-hidden="true" /> },
+                  ]}
+                />
+                <ChoiceList
+                  label="Options as pills"
+                  layout="pills"
+                  value="now"
+                  suggested="month"
+                  suggestedNote="Claude's pick"
+                  onChoose={() => {}}
+                  items={[
+                    { value: 'month', label: 'Keep it a month', description: 'Old links keep working while people move' },
+                    { value: 'now', label: 'Switch at once', description: 'One URL to support' },
+                  ]}
+                />
+              </div>
             </Tile>
 
             <Tile title="Badge">
