@@ -72,7 +72,15 @@ export default function ChoiceList({
           <span className={cn('text-sm font-normal text-fg-accent', layout === 'pills' && 'sr-only')}> {suggestedNote}</span>
         )
         const text = (
-          <span className={cn('font-medium text-fg', !!item.marker && 'font-normal text-fg-muted', faded && 'text-fg-muted')}>
+          <span
+            className={cn(
+              'font-medium text-fg',
+              !!item.marker && 'font-normal text-fg-muted',
+              faded && 'text-fg-muted',
+              // Centres the first line on the 20px letter.
+              layout === 'pills' && 'py-0.5 text-pretty',
+            )}
+          >
             {chosen && <span className="sr-only">Chosen: </span>}
             {item.label}
             {note}
@@ -93,7 +101,9 @@ export default function ChoiceList({
               onClick={() => onChoose?.(item.value)}
               className={cn(
                 shared,
-                'inline-flex h-6 items-center gap-1.5 rounded-full bg-control ps-0.5 pe-2.5 text-sm shadow-sm ring-1 ring-edge-control hover:bg-control-hover',
+                // A long label wraps, start-aligned, and the pill grows with it; at half the one-line height the radius
+                // still reads as a pill on one line. Never truncated: one click answers with this option.
+                'inline-flex min-h-6 items-start gap-1.5 rounded-2xl bg-control py-0.5 ps-0.5 pe-2.5 text-start text-sm shadow-sm ring-1 ring-edge-control hover:bg-control-hover',
                 chosen && 'bg-accent-subtle shadow-none ring-0 hover:bg-accent-subtle',
               )}
             >
