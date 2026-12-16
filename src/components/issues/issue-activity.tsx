@@ -16,7 +16,7 @@ import {
 import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { type IssueEvent, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
 import { type Issue, issueKey, usePeople } from '@/data/issues'
-import { answerQuestion, canAnswer, withdrawQuestion } from '@/data/questions'
+import { answerQuestion, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
 import PersonAvatar from './person-avatar'
@@ -219,29 +219,14 @@ function Reactions({ comment, number, name }: { comment: Comment; number: number
   )
 }
 
-// What a question's card says under its options: who answered or withdrew it and when, or for the person asked,
-// a way to answer in their own words.
-function QuestionStatus({ question, name, onWriteOwn }: { question: NonNullable<Comment['question']>; name: Name; onWriteOwn: () => void }) {
-  const done = question.withdrawnAt
-    ? { what: 'Withdrawn by', who: question.withdrawnBy, at: question.withdrawnAt }
-    : question.answer && { what: 'Answered by', who: question.askedOf, at: question.answer.at }
+// Who answered a question, or withdrew it, and when.
+function Done({ what, who, at, name }: { what: string; who: string | null; at: string; name: Name }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2 text-sm text-fg-muted">
-      {done && (
-        <span>
-          {done.what} <Value>{name(done.who)}</Value>
-          {question.answer?.option === null && !question.withdrawnAt && ' in their own words'}
-          <span aria-hidden="true"> · </span>
-          <Time iso={done.at} />
-        </span>
-      )}
-      {canAnswer(question) && (
-        <Button variant="secondary" size="sm" onClick={onWriteOwn}>
-          <PencilIcon aria-hidden="true" />
-          <span>{question.answer ? 'Answer again in your own words' : 'Write your own'}</span>
-        </Button>
-      )}
-    </div>
+    <span>
+      {what} <Value>{name(who)}</Value>
+      <span aria-hidden="true"> · </span>
+      <Time iso={at} />
+    </span>
   )
 }
 
@@ -399,8 +384,23 @@ function CommentEntry({
       )}
       {question && (
         <>
-          <QuestionOptions question={question} issue={number} id={comment.id} />
-          <QuestionStatus question={question} name={name} onWriteOwn={onWriteOwn} />
+          <QuestionOptions
+            question={question}
+            issue={number}
+            id={comment.id}
+            asker={author}
+            answered={question.answer && <Done what="Answered by" who={question.askedOf} at={question.answer.at} name={name} />}
+            onWriteOwn={onWriteOwn}
+          />
+          {(question.withdrawnAt || question.answer?.option === null) && (
+            <p className="text-sm text-pretty text-fg-muted">
+              {question.withdrawnAt ? (
+                <Done what="Withdrawn by" who={question.withdrawnBy} at={question.withdrawnAt} name={name} />
+              ) : (
+                <Done what="Answered in their own words by" who={question.askedOf} at={question.answer!.at} name={name} />
+              )}
+            </p>
+          )}
         </>
       )}
       <Reactions comment={comment} number={number} name={name} />

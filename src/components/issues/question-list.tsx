@@ -1,6 +1,7 @@
 import { QuestionMarkCircleIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
+import { usePeople } from '@/data/issues'
 import type { Question } from '@/data/questions'
 import Badge from '@/design-system/components/badge'
 import { markdownText } from '@/design-system/markdown'
@@ -8,7 +9,7 @@ import QuestionOptions from './question-options'
 
 // One open question asked of you: its issue's key and title, the question's first line, and its options as buttons
 // that answer it. Opening the row shows the issue at the question, where you can also answer in your own words.
-function QuestionRow({ question, open }: { question: Question; open: boolean }) {
+function QuestionRow({ question, open, name }: { question: Question; open: boolean; name: (id: string) => string }) {
   return (
     <li
       data-selected={open || undefined}
@@ -34,7 +35,7 @@ function QuestionRow({ question, open }: { question: Question; open: boolean }) 
           <p className="truncate text-sm text-fg-muted">{markdownText(question.body)}</p>
         </div>
         <div className="relative z-10">
-          <QuestionOptions question={question} issue={question.issueNumber} id={question.id} row />
+          <QuestionOptions question={question} issue={question.issueNumber} id={question.id} asker={name(question.askedBy)} row />
         </div>
       </div>
     </li>
@@ -45,6 +46,8 @@ function QuestionRow({ question, open }: { question: Question; open: boolean }) 
 // notifications, so archiving or newer activity never hides one. open is the key of the issue showing.
 export default function QuestionList({ questions, open }: { questions: Question[]; open?: string }) {
   const heading = useId()
+  const people = usePeople()
+  const name = (id: string) => people.find((person) => person.id === id)?.name ?? 'Someone'
   return (
     <section aria-labelledby={heading} className="flex flex-col p-2 pb-0">
       <h2 id={heading} className="px-4 py-1 text-sm font-medium text-fg-muted">
@@ -52,7 +55,7 @@ export default function QuestionList({ questions, open }: { questions: Question[
       </h2>
       <ul className="flex flex-col gap-0.5">
         {questions.map((question) => (
-          <QuestionRow key={question.id} question={question} open={question.key === open} />
+          <QuestionRow key={question.id} question={question} open={question.key === open} name={name} />
         ))}
       </ul>
     </section>
