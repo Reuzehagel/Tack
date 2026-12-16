@@ -76,6 +76,7 @@ const holdsNoImages: Record<string, string[]> = {
   project_former_keys: ['key'],
   projects: ['created_at', 'key', 'name'],
   pull_request_reviews: ['repo', 'reviewer', 'state', 'updated_at'],
+  questions: ['answered_at', 'asked_by', 'asked_of', 'options', 'withdrawn_at', 'withdrawn_by'],
   pull_requests: ['author', 'head_sha', 'repo', 'state', 'title', 'updated_at', 'url'],
   uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
   users: ['created_at', 'email', 'github_login', 'id', 'name', 'password_hash', 'token_hash', 'webhook_secret', 'webhook_url'],
@@ -92,4 +93,44 @@ test("every text column is in the upload sweep's texts or holds no images, so a 
     .all() as { tableName: string; column: string }[]
   expect(swept).toEqual(['issues.description', 'issue_events.body', 'documents.content', 'users.avatar_url'])
   expect(columns.map(({ tableName, column }) => `${tableName}.${column}`).toSorted()).toEqual(placed.toSorted())
+})
+
+test("a question goes with its comment, reopens when its answer goes, and an answer queues the asking agent's webhook", () => {
+  const db = migrated()
+  db.exec(`INSERT INTO users (id, email, name, is_agent, webhook_url, webhook_secret) VALUES ('claude', 'c@x', 'Claude', 1, 'https://hook.test', 's');
+    INSERT INTO users (id, email, name) VALUES ('nick', 'n@x', 'Nick');
+    INSERT INTO issue_events (id, issue_number, user_id, kind, body) VALUES (1, 1, 'claude', 'comment', 'Q1?'), (2, 1, 'nick', 'comment', 'Q2?');
+    INSERT INTO questions (comment_id, issue_number, asked_by, asked_of, options, blocking) VALUES (1, 1, 'claude', 'nick', '[]', 1), (2, 1, 'nick', 'nick', '[]', 1)`)
+  const deliveries = () => db.prepare('SELECT user_id AS who, event_id AS event, reason FROM webhook_deliveries ORDER BY id').all()
+  const answer = (question: number, reply: number) => {
+    db.prepare("INSERT INTO issue_events (id, issue_number, user_id, kind, body, parent_id) VALUES (?, 1, 'nick', 'comment', 'A', ?)").run(
+      reply,
+      question,
+    )
+    db.prepare('UPDATE questions SET answer_event_id = ?, answer_option = 0, answered_at = 1 WHERE comment_id = ?').run(reply, question)
+  }
+
+  answer(1, 3)
+  answer(2, 4)
+  db.exec('UPDATE questions SET answer_option = 1 WHERE comment_id = 1')
+  answer(1, 5)
+  expect(deliveries()).toEqual([
+    { who: 'claude', event: 3, reason: 'answered' },
+    { who: 'claude', event: 5, reason: 'answered' },
+  ])
+
+  db.exec('DELETE FROM issue_events WHERE id = 5')
+  expect(
+    db.prepare('SELECT answer_event_id AS answer, answer_option AS option, answered_at AS at FROM questions WHERE comment_id = 1').get(),
+  ).toEqual({
+    answer: null,
+    option: null,
+    at: null,
+  })
+  db.exec('DELETE FROM issue_events WHERE id = 2')
+  expect(db.prepare('SELECT comment_id AS id FROM questions').all()).toEqual([{ id: 1 }])
+
+  // queue_webhook survives the table's rebuild.
+  db.exec("INSERT INTO issue_events (id, issue_number, user_id, kind, body, mentions) VALUES (6, 1, 'nick', 'comment', '@Claude', '[\"claude\"]')")
+  expect(deliveries().at(-1)).toEqual({ who: 'claude', event: 6, reason: 'mention' })
 })
