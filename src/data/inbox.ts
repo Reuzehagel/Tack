@@ -105,13 +105,14 @@ export function markRead(issues: number[], read: boolean) {
   )
 }
 
-// Archives an issue in your inbox, marking it read, or brings it back. Anything new on it brings it back too.
-export function archive(issue: number, archived: boolean) {
+// Archives issues in your inbox, marking them read, or brings them back. Anything new on one brings it back too.
+export function archive(issues: number[], archived: boolean) {
   const now = new Date().toISOString()
   return change(
-    [issue],
+    issues,
     (item) => (archived ? { ...item, archivedAt: item.archivedAt ?? now, readAt: item.readAt ?? now } : { ...item, archivedAt: null }),
-    () => api<null>(`/api/inbox/archived/${issue}`, { method: archived ? 'PUT' : 'DELETE' }),
+    // shortcut: one request per issue, as the MCP's mark_inbox does; a bulk route if inboxes grow to hundreds.
+    () => Promise.all(issues.map((issue) => api<null>(`/api/inbox/archived/${issue}`, { method: archived ? 'PUT' : 'DELETE' }))),
     archived ? "Couldn't archive it" : "Couldn't move it back to the inbox",
   )
 }

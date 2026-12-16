@@ -7,7 +7,7 @@ import { cn } from '@/design-system/cn'
 import PersonAvatar from './person-avatar'
 import Button from '@/design-system/components/button'
 import { markdownText } from '@/design-system/markdown'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { ChangeText, Time, Value } from './describe-event'
 import type { Name } from './event-text'
 import StatusIcon from './status-icon'
@@ -32,6 +32,7 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
   const move = archived ? 'Move to inbox' : 'Archive'
   return (
     <li
+      data-inbox-issue={issue.number}
       data-selected={open || undefined}
       className="group/row relative flex items-center gap-3 rounded-md py-2 ps-4 pe-2 transition-colors duration-100 ease-out hover:bg-hover data-selected:bg-selected"
     >
@@ -89,11 +90,14 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
             </TooltipTrigger>
             <TooltipContent>{toggle}</TooltipContent>
           </Tooltip>
-          <Tooltip>
+          <Tooltip shortcut="e">
             <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={move} onClick={() => onArchive(issue.number)} />}>
               {archived ? <InboxArrowDownIcon aria-hidden="true" /> : <ArchiveBoxArrowDownIcon aria-hidden="true" />}
             </TooltipTrigger>
-            <TooltipContent>{move}</TooltipContent>
+            <TooltipContent>
+              {move}
+              <TooltipShortcut />
+            </TooltipContent>
           </Tooltip>
         </span>
       </span>

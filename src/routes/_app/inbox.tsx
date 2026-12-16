@@ -1,10 +1,13 @@
-import { ArchiveBoxIcon, CheckIcon } from '@heroicons/react/16/solid'
+import { ArchiveBoxArrowDownIcon, ArchiveBoxIcon, CheckIcon, EllipsisHorizontalIcon } from '@heroicons/react/16/solid'
 import { Link, Outlet, createFileRoute, useMatch, useNavigate } from '@tanstack/react-router'
 import InboxList from '@/components/issues/inbox-list'
 import PageHeader from '@/components/issues/page-header'
 import { archive, inboxEntries, markRead, useInbox } from '@/data/inbox'
 import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
+import { toast } from '@/design-system/components/toast'
+import { useShortcut } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { cn } from '@/design-system/cn'
 
@@ -27,11 +30,28 @@ function Inbox() {
   const move = (issue: number) => {
     const index = entries?.findIndex((entry) => entry.latest.issue.number === issue) ?? -1
     const opened = entries?.[index]?.latest.issue.key === open
-    archive(issue, !archived)
+    archive([issue], !archived)
     if (!opened) return
     const next = entries?.[index + 1] ?? entries?.[index - 1]
     if (next) navigate({ to: '/inbox/$key', params: { key: next.latest.issue.key }, search: true })
     else navigate({ to: '/inbox', search: true })
+  }
+
+  // E archives the row with focus, or else the one under the pointer, or else the one open, as in Linear.
+  useShortcut(entries?.length ? 'e' : undefined, () => {
+    const row = document.activeElement?.closest('[data-inbox-issue]') ?? document.querySelector('[data-inbox-issue]:hover')
+    const issue =
+      row instanceof HTMLElement ? Number(row.dataset.inboxIssue) : entries?.find((entry) => entry.latest.issue.key === open)?.latest.issue.number
+    if (issue !== undefined) move(issue)
+  })
+
+  const archiveAll = () => {
+    const issues = entries?.map((entry) => entry.latest.issue.number) ?? []
+    archive(issues, true)
+    if (open) navigate({ to: '/inbox', search: true })
+    toast(issues.length === 1 ? 'Archived 1 issue' : `Archived ${issues.length} issues`, {
+      action: { label: 'Undo', onAction: () => archive(issues, false) },
+    })
   }
 
   return (
@@ -65,6 +85,19 @@ function Inbox() {
             </TooltipTrigger>
             <TooltipContent>{toggle}</TooltipContent>
           </Tooltip>
+          {!archived && !!entries?.length && (
+            <Menu>
+              <MenuTrigger render={<Button size="sm" variant="ghost" aria-label="Inbox actions" />}>
+                <EllipsisHorizontalIcon aria-hidden="true" />
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem onSelect={archiveAll}>
+                  <ArchiveBoxArrowDownIcon aria-hidden="true" />
+                  Archive all
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
         </PageHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {entries?.length === 0 && (
