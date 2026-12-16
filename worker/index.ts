@@ -18,9 +18,10 @@ import { publicOrigin } from './github-app'
 import { githubCallbacks, githubRoutes } from './github-routes'
 import { githubWebhook } from './github-webhook'
 import { keyOf, now } from './sql'
-import { mentionedIds, parseInboxUpdate } from './inbox'
+import { parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
 import { handleMcp } from './mcp'
+import { mentionsIn, questionOf, questionRoutes, withdrawAskedOf } from './questions'
 import { sweepUploads } from './sweep-uploads'
 import { MAX_UPLOAD_BYTES, checkUpload } from './uploads'
 import {
@@ -109,12 +110,13 @@ const trackedFields: Partial<Record<keyof typeof columns, EventKind>> = {
 const reactionsOf = (id: string) =>
   `(SELECT json_group_array(json_object('emoji', emoji, 'userId', user_id)) FROM (SELECT emoji, user_id FROM comment_reactions WHERE event_id = ${id} ORDER BY created_at))`
 const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", to_value AS "to", created_at AS createdAt, edited_at AS editedAt, parent_id AS parentId,
-  mentions, ${reactionsOf('issue_events.id')} AS reactions`
-type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null }
+  mentions, ${reactionsOf('issue_events.id')} AS reactions, ${questionOf('issue_events.id')} AS question`
+type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null; question: string | null }
 // A labels event holds JSON lists of names, a parent event issue numbers or null, a project event project ids, a
 // relation event relations as JSON { type, number } or null, a pull request event's (pr-merged, pr-linked, pr-closed, pr-moved, pr-review) to its pull request as JSON; every other
-// value is plain text. Only comments carry reactions and mentions (the ids of the people they mention).
-const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
+// value is plain text. Only comments carry reactions, mentions (the ids of the people they mention) and the question
+// they ask, if any (questions.ts).
+const toEvent = ({ reactions, mentions, question, ...row }: EventRow) =>
   row.kind === 'labels'
     ? { ...row, from: JSON.parse(row.from ?? '[]') as string[], to: JSON.parse(row.to ?? '[]') as string[] }
     : row.kind === 'parent' || row.kind === 'project' || row.kind === 'relation'
@@ -122,7 +124,12 @@ const toEvent = ({ reactions, mentions, ...row }: EventRow) =>
       : row.kind.startsWith('pr-')
         ? { ...row, to: JSON.parse(row.to!) as unknown }
         : row.kind === 'comment'
-          ? { ...row, reactions: JSON.parse(reactions) as { emoji: string; userId: string }[], mentions: JSON.parse(mentions ?? '[]') as string[] }
+          ? {
+              ...row,
+              reactions: JSON.parse(reactions) as { emoji: string; userId: string }[],
+              mentions: JSON.parse(mentions ?? '[]') as string[],
+              question: question && (JSON.parse(question) as unknown),
+            }
           : row
 
 const documentColumns =
@@ -310,10 +317,6 @@ async function documentsExist(db: D1Database, ids: number[]) {
     .first<{ n: number }>()
   return found?.n === ids.length
 }
-
-// Who a comment's text mentions, as the JSON the mentions column holds. Saving it tells them (migration 0011).
-const mentionsIn = async (db: D1Database, body: string) =>
-  JSON.stringify(mentionedIds(body, (await db.prepare('SELECT id, name FROM users').all<{ id: string; name: string }>()).results))
 
 // Why `parent` can't be the parent of issue `child` (absent for a new issue), or null when it can: it must be an
 // issue, and neither the child nor one of the child's sub-issues, so following parents never loops.
@@ -578,6 +581,7 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
       db.prepare('DELETE FROM notifications WHERE user_id = ?').bind(id),
       db.prepare('DELETE FROM comment_reactions WHERE user_id = ?').bind(id),
       db.prepare('DELETE FROM users WHERE id = ? RETURNING id').bind(id),
+      withdrawAskedOf(db, id, user.id),
     ])
     if (results[3]!.results.length === 0) return error(404, 'No such account')
     return new Response(null, { status: 204 })
@@ -851,6 +855,9 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
     return Response.json(results)
   }
 
+  const questions = await questionRoutes(request, db, path, user)
+  if (questions) return questions
+
   const comments = path.match(/^\/api\/issues\/(\d+)\/comments$/)
   if (comments && request.method === 'POST') {
     const parsed = parseNewComment(await readJson(request))
@@ -875,6 +882,9 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
 
   // Only your own comments can be edited or deleted.
   const comment = path.match(/^\/api\/issues\/(\d+)\/comments\/(\d+)$/)
+  // A question's comment keeps mentioning the person asked through an edit.
+  const askedOf = async (id: number) =>
+    (await db.prepare('SELECT asked_of AS id FROM questions WHERE comment_id = ?').bind(id).all<{ id: string }>()).results.map((row) => row.id)
   if (comment && request.method === 'PATCH') {
     const parsed = parseComment(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
@@ -883,7 +893,7 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
         `UPDATE issue_events SET body = ?, mentions = ?, edited_at = ${now} WHERE id = ? AND issue_number = ? AND kind = 'comment' AND user_id = ?
          RETURNING ${eventColumns}`,
       )
-      .bind(parsed.value, await mentionsIn(db, parsed.value), Number(comment[2]), Number(comment[1]), user.id)
+      .bind(parsed.value, await mentionsIn(db, parsed.value, await askedOf(Number(comment[2]))), Number(comment[2]), Number(comment[1]), user.id)
       .first<EventRow>()
     return updated ? Response.json(toEvent(updated)) : error(404, 'No such comment of yours')
   }
