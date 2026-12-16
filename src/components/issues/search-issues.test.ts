@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Issue } from '@/data/issues'
-import { descriptionMatch, searchIssues, searchLimit } from './search-issues'
+import { matchDetail, searchIssues, searchLimit } from './search-issues'
 
 const issue = (key: string, title: string, patch: Partial<Issue> = {}): Issue => ({
   number: 0,
@@ -70,6 +70,27 @@ test('a description holding the text finds its issue after title matches, and sa
   expect(keys(searchIssues(found, 'login'))).toEqual(['WEB-12', 'API-3', 'WEB-3', 'API-7'])
   // Markdown's marks don't split the words, and a link's address isn't text anyone reads.
   expect(keys(searchIssues(found, 'the login page'))).toEqual(['API-7'])
-  expect(descriptionMatch(found.at(-2)!, 'cookie')).toBe('…loads, the cookie is gone.')
-  expect(descriptionMatch(found[0]!, 'login')).toBeUndefined()
+  expect(matchDetail(found.at(-2)!, 'cookie')).toBe('…loads, the cookie is gone.')
+  expect(matchDetail(found[0]!, 'login')).toBeUndefined()
+})
+
+test("a comment holding the text finds its issue after description matches, and says where, in the newest one's words", () => {
+  const found = [
+    issue('API-7', 'Sessions expire early', { number: 7, description: 'The cookie is gone.' }),
+    issue('API-9', 'Slow board', { number: 9 }),
+    issue('API-10', 'Old', { number: 10, status: 'done' }),
+  ]
+  const comments = [
+    { issueNumber: 9, body: 'Profiled it: the **cookie** parser runs on every render of the board.' },
+    { issueNumber: 9, body: 'An older cookie note' },
+    { issueNumber: 10, body: 'Cookie fixed' },
+    { issueNumber: 7, body: 'cookie here too' },
+    { issueNumber: 11, body: 'cookie on an issue not loaded' },
+    { issueNumber: 7, body: 'See [this](https://example.com/sessions)' },
+  ]
+  expect(keys(searchIssues(found, 'cookie', comments))).toEqual(['API-7', 'API-9', 'API-10'])
+  expect(matchDetail(found[1]!, 'cookie', comments)).toBe('…it: the cookie parser runs on every render of the board.')
+  // Found by its description, which the detail shows; a comment's link address isn't text anyone reads.
+  expect(matchDetail(found[0]!, 'cookie', comments)).toBe('The cookie is gone.')
+  expect(searchIssues(found, 'example.com', comments)).toEqual([])
 })

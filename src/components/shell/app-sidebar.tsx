@@ -100,12 +100,15 @@ export default function AppSidebar({
   onNewIssue,
   onOpenPreferences,
   search,
+  onSearchChange,
   projectId,
   className,
 }: {
   onNewIssue: () => void
   onOpenPreferences: () => void
   search?: (query: string) => CommandPaletteGroup[]
+  // The search text as it changes, for results the route fetches.
+  onSearchChange?: (query: string) => void
   projectId?: number
   className?: string
 }) {
@@ -170,6 +173,7 @@ export default function AppSidebar({
       <CommandPalette
         onAction={run}
         search={search}
+        onQueryChange={onSearchChange}
         trigger={
           <Button className="w-full justify-start" aria-keyshortcuts={searchHint.ariaKeyshortcuts}>
             <MagnifyingGlassIcon aria-hidden="true" />

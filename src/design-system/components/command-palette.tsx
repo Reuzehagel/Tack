@@ -35,6 +35,8 @@ export type CommandPaletteProps = {
   onAction: (value: string) => void
   // Results for the search text, listed after `groups` in the order given: the caller filters and ranks them.
   search?: (query: string) => CommandPaletteGroup[]
+  // The search text as it changes, for results that arrive later (comments, from the server).
+  onQueryChange?: (query: string) => void
   shortcut?: string
   placeholder?: string
 }
@@ -44,11 +46,16 @@ export default function CommandPalette({
   groups,
   onAction,
   search,
+  onQueryChange,
   shortcut = 'mod+k',
   placeholder = 'Type a command or search…',
 }: CommandPaletteProps) {
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const [query, setQueryState] = useState('')
+  const setQuery = (text: string) => {
+    setQueryState(text)
+    onQueryChange?.(text)
+  }
   const found = search?.(query) ?? []
   // The caller already chose its results, some for text the row doesn't show (an issue's description), so they stay;
   // the actions go through ui-sdk's fuzzy match, the label counting a little more than a keyword.

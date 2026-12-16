@@ -60,6 +60,25 @@ describe('comments', () => {
     expect((await call('POST', '/api/issues/1/comments/1/reactions', { emoji: '👍' })).status).toBe(404)
     expect((await react('👍👍', 'ada')).status).toBe(400)
   })
+
+  test('GET /api/comments?q= finds comments and replies holding the text, newest first, for members only', async () => {
+    await newIssue()
+    await newIssue()
+    const parent = await comment(1, 'The Cookie expires')
+    await comment(2, 'cookie jar', { as: 'grace' })
+    await comment(1, 'A cookie reply', { parentId: parent.id })
+    await comment(2, '100% sure')
+    const found = await call('GET', '/api/comments?q=%20COOKIE%20')
+    expect(found.body).toEqual([
+      { issueNumber: 1, body: 'A cookie reply' },
+      { issueNumber: 2, body: 'cookie jar' },
+      { issueNumber: 1, body: 'The Cookie expires' },
+    ])
+    expect((await call('GET', '/api/comments?q=0%25')).body).toEqual([{ issueNumber: 2, body: '100% sure' }])
+    expect((await call('GET', '/api/comments?q=_')).body).toEqual([])
+    expect((await call('GET', '/api/comments?q=%20')).body).toEqual([])
+    expect((await call('GET', '/api/comments?q=cookie', undefined, { as: null })).status).toBe(401)
+  })
 })
 
 describe('the Inbox', () => {
