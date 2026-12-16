@@ -5,6 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { z } from 'zod'
 import { documentColors } from './document-input'
+import { publicOrigin } from './github-app'
 import { labelColors, priorities, statuses } from './issue-input'
 import { relationTypes } from './relations'
 import { checkUpload } from './uploads'
@@ -46,6 +47,20 @@ type Event = {
 type Document = { id: number; title: string; content: string; icon: string | null; color: string | null; updatedAt: string }
 type Project = { key: string; name: string; archived: boolean }
 type PullRequest = { authorId: string | null; state: string; issues: number[] }
+type Question = {
+  id: number
+  key: string
+  title: string
+  body: string
+  createdAt: string
+  askedBy: string
+  askedOf: string
+  options: { label: string; reason: string }[]
+  blocking: boolean
+  answer: { option: number | null; label: string | null; body: string; at: string } | null
+  withdrawnAt: string | null
+  withdrawnBy: string | null
+}
 
 // A mistake the agent can fix, answered as a tool error rather than a server failure.
 class ToolError extends Error {}
@@ -73,7 +88,8 @@ const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a 
 2. Before filing, list_issues with a query, so you don't file a duplicate.
 3. Picking one up: assign it to yourself and set it in-progress.
 4. Done: set it done and comment what changed and what you didn't check.
-5. Work you leave unfinished, a bug you find in passing, an open question: file each as a backlog issue.
+5. Work you leave unfinished, a bug you find in passing: file each as a backlog issue.
+6. A question for a person (a decision, an approval, an oracle law): ask it on the issue with ask, 2 to 4 options with your pick first. Their answer shows in questions, get_issue and, with a webhook, wakes you.
 
 Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.
 
@@ -124,6 +140,20 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   const keyOf = (ws: Workspace, number: number | null) => (number ? ws.issues.find((issue) => issue.number === number)?.key : undefined)
   const reactionsBy = (ws: Workspace, reactions: Event['reactions']) =>
     reactions?.length ? reactions.map(({ emoji, userId }) => ({ emoji, by: nameOf(ws, userId) })) : undefined
+  // A question as an agent reads it: names for ids, and its state as answer or withdrawn.
+  const questionFor = (ws: Workspace, question: Question) => ({
+    id: question.id,
+    issue: question.key,
+    question: question.body,
+    askedBy: nameOf(ws, question.askedBy),
+    askedOf: nameOf(ws, question.askedOf),
+    options: question.options,
+    blocking: question.blocking,
+    answer: question.answer
+      ? { option: question.answer.option, label: question.answer.label, body: question.answer.body, at: question.answer.at }
+      : null,
+    withdrawn: question.withdrawnAt ? { by: nameOf(ws, question.withdrawnBy), at: question.withdrawnAt } : undefined,
+  })
   const summary = (ws: Workspace, issue: Issue) => ({
     key: issue.key,
     title: issue.title,
@@ -221,15 +251,16 @@ export async function handleMcp(request: Request, me: { id: string; name: string
 
   tool(
     'get_issue',
-    'One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits that mention it and its activity with comments. Pass activity: false to leave the activity out when you only need its state.',
+    'One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits that mention it, its questions and its activity with comments. Pass activity: false to leave the activity out when you only need its state.',
     { key, activity: z.boolean().optional().describe('false leaves out the activity and comments; true by default') },
     async ({ key, activity = true }) => {
       const ws = await workspace()
       const issue = issueIn(ws, key)
-      const [events, pullRequests, commits] = await Promise.all([
+      const [events, pullRequests, commits, questions] = await Promise.all([
         activity ? api<Event[]>('GET', `/api/issues/${issue.number}/activity`) : undefined,
         api<unknown[]>('GET', `/api/issues/${issue.number}/pull-requests`),
         api<unknown[]>('GET', `/api/issues/${issue.number}/commits`),
+        api<Question[]>('GET', `/api/questions?all&issue=${issue.number}`),
       ])
       const brief = (number: number) => {
         const other = ws.issues.find((candidate) => candidate.number === number)
@@ -244,6 +275,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         documents: issue.documents,
         pullRequests,
         commits,
+        questions: questions.map((question) => questionFor(ws, question)),
         activity: events?.map(({ id, kind, userId, body, from, to, createdAt, parentId, reactions }) =>
           kind === 'comment'
             ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
@@ -326,6 +358,54 @@ export async function handleMcp(request: Request, me: { id: string; name: string
       const created = await api<Event>('POST', `/api/issues/${issueIn(ws, key).number}/comments`, { body, parentId: replyTo })
       return { id: created.id }
     },
+  )
+
+  tool(
+    'ask',
+    'Asks one person a question on an issue, as a comment that mentions them: 2 to 4 options with a one-line reason each, your pick first. They answer from their Inbox with one click or in their own words; read it with questions or get_issue. Ask people, not agents.',
+    {
+      key,
+      question: z.string().describe('Markdown: what to decide, with what they need to decide it'),
+      options: z
+        .array(z.object({ label: z.string().describe('Up to 80 characters'), reason: z.string().describe('One line, up to 200 characters') }))
+        .min(2)
+        .max(4)
+        .describe('Your pick first'),
+      askedOf: z.string().describe("A person's name (a first name will do)"),
+      blocking: z.boolean().optional().describe('Whether the issue waits on the answer; true by default'),
+    },
+    async ({ key, question, options, askedOf, blocking }) => {
+      const ws = await workspace()
+      const issue = issueIn(ws, key)
+      const asked = await api<Question>('POST', `/api/issues/${issue.number}/questions`, {
+        body: question,
+        options,
+        askedOf: personIn(ws, askedOf),
+        blocking,
+      })
+      return { id: asked.id, url: `${publicOrigin(request)}/issues/${issue.key.toLowerCase()}#comment-${asked.id}` }
+    },
+  )
+
+  tool(
+    'questions',
+    'Questions, newest first: open ones unless includeClosed, on one issue, asked of you or asked by you, each with its answer once given.',
+    {
+      key: z.string().optional().describe('An issue key: only its questions'),
+      askedOfMe: z.boolean().optional(),
+      askedByMe: z.boolean().optional(),
+      includeClosed: z.boolean().optional().describe('Answered and withdrawn ones too'),
+    },
+    async ({ key, askedOfMe, askedByMe, includeClosed }) => {
+      const ws = await workspace()
+      const params = new URLSearchParams()
+      if (includeClosed) params.set('all', '')
+      if (key !== undefined) params.set('issue', String(issueIn(ws, key).number))
+      if (askedOfMe) params.set('askedOf', 'me')
+      if (askedByMe) params.set('askedBy', 'me')
+      return (await api<Question[]>('GET', `/api/questions?${params}`)).map((question) => questionFor(ws, question))
+    },
+    true,
   )
 
   const commentId = z.number().int().describe('The id of a comment, from get_issue')
