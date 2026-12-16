@@ -72,6 +72,51 @@ export function parseNewComment(body: unknown): Parsed<{ body: string; parentId:
   return { ok: true, value: { body: parsed.value, parentId } }
 }
 
+// A question is a comment with 2 to 4 options, the asker's pick first, for one person to answer (TCK-28).
+export type QuestionOption = { label: string; reason: string }
+export type NewQuestion = { body: string; options: QuestionOption[]; askedOf: string; blocking: boolean }
+export type Answer = { option: number } | { body: string }
+
+const isText = (raw: unknown, max: number): raw is string => typeof raw === 'string' && visible(raw.trim()) && length(raw.trim()) <= max
+
+// Its text follows the comment rules; labels and reasons are stored trimmed, no two labels the same ignoring case.
+export function parseNewQuestion(body: unknown): Parsed<NewQuestion> {
+  const text = parseComment(body)
+  if (!text.ok) return text
+  const { options, askedOf, blocking = true } = body as Record<string, unknown>
+  const valid =
+    Array.isArray(options) &&
+    options.length >= 2 &&
+    options.length <= 4 &&
+    options.every((option) => isObject(option) && isText(option.label, 80) && isText(option.reason, 200))
+  const value = valid ? options.map((option) => ({ label: option.label.trim(), reason: option.reason.trim() })) : []
+  if (!valid || new Set(value.map((option) => option.label.toLowerCase())).size < value.length) {
+    return {
+      ok: false,
+      error: 'options must be 2 to 4 options, each with a label of at most 80 characters and a reason of at most 200, no two labels the same',
+    }
+  }
+  if (typeof askedOf !== 'string' || !askedOf) return { ok: false, error: "askedOf must be a person's id" }
+  if (typeof blocking !== 'boolean') return { ok: false, error: 'blocking must be true or false' }
+  return { ok: true, value: { body: text.value, options: value, askedOf, blocking } }
+}
+
+// An answer is one of the question's options, by index, or the person's own words by the comment rules: a field
+// that is present counts as sent, so { option: null, body } is both and refused.
+export function parseAnswer(body: unknown, optionCount: number): Parsed<Answer> {
+  const fields = isObject(body) ? body : {}
+  if ('option' in fields === 'body' in fields) return { ok: false, error: 'Send exactly one of option or body' }
+  if ('body' in fields) {
+    const text = parseComment(fields)
+    return text.ok ? { ok: true, value: { body: text.value } } : text
+  }
+  const option = fields.option
+  if (!(Number.isInteger(option) && (option as number) >= 0 && (option as number) < optionCount)) {
+    return { ok: false, error: `option must be a whole number from 0 to ${optionCount - 1}` }
+  }
+  return { ok: true, value: { option: option as number } }
+}
+
 // A reaction is one emoji on Unicode's list of recommended emoji, as the runtime knows it: a keycap, a flag or a lone
 // skin tone is one, two emoji are not. The emoji text is part of comment_reactions' key, so ❤ and ❤️ would split.
 export function parseReaction(body: unknown): Parsed<string> {
