@@ -9,14 +9,18 @@ import {
   PencilIcon,
   PencilSquareIcon,
   PlusIcon,
+  QuestionMarkCircleIcon,
   TrashIcon,
+  XMarkIcon,
 } from '@heroicons/react/16/solid'
 import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { type IssueEvent, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
 import { type Issue, issueKey, usePeople } from '@/data/issues'
+import { answerQuestion, canAnswer, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
 import PersonAvatar from './person-avatar'
+import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
@@ -34,6 +38,7 @@ import { ChangeText, Time, Value } from './describe-event'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import PriorityIcon from './priority-icon'
 import PullRequestIcon from '@/design-system/components/pull-request-icon'
+import QuestionOptions from './question-options'
 import StatusIcon from './status-icon'
 
 type Comment = Extract<IssueEvent, { kind: 'comment' }>
@@ -214,10 +219,51 @@ function Reactions({ comment, number, name }: { comment: Comment; number: number
   )
 }
 
-// One comment or reply: who and when, its text (or the edit box), its reactions and its actions.
-function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment; number: number; name: Name; replies?: number }) {
+// What a question's card says under its options: who answered or withdrew it and when, or for the person asked,
+// a way to answer in their own words.
+function QuestionStatus({ question, name, onWriteOwn }: { question: NonNullable<Comment['question']>; name: Name; onWriteOwn: () => void }) {
+  const done = question.withdrawnAt
+    ? { what: 'Withdrawn by', who: question.withdrawnBy, at: question.withdrawnAt }
+    : question.answer && { what: 'Answered by', who: question.askedOf, at: question.answer.at }
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 text-sm text-fg-muted">
+      {done && (
+        <span>
+          {done.what} <Value>{name(done.who)}</Value>
+          {question.answer?.option === null && !question.withdrawnAt && ' in their own words'}
+          <span aria-hidden="true"> · </span>
+          <Time iso={done.at} />
+        </span>
+      )}
+      {canAnswer(question) && (
+        <Button variant="ghost" size="sm" onClick={onWriteOwn} className="-ml-2">
+          <PencilIcon aria-hidden="true" />
+          <span>{question.answer ? 'Answer again in your own words' : 'Write your own'}</span>
+        </Button>
+      )}
+    </div>
+  )
+}
+
+// One comment or reply: who and when, its text (or the edit box), its reactions and its actions. A question also
+// shows who it's for, its options and its answer; onWriteOwn opens the reply box to answer it.
+function CommentEntry({
+  comment,
+  number,
+  name,
+  replies = 0,
+  onWriteOwn = () => {},
+}: {
+  comment: Comment
+  number: number
+  name: Name
+  replies?: number
+  onWriteOwn?: () => void
+}) {
   const author = name(comment.userId)
   const mine = comment.userId === getMe().id
+  const question = comment.question
+  const withdrawable = question && !question.answer && !question.withdrawnAt && [question.askedBy, question.askedOf].includes(getMe().id)
   const newIssue = useNewIssue()
   const [editing, setEditing] = useState(false)
   const mentionable = useMentionable()
@@ -283,6 +329,12 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
                 <PencilSquareIcon aria-hidden="true" />
                 New issue from comment
               </MenuItem>
+              {withdrawable && (
+                <MenuItem onSelect={() => withdrawQuestion(number, comment.id)}>
+                  <XMarkIcon aria-hidden="true" />
+                  Withdraw question
+                </MenuItem>
+              )}
               {mine && (
                 <>
                   <MenuSeparator />
@@ -332,7 +384,24 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
           </div>
         </form>
       ) : (
-        <Markdown highlight={comment.mentions.map((id) => `@${name(id)}`)}>{comment.body}</Markdown>
+        <>
+          {question && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+              <QuestionMarkCircleIcon aria-hidden="true" className="size-4" />
+              <span>
+                Question for <Value>{name(question.askedOf)}</Value>
+              </span>
+              {question.blocking && !question.answer && !question.withdrawnAt && <Badge tone="warning">Blocking</Badge>}
+            </div>
+          )}
+          <Markdown highlight={comment.mentions.map((id) => `@${name(id)}`)}>{comment.body}</Markdown>
+        </>
+      )}
+      {question && (
+        <>
+          <QuestionOptions question={question} issue={number} id={comment.id} />
+          <QuestionStatus question={question} name={name} onWriteOwn={onWriteOwn} />
+        </>
       )}
       <Reactions comment={comment} number={number} name={name} />
       <Dialog open={confirming} onOpenChange={setConfirming}>
@@ -354,11 +423,13 @@ function CommentEntry({ comment, number, name, replies = 0 }: { comment: Comment
 }
 
 // A comment with its replies, one card, ending in a box to reply.
+// A question's thread can switch its box to answering it in your own words.
 function CommentThread({ comment, replies, number, name }: { comment: Comment; replies: Comment[]; number: number; name: Name }) {
+  const [answering, setAnswering] = useState(false)
   return (
     <li>
       <Card variant="raised" padding="none" className="-mx-3">
-        <CommentEntry comment={comment} number={number} name={name} replies={replies.length} />
+        <CommentEntry comment={comment} number={number} name={name} replies={replies.length} onWriteOwn={() => setAnswering(true)} />
         {replies.map((reply) => (
           <Fragment key={reply.id}>
             <Separator />
@@ -366,14 +437,39 @@ function CommentThread({ comment, replies, number, name }: { comment: Comment; r
           </Fragment>
         ))}
         <Separator />
-        <Composer number={number} parentId={comment.id} label="Reply" placeholder="Leave a reply…" />
+        {answering ? (
+          <Composer
+            key="answer"
+            number={number}
+            parentId={comment.id}
+            label="Answer"
+            placeholder="Write your answer…"
+            answering={() => setAnswering(false)}
+          />
+        ) : (
+          <Composer number={number} parentId={comment.id} label="Reply" placeholder="Leave a reply…" />
+        )}
       </Card>
     </li>
   )
 }
 
-// A box that posts a comment, or a reply to parentId. Ctrl+Enter (⌘Enter on a Mac) posts it too.
-function Composer({ number, parentId = null, label, placeholder }: { number: number; parentId?: number | null; label: string; placeholder: string }) {
+// A box that posts a comment, or a reply to parentId. Ctrl+Enter (⌘Enter on a Mac) posts it too. With `answering`, it
+// answers the question parentId asks instead, in your own words, then calls answering to leave that mode; Cancel or
+// Escape leaves it too.
+function Composer({
+  number,
+  parentId = null,
+  label,
+  placeholder,
+  answering,
+}: {
+  number: number
+  parentId?: number | null
+  label: string
+  placeholder: string
+  answering?: () => void
+}) {
   const mentionable = useMentionable()
   const [draft, setDraft] = useState('')
   const [posting, setPosting] = useState(false)
@@ -382,12 +478,15 @@ function Composer({ number, parentId = null, label, placeholder }: { number: num
     event?.preventDefault()
     if (!draft.trim() || posting) return
     setPosting(true)
-    if (await addComment(number, draft, parentId)) setDraft('')
+    const saved = answering ? await answerQuestion(number, parentId!, { body: draft }) : await addComment(number, draft, parentId)
     setPosting(false)
+    if (!saved) return
+    setDraft('')
+    answering?.()
   }
 
   return (
-    <form onSubmit={post} className={parentId ? 'flex items-end' : 'flex flex-col'}>
+    <form onSubmit={post} className={parentId && !answering ? 'flex items-end' : 'flex flex-col'}>
       <Textarea
         variant="plain"
         mentions={mentionable}
@@ -396,25 +495,40 @@ function Composer({ number, parentId = null, label, placeholder }: { number: num
         placeholder={placeholder}
         value={draft}
         onValueChange={setDraft}
+        autoFocus={!!answering}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault()
             post()
+          } else if (answering && event.key === 'Escape' && event.currentTarget.dataset.open === undefined) {
+            event.preventDefault()
+            answering()
           }
         }}
         className="flex-1"
       />
-      <div className="flex justify-end px-1.5 pb-1.5">
-        <Tooltip shortcut="Mod+Enter">
-          <TooltipTrigger render={<Button type="submit" variant="ghost" size="sm" aria-label={parentId ? 'Post reply' : 'Post comment'} />}>
-            <ArrowUpIcon aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipContent>
-            {parentId ? 'Post reply' : 'Post comment'}
-            <TooltipShortcut />
-          </TooltipContent>
-        </Tooltip>
-      </div>
+      {answering ? (
+        <div className="flex justify-end gap-2 px-1.5 pb-1.5">
+          <Button size="sm" variant="ghost" onClick={answering}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" variant="primary" disabled={posting}>
+            Answer
+          </Button>
+        </div>
+      ) : (
+        <div className="flex justify-end px-1.5 pb-1.5">
+          <Tooltip shortcut="Mod+Enter">
+            <TooltipTrigger render={<Button type="submit" variant="ghost" size="sm" aria-label={parentId ? 'Post reply' : 'Post comment'} />}>
+              <ArrowUpIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>
+              {parentId ? 'Post reply' : 'Post comment'}
+              <TooltipShortcut />
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      )}
     </form>
   )
 }

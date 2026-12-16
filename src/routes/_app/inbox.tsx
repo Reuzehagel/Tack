@@ -2,7 +2,9 @@ import { ArchiveBoxArrowDownIcon, ArchiveBoxIcon, CheckIcon, EllipsisHorizontalI
 import { Link, Outlet, createFileRoute, useMatch, useNavigate } from '@tanstack/react-router'
 import InboxList from '@/components/issues/inbox-list'
 import PageHeader from '@/components/issues/page-header'
+import QuestionList from '@/components/issues/question-list'
 import { archive, inboxEntries, markRead, useInbox } from '@/data/inbox'
+import { useMyQuestions } from '@/data/questions'
 import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
@@ -22,6 +24,7 @@ function Inbox() {
   const navigate = useNavigate()
   const open = useMatch({ from: '/_app/inbox/$key', shouldThrow: false })?.params.key
   const notifications = useInbox()
+  const questions = useMyQuestions()
   const entries = notifications && inboxEntries(notifications).filter((entry) => entry.archived === archived)
   const unread = entries?.filter((entry) => entry.unread).map((entry) => entry.latest.issue.number) ?? []
   const toggle = archived ? 'Show inbox' : 'Show archived'
@@ -100,7 +103,8 @@ function Inbox() {
           )}
         </PageHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {entries?.length === 0 && (
+          {!archived && !!questions?.length && <QuestionList questions={questions} open={open} />}
+          {entries?.length === 0 && !(!archived && questions?.length) && (
             <EmptyState>
               {archived ? 'Nothing archived.' : 'Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.'}
             </EmptyState>

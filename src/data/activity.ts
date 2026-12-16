@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import { api } from './api'
 import type { EventKind } from '../../worker/events'
 import type { Priority, Relation, Status } from './issues'
+import type { QuestionState } from './questions'
 
 // One person's emoji on a comment. A comment's reactions come oldest first.
 export type Reaction = { emoji: string; userId: string }
@@ -15,7 +16,15 @@ type PullRequestRef = { repo: string; number: number; title: string; url: string
 type EveryKind<T extends Record<EventKind, object>> = T
 type EventFields = EveryKind<{
   created: object
-  comment: { body: string; editedAt: string | null; reactions: Reaction[]; parentId: number | null; mentions: string[] }
+  // question: what it asks, when the comment is a question (TCK-28), else null.
+  comment: {
+    body: string
+    editedAt: string | null
+    reactions: Reaction[]
+    parentId: number | null
+    mentions: string[]
+    question: QuestionState | null
+  }
   status: { from: Status; to: Status }
   priority: { from: Priority; to: Priority }
   assignee: { from: string | null; to: string | null }
@@ -141,3 +150,6 @@ export async function deleteComment(number: number, id: number) {
     await load(number)
   }
 }
+
+// Loads an issue's feed again, as after an answer that added a reply and changed its question.
+export const reloadActivity = (number: number) => load(number)

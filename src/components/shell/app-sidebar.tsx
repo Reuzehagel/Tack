@@ -49,6 +49,7 @@ import { cn } from '@/design-system/cn'
 import { colorScheme } from '@/design-system/color-scheme'
 import { createDocument } from '@/data/documents'
 import { inboxEntries, useInbox } from '@/data/inbox'
+import { useMyQuestions } from '@/data/questions'
 import { isCompleted, useIssues, useProjects } from '@/data/issues'
 import { toast } from '@/design-system/components/toast'
 import { getMe, signOut } from '@/data/session'
@@ -124,7 +125,9 @@ export default function AppSidebar({
   const current = projects.find((project) => project.id === projectId)
   const [projectDialog, setProjectDialog] = useState<{ id?: number; dialog: ProjectDialog }>({ dialog: null })
   const notifications = useInbox()
-  const unread = notifications && inboxEntries(notifications).filter((entry) => entry.unread).length
+  const questions = useMyQuestions()
+  // Unread issues, plus the open questions asked of you, which the Inbox pins until they are answered.
+  const unread = (notifications ? inboxEntries(notifications).filter((entry) => entry.unread).length : 0) + (questions?.length ?? 0)
 
   const run = (action: string) => {
     if (action === 'inbox') navigate({ to: '/inbox' })
