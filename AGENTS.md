@@ -13,6 +13,10 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 - Self-hosted instead of Cloudflare: `pnpm build`, then `pnpm start` (`server/node.ts`: the same Worker on Node, SQLite and uploads in `DATA_DIR`, migrations applied on start), or the `Dockerfile`. `pnpm add-user --self-hosted` (also `add-agent`, `db:sql`) works on its database. `server/platform.ts` rebuilds the bindings: a binding method the Worker starts using needs adding there. Read `docs/self-hosting.md` before changing either.
 - Tack tracks itself: work lives as issues in the TCK project on tack.utilo.dev, through the `tack` MCP server. Before starting something, `list_issues` to see whether it's filed. Working on one: assign it to yourself and set it In Progress; put its key in each commit message, like `Fix the redirect (TCK-4)`, which shows the commit on the issue once pushed; hand it over with the `review` skill; merging closes it (through the GitHub link), so once it's deployed, comment what's live and what you didn't check. Unfinished work you leave, a bug you find in passing and an open question each become a Backlog issue. `docs/roadmap.md` records what was built and dropped before that, and the fragile spots.
 
+## Writing for Nick
+
+Nick reads issue comments, review documents, the issues you file and your questions. Write them as a brief: only what he must decide, act on or know, such as what's ready, the link, what's unverified or a decision. Setup notes, how you probed something, retries and dead ends belong in the PR body or the commit message.
+
 ## App
 
 - Pages: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts, and the `<main>` landmark); pages inside it live in `src/routes/_app/`, the workspace settings and the design system preview under `/settings`.

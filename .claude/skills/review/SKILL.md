@@ -62,6 +62,7 @@ For a change with nothing to see: a short table of what each new thing lets some
 
 Link it to the issue (`update_issue` with `documents`, keeping the ones already there), then comment on TCK-N: what's
 ready, the PR link, the document link (`https://tack.utilo.dev/documents/<id>`) and the two to four key screenshots.
+The document and the comment are briefs (Writing for Nick in `AGENTS.md`); the PR body carries the rest.
 
 ## 4. Done when
 
