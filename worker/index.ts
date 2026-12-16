@@ -108,7 +108,7 @@ const trackedFields: Partial<Record<keyof typeof columns, EventKind>> = {
 
 // A comment's reactions, oldest first, as a JSON list of { emoji, userId }.
 const reactionsOf = (id: string) =>
-  `(SELECT json_group_array(json_object('emoji', emoji, 'userId', user_id)) FROM (SELECT emoji, user_id FROM comment_reactions WHERE event_id = ${id} ORDER BY created_at))`
+  `(SELECT json_group_array(json_object('emoji', emoji, 'userId', user_id)) FROM (SELECT emoji, user_id FROM comment_reactions WHERE event_id = ${id} ORDER BY created_at, rowid))`
 const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", to_value AS "to", created_at AS createdAt, edited_at AS editedAt, parent_id AS parentId,
   mentions, ${reactionsOf('issue_events.id')} AS reactions, ${questionOf('issue_events.id')} AS question`
 type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null; question: string | null }
