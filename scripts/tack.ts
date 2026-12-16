@@ -1,7 +1,7 @@
 // Tack's API as your agent, with the `tack` MCP server's token from ~/.claude.json (never printed):
 //   pnpm tack upload a.png b.png                          uploads images, prints the Markdown that embeds each one
 //   pnpm tack upload --to api/account/avatar me.png       sends an image to another upload route (here, your picture)
-//   pnpm tack api PATCH api/issues/7 '{"documents":[3]}'  any route; prints the status and the answer
+//   pnpm tack api PATCH api/issues/7 '{"documents":[3]}'  any route; prints the answer (the status goes to stderr)
 // On tack.utilo.dev by default; --local uses this checkout's dev server (`pnpm worktree:setup` port, else 5173), where
 // DEV_AUTO_SIGN_IN needs no token. An upload nothing refers to is deleted after two days, so post its Markdown soon.
 import { existsSync, readFileSync } from 'node:fs'
@@ -41,7 +41,9 @@ const route = (path: string) => path.replace(/^[A-Za-z]:\/Program Files\/Git(?=\
 if (command === 'api') {
   const [method, path, body] = args
   const response = await fetch(base + route(path!), { method, headers: { 'content-type': 'application/json', ...auth() }, body })
-  console.log(response.status, await response.text())
+  // The answer alone on stdout, so it pipes into a JSON reader; the status beside it on stderr.
+  console.error(response.status)
+  console.log(await response.text())
   process.exit(response.ok ? 0 : 1)
 }
 

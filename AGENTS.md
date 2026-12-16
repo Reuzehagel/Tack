@@ -2,7 +2,7 @@
 
 A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, served by a Cloudflare Worker (`worker/index.ts`, configured in `cloudflare.config.ts`). Use the `cf` CLI, not Wrangler. Package manager: pnpm.
 
-- `pnpm dev`: dev server with the Worker (`cf dev`), on a local copy of the D1 database
+- `pnpm dev`: applies `migrations/` to the local database, then the dev server with the Worker (`cf dev`) on it; every `.claude/launch.json` entry runs it
 - `pnpm db:migrate` / `pnpm db:seed`: apply `migrations/` (schema) or `db/seed/` (sample projects, issues and documents, dev only) to the local database. `pnpm db:migrate:remote` applies `migrations/` to Cloudflare's, and `pnpm db:pending` lists what it hasn't applied yet. A new schema change is a new numbered file in `migrations/`, never an edit to an applied one.
 - `pnpm db:sql "<SQL>" [--remote]`: runs one statement on the local database (or Cloudflare's) and prints its rows.
 - `pnpm check`: typecheck, lint (warnings fail it), format (`oxfmt --check`; `pnpm format` fixes it, as set in `.oxfmtrc.json`) and tests (Vitest, `src/**/*.test.ts(x)` and `worker/**/*.test.ts`), with the API tests again on Miniflare (`pnpm test:workerd`), all at the same time, about 10 s; a step that fails prints its output. `pnpm oracles`: the oracle gap check. The pre-commit hook runs the check and, when a `--source` file, an oracle test or the script changed, the gap check (only the changed lines' mutants unless the laws changed), and refuses changes to committed migrations and a new migration whose number another branch holds; a Claude hook formats and lints every file you edit.

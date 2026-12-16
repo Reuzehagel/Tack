@@ -177,6 +177,15 @@ describe('MCP', () => {
     expect(await tool('update_issue', { key: 'TCK-1' })).toEqual({ error: 'Nothing to update' })
   })
 
+  test('text with "\\n" typed as two characters and no line break is refused; text with real ones may quote it', async () => {
+    const tool = await connect()
+    await newIssue()
+    const slip = await tool('create_issue', { title: 'x', description: 'First line.\\n\\n- a bullet' })
+    expect(slip.error).toMatch(/typed as two characters/)
+    expect((await tool('update_issue', { key: 'TCK-1', edit: { new: 'one\\ntwo' } })).error).toMatch(/typed as two characters/)
+    expect((await tool('comment', { key: 'TCK-1', body: 'Escapes like `\\n` break it.\nSecond line.' })).id).toEqual(expect.any(Number))
+  })
+
   test('relations, sub-issues and the inbox work by key', async () => {
     const tool = await connect()
     await newIssue({ title: 'One' })

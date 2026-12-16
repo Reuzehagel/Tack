@@ -68,6 +68,12 @@ const fail = (message: string): never => {
   throw new ToolError(message)
 }
 
+// Text with "\n" typed as two characters and no real line break: an escaping slip that would be stored as is.
+const escapedNewlines = (value: unknown): boolean =>
+  typeof value === 'string'
+    ? value.includes('\\n') && !value.includes('\n')
+    : typeof value === 'object' && value !== null && Object.values(value).some(escapedNewlines)
+
 // The text with one passage, old (which must occur exactly once), replaced by new; without old, new added as a paragraph
 // at the end.
 const edited = (text: string, { old, new: replacement }: { old?: string; new: string }) => {
@@ -175,6 +181,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   ) =>
     server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: readOnly } }, (async (args: z.infer<z.ZodObject<Shape>>) => {
       try {
+        if (escapedNewlines(args)) fail('A text holds "\\n" typed as two characters and no line breaks: send real line breaks instead.')
         return { content: [{ type: 'text' as const, text: JSON.stringify(await run(args), null, 1) }] }
       } catch (cause) {
         if (cause instanceof ToolError) return { content: [{ type: 'text' as const, text: cause.message }], isError: true }

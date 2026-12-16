@@ -4,43 +4,43 @@
     {
       "name": "tack",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "cf", "dev", "--port", "5173"],
+      "runtimeArgs": ["dev", "--port", "5173"],
       "port": 5173
     },
     {
       "name": "tack-5174",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "cf", "dev", "--port", "5174"],
+      "runtimeArgs": ["dev", "--port", "5174"],
       "port": 5174
     },
     {
       "name": "tack-5175",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "cf", "dev", "--port", "5175"],
+      "runtimeArgs": ["dev", "--port", "5175"],
       "port": 5175
     },
     {
       "name": "tack-5176",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "cf", "dev", "--port", "5176"],
+      "runtimeArgs": ["dev", "--port", "5176"],
       "port": 5176
     },
     {
       "name": "tack-5177",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "cf", "dev", "--port", "5177"],
+      "runtimeArgs": ["dev", "--port", "5177"],
       "port": 5177
     },
     {
       "name": "tack-5178",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "cf", "dev", "--port", "5178"],
+      "runtimeArgs": ["dev", "--port", "5178"],
       "port": 5178
     },
     {
       "name": "tack-5179",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "cf", "dev", "--port", "5179"],
+      "runtimeArgs": ["dev", "--port", "5179"],
       "port": 5179
     }
   ]

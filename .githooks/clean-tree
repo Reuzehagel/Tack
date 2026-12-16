@@ -1,0 +1,8 @@
+#!/bin/sh
+# pnpm run deploy builds and ships the files on disk, not the commit: refuse while anything is uncommitted, so another
+# session's edits in this checkout never go live, and the `deployed` tag names exactly what was shipped.
+if [ -n "$(git status --porcelain)" ]; then
+  git status --short
+  echo "Deploy refused: commit or stash these first (they would ship as they are on disk)."
+  exit 1
+fi

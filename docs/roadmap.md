@@ -1,6 +1,6 @@
 # Roadmap
 
-What was built and dropped before Tack tracked itself. New work, follow-ups and open questions are issues in the TCK project on tack.utilo.dev, reached through the `tack` MCP server.
+What was built and dropped before Tack tracked itself. New work, follow-ups and open questions are issues in the TCK project on tack.utilo.dev, reached through the `tack` MCP server. The "Left out" notes below are history as of each ship, not a to-do list: the open issues are the record of what's left.
 
 - [x] **Projects**: separate issue tracking per project, with keys counted per project (WEB-3). Projects can be renamed, rekeyed (old issue and project links keep working), archived and unarchived, and deleted while empty, from the project page's menu, its sidebar row's right-click menu or ⌘K; a move between projects shows in the activity. Left out: per-project labels, members, icons and colors.
 - [x] **Board view**: issues in columns by status, dragged between them to change it. Left out: ordering cards by hand within a column, dragging on touch screens (the long-press menu moves them), and the Blocked badge on cards.
