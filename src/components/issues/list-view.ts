@@ -1,4 +1,4 @@
-import { type Issue, type Priority, isCompleted } from '@/data/issues'
+import { type Issue, type Priority, type Project, isCompleted } from '@/data/issues'
 import { type FilterField, type ViewOptions, noFilters } from '@/data/view'
 import { today } from '@/design-system/day'
 import { UNASSIGNED, statusOptions } from './options'
@@ -61,6 +61,11 @@ export function nest<G extends { id: string; issues: Issue[]; defaults: object }
     subgroups: split(group.issues).map((sub) => ({ ...sub, id: `${group.id}/${sub.id}`, defaults: { ...group.defaults, ...sub.defaults } })),
   }))
 }
+
+// The projects grouping by project shows: an archived one only while the list shows its issues, as empty it would
+// only take drops.
+export const groupedProjects = (projects: Project[], issues: Issue[]) =>
+  projects.filter((project) => !project.archived || issues.some((issue) => issue.projectId === project.id))
 
 export function ordered(issues: Issue[], ordering: ViewOptions['ordering']) {
   return [...issues].sort((a, b) => {

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Issue } from '@/data/issues'
 import type { FilterField, ViewOptions } from '@/data/view'
-import { countBy, nest, ordered, visible } from './list-view'
+import { countBy, groupedProjects, nest, ordered, visible } from './list-view'
 
 const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
   number,
@@ -28,6 +28,12 @@ const issue = (number: number, patch: Partial<Issue> = {}): Issue => ({
 const noFilters = { status: [], priority: [], assignee: [], labels: [], project: [], due: [] }
 const all = { filters: noFilters, excluded: [], completed: 'all' as const, showSubIssues: true }
 const numbers = (issues: Issue[]) => issues.map((i) => i.number)
+
+test('grouping by project leaves out an archived project only while it shows none of the issues', () => {
+  const project = (id: number, archived: boolean) => ({ id, name: `P${id}`, key: `P${id}`, archived, formerKeys: [] })
+  const projects = [project(1, false), project(2, true), project(3, true)]
+  expect(groupedProjects(projects, [issue(1, { projectId: 2 })]).map((one) => one.id)).toEqual([1, 2])
+})
 
 test('hiding completed issues drops done and canceled', () => {
   const issues = [issue(1), issue(2, { status: 'done' }), issue(3, { status: 'canceled' })]

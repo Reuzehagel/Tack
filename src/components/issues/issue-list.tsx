@@ -1,15 +1,15 @@
-import { PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { FolderIcon, PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, type Person, isCompleted, statusOrder, useIssuesStatus, usePeople } from '@/data/issues'
+import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
 import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
 import IssueBoard from './issue-board'
 import IssueRow from './issue-row'
-import { byColumn, nest, ordered, priorityOrder, visible } from './list-view'
+import { byColumn, groupedProjects, nest, ordered, priorityOrder, visible } from './list-view'
 import { type DropGroup, useListDrag } from './list-drag'
 import { type NewIssueDefaults, useNewIssue } from './new-issue'
 import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options'
@@ -20,7 +20,7 @@ import EmptyState from '@/design-system/components/empty-state'
 
 type Group = DropGroup & { icon: ReactNode; defaults: NewIssueDefaults; tint?: string }
 
-function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[]): Group[] {
+function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[], projects: Project[]): Group[] {
   if (grouping === 'status') {
     return statusOrder.map((status) => ({
       id: `status:${status}`,
@@ -62,6 +62,16 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
       },
     ]
   }
+  if (grouping === 'project') {
+    return groupedProjects(projects, issues).map((project) => ({
+      id: `project:${project.id}`,
+      label: project.name,
+      icon: <FolderIcon aria-hidden="true" className="size-4 text-fg-muted" />,
+      issues: issues.filter((issue) => issue.projectId === project.id),
+      defaults: { projectId: project.id },
+      patch: { projectId: project.id },
+    }))
+  }
   return [{ id: 'all', label: 'All issues', icon: null, issues, defaults: {}, patch: {} }]
 }
 
@@ -73,6 +83,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const newIssue = useNewIssue()
   const status = useIssuesStatus()
   const people = usePeople()
+  const projects = useProjects()
   const shown = ordered(visible(issues, view), view.ordering)
   const board = view.layout === 'board'
   // The board's columns are its grouping, and no column folds.
@@ -82,7 +93,9 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const keep = (group: Group) =>
     group.issues.length > 0 ||
     (view.showEmptyGroups && !(view.completed === 'none' && group.defaults.status && isCompleted({ status: group.defaults.status })))
-  const grouped = (flat ? [] : nest(groups(shown, view.grouping, people), (inner) => (nested ? groups(inner, view.subGrouping, people) : [])))
+  const grouped = (
+    flat ? [] : nest(groups(shown, view.grouping, people, projects), (inner) => (nested ? groups(inner, view.subGrouping, people, projects) : []))
+  )
     .filter(keep)
     .map((group) => ({ ...group, subgroups: group.subgroups.filter(keep) }))
   // A group's rows as they show: inside its subgroups, when it has them.
