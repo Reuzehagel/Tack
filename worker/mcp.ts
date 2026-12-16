@@ -221,13 +221,13 @@ export async function handleMcp(request: Request, me: { id: string; name: string
 
   tool(
     'get_issue',
-    'One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits that mention it and its activity with comments.',
-    { key },
-    async ({ key }) => {
+    'One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits that mention it and its activity with comments. Pass activity: false to leave the activity out when you only need its state.',
+    { key, activity: z.boolean().optional().describe('false leaves out the activity and comments; true by default') },
+    async ({ key, activity = true }) => {
       const ws = await workspace()
       const issue = issueIn(ws, key)
       const [events, pullRequests, commits] = await Promise.all([
-        api<Event[]>('GET', `/api/issues/${issue.number}/activity`),
+        activity ? api<Event[]>('GET', `/api/issues/${issue.number}/activity`) : undefined,
         api<unknown[]>('GET', `/api/issues/${issue.number}/pull-requests`),
         api<unknown[]>('GET', `/api/issues/${issue.number}/commits`),
       ])
@@ -244,7 +244,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         documents: issue.documents,
         pullRequests,
         commits,
-        activity: events.map(({ id, kind, userId, body, from, to, createdAt, parentId, reactions }) =>
+        activity: events?.map(({ id, kind, userId, body, from, to, createdAt, parentId, reactions }) =>
           kind === 'comment'
             ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
             : kind === 'assignee'
