@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Priority, Status } from './issues'
 
 export type Layout = 'list' | 'board'
-export type Grouping = 'status' | 'priority' | 'assignee' | 'none'
+export type Grouping = 'status' | 'priority' | 'assignee' | 'project' | 'none'
 export type Ordering = 'manual' | 'priority' | 'due' | 'updated' | 'created'
 export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'project' | 'due' | 'assignee' | 'created' | 'updated'
 // Which done and canceled issues show: all of them, the ones finished in the past week, or none.

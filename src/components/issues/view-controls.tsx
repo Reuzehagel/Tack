@@ -348,6 +348,7 @@ const groupingOptions: { value: Grouping; label: string }[] = [
   { value: 'status', label: 'Status' },
   { value: 'priority', label: 'Priority' },
   { value: 'assignee', label: 'Assignee' },
+  { value: 'project', label: 'Project' },
   { value: 'none', label: 'No grouping' },
 ]
 
