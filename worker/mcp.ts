@@ -95,7 +95,7 @@ const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a 
 3. Picking one up: assign it to yourself and set it in-progress.
 4. Done: set it done and comment what changed and what you didn't check.
 5. Work you leave unfinished, a bug you find in passing: file each as a backlog issue.
-6. A question for a person (a decision, an approval, an oracle law): ask it on the issue with ask, 2 to 4 options with your pick first. Their answer shows in questions, get_issue and, with a webhook, wakes you.
+6. A question for a person (a decision, an approval, an oracle law), 2 to 4 options with your pick first: when they are in your chat session, ask it there and comment their answer on the issue, so the decision has a record. Working unattended, ask it on the issue with ask; their answer shows in questions, get_issue and, with a webhook, wakes you.
 
 Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.
 
