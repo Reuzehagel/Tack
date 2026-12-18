@@ -144,7 +144,7 @@ if (import.meta.main) {
 
   if (dryRun) {
     if (mainSha() !== main) refuse('main moved during the check: run this again')
-    console.log(`would merge: ${list(passed)} pass the commit gate on main ${main.slice(0, 7)}${left}`)
+    console.log(`would merge: ${list(passed)} ${passed.length === 1 ? 'passes' : 'pass'} the commit gate on main ${main.slice(0, 7)}${left}`)
     process.exit(failed.length ? 1 : 0)
   }
   const stopped = land(passed, trees, main, {
