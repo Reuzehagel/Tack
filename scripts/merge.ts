@@ -2,7 +2,8 @@
 // Nothing on GitHub checks a merge here (no Actions, and the Free plan can't require checks on a private repository),
 // and a branch's own hook judged it on the main it started from. This squashes the PR onto the latest origin/main in a
 // temporary worktree, runs .githooks/pre-commit there (migrations, pnpm check, the oracle gaps of the changed lines),
-// and merges on GitHub only if neither the PR's head nor main moved since. --dry-run stops before the merge.
+// and merges on GitHub only if neither the PR's head nor main moved since. --dry-run stops before the merge. A passing
+// check stamps the squashed tree (scripts/gate-stamp.ts), so `pnpm run deploy` on the main that gets it skips pnpm check.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
