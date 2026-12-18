@@ -51,7 +51,12 @@ the document says what it did in words.
 
 No reviewers, no auto-merge, never merge: Nick decides, and the merge goes through `pnpm merge <number>…`.
 
-## 3. Review document in Tack
+## 3. Friction
+
+What got in your way: a tool, a doc, setup, a flaky test? Each real snag gets a Backlog issue labelled
+`agent-friction`: `list_issues` with its words first, and when it's already filed, comment there instead.
+
+## 4. Review document in Tack
 
 Upload the screenshots: `pnpm tack upload shots/*.png` prints one `![name](/api/uploads/…)` line each. Only those
 images show in Tack, and an upload nothing refers to is deleted after two days.
@@ -71,10 +76,10 @@ icon (no `icon` or `color`), like every other review. Text fits on one screen
 For a change with nothing to see: a short table of what each new thing lets someone do, in place of screenshots.
 
 Link it to the issue (`update_issue` with `documents`, keeping the ones already there), then comment on TCK-N: what's
-ready, the PR link, the document link (`https://tack.utilo.dev/documents/<id>`) and the two to four key screenshots.
-The document and the comment are briefs (Writing for Nick in `AGENTS.md`); the PR body carries the rest.
+ready, the PR link, the document link (`https://tack.utilo.dev/documents/<id>`) the two to four key screenshots,
+and the friction issues by key (or "No friction"). The document and the comment are briefs (Writing for Nick in `AGENTS.md`); the PR body carries the rest.
 
-## 4. Done when
+## 5. Done when
 
 The PR is open, the document is linked to the issue and every image in it loads (`get_document`, or open it in the
 Browser pane), the comment is posted, and the issue is In Review. Report the PR URL and the document id.
