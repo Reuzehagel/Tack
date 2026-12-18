@@ -73,13 +73,9 @@ CREATE TABLE github_repos (
   id INTEGER PRIMARY KEY,
   installation_id INTEGER NOT NULL,
   full_name TEXT NOT NULL,
-  private INTEGER NOT NULL CHECK (private IN (0, 1)),
-  project_id INTEGER
-);
+  private INTEGER NOT NULL CHECK (private IN (0, 1)));
 
 CREATE INDEX github_repos_by_name ON github_repos (full_name);
-
-CREATE INDEX github_repos_by_project ON github_repos (project_id);
 
 CREATE TABLE invites (
   id TEXT PRIMARY KEY,
@@ -152,8 +148,10 @@ END;
 
 CREATE TRIGGER notify_new_mentions AFTER UPDATE OF mentions ON issue_events
 BEGIN
-  INSERT OR IGNORE INTO notifications (user_id, event_id, reason)
-    SELECT value, NEW.id, 'mention' FROM json_each(NEW.mentions) WHERE value IS NOT NEW.user_id;
+  INSERT OR REPLACE INTO notifications (user_id, event_id, reason)
+    SELECT value, NEW.id, 'mention' FROM json_each(NEW.mentions)
+    WHERE value IS NOT NEW.user_id
+      AND NOT EXISTS (SELECT 1 FROM notifications WHERE user_id = value AND event_id = NEW.id AND reason = 'mention');
 END;
 
 CREATE TABLE issue_former_keys (
