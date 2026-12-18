@@ -160,11 +160,19 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       writeFileSync(path, Buffer.from(data, 'base64'))
       return path
     },
+    // On Windows msedge.exe starts the real browser and exits at once, so kill() can't stop it: ask the browser to
+    // close, which ends its child processes too, and it drops this socket as it goes.
     async close() {
+      const closed = new Promise((resolve) => socket.addEventListener('close', resolve))
+      send('Browser.close').catch(() => {})
+      await Promise.race([closed, sleep(5000)])
       socket.close()
       browser.kill()
-      await sleep(300)
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      } catch (error) {
+        console.warn(`Could not remove ${profile}: ${(error as Error).message}`)
+      }
     },
   }
 }
