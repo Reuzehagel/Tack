@@ -383,7 +383,11 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (signUp) return signUp
   const user = await authenticate(request, env, path)
   if (user instanceof Response) return user
-  if (path === '/api/mcp') return handleMcp(request, user, (call) => route(call, env, new URL(call.url).pathname, user))
+  if (path === '/api/mcp') {
+    // The pull-request tool shows once GitHub has sent Tack a pull request.
+    const github = !!(await env.DB.prepare('SELECT 1 FROM pull_requests LIMIT 1').first())
+    return handleMcp(request, user, (call) => route(call, env, new URL(call.url).pathname, user), github)
+  }
   return route(request, env, path, user)
 }
 
