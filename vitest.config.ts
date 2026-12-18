@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => ({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   test: {
-    include: ['src/**/*.test.{ts,tsx}', 'worker/**/*.test.ts', 'server/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'worker/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts'],
     setupFiles: ['scripts/quiet-oracles.ts'],
     env: { TACK_HARNESS: mode === 'workerd' ? 'workerd' : '' },
     // Every D1 query on Miniflare is a round trip to workerd, so with several checks running at once the MCP tests
