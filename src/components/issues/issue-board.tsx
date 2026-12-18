@@ -138,7 +138,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
               params={{ key: issue.key }}
               draggable={false}
               className={cn(
-                'line-clamp-3 text-pretty after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
+                'line-clamp-3 text-pretty wrap-break-word after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
                 issue.status === 'canceled' ? 'text-fg-muted line-through decoration-fg-subtle' : 'text-fg',
               )}
             >
@@ -200,7 +200,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             <CardBody
               issue={drag.item.issue}
               properties={view.properties}
-              title={<span className="line-clamp-3 text-pretty text-fg">{drag.item.issue.title}</span>}
+              title={<span className="line-clamp-3 text-pretty wrap-break-word text-fg">{drag.item.issue.title}</span>}
             />
           </div>,
           document.body,

@@ -31,9 +31,9 @@ function LabelPill({ issue, name }: { issue: Issue; name: string }) {
 
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="tag" size="sm" />}>
+      <MenuTrigger render={<Button variant="tag" size="sm" className="max-w-full" />}>
         <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', labelColor(name))} />
-        <span>{name}</span>
+        <span className="truncate">{name}</span>
       </MenuTrigger>
       <MenuContent>
         <MenuItem
