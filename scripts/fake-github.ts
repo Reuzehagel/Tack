@@ -11,7 +11,8 @@
 //   pnpm fake-github checks <number> pass|fail|running
 //   pnpm fake-github merge <number>
 //   pnpm fake-github close <number>
-//   pnpm fake-github push TCK-1 "Fix the redirect"
+//   pnpm fake-github push TCK-1 "Fix the redirect" [--branch]
+//                                                to main with the key in the message, or --branch: to tck-1-fix-the-redirect without it
 //   pnpm fake-github app [--remove]              a fake GitHub App, installed on 17 repositories
 //
 // The keys after open go in its title, so it moves those issues; --mention puts more in its description with no closing
@@ -211,18 +212,20 @@ switch (command) {
     break
   }
   case 'push': {
-    const [key, message] = rest
-    if (!key || !message) fail('Name the issue and the message, like: pnpm fake-github push TCK-1 "Fix the redirect"')
+    const [key, title] = rest
+    if (!key || !title) fail('Name the issue and the message, like: pnpm fake-github push TCK-1 "Fix the redirect"')
     const id = sha()
+    // --branch: the key goes in the branch's name, as Copy git branch name gives it, instead of the message.
+    const onBranch = flag('branch')
+    const branch = onBranch ? [key, ...title.split(/[^A-Za-z0-9]+/)].filter(Boolean).join('-').toLowerCase() : 'main'
+    const message = onBranch ? title : `${title} (${key})`
     await deliver('push', {
-      ref: 'refs/heads/main',
+      ref: `refs/heads/${branch}`,
       deleted: false,
       repository,
-      commits: [
-        { id, message: `${message} (${key})`, url: `https://github.com/${REPO}/commit/${id}`, author: { name: 'Ada', username: me().login } },
-      ],
+      commits: [{ id, message, url: `https://github.com/${REPO}/commit/${id}`, distinct: true, author: { name: 'Ada', username: me().login } }],
     })
-    console.log(`Pushed ${id.slice(0, 7)} "${message} (${key})".`)
+    console.log(`Pushed ${id.slice(0, 7)} "${message}" to ${branch}.`)
     break
   }
   case 'app': {
