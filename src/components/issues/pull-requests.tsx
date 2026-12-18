@@ -33,7 +33,7 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
               const review = reviewStates[reviewer.state]
               return (
                 <li key={reviewer.login}>
-                  <Tooltip>
+                  <Tooltip type="label">
                     <TooltipTrigger render={<span className="flex h-7 items-center gap-2 pr-2 text-base text-fg" />}>
                       <Avatar name={name} src={person?.avatarUrl} size="sm" />
                       <span className="flex-1 truncate">{name}</span>
