@@ -138,7 +138,8 @@ export default function IssueMenu({
         <MenuContextTrigger {...props} data-issue={issue.number} data-selected={selected || undefined} data-dragging={dragging} className={className}>
           {children}
         </MenuContextTrigger>
-        <MenuContent>
+        {/* Closed by a drag, focus goes nowhere: returned, it lands on the next row's checkbox and rings it. */}
+        <MenuContent finalFocus={dragging ? 'none' : 'trigger'}>
           <MenuSub>
             <MenuSubTrigger>
               <StatusIcon status={issue.status} />
