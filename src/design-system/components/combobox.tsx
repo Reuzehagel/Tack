@@ -206,7 +206,9 @@ export default function Combobox({
                 {(state) => (
                   <>
                     {iconOf(state.value)}
-                    <span className={cn('truncate', !state.label && 'text-fg-muted')}>{state.label || placeholder}</span>
+                    <span title={state.label || undefined} className={cn('truncate', !state.label && 'text-fg-muted')}>
+                      {state.label || placeholder}
+                    </span>
                   </>
                 )}
               </ComboboxValue>
