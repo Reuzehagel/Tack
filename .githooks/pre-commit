@@ -12,7 +12,8 @@ if [ -n "$edited" ]; then
 fi
 node scripts/migration-numbers.ts || exit 1
 
-pnpm --silent check || exit 1
+# A tree that already passed pnpm check (stamped by an earlier commit or pnpm merge) skips it: scripts/gate-stamp.ts.
+node scripts/gate-stamp.ts check pnpm --silent check || exit 1
 
 # Then the oracle gap check, over the code `pnpm oracles` lists, when what it measures changed: the --source files, an
 # oracle test, or the oracles script. It exits 0 even when gaps remain, so its done line must say 0 gaps. A change to the
