@@ -24,7 +24,7 @@ export const iconTrigger =
 
 // A field that reads as plain text until hovered, for property lists like an issue's sidebar.
 export const ghostTrigger =
-  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
+  'inline-flex h-7 max-w-full min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
 
 // A row in a side nav, link or tab: NavItem and TabsTab read alike, and each adds its own selected state.
 // The hit area stretches over the 2px gap between rows, so the pointer never falls between two.
