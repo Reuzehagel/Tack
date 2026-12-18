@@ -19,9 +19,9 @@ const relationPhrases: Record<RelationType, string> = {
   'duplicated-by': 'duplicated by',
 }
 
-// The full date shows on hover, in the app's own tooltip.
+// The full date shows on hover, in the app's own tooltip. A <time> takes no name from its text, so the tooltip names it.
 export const Time = ({ iso }: { iso: string }) => (
-  <Tooltip>
+  <Tooltip type="label">
     <TooltipTrigger render={<time dateTime={iso} />}>{timeAgo(iso)}</TooltipTrigger>
     <TooltipContent>{fullDate.format(new Date(iso))}</TooltipContent>
   </Tooltip>

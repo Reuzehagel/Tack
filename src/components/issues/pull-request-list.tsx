@@ -77,7 +77,7 @@ export default function PullRequestList({ pullRequests, empty }: { pullRequests:
                     })}
                     {/* Ready to merge already says approved and passing; elsewhere the icons get their names on hover. */}
                     {group.id !== 'ready' && signalText(pr) && (
-                      <Tooltip>
+                      <Tooltip type="label">
                         <TooltipTrigger render={<span className="relative z-10 flex shrink-0" />}>
                           <PullRequestSignals pr={pr} />
                         </TooltipTrigger>
@@ -85,7 +85,7 @@ export default function PullRequestList({ pullRequests, empty }: { pullRequests:
                       </Tooltip>
                     )}
                     <span className="w-36 shrink-0 truncate text-right text-sm text-fg-muted max-md:hidden">{pr.repo}</span>
-                    <Tooltip>
+                    <Tooltip type="label">
                       <TooltipTrigger render={<span className="relative z-10 flex w-24 shrink-0 justify-end max-sm:hidden" />}>
                         {pr.authorId ? <PersonAvatar id={pr.authorId} /> : <span className="truncate text-sm text-fg-muted">{pr.author}</span>}
                       </TooltipTrigger>

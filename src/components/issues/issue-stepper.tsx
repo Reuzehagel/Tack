@@ -40,7 +40,16 @@ export default function IssueStepper({ number, within }: { number: number; withi
       </span>
       <Tooltip shortcut="j">
         <TooltipTrigger
-          render={<Button variant="ghost" size="sm" aria-label="Next issue" disabled={index === order.length - 1} onClick={() => go(1)} />}
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Next issue"
+              disabled={index === order.length - 1}
+              focusableWhenDisabled
+              onClick={() => go(1)}
+            />
+          }
         >
           <ArrowDownIcon aria-hidden="true" />
         </TooltipTrigger>
@@ -50,7 +59,11 @@ export default function IssueStepper({ number, within }: { number: number; withi
         </TooltipContent>
       </Tooltip>
       <Tooltip shortcut="k">
-        <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="Previous issue" disabled={index === 0} onClick={() => go(-1)} />}>
+        <TooltipTrigger
+          render={
+            <Button variant="ghost" size="sm" aria-label="Previous issue" disabled={index === 0} focusableWhenDisabled onClick={() => go(-1)} />
+          }
+        >
           <ArrowUpIcon aria-hidden="true" />
         </TooltipTrigger>
         <TooltipContent>

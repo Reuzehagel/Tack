@@ -274,7 +274,7 @@ function CommentEntry({
           {comment.editedAt && (
             <>
               {' '}
-              <Tooltip>
+              <Tooltip type="label">
                 <TooltipTrigger render={<span />}>(edited)</TooltipTrigger>
                 <TooltipContent>Edited {fullDate.format(new Date(comment.editedAt))}</TooltipContent>
               </Tooltip>
