@@ -142,9 +142,10 @@ function ChangeRun({ changes, name }: { changes: Change[]; name: Name }) {
     <li className="relative">
       {!folded && changes.length > 1 && <span aria-hidden="true" className="absolute top-3 bottom-3 left-2.5 w-px -translate-x-1/2 bg-edge-strong" />}
       {folded ? (
-        <Button variant="ghost" size="sm" onClick={() => setOpen(true)} className="-ml-1">
-          <ChevronUpDownIcon aria-hidden="true" />
-          {summary(changes)}
+        // The summary wraps on a phone instead of widening the page; the chevron stays by its first line.
+        <Button variant="ghost" size="sm" onClick={() => setOpen(true)} className="-ml-1 h-auto items-start">
+          <ChevronUpDownIcon aria-hidden="true" className="my-1" />
+          <span className="py-1 text-left whitespace-normal">{summary(changes)}</span>
         </Button>
       ) : (
         <ol>
