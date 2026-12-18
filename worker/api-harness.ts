@@ -19,6 +19,8 @@ export const HOOK_SECRET = 'hook-secret'
 export const PASSWORD = 'correct horse battery staple'
 export const passwordHash = hashPassword(PASSWORD)
 export let env: Env
+// D1's exec, which server/platform.ts leaves out because the Worker never calls it.
+let exec: (sql: string) => Promise<unknown>
 let mf: Miniflare | undefined
 let uploads: string | undefined
 
@@ -50,6 +52,7 @@ beforeAll(async () => {
     migrate(db, migrations)
     uploads = mkdtempSync(join(tmpdir(), 'tack-test-uploads-'))
     env = { DB: d1(db), LOGIN_LIMIT: limiter({ limit: 5, period: 60 }), UPLOADS: bucket(uploads), ...secrets } as unknown as Env
+    exec = async (sql) => db.exec(sql)
     return
   }
   mf = new Miniflare({
@@ -70,6 +73,7 @@ beforeAll(async () => {
   })
   const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS'>>()
   env = { ...bindings, ...secrets } as Env
+  exec = (sql) => env.DB.exec(sql)
   for (const file of readdirSync(migrations).sort()) {
     await env.DB.batch(statements(readFileSync(join(migrations, file), 'utf8')).map((sql) => env.DB.prepare(sql)))
   }
@@ -80,22 +84,26 @@ afterAll(async () => {
   if (uploads) rmSync(uploads, { recursive: true, force: true })
 })
 
-// Every test starts from the same three people, Ada the only one who can sign in, and the Tack project.
+// Every test starts from the same three people, Ada the only one who can sign in, and the Tack project. The reset is one
+// exec, not a batch: Miniflare's D1 takes about 1 ms for each statement in a batch, and 3 ms for an exec of them all.
+let reset: string | undefined
 beforeEach(async () => {
   await background()
-  const { results } = await env.DB.prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
-  ).all<{ name: string }>()
-  await env.DB.batch([
-    ...results.map(({ name }) => env.DB.prepare(`DELETE FROM ${name}`)),
-    env.DB.prepare('DELETE FROM sqlite_sequence'),
-    env.DB.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?)").bind(await passwordHash),
-    env.DB.prepare(
-      "INSERT INTO users (id, email, name) VALUES ('grace', 'grace@tack.test', 'Grace Hopper'), ('alan', 'alan@tack.test', 'Alan Turing')",
-    ),
+  reset ??= [
+    ...(
+      await env.DB.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
+      ).all<{ name: string }>()
+    ).results.map(({ name }) => `DELETE FROM ${name};`),
+    'DELETE FROM sqlite_sequence;',
+    "INSERT INTO users (id, email, name) VALUES ('grace', 'grace@tack.test', 'Grace Hopper'), ('alan', 'alan@tack.test', 'Alan Turing');",
     // Migration 0013's first project, which issues without one go to.
-    env.DB.prepare("INSERT INTO projects (id, name, key) VALUES (1, 'Tack', 'TCK')"),
-  ])
+    "INSERT INTO projects (id, name, key) VALUES (1, 'Tack', 'TCK');",
+  ].join('\n')
+  await exec(reset)
+  await env.DB.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?)")
+    .bind(await passwordHash)
+    .run()
 })
 
 export type Answer = { status: number; body: any; headers: Headers }
