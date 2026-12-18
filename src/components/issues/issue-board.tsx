@@ -59,10 +59,10 @@ type Dragged = { issue: Issue; moving: Issue[] }
 // side: which half of the card the pointer is on, or, off the cards, 'top' over the column's band and 'end' below.
 type Over = { column: Status; card?: number; side: Side | 'top' | 'end' }
 
-// One column per status. Dragging a card with a mouse or pen to another column sets its status (`usePointerDrag`), and
-// in Manual ordering it lands in the gap the pointer is nearest, in its own column or another. A selected card moves
-// the whole selection, in its order. Touch, keyboard and screen-reader users do the same from the card's menu (long
-// press, right-click or Shift+F10): its Status items, shared with the list rows, and Move up and Move down.
+// One column per status. Dragging a card to another column sets its status (`usePointerDrag`; a finger holds it first),
+// and in Manual ordering it lands in the gap the pointer is nearest, in its own column or another. A selected card moves
+// the whole selection, in its order. Keyboard and screen-reader users do the same from the card's menu (long press,
+// right-click or Shift+F10): its Status items, shared with the list rows, and Move up and Move down.
 export default function IssueBoard({ issues, picked, selection, children }: IssueBoardProps) {
   const view = useView()
   const newIssue = useNewIssue()
@@ -152,8 +152,9 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
 
   return (
     <div className="flex h-full flex-col">
-      {/* Below sm each column takes most of the width and snaps into place, so the next one peeks in from the side. */}
-      <div ref={board} className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-2 max-sm:snap-x max-sm:snap-mandatory">
+      {/* Below sm each column takes most of the width and snaps into place, so the next one peeks in from the side; not
+          during a drag, where snapping would undo each step of scrollNearEdge. */}
+      <div ref={board} className={cn('flex min-h-0 flex-1 gap-3 overflow-x-auto p-2', !drag && 'max-sm:snap-x max-sm:snap-mandatory')}>
         {columns.map(({ value: status, label }) => {
           const cards = issues.filter((issue) => issue.status === status)
           const tint = statusTints[status]

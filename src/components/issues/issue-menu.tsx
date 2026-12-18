@@ -107,7 +107,8 @@ export function LabelItems({ issues }: { issues: Issue[] }) {
 
 // Right-click (or Shift+F10, or a long press) anywhere in `children` for the issue's actions. When the issue is part of
 // a selection, pass the selection as `issues`: the field pickers then change all of them. `move` adds Move up and Move
-// down (Manual ordering, the keyboard's way to drag), each disabled when it's undefined.
+// down (Manual ordering, the keyboard's way to drag), each disabled when it's undefined. `data-dragging` marks the
+// issue while it's dragged, and closes the menu: a touch drag starts from the long press that opened it.
 export default function IssueMenu({
   issue,
   issues = [issue],
@@ -115,6 +116,7 @@ export default function IssueMenu({
   move,
   className,
   children,
+  'data-dragging': dragging,
   ...props
 }: Omit<ComponentProps<typeof MenuContextTrigger>, 'className' | 'children'> & {
   issue: Issue
@@ -123,14 +125,17 @@ export default function IssueMenu({
   move?: { up?: () => void; down?: () => void }
   className: string
   children: ReactNode
+  'data-dragging'?: boolean
 }) {
   const hasLabels = useLabelOptions().length > 0
   const [choosingParent, setChoosingParent] = useState(false)
+  const [open, setOpen] = useState(false)
+  if (dragging && open) setOpen(false)
 
   return (
     <>
-      <Menu>
-        <MenuContextTrigger {...props} data-issue={issue.number} data-selected={selected || undefined} className={className}>
+      <Menu open={open} onOpenChange={setOpen}>
+        <MenuContextTrigger {...props} data-issue={issue.number} data-selected={selected || undefined} data-dragging={dragging} className={className}>
           {children}
         </MenuContextTrigger>
         <MenuContent>

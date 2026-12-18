@@ -1,7 +1,7 @@
 import { type MouseEvent, type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
 
-// An item being dragged: where it started, where the pointer went down, and what it's over.
-export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y: number }; over: T | undefined }
+// An item being dragged: where it started, where the pointer went down, what it's over, and whether a finger drags it.
+export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y: number }; over: T | undefined; touch: boolean }
 
 // Dragging with pointer events, shared by the board's cards and the list's rows. `find` names the drop target under the
 // pointer (alt: whether Alt is held; y: the pointer's height, to tell which half of an item it's over), and is asked
@@ -14,8 +14,12 @@ export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y:
 //
 // The listeners sit on window, so a fast move or a release outside the item still counts. A press that moves under 4px
 // stays a click, and the click that follows a drop is swallowed. A press on a button inside the item stays the
-// button's. Escape cancels, and nothing else hears it. Touch never drags: it scrolls, and a long press opens the item's
-// menu, which holds the same changes.
+// button's. Escape cancels, and nothing else hears it.
+//
+// A finger scrolls, and a long press opens the item's menu (ui-sdk's hold, which marks the item `data-held`). Moving the
+// held finger 10px then drags, and the menu puts itself away (`IssueMenu`), as on iOS; lifting it leaves the menu open.
+// Scrolling is held off with a non-passive touchmove listener, as ui-sdk's own resize handles do: `touch-action` is read
+// when the finger lands, before anyone knows it will be held, so it can't change mid-gesture.
 export function usePointerDrag<I, T>(
   find: (under: Element | null, alt: boolean, y: number) => T | undefined,
   onMove?: (x: number, y: number) => void,
@@ -37,8 +41,10 @@ export function usePointerDrag<I, T>(
   const handlers = (item: I, onDrop: (over: T) => void) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
       justDragged.current = false
-      if (event.pointerType === 'touch' || event.button !== 0) return
+      if (event.button !== 0) return
       if (event.target instanceof Element && event.target.closest('button')) return
+      const element = event.currentTarget
+      const touch = event.pointerType === 'touch'
       const start = { x: event.clientX, y: event.clientY }
       const from = event.currentTarget.getBoundingClientRect()
       let dragging = false
@@ -54,19 +60,23 @@ export function usePointerDrag<I, T>(
         const key = JSON.stringify(over ?? null)
         if (key === shown) return
         shown = key
-        setDrag({ item, from, start, over })
+        setDrag({ item, from, start, over, touch })
       }
       const schedule = (x: number, y: number, alt: boolean) => {
         latest = { x, y, alt }
         frame ||= requestAnimationFrame(paint)
       }
+      const held = () => dragging || element.hasAttribute('data-held')
       const move = (moved: PointerEvent) => {
-        if (!dragging && Math.hypot(moved.clientX - start.x, moved.clientY - start.y) < 4) return
+        if (moved.pointerId !== event.pointerId || (touch && !held())) return
+        if (!dragging && Math.hypot(moved.clientX - start.x, moved.clientY - start.y) < (touch ? 10 : 4)) return
         dragging = true
         onMove?.(moved.clientX, moved.clientY)
         schedule(moved.clientX, moved.clientY, moved.altKey)
       }
+      const holdScroll = (touched: TouchEvent) => held() && touched.preventDefault()
       const stop = () => {
+        window.removeEventListener('touchmove', holdScroll, true)
         window.removeEventListener('pointermove', move)
         window.removeEventListener('pointerup', end)
         window.removeEventListener('pointercancel', end)
@@ -79,6 +89,7 @@ export function usePointerDrag<I, T>(
         setDrag(null)
       }
       const end = (ended: PointerEvent) => {
+        if (ended.pointerId !== event.pointerId) return
         const dropped = dragging && ended.type === 'pointerup'
         stop()
         const over = dropped ? find(document.elementFromPoint(ended.clientX, ended.clientY), ended.altKey, ended.clientY) : undefined
@@ -95,6 +106,7 @@ export function usePointerDrag<I, T>(
           schedule(latest.x, latest.y, pressed.type === 'keydown')
         }
       }
+      if (touch) window.addEventListener('touchmove', holdScroll, { capture: true, passive: false })
       window.addEventListener('pointermove', move)
       window.addEventListener('pointerup', end)
       window.addEventListener('pointercancel', end)

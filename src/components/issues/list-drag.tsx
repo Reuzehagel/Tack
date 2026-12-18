@@ -49,7 +49,7 @@ export function moveActions(group: Issue[], moving: Issue[], ordering: Ordering)
   return { up: action(-1), down: action(1) }
 }
 
-// Rows dragged with a mouse or pen (`usePointerDrag`): onto another group to take that group's value, or with Alt held
+// Rows dragged with a mouse, pen or held finger (`usePointerDrag`): onto another group to take that group's value, or with Alt held
 // onto another issue to become its sub-issue. A dragged selected row moves the whole selection, in its order. In Manual
 // ordering a drop lands in the gap the pointer is nearest, in its own group or another; in the other orderings the
 // ordering decides where a row lands, so a drop in its own group changes nothing. A hint by the pointer says what the
@@ -116,6 +116,8 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
   }
 
   const current = drag ? plan(drag.item, drag.over) : null
+  // A finger has no Alt key.
+  const altHint = current?.altHint && !drag?.touch
   return {
     // Spread on a row in `group` (the issues of the list it shows in): starts its drag, marks it while it's dragged or
     // about to take the drop, and gives its menu Move up and Move down.
@@ -131,17 +133,20 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     over: (group: string) => current?.group === group || undefined,
     hint:
       drag &&
-      (current?.says || current?.altHint) &&
+      (current?.says || altHint) &&
       createPortal(
         <div
           aria-hidden="true"
           ref={follow}
-          style={{ left: drag.start.x + 12, top: drag.start.y + 16 }}
+          // Above a finger, which would cover it below.
+          style={
+            drag.touch ? { left: drag.start.x + 12, bottom: innerHeight - drag.start.y + 32 } : { left: drag.start.x + 12, top: drag.start.y + 16 }
+          }
           className="pointer-events-none fixed z-50 flex max-w-72 flex-col gap-0.5 rounded-md bg-raised px-2.5 py-1.5 text-sm shadow-lg"
         >
           {current.says && <span className="font-medium text-fg">{current.says}</span>}
           {current.note && <span className="text-fg-muted">{current.note}</span>}
-          {current.altHint && <span className="text-fg-muted">Hold Alt to add as sub-issue</span>}
+          {altHint && <span className="text-fg-muted">Hold Alt to add as sub-issue</span>}
         </div>,
         document.body,
       ),
