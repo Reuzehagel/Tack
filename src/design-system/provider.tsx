@@ -9,7 +9,15 @@ function ThemeColor() {
   const scheme = useColorScheme()
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]')
-    const paint = () => meta?.setAttribute('content', getComputedStyle(document.body).backgroundColor)
+    // The light canvas computes as oklch(), which older browsers can't read in theme-color: a pixel gives plain rgb.
+    const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    const paint = () => {
+      if (!pixel) return
+      pixel.fillStyle = getComputedStyle(document.body).backgroundColor
+      pixel.fillRect(0, 0, 1, 1)
+      const [red, green, blue] = pixel.getImageData(0, 0, 1, 1).data
+      meta?.setAttribute('content', `rgb(${red}, ${green}, ${blue})`)
+    }
     paint()
     const dark = matchMedia('(prefers-color-scheme: dark)')
     dark.addEventListener('change', paint)
