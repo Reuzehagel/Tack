@@ -17,5 +17,5 @@
     "allowImportingTsExtensions": true
   },
   "include": ["worker", ".cloudflare/types/index.d.ts", "cloudflare.config.ts"],
-  "exclude": ["worker/schema.test.ts", "worker/github-app.test.ts", "worker/api-*.ts"]
+  "exclude": ["worker/schema.test.ts", "worker/github-app.test.ts", "worker/inbox-triggers.property.test.ts", "worker/api-*.ts"]
 }
