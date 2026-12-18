@@ -137,7 +137,7 @@ stateDiagram-v2
   Archived --> [*]: every event that told you is deleted
 ```
 
-`worker/inbox-triggers.property.test.ts` holds the triggers to these rules: it runs random sequences of what people and an agent do through the routes' statements, and compares `notifications` and `webhook_deliveries` with a model after every step.
+`worker/inbox-triggers.property.test.ts` holds the triggers to these rules: it runs random sequences of what people and an agent do, with due dates reached, relations, GitHub's events and deleted accounts, through the routes' statements, and compares `notifications` and `webhook_deliveries` with a model after every step.
 
 ## Uploads
 
