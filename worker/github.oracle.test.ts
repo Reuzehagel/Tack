@@ -82,7 +82,7 @@ across spaces and tabs: a key on the next line, or wrapped in Markdown
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
 import { parsePullRequestEvent, verifySignature } from './github'
-import { keysIn, movesIn } from './github-keys-model'
+import { keysIn, movesIn } from './github-keys.oracle.model'
 
 const DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-12: the signature, key, ignored actions, fields and keys laws, uppercase hex refused, merged: true alone means merged'
