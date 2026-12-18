@@ -103,7 +103,8 @@ export async function questionRoutes(request: Request, db: D1Database, path: str
     if (!parsed.ok) return error(400, parsed.error)
     const option = 'option' in parsed.value ? parsed.value.option : null
     const body = option === null ? (parsed.value as { body: string }).body : options[option]!.label
-    // The answer is a reply to the question; answering again points the question at the new one.
+    // The answer is a reply to the question; answering again points the question at the new one. It also archives
+    // the answerer's notifications on the issue, as PUT /api/inbox/archived/:number does.
     await db.batch([
       db
         .prepare("INSERT INTO issue_events (issue_number, user_id, kind, body, parent_id, mentions) VALUES (?, ?, 'comment', ?, ?, ?)")
@@ -111,6 +112,12 @@ export async function questionRoutes(request: Request, db: D1Database, path: str
       db
         .prepare(`UPDATE questions SET answer_event_id = last_insert_rowid(), answer_option = ?, answered_at = ${now} WHERE comment_id = ?`)
         .bind(option, id),
+      db
+        .prepare(
+          `UPDATE notifications SET archived_at = coalesce(archived_at, ${now}), read_at = coalesce(read_at, ${now})
+           WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number = ?)`,
+        )
+        .bind(user.id, Number(answering[1])),
     ])
     return Response.json(await getQuestion(db, id))
   }
