@@ -28,8 +28,7 @@ Nick reads issue comments, review documents, the issues you file and your questi
 ## Checking your work
 
 - In a git worktree, run `pnpm worktree:setup` first: its own install, local database, sample data and dev port, then `preview_start` the `tack-<port>` it prints. Port 5173 belongs to the main checkout (Nick's, or another session's): there, open http://localhost:5173 in the Browser pane rather than starting a second one, which Vite's lock refuses.
-- Screenshots for a review: `scripts/shots.ts` (sharp, headless Edge); the `review` skill says how.
-- After a visual change, open the page on the dev server and look at it at 390 and 1280 wide, in light and dark. Resizing reloads the page: wait for the tab title before a screenshot.
+- After a visual change, `pnpm shots <path> [--click <text>]…` (e.g. `pnpm shots /issues/tck-1`): the page on this checkout's dev server at 390 and 1280 wide, light and dark, in `shots/`; open each PNG it prints.
 - Run `pnpm` only from the project root (or with `-C <root>`). Run inside a package in `node_modules`, it installs that package's own dependencies there, including a second React, and the app goes blank with "Invalid hook call".
 - After `pnpm add` or `pnpm remove`, restart the dev server. When a change doesn't show up or the page goes blank, read the console for "Outdated Optimize Dep" or a failed reload before debugging the code.
 - Timing and animation checks need the Browser pane displayed (`tabs_context` says so): a hidden pane throttles frames and fakes snapping animations. ui-sdk ends popup and panel animations on its own timers, so sample frames at full speed instead of slowing `playbackRate`.

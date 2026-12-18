@@ -11,9 +11,17 @@ the issue number, BRANCH your branch, PORT your dev server's (`.dev-port` after 
 ## 1. Screenshots
 
 Every screen and state the change touches, as a reviewer would click through it: open popups, dialogs, menus, hover
-cards, empty and edge states (long names, many items), errors. Seed the local data you need for them. Shoot with
-`scripts/shots.ts` (headless Edge, 2× pixels; the Browser pane's screenshots are too soft), from a script in your
-scratchpad; the dev server signs you in as Ada:
+cards, empty and edge states (long names, many items), errors. Seed the local data you need for them. Shoot each
+with `pnpm shots` (headless Edge, 2× pixels; the Browser pane's screenshots are too soft): it opens the page on your
+dev server signed in as Ada, clicks each `--click` control by its text in order (the first on the page with that text),
+and writes it at 1280 and 390, light and dark, to `shots/<path-and-clicks>-WIDTH-THEME.png`:
+
+```sh
+pnpm shots /issues/tck-1 --click High   # the priority picker, open
+```
+
+A state that needs typing, hovering, keys, or a click by selector or inside a region: a script in your scratchpad on `scripts/shots.ts`,
+naming files the same way:
 
 ```ts
 import { open } from 'file:///<repo, forward slashes>/scripts/shots.ts' // a file:// URL, so it works on Windows
@@ -21,12 +29,13 @@ for (const [width, theme] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [
   const page = await open({ width, theme })
   await page.goto('http://localhost:PORT/issues/tck-1')
   await page.click({ text: 'Ada Lovelace', within: 'main aside' })
-  await page.shot(`shots/01-assignee-picker-${width}-${theme}.png`)
+  await page.hover({ text: 'Grace Hopper' })
+  await page.shot(`shots/assignee-picker-${width}-${theme}.png`)
   await page.close()
 }
 ```
 
-Name files `NN-what-WIDTH-THEME.png`, numbered in the order Nick should look. Open each PNG and reshoot any that is cut
+Open each PNG and reshoot any that is cut
 off, mid-animation or wrong. A change with nothing to see (an API, MCP tools) still runs for real on the dev server, and
 the document says what it did in words.
 
