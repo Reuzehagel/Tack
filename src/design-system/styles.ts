@@ -16,7 +16,7 @@ export const popupItem =
 
 // The same edge as Input, so a Select and a text field side by side read as one kind of field.
 export const fieldTrigger =
-  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm ring-1 ring-edge-control transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
+  'inline-flex h-7 min-w-0 cursor-default items-center gap-2 rounded-lg bg-control px-2.5 text-base text-fg shadow-sm ring-1 ring-edge-control select-none transition-colors duration-100 ease-out hover:bg-control-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
 
 // A square button showing only an icon, for editing a value in place inside a list row.
 export const iconTrigger =
@@ -24,9 +24,9 @@ export const iconTrigger =
 
 // A field that reads as plain text until hovered, for property lists like an issue's sidebar.
 export const ghostTrigger =
-  'inline-flex h-7 max-w-full min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
+  'inline-flex h-7 max-w-full min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-base text-fg select-none transition-colors duration-100 ease-out hover:bg-hover data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [:where(&)_svg]:text-fg-muted'
 
 // A row in a side nav, link or tab: NavItem and TabsTab read alike, and each adds its own selected state.
 // The hit area stretches over the 2px gap between rows, so the pointer never falls between two.
 export const navRow =
-  'relative flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-base text-fg-muted transition-colors duration-100 ease-out outline-ring before:absolute before:inset-x-0 before:-inset-y-px hover:bg-hover hover:text-fg focus-visible:outline-2 [&_svg]:size-4 [&_svg]:shrink-0'
+  'relative flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-base text-fg-muted select-none transition-colors duration-100 ease-out outline-ring before:absolute before:inset-x-0 before:-inset-y-px hover:bg-hover hover:text-fg focus-visible:outline-2 [&_svg]:size-4 [&_svg]:shrink-0'

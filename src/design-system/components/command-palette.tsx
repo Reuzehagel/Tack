@@ -98,7 +98,7 @@ export default function CommandPalette({
             <CommandInput
               aria-label="Search commands"
               placeholder={placeholder}
-              className="min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-fg-muted"
+              className="min-w-0 flex-1 bg-transparent text-touch outline-none sm:text-lg placeholder:text-fg-muted"
             />
           </div>
           <CommandEmpty className="px-4 pt-2 pb-6 text-center text-fg-muted not-data-empty:hidden">No results</CommandEmpty>

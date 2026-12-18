@@ -6,6 +6,14 @@
 @import './design-system/components/rich-text-editor.css';
 
 @layer base {
+  /* Phones: a tap flashes the hover tint instead of the browser's gray box, and fires without waiting for a double-tap
+     zoom (pinch zoom stays). Only the shell's panels scroll, so pulling past the top neither reloads nor bounces the app. */
+  html {
+    -webkit-tap-highlight-color: var(--color-hover);
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+
   body {
     @apply bg-canvas font-sans text-base text-fg antialiased;
   }
