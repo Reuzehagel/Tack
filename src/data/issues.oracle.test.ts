@@ -87,7 +87,8 @@ many of that issue's changes were in flight, each answer with how many changes
 and loads were still in flight and the loads it set off, each focus and wait with the loads it sent and
 the loads on their way after it, the toasts and when each call resolved; once
 everything is answered it unmounts the hooks, then focuses and waits 15 seconds
-again. The check compares each law at its checkpoint.
+again, and last removes every window listener the history added, so a store that
+never cleans up can't run in later histories. The check compares each law at its checkpoint.
 
 Limits. Changes are made only after a first load that succeeds. The tab hides
 and shows only between actions. Refresh sees a load on its way after a
@@ -221,6 +222,9 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
   toasts.length = 0
   // The refresh's clock is the interval alone; act and the flush below keep their real timers and microtasks.
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  // Every window listener this history adds, removed in the finally: a store that never cleans up would otherwise leave
+  // its focus listener on the shared window, and every later history's focuses would run them all.
+  const added = vi.spyOn(window, 'addEventListener')
   let visibility: DocumentVisibilityState = 'visible'
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
   // The views still mounted, the second last, each by its unmount.
@@ -389,6 +393,8 @@ async function driver(history: History, observe: (checkpoint: string, value: unk
     observe('error', String(error))
   } finally {
     for (const unmount of mounted.splice(0)) unmount()
+    for (const [type, listener, options] of added.mock.calls) window.removeEventListener(type, listener, options)
+    added.mockRestore()
     vi.useRealTimers()
     Reflect.deleteProperty(document, 'visibilityState')
     vi.unstubAllGlobals()
