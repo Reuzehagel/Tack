@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => ({
     env: { TACK_HARNESS: mode === 'workerd' ? 'workerd' : '' },
     // Every D1 query on Miniflare is a round trip to workerd, so with several checks running at once the MCP tests
     // (hundreds of queries each) and the harness's boot pass the 5 s and 10 s defaults; still finite, so a hang fails.
-    ...(mode === 'workerd' && { testTimeout: 30_000, hookTimeout: 60_000 }),
+    // On node, three checks at once starve the MCP tool-list tests (25 tool calls in one test) past 5 s too.
+    ...(mode === 'workerd' ? { testTimeout: 30_000, hookTimeout: 60_000 } : { testTimeout: 15_000 }),
   },
 }))
