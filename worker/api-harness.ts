@@ -131,6 +131,17 @@ export async function call(
   return { status: response.status, body: text ? JSON.parse(text) : null, headers: response.headers }
 }
 
+// Runs a burst of calls against LOGIN_LIMIT and returns its answers. Miniflare's limit counts in windows that start on the
+// clock minute, so a burst that straddles one starts counting again halfway; then it runs the burst again with a fresh
+// `run` number for the burst to key its limit by, until one fits in a minute.
+export async function inOneMinute(burst: (run: number) => Promise<Answer[]>) {
+  for (let run = 0; ; run++) {
+    const minute = Math.floor(Date.now() / 60_000)
+    const answers = await burst(run)
+    if (Math.floor(Date.now() / 60_000) === minute) return answers
+  }
+}
+
 export const rows = async (sql: string, ...params: unknown[]) =>
   (
     await env.DB.prepare(sql)

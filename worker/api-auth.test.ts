@@ -1,6 +1,6 @@
 // Signing in, your account, and failures, against a real local D1 (worker/api-harness.ts).
 import { describe, expect, test, vi } from 'vitest'
-import { PASSWORD, passwordHash, env, signedIn, cookieFrom, call, rows } from './api-harness'
+import { PASSWORD, passwordHash, env, signedIn, cookieFrom, call, rows, inOneMinute } from './api-harness'
 import { SESSION_COOKIE } from './auth'
 
 describe('signing in', () => {
@@ -23,8 +23,13 @@ describe('signing in', () => {
 
   test('POST /api/login allows five tries a minute per IP', async () => {
     const attempt = (ip: string) => call('POST', '/api/login', { email: 'ada@tack.test', password: 'wrong' }, { as: null, ip })
-    for (let n = 0; n < 5; n++) expect((await attempt('login-2')).status).toBe(401)
-    expect(await attempt('login-2')).toMatchObject({ status: 429, body: { error: expect.any(String) } })
+    const answers = await inOneMinute(async (run) => {
+      const tries = []
+      for (let n = 0; n < 6; n++) tries.push(await attempt(`login-2-${run}`))
+      return tries
+    })
+    expect(answers.map(({ status }) => status)).toEqual([401, 401, 401, 401, 401, 429])
+    expect(answers[5]!.body).toEqual({ error: expect.any(String) })
     expect((await attempt('login-3')).status).toBe(401)
   })
 
@@ -70,23 +75,30 @@ describe('your account', () => {
   })
 
   test('POST /api/account/password needs the current password, and five tries a minute', async () => {
-    const change = (currentPassword: string, newPassword = 'a brand new passphrase') =>
-      call('POST', '/api/account/password', { currentPassword, newPassword })
-    expect(await change('wrong')).toMatchObject({ status: 403, body: { error: 'Your current password is wrong.' } })
-    expect((await change(PASSWORD, 'too short')).status).toBe(400)
-    expect((await change(PASSWORD)).status).toBe(204)
-
-    const login = (password: string) => call('POST', '/api/login', { email: 'ada@tack.test', password }, { as: null, ip: 'password-1' })
-    expect((await login(PASSWORD)).status).toBe(401)
-    expect((await login('a brand new passphrase')).status).toBe(200)
-
-    expect((await change('wrong')).status).toBe(403)
-    expect((await change('wrong')).status).toBe(403)
-    expect((await change('wrong')).status).toBe(429)
+    const answers = await inOneMinute(async (run) => {
+      // Someone new each run, as the limit is per account.
+      const id = `pat-${run}`
+      await rows("INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, 'Pat', ?)", id, `${id}@tack.test`, await passwordHash)
+      const change = (currentPassword: string, newPassword = 'a brand new passphrase') =>
+        call('POST', '/api/account/password', { currentPassword, newPassword }, { as: id })
+      const login = (password: string) => call('POST', '/api/login', { email: `${id}@tack.test`, password }, { as: null, ip: `password-${run}` })
+      return [
+        await change('wrong'),
+        await change(PASSWORD, 'too short'),
+        await change(PASSWORD),
+        await login(PASSWORD),
+        await login('a brand new passphrase'),
+        // Every try counts, whatever its answer: the three changes above and two more make five.
+        await change('wrong'),
+        await change('wrong'),
+        await change('wrong'),
+      ]
+    })
+    expect(answers.map(({ status }) => status)).toEqual([403, 400, 204, 401, 200, 403, 403, 429])
+    expect(answers[0]!.body).toEqual({ error: 'Your current password is wrong.' })
   })
 
   test('a password change signs out every other session, and this browser gets a new cookie', async () => {
-    // Lin, not Ada: the five-tries test above used up Ada's password limit for this minute.
     await rows("INSERT INTO users (id, email, name, password_hash) VALUES ('lin', 'lin@tack.test', 'Lin', ?)", await passwordHash)
     // Every device's cookie looks like this one: the same user at the same version.
     const here = await signedIn('lin')
