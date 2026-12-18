@@ -1,16 +1,13 @@
-import { ArrowPathIcon, EllipsisHorizontalIcon, LinkSlashIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { ArrowPathIcon, EllipsisHorizontalIcon, LinkSlashIcon } from '@heroicons/react/16/solid'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import PageHeader from '@/components/issues/page-header'
-import { useProjects } from '@/data/issues'
-import { type GitHubStatus, type Repo, createGitHubApp, disconnectGitHub, getGitHub, setAutoStatus, setProjectRepos, syncGitHub } from '@/data/github'
-import Badge from '@/design-system/components/badge'
+import { type GitHubStatus, bringInPullRequests, createGitHubApp, disconnectGitHub, getGitHub, setAutoStatus, syncGitHub } from '@/data/github'
 import Button from '@/design-system/components/button'
 import Combobox from '@/design-system/components/combobox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
-import Select from '@/design-system/components/select'
 import Switch from '@/design-system/components/switch'
 import { toast } from '@/design-system/components/toast'
 import { Row, Section, SettingsBody, useSubmit } from './-settings-parts'
@@ -104,7 +101,7 @@ function GitHub() {
                 </Row>,
               ]}
             />
-            <Repositories status={status} onChange={setStatus} />
+            <Repositories status={status} />
           </>
         )}
       </SettingsBody>
@@ -113,8 +110,8 @@ function GitHub() {
         <DialogContent size="sm" className="flex flex-col gap-4">
           <DialogTitle>Disconnect GitHub?</DialogTitle>
           <DialogDescription>
-            Tack forgets its app and which project each repository is linked to, and stops hearing about pull requests. Those already on issues stay.
-            The app stays on GitHub until you delete it there.
+            Tack forgets its app and stops hearing about pull requests. Those already on issues stay. The app stays on GitHub until you delete it
+            there.
           </DialogDescription>
           <div className="flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>
@@ -163,37 +160,34 @@ function Connect() {
   )
 }
 
-// The repositories linked to a project, each with its project and a way to unlink it, then a search over the rest the
-// app can see. A repository picked there goes to the first open project; its row's picker moves it.
-function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (status: GitHubStatus) => void }) {
-  const projects = useProjects()
-  const open = projects.filter((project) => !project.archived)
+// Bring in past pull requests: pick a repository the app can read, and its 100 latest pull requests reach the issues
+// they mention, as they would have had the app been there all along, without moving any issue.
+function Repositories({ status }: { status: GitHubStatus }) {
+  const [repoId, setRepoId] = useState<string>()
+  const [pending, setPending] = useState(false)
+  // Counts the runs, to empty the picker after each one.
+  const [runs, setRuns] = useState(0)
   const accounts = status.installations.map((one) => one.account).join(', ')
-  const linked = status.repos.filter((repo) => repo.projectId !== null)
-  const unlinked = status.repos.filter((repo) => repo.projectId === null)
-  // Keyed by what's linked, so the search empties after each link.
-  const pickerKey = linked.map((repo) => repo.id).join()
+  const repo = status.repos.find((one) => String(one.id) === repoId)
 
-  // The API sets a project's whole list, so moving one repository sends its new project's list with it added, or its
-  // old project's without it.
-  const link = async (repo: Repo, projectId: number | null) => {
-    const target = projectId ?? repo.projectId
-    if (target === null) return false
-    const others = status.repos.filter((one) => one.projectId === target && one.id !== repo.id).map((one) => one.id)
+  const bringIn = async () => {
+    if (!repo) return
+    setPending(true)
     try {
-      const repos = await setProjectRepos(target, projectId === null ? others : [...others, repo.id])
-      onChange({ ...status, repos })
-      return true
+      const { count } = await bringInPullRequests(repo.id)
+      toast(
+        count
+          ? `Brought in ${count === 1 ? '1 pull request' : `${count} pull requests`} from ${repo.fullName}`
+          : `${repo.fullName} has no pull requests`,
+      )
+      setRepoId(undefined)
+      setRuns((n) => n + 1)
     } catch (failure) {
-      toast(projectId === null ? "Couldn't unlink the repository" : "Couldn't link the repository", { description: (failure as Error).message })
-      return false
+      toast("Couldn't bring in the pull requests", { description: (failure as Error).message })
+    } finally {
+      setPending(false)
     }
   }
-
-  const items = (repo: Repo) =>
-    projects
-      .filter((project) => !project.archived || project.id === repo.projectId)
-      .map((project) => ({ value: String(project.id), label: project.name }))
 
   return (
     <Section
@@ -203,59 +197,36 @@ function Repositories({ status, onChange }: { status: GitHubStatus; onChange: (s
           ? `Installed on ${accounts}. New pull requests from every repository the app can read show in Reviews and on the issues they mention.`
           : 'Install the app on an account or organization, and choose its repositories.'
       }
-      onSubmit={(event) => event.preventDefault()}
-      rows={[
-        ...linked.map((repo) => (
-          <Row
-            key={repo.id}
-            wide
-            label={
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 wrap-anywhere">{repo.fullName}</span>
-                {repo.private && <Badge>Private</Badge>}
-              </span>
-            }
-          >
-            <Select
-              label={`Project for ${repo.fullName}`}
-              items={items(repo)}
-              value={String(repo.projectId)}
-              onValueChange={(value) => link(repo, Number(value))}
-              className="min-w-0 flex-1"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label={`Unlink ${repo.fullName}`}
-              onClick={() =>
-                link(repo, null).then(
-                  (done) => done && toast(`Unlinked ${repo.fullName}`, { action: { label: 'Undo', onAction: () => link(repo, repo.projectId) } }),
-                )
-              }
-            >
-              <XMarkIcon aria-hidden="true" />
-            </Button>
-          </Row>
-        )),
-        ...(unlinked.length && open.length
+      onSubmit={(event) => {
+        event.preventDefault()
+        bringIn()
+      }}
+      rows={
+        status.repos.length
           ? [
-              <Row key="link" label="Link a repository" hint="Brings in its 100 latest pull requests." field={`${pickerKey}-link`}>
+              <Row
+                key="past"
+                wide
+                label="Bring in past pull requests"
+                hint="Reads a repository’s 100 latest pull requests onto the issues they mention."
+              >
                 <Combobox
-                  key={pickerKey}
-                  label="Repository to link"
+                  key={runs}
+                  label="Repository"
                   placeholder="Find a repository"
                   emptyText="No repository matches"
-                  items={unlinked.map((repo) => ({ value: String(repo.id), label: repo.fullName }))}
-                  onValueChange={(value) => {
-                    const repo = unlinked.find((one) => String(one.id) === value)
-                    if (repo) link(repo, open[0]!.id)
-                  }}
+                  items={status.repos.map((one) => ({ value: String(one.id), label: one.fullName, detail: one.private ? 'Private' : undefined }))}
+                  onValueChange={setRepoId}
+                  disabled={pending}
                   className="min-w-0 flex-1"
                 />
+                <Button type="submit" disabled={!repo || pending}>
+                  {pending ? 'Bringing in…' : 'Bring in'}
+                </Button>
               </Row>,
             ]
-          : []),
-      ]}
+          : []
+      }
     />
   )
 }

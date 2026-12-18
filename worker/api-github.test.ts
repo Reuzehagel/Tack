@@ -233,29 +233,19 @@ describe('GitHub App', () => {
     expect(await rows('SELECT * FROM github_app')).toEqual([])
   })
 
-  test('a project links repositories; linking one elsewhere moves it, and an unknown one is refused', async () => {
+  test('the settings list every repository the app sees, with no project', async () => {
     await connect()
     await addRepos()
-    await env.DB.prepare("INSERT INTO projects (id, name, key) VALUES (2, 'Site', 'WEB')").run()
-    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [11, 12] })).status).toBe(200)
-    expect((await call('PUT', '/api/projects/2/repos', { repoIds: [12] })).status).toBe(200)
-    expect(await rows('SELECT id, project_id AS projectId FROM github_repos ORDER BY id')).toEqual([
-      { id: 11, projectId: 1 },
-      { id: 12, projectId: 2 },
+    expect((await call('GET', '/api/github')).body.repos).toEqual([
+      { id: 12, fullName: 'Reuzehagel/site', private: false },
+      { id: 11, fullName: 'Reuzehagel/Tack', private: true },
     ])
-    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [] })).body).toEqual([
-      { id: 12, fullName: 'Reuzehagel/site', private: false, projectId: 2 },
-      { id: 11, fullName: 'Reuzehagel/Tack', private: true, projectId: null },
-    ])
-    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [99] })).status).toBe(400)
-    expect((await call('PUT', '/api/projects/1/repos', { repoIds: ['11'] })).status).toBe(400)
-    expect((await call('PUT', '/api/projects/9/repos', { repoIds: [] })).status).toBe(404)
+    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [11] })).status).toBe(404)
   })
 
   test("the app's secret signs deliveries, and Reviews lists every repository's pull requests with the issues they mention", async () => {
     await connect()
     await addRepos()
-    await call('PUT', '/api/projects/1/repos', { repoIds: [11] })
     await newIssue()
     expect((await deliver(opened('Reuzehagel/Tack', 3, 'Fix TCK-1'), APP_SECRET)).status).toBe(200)
     expect((await deliver(opened('Reuzehagel/Tack', 4, 'Docs'), HOOK_SECRET)).status).toBe(200)
@@ -301,9 +291,9 @@ describe('GitHub App', () => {
     ).run()
     for (const [method, path] of [
       ['GET', '/api/github'],
-      ['PUT', '/api/projects/1/repos'],
+      ['POST', '/api/github/repos/11/pull-requests'],
     ] as const) {
-      expect((await call(method, path, method === 'GET' ? undefined : { repoIds: [] }, { as: 'claude' })).status).toBe(403)
+      expect((await call(method, path, undefined, { as: 'claude' })).status).toBe(403)
     }
   })
 })
@@ -505,23 +495,22 @@ describe('GitHub events', () => {
       repositories_added: [repo(11, 'Reuzehagel/Tack'), repo(12, 'Reuzehagel/site')],
       repositories_removed: [],
     })
-    await call('PUT', '/api/projects/1/repos', { repoIds: [11] })
     await deliver('installation_repositories', {
       action: 'removed',
       installation,
       repositories_added: [],
       repositories_removed: [repo(12, 'Reuzehagel/site')],
     })
-    expect(await rows('SELECT id, project_id AS projectId FROM github_repos')).toEqual([{ id: 11, projectId: 1 }])
+    expect(await rows('SELECT id FROM github_repos')).toEqual([{ id: 11 }])
     expect(await rows('SELECT account FROM github_installations')).toEqual([{ account: 'Reuzehagel' }])
     await deliver('installation', { action: 'deleted', installation })
     expect(await rows('SELECT (SELECT count(*) FROM github_repos) + (SELECT count(*) FROM github_installations) AS n')).toEqual([{ n: 0 }])
   })
 
-  describe('linking a repository', () => {
+  describe('bringing in past pull requests', () => {
     afterEach(() => vi.restoreAllMocks())
 
-    test('reads its recent pull requests, linking the issues they mention without moving them or recording anything', async () => {
+    test("reads a repository's recent pull requests, linking the issues they mention without moving them or recording anything", async () => {
       const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
       await connect(privateKey.export({ type: 'pkcs1', format: 'pem' }).toString())
       await env.DB.prepare("INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (11, 5, 'Reuzehagel/Tack', 0)").run()
@@ -535,11 +524,22 @@ describe('GitHub events', () => {
         if (url.includes('/repos/Reuzehagel/Tack/pulls')) return Response.json([pull])
         return new Response('{}', { status: 404 })
       })
-      expect((await call('PUT', '/api/projects/1/repos', { repoIds: [11] })).status).toBe(200)
+      expect((await call('POST', '/api/github/repos/11/pull-requests')).body).toEqual({ count: 1 })
       expect(asked).toHaveLength(2)
       expect(await pulls()).toMatchObject([{ state: 'merged' }])
       expect(await statuses()).toEqual(['todo'])
       expect((await activity(1)).map((event) => event.kind)).toEqual(['created'])
+    })
+
+    test('needs the app and a repository it sees, and says what GitHub refused', async () => {
+      expect((await call('POST', '/api/github/repos/11/pull-requests')).status).toBe(409)
+      await connect()
+      expect((await call('POST', '/api/github/repos/11/pull-requests')).status).toBe(404)
+      await env.DB.prepare("INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (11, 5, 'Reuzehagel/Tack', 0)").run()
+      // 'not a key' can't sign GitHub's JWT, so no request reaches GitHub.
+      const refused = await call('POST', '/api/github/repos/11/pull-requests')
+      expect(refused.status).toBe(502)
+      expect(refused.body.error).toEqual(expect.any(String))
     })
   })
 })

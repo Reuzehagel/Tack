@@ -1,5 +1,5 @@
-// Settings → GitHub and Preferences → Connections: creating Tack's GitHub App, installing it, linking a person's GitHub
-// account and a project's repositories. The webhook itself is in github-webhook.ts.
+// Settings → GitHub and Preferences → Connections: creating Tack's GitHub App, installing it, bringing in a
+// repository's past pull requests and linking a person's GitHub account. The webhook itself is in github-webhook.ts.
 import { createState, verifyState } from './auth'
 import { parsePullRequestEvent } from './github'
 import {
@@ -49,8 +49,8 @@ async function status(db: D1Database, user: User) {
   const [installations, repos, me] = await Promise.all([
     db.prepare('SELECT id, account, account_type AS accountType FROM github_installations ORDER BY account COLLATE NOCASE').all(),
     db
-      .prepare('SELECT id, full_name AS fullName, private, project_id AS projectId FROM github_repos ORDER BY full_name COLLATE NOCASE')
-      .all<{ id: number; fullName: string; private: number; projectId: number | null }>(),
+      .prepare('SELECT id, full_name AS fullName, private FROM github_repos ORDER BY full_name COLLATE NOCASE')
+      .all<{ id: number; fullName: string; private: number }>(),
     db.prepare('SELECT github_login AS githubLogin FROM users WHERE id = ?').bind(user.id).first<{ githubLogin: string | null }>(),
   ])
   return {
@@ -124,12 +124,13 @@ export async function githubCallbacks(request: Request, env: Env, path: string):
 }
 
 // A repository's 100 most recently updated pull requests, open or closed, stored as a webhook delivery would store
-// them, without recording activity or moving issues: they happened before the link. GitHub's list says merged_at
-// where a delivery says merged.
+// them, without recording activity or moving issues: they happened before now. GitHub's list says merged_at where a
+// delivery says merged. Answers how many it read.
 async function backfill(db: D1Database, app: GitHubApp, repo: { id: number; fullName: string; installationId: number }) {
   const token = await installationToken(app, repo.installationId)
   const pulls = await github<Record<string, unknown>[]>(`/repos/${repo.fullName}/pulls?state=all&sort=updated&direction=desc&per_page=100`, { token })
   const keys = await projectKeys(db)
+  let count = 0
   for (const pr of pulls) {
     const parsed = parsePullRequestEvent(
       {
@@ -139,8 +140,12 @@ async function backfill(db: D1Database, app: GitHubApp, repo: { id: number; full
       },
       keys,
     )
-    if (parsed.ok && parsed.value) await storePullRequest(db, parsed.value, { record: false, autoStatus: false })
+    if (parsed.ok && parsed.value) {
+      await storePullRequest(db, parsed.value, { record: false, autoStatus: false })
+      count++
+    }
   }
+  return count
 }
 
 // The routes behind a session. Agents get a 403 on them, as on invites and agents (index.ts).
@@ -169,7 +174,7 @@ export async function githubRoutes(request: Request, env: Env, path: string, use
     return Response.json(await status(db, user))
   }
 
-  // Forgets the app, its installations and the repositories' project links. Pull requests already stored stay on their
+  // Forgets the app, its installations and their repositories. Pull requests already stored stay on their
   // issues. The app itself stays on GitHub until someone deletes it there.
   if (path === '/api/github' && request.method === 'DELETE') {
     await db.batch([db.prepare('DELETE FROM github_repos'), db.prepare('DELETE FROM github_installations'), db.prepare('DELETE FROM github_app')])
@@ -203,43 +208,21 @@ export async function githubRoutes(request: Request, env: Env, path: string, use
     return new Response(null, { status: 204 })
   }
 
-  // The repositories a project is linked to, all at once: each one named moves here from any other project, and the
-  // project's others are unlinked.
-  const projectRepos = path.match(/^\/api\/projects\/(\d+)\/repos$/)
-  if (projectRepos && request.method === 'PUT') {
-    const id = Number(projectRepos[1])
-    const repoIds = ((await readJson(request)) as { repoIds?: unknown } | undefined)?.repoIds
-    if (!Array.isArray(repoIds) || !repoIds.every((repo) => Number.isSafeInteger(repo) && repo > 0)) {
-      return error(400, 'repoIds must be a list of GitHub repository ids')
-    }
-    if (!(await db.prepare('SELECT 1 FROM projects WHERE id = ?').bind(id).first())) return error(404, 'No such project')
-    const ids = JSON.stringify([...new Set(repoIds as number[])])
-    const known = await db
-      .prepare('SELECT count(*) AS count FROM github_repos WHERE id IN (SELECT value FROM json_each(?))')
-      .bind(ids)
-      .first<{ count: number }>()
-    if (known!.count !== JSON.parse(ids).length) return error(400, "Tack's GitHub App can't see one of those repositories")
-    // The repositories new to this project, whose pull requests so far are read once they're linked.
-    const newcomers = await db
-      .prepare(
-        'SELECT id, full_name AS fullName, installation_id AS installationId FROM github_repos WHERE id IN (SELECT value FROM json_each(?)) AND project_id IS NOT ?',
-      )
-      .bind(ids, id)
-      .all<{ id: number; fullName: string; installationId: number }>()
-    await db.batch([
-      db.prepare('UPDATE github_repos SET project_id = NULL WHERE project_id = ? AND id NOT IN (SELECT value FROM json_each(?))').bind(id, ids),
-      db.prepare('UPDATE github_repos SET project_id = ? WHERE id IN (SELECT value FROM json_each(?))').bind(id, ids),
-    ])
+  // Bring in past pull requests: a repository's latest ones, read once, answered with how many were read.
+  const pastPulls = path.match(/^\/api\/github\/repos\/(\d+)\/pull-requests$/)
+  if (pastPulls && request.method === 'POST') {
     const app = await getApp(db)
-    if (app) {
-      try {
-        await Promise.all(newcomers.results.map((repo) => backfill(db, app, repo)))
-      } catch (cause) {
-        // The link stands; its pull requests still arrive as they change.
-        console.error('GitHub backfill', cause)
-      }
+    if (!app) return error(409, 'Connect GitHub first')
+    const repo = await db
+      .prepare('SELECT id, full_name AS fullName, installation_id AS installationId FROM github_repos WHERE id = ?')
+      .bind(Number(pastPulls[1]))
+      .first<{ id: number; fullName: string; installationId: number }>()
+    if (!repo) return error(404, "Tack's GitHub App can't see that repository")
+    try {
+      return Response.json({ count: await backfill(db, app, repo) })
+    } catch (cause) {
+      return error(502, problemOf(cause))
     }
-    return Response.json((await status(db, user)).repos)
   }
 
   return null
