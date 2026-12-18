@@ -17,7 +17,7 @@ import Kbd from './kbd'
 
 // `keys` only shows the hint: bind the keys themselves with useShortcut or useKeySequences.
 // `prefix` is muted text before the label, like an issue's key; the search matches it too, and `keywords`.
-// `detail` is muted text after the label, cut off where the row ends, like the words a search result matched.
+// `detail` is muted text after the label (under it below sm), cut off where the row ends, like the words a search result matched.
 export type CommandPaletteItem = {
   value: string
   label: string
@@ -112,12 +112,15 @@ export default function CommandPalette({
                     value={item.value}
                     label={item.prefix ? `${item.prefix} ${item.label}` : item.label}
                     keywords={item.keywords}
-                    className="flex h-9 cursor-default items-center gap-3 rounded-lg px-2 text-base select-none data-disabled:opacity-50 data-highlighted:bg-hover"
+                    className="flex min-h-9 cursor-default items-center gap-3 rounded-lg px-2 py-1.5 text-base select-none data-disabled:opacity-50 data-highlighted:bg-hover"
                   >
                     {item.icon && <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>}
                     {item.prefix && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{item.prefix}</span>}
-                    <span className={item.detail ? 'max-w-3/5 shrink-0 truncate' : 'min-w-0 truncate'}>{item.label}</span>
-                    {item.detail && <span className="min-w-0 flex-1 truncate text-sm text-fg-muted">{item.detail}</span>}
+                    {/* Below sm the detail takes its own line: beside the title it showed only a few characters. */}
+                    <span className="flex min-w-0 flex-1 max-sm:flex-col sm:items-center sm:gap-3">
+                      <span className={item.detail ? 'truncate sm:max-w-3/5 sm:shrink-0' : 'min-w-0 truncate'}>{item.label}</span>
+                      {item.detail && <span className="min-w-0 truncate text-sm text-fg-muted sm:flex-1">{item.detail}</span>}
+                    </span>
                     {item.keys && (
                       <span className="ml-auto flex gap-1">
                         {item.keys.map((key, index) => (
