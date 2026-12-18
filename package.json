@@ -24,6 +24,7 @@
     "add-user": "node scripts/add-user.ts",
     "add-agent": "node scripts/add-agent.ts",
     "dev-login": "node scripts/dev-login.ts",
+    "merge": "node scripts/merge.ts",
     "db:sql": "node scripts/sql.ts",
     "fake-github": "node scripts/fake-github.ts",
     "shots": "node scripts/shots.ts",

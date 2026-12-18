@@ -49,7 +49,7 @@ the document says what it did in words.
 - What it does and why in a few lines; what changed by area; how you checked it and what's unverified; follow-ups.
 - Screenshots: a link to the review document.
 
-No reviewers, no auto-merge, never merge: Nick decides.
+No reviewers, no auto-merge, never merge: Nick decides, and the merge goes through `pnpm merge <number>`.
 
 ## 3. Review document in Tack
 
