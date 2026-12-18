@@ -87,21 +87,35 @@ const edited = (text: string, { old, new: replacement }: { old?: string; new: st
 // Well below an upload's 10 MB: a picture shows at avatar size, and the base64 travels inside the JSON-RPC body.
 const MAX_PICTURE_BYTES = 1024 * 1024
 
+// One result past this is cut, so a single call can't flood the agent's context (about 20k tokens).
+const MAX_RESULT_CHARS = 80_000
+// get_issue shows the newest events of a long issue.
+const MAX_ACTIVITY = 50
+
 const closed = ['done', 'canceled']
-const INSTRUCTIONS = `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.
+// Tool sets an agent picks with ?toolsets= on the server's URL; without it, the default ones.
+const toolsets = ['issues', 'documents', 'github', 'admin'] as const
+type Toolset = (typeof toolsets)[number]
+const defaultToolsets: Toolset[] = ['issues', 'documents', 'github']
+// read: changes nothing. write: undone by another call. destructive: deletes, or overwrites text that keeps no history.
+type Effect = 'read' | 'write' | 'destructive'
 
-1. Call workspace once: it lists the projects, labels, people and statuses.
-2. Before filing, list_issues with a query, so you don't file a duplicate.
-3. Picking one up: assign it to yourself and set it in-progress.
-4. Done: set it done and comment what changed and what you didn't check.
-5. Work you leave unfinished, a bug you find in passing: file each as a backlog issue.
-6. A question for a person (a decision, an approval, an oracle law), 2 to 4 options with your pick first: when they are in your chat session, ask it there and comment their answer on the issue, so the decision has a record. Working unattended, ask it on the issue with ask; their answer shows in questions, get_issue and, with a webhook, wakes you.
+// An empty list or null says nothing an absent field doesn't.
+const some = <T>(list: T[]) => (list.length ? list : undefined)
 
-Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.
+export async function handleMcp(request: Request, me: { id: string; name: string }, route: (request: Request) => Promise<Response>, github: boolean) {
+  const params = new URL(request.url).searchParams
+  const readOnly = params.get('read_only') === 'true'
+  const asked = params
+    .get('toolsets')
+    ?.split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean)
+  const unknown = asked?.filter((name) => name !== 'all' && !toolsets.includes(name as Toolset))
+  if (unknown?.length) return Response.json({ error: `No toolset ${unknown.join(', ')}. Toolsets: ${toolsets.join(', ')}, all` }, { status: 400 })
+  const enabled = new Set<Toolset>(!asked ? defaultToolsets : asked.includes('all') ? toolsets : (asked as Toolset[]))
+  if (!github) enabled.delete('github')
 
-Long text: update_issue and write_document take edit, { old, new }, to change one passage (old must occur exactly once), or { new } alone to add a paragraph at the end, so you don't resend the whole text or undo someone else's change. Likewise addLabels and removeLabels change single labels where labels replaces the set. Labels, projects, your comments, reactions, the Inbox, documents and pull requests each have tools of their own, and set_my_picture sets your own profile picture.`
-
-export async function handleMcp(request: Request, me: { id: string; name: string }, route: (request: Request) => Promise<Response>) {
   // A body of bytes goes as it is, with its type; anything else as JSON.
   const api = async <T>(method: string, path: string, body?: unknown, type = 'application/json'): Promise<T> => {
     const init = { method, headers: { 'content-type': type }, body: body === undefined || body instanceof Uint8Array ? body : JSON.stringify(body) }
@@ -171,54 +185,60 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     parent: keyOf(ws, issue.parentNumber),
   })
 
-  const server = new McpServer({ name: 'tack', version: '1.0.0' }, { instructions: INSTRUCTIONS })
+  // The tools this caller gets: their toolset is enabled and, with read_only, they change nothing. Registered on the
+  // server below, once the instructions can name exactly these.
+  const shown: { name: string; register: (server: McpServer) => void }[] = []
   const tool = <Shape extends z.ZodRawShape>(
+    set: Toolset,
+    effect: Effect,
     name: string,
     description: string,
-    inputSchema: Shape,
+    shape: Shape,
     run: (args: z.infer<z.ZodObject<Shape>>) => Promise<unknown>,
-    readOnly = false,
-  ) =>
-    server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: readOnly } }, (async (args: z.infer<z.ZodObject<Shape>>) => {
-      try {
-        if (escapedNewlines(args)) fail('A text holds "\\n" typed as two characters and no line breaks: send real line breaks instead.')
-        return { content: [{ type: 'text' as const, text: JSON.stringify(await run(args), null, 1) }] }
-      } catch (cause) {
-        if (cause instanceof ToolError) return { content: [{ type: 'text' as const, text: cause.message }], isError: true }
-        throw cause
-      }
-    }) as never)
+  ) => {
+    if (!enabled.has(set) || (readOnly && effect !== 'read')) return
+    const annotations = { readOnlyHint: effect === 'read', destructiveHint: effect === 'destructive', openWorldHint: false }
+    // Strict: an unknown argument fails the SDK's validation, before run reaches any route.
+    const inputSchema = z.strictObject(shape)
+    shown.push({
+      name,
+      register: (server) =>
+        server.registerTool(name, { description, inputSchema, annotations }, (async (args: z.infer<z.ZodObject<Shape>>) => {
+          try {
+            if (escapedNewlines(args)) fail('A text holds "\\n" typed as two characters and no line breaks: send real line breaks instead.')
+            const text = JSON.stringify(await run(args)) ?? 'null'
+            return {
+              content: [
+                {
+                  type: 'text' as const,
+                  text:
+                    text.length > MAX_RESULT_CHARS
+                      ? `${text.slice(0, MAX_RESULT_CHARS)}\n[Cut at ${MAX_RESULT_CHARS} of ${text.length} characters: ask for less.]`
+                      : text,
+                },
+              ],
+            }
+          } catch (cause) {
+            if (cause instanceof ToolError) return { content: [{ type: 'text' as const, text: cause.message }], isError: true }
+            throw cause
+          }
+        }) as never),
+    })
+  }
 
   const key = z.string().describe('An issue key, like TCK-12')
   const who = z.string().nullable().describe('"me", a person\'s name (a first name will do), or null for nobody')
   const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A day like 2026-12-31')
   const edit = z
-    .object({
+    .strictObject({
       old: z.string().optional().describe('Text that occurs exactly once; leave it out to add new as a paragraph at the end'),
       new: z.string(),
     })
     .optional()
 
   tool(
-    'workspace',
-    'Who you are, the projects (by key), labels, people, statuses, priorities and relation types.',
-    {},
-    async () => {
-      const ws = await workspace()
-      return {
-        you: me.name,
-        projects: ws.projects.map(({ key, name, archived }) => ({ key, name, archived: archived || undefined })),
-        labels: ws.labels.map((label) => label.name),
-        people: ws.users.map((user) => user.name),
-        statuses,
-        priorities,
-        relationTypes,
-      }
-    },
-    true,
-  )
-
-  tool(
+    'issues',
+    'read',
     'list_issues',
     'Issues, most recently updated first. Done and canceled ones only with includeClosed or a status filter.',
     {
@@ -253,20 +273,21 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       return { total: found.length, issues: found.slice(0, limit).map((issue) => summary(ws, issue)) }
     },
-    true,
   )
 
   tool(
+    'issues',
+    'read',
     'get_issue',
-    'One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits that mention it, its questions and its activity with comments. Pass activity: false to leave the activity out when you only need its state.',
-    { key, activity: z.boolean().optional().describe('false leaves out the activity and comments; true by default') },
+    `One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits, questions, and its newest ${MAX_ACTIVITY} activity events with comments.`,
+    { key, activity: z.boolean().optional().describe('false leaves out the activity and comments, when you only need its state') },
     async ({ key, activity = true }) => {
       const ws = await workspace()
       const issue = issueIn(ws, key)
       const [events, pullRequests, commits, questions] = await Promise.all([
         activity ? api<Event[]>('GET', `/api/issues/${issue.number}/activity`) : undefined,
-        api<unknown[]>('GET', `/api/issues/${issue.number}/pull-requests`),
-        api<unknown[]>('GET', `/api/issues/${issue.number}/commits`),
+        api<{ authorId?: string | null }[]>('GET', `/api/issues/${issue.number}/pull-requests`),
+        api<{ authorId?: string | null }[]>('GET', `/api/issues/${issue.number}/commits`),
         api<Question[]>('GET', `/api/questions?all&issue=${issue.number}`),
       ])
       const brief = (number: number) => {
@@ -277,22 +298,25 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         ...summary(ws, issue),
         project: ws.projects.find((project) => project.id === issue.projectId)?.key,
         description: issue.description,
-        subIssues: ws.issues.filter((child) => child.parentNumber === issue.number).map((child) => brief(child.number)),
-        relations: issue.relations.map((relation) => ({ type: relation.type, ...brief(relation.number) })),
-        documents: issue.documents,
-        pullRequests,
-        commits,
-        questions: questions.map((question) => questionFor(ws, question)),
-        activity: events?.map(({ id, kind, userId, body, from, to, createdAt, parentId, reactions }) =>
-          kind === 'comment'
-            ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
-            : kind === 'assignee'
-              ? { kind, by: nameOf(ws, userId), at: createdAt, from: nameOf(ws, from as string | null), to: nameOf(ws, to as string | null) }
-              : { kind, by: nameOf(ws, userId), at: createdAt, from, to },
-        ),
+        subIssues: some(ws.issues.filter((child) => child.parentNumber === issue.number).map((child) => brief(child.number))),
+        relations: some(issue.relations.map((relation) => ({ type: relation.type, ...brief(relation.number) }))),
+        documents: some(issue.documents),
+        // authorId is a Tack user id, which means nothing to an agent; author is the GitHub login.
+        pullRequests: some(pullRequests.map((pr) => ({ ...pr, authorId: undefined }))),
+        commits: some(commits.map((commit) => ({ ...commit, authorId: undefined }))),
+        questions: some(questions.map((question) => questionFor(ws, question))),
+        olderActivity: events && events.length > MAX_ACTIVITY ? events.length - MAX_ACTIVITY : undefined,
+        activity: events
+          ?.slice(-MAX_ACTIVITY)
+          .map(({ id, kind, userId, body, from, to, createdAt, parentId, reactions }) =>
+            kind === 'comment'
+              ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
+              : kind === 'assignee'
+                ? { kind, by: nameOf(ws, userId), at: createdAt, from: nameOf(ws, from as string | null), to: nameOf(ws, to as string | null) }
+                : { kind, by: nameOf(ws, userId), at: createdAt, from: from ?? undefined, to: to ?? undefined },
+          ),
       }
     },
-    true,
   )
 
   const fields = {
@@ -320,6 +344,8 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   }
 
   tool(
+    'issues',
+    'write',
     'create_issue',
     'Creates an issue. Without a project it goes in the first open one; status defaults to todo, priority to none.',
     { ...fields, title: z.string() },
@@ -331,8 +357,10 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   )
 
   tool(
+    'issues',
+    'destructive',
     'update_issue',
-    'Changes the fields given and leaves the rest.',
+    'Changes the fields given and leaves the rest. A new title or description replaces the old one for good; edit changes one passage.',
     {
       key,
       ...fields,
@@ -357,6 +385,8 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   )
 
   tool(
+    'issues',
+    'write',
     'comment',
     'Adds a Markdown comment to an issue, or a reply to one of its comments.',
     { key, body: z.string(), replyTo: z.number().int().optional().describe('The id of a comment, from get_issue') },
@@ -368,17 +398,19 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   )
 
   tool(
+    'issues',
+    'write',
     'ask',
-    'Asks one person a question on an issue, as a comment that mentions them: 2 to 4 options with a one-line reason each, your pick first. They answer from their Inbox with one click or in their own words; read it with questions or get_issue. Ask people, not agents.',
+    'Asks one person a question on an issue, as a comment that mentions them. They answer from their Inbox in one click or their own words; read the answer with questions or get_issue.',
     {
       key,
       question: z.string().describe('Markdown: what to decide, with what they need to decide it'),
       options: z
-        .array(z.object({ label: z.string().describe('Up to 80 characters'), reason: z.string().describe('One line, up to 200 characters') }))
+        .array(z.strictObject({ label: z.string().describe('Up to 80 characters'), reason: z.string().describe('One line, up to 200 characters') }))
         .min(2)
         .max(4)
-        .describe('Your pick first'),
-      askedOf: z.string().describe("A person's name (a first name will do)"),
+        .describe('2 to 4, your pick first'),
+      askedOf: z.string().describe("A person's name (a first name will do); not an agent"),
       blocking: z.boolean().optional().describe('Whether the issue waits on the answer; true by default'),
     },
     async ({ key, question, options, askedOf, blocking }) => {
@@ -395,6 +427,8 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   )
 
   tool(
+    'issues',
+    'read',
     'questions',
     'Questions, newest first: open ones unless includeClosed, on one issue, asked of you or asked by you, each with its answer once given.',
     {
@@ -412,21 +446,36 @@ export async function handleMcp(request: Request, me: { id: string; name: string
       if (askedByMe) params.set('askedBy', 'me')
       return (await api<Question[]>('GET', `/api/questions?${params}`)).map((question) => questionFor(ws, question))
     },
-    true,
   )
 
   const commentId = z.number().int().describe('The id of a comment, from get_issue')
-  tool('edit_comment', 'Replaces the text of one of your own comments.', { key, id: commentId, body: z.string() }, async ({ key, id, body }) => {
-    await api('PATCH', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`, { body })
-    return { ok: true }
-  })
-
-  tool('delete_comment', 'Deletes one of your own comments, and its replies with it.', { key, id: commentId }, async ({ key, id }) => {
-    await api('DELETE', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`)
-    return { ok: true }
-  })
+  tool(
+    'issues',
+    'destructive',
+    'edit_comment',
+    'Replaces the text of one of your own comments; the old text is gone.',
+    { key, id: commentId, body: z.string() },
+    async ({ key, id, body }) => {
+      await api('PATCH', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`, { body })
+      return { ok: true }
+    },
+  )
 
   tool(
+    'issues',
+    'destructive',
+    'delete_comment',
+    'Deletes one of your own comments, and its replies with it.',
+    { key, id: commentId },
+    async ({ key, id }) => {
+      await api('DELETE', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`)
+      return { ok: true }
+    },
+  )
+
+  tool(
+    'issues',
+    'write',
     'react',
     "Adds your emoji reaction to anyone's comment, or takes it back if it's already there. Answers the comment's reactions.",
     { key, id: commentId, emoji: z.string().describe('One emoji') },
@@ -438,6 +487,8 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   )
 
   tool(
+    'issues',
+    'write',
     'relate',
     'Sets how two issues relate, read from the first ("TCK-1 blocked-by TCK-2"), or removes their relation with type none.',
     { key, type: z.enum([...relationTypes, 'none']), other: key },
@@ -450,10 +501,12 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   )
 
   tool(
+    'issues',
+    'read',
     'inbox',
-    'What you were told about: mentions, replies, and changes to issues assigned to you. Unread only unless all is true.',
-    { all: z.boolean().optional(), markRead: z.boolean().optional().describe('Mark the issues listed as read') },
-    async ({ all, markRead }) => {
+    'What you were told about: mentions, replies, and changes to issues assigned to you, newest 50. Unread only unless all is true. mark_inbox marks them read.',
+    { all: z.boolean().optional() },
+    async ({ all }) => {
       const today = new Date().toISOString().slice(0, 10)
       type Item = {
         reason: string
@@ -463,7 +516,6 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         event: Event
       }
       const items = (await api<Item[]>('GET', `/api/inbox?today=${today}`)).filter((item) => all || !item.readAt).slice(0, 50)
-      if (markRead && items.length) await api('PATCH', '/api/inbox', { issues: [...new Set(items.map((item) => item.issue.number))], read: true })
       const ws = await workspace()
       return items.map(({ reason, readAt, archivedAt, issue, event }) => ({
         key: issue.key,
@@ -481,6 +533,8 @@ export async function handleMcp(request: Request, me: { id: string; name: string
   )
 
   tool(
+    'issues',
+    'write',
     'mark_inbox',
     'Marks what you were told about these issues read or unread, or archives it (which marks it read) or brings it back.',
     { keys: z.array(key).min(1), read: z.boolean().optional(), archived: z.boolean().optional() },
@@ -494,98 +548,72 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     },
   )
 
-  tool(
-    'list_documents',
-    'Documents (Markdown pages), most recently updated first.',
-    {},
-    async () => (await api<Document[]>('GET', '/api/documents')).map(({ id, title, updatedAt }) => ({ id, title, updatedAt })),
-    true,
+  tool('documents', 'read', 'list_documents', 'Documents (Markdown pages) by id and title, most recently updated first.', {}, async () =>
+    (await api<Document[]>('GET', '/api/documents')).map(({ id, title, updatedAt }) => ({ id, title, updatedAt })),
   )
 
+  tool('documents', 'read', 'get_document', 'One document with its Markdown content.', { id: z.number().int() }, async ({ id }) => {
+    const { title, content, icon, color, updatedAt } = await api<Document>('GET', `/api/documents/${id}`)
+    return { id, title, content, icon: icon ?? undefined, color: color ?? undefined, updatedAt }
+  })
+
+  const looks = {
+    icon: z.string().nullable().optional().describe('An icon name, like book, flag, rocket-launch or code-bracket; null for the plain page'),
+    color: z.enum(documentColors).nullable().optional().describe("The icon's color; null for gray"),
+  }
   tool(
-    'get_document',
-    'One document with its Markdown content.',
-    { id: z.number().int() },
-    async ({ id }) => {
-      const { title, content, icon, color, updatedAt } = await api<Document>('GET', `/api/documents/${id}`)
-      return { id, title, content, icon, color, updatedAt }
+    'documents',
+    'write',
+    'create_document',
+    'Creates a document.',
+    { title: z.string().optional(), content: z.string().optional().describe('Markdown'), ...looks },
+    async (fields) => {
+      const saved = await api<Document>('POST', '/api/documents', fields)
+      return { id: saved.id, title: saved.title }
     },
-    true,
   )
 
   tool(
-    'write_document',
-    'Creates a document, or with an id changes the fields given (content replaces the whole text, edit one passage).',
+    'documents',
+    'destructive',
+    'update_document',
+    'Changes the fields given. content replaces the whole text for good, so prefer edit, which changes one passage.',
     {
-      id: z.number().int().optional(),
+      id: z.number().int(),
       title: z.string().optional(),
       content: z.string().optional().describe('Markdown'),
       edit: edit.describe('Changes one passage of the content instead of replacing it'),
-      icon: z.string().nullable().optional().describe('An icon name, like book, flag, rocket-launch or code-bracket; null for the plain page'),
-      color: z.enum(documentColors).nullable().optional().describe("The icon's color; null for gray"),
+      ...looks,
     },
     async ({ id, edit, ...change }) => {
       // shortcut: reads the document, then writes its whole content, so a save landing in between is lost; a route
       // that applied the edit in SQL would close that window.
       if (edit) {
-        if (id === undefined || change.content !== undefined) fail('edit needs an id, and no content')
+        if (change.content !== undefined) fail('Give content or edit, not both')
         change.content = edited((await api<Document>('GET', `/api/documents/${id}`)).content, edit)
       }
-      const saved = await api<Document>(id === undefined ? 'POST' : 'PATCH', id === undefined ? '/api/documents' : `/api/documents/${id}`, change)
+      const saved = await api<Document>('PATCH', `/api/documents/${id}`, change)
       return { id: saved.id, title: saved.title }
     },
   )
 
-  tool('delete_document', 'Deletes a document and unlinks it from its issues.', { id: z.number().int() }, async ({ id }) => {
-    await api('DELETE', `/api/documents/${id}`)
-    return { ok: true }
-  })
-
-  const labelColor = z.enum(labelColors).optional()
   tool(
-    'create_label',
-    'Creates a label. Without a color it takes the one fewest labels use.',
-    { name: z.string(), color: labelColor },
-    async (label) => api('POST', '/api/labels', label),
-  )
-
-  // A label's route names it in the case it was created with.
-  const labelPath = async (name: string) => `/api/labels/${encodeURIComponent(labelsIn(await workspace(), [name])[0]!)}`
-  tool(
-    'update_label',
-    'Renames a label (its issues keep it) or changes its color.',
-    { name: z.string().describe('The label as it is called now'), newName: z.string().optional(), color: labelColor },
-    async ({ name, newName, color }) => api('PATCH', await labelPath(name), { name: newName, color }),
-  )
-
-  tool('delete_label', 'Deletes a label and takes it off every issue.', { name: z.string() }, async ({ name }) => {
-    await api('DELETE', await labelPath(name))
-    return { ok: true }
-  })
-
-  tool(
-    'create_project',
-    'Creates a project. Its key, 2 to 5 letters or digits, starts the key of every issue in it.',
-    { name: z.string(), key: z.string() },
-    async (project) => {
-      const { key, name } = await api<Project>('POST', '/api/projects', project)
-      return { key, name }
+    'documents',
+    'destructive',
+    'delete_document',
+    'Deletes a document and unlinks it from its issues.',
+    { id: z.number().int() },
+    async ({ id }) => {
+      await api('DELETE', `/api/documents/${id}`)
+      return { ok: true }
     },
   )
 
   tool(
-    'update_project',
-    'Renames a project, or archives it (its issues stay, new ones go elsewhere) or brings it back.',
-    { key: z.string().describe('A project key'), name: z.string().optional(), archived: z.boolean().optional() },
-    async ({ key, ...change }) => {
-      const saved = await api<Project>('PATCH', `/api/projects/${projectIn(await workspace(), key).id}`, change)
-      return { key: saved.key, name: saved.name, archived: saved.archived }
-    },
-  )
-
-  tool(
+    'github',
+    'read',
     'list_pull_requests',
-    'Pull requests from every linked GitHub repository, most recently changed first, with the issues each mentions: what the Reviews page shows.',
+    'Pull requests from every linked GitHub repository, most recently changed first, with the issues each mentions.',
     {
       mine: z.boolean().optional().describe('Only the ones you wrote, through the GitHub account linked to you in Tack'),
       state: z.enum(['open', 'closed', 'merged']).optional(),
@@ -599,12 +627,63 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         pullRequests: found.slice(0, limit).map((pr) => ({ ...pr, authorId: undefined, issues: pr.issues.map((number) => keyOf(ws, number)) })),
       }
     },
-    true,
+  )
+
+  const labelColor = z.enum(labelColors).optional()
+  tool(
+    'admin',
+    'write',
+    'create_label',
+    'Creates a label. Without a color it takes the one fewest labels use.',
+    { name: z.string(), color: labelColor },
+    async (label) => api('POST', '/api/labels', label),
+  )
+
+  // A label's route names it in the case it was created with.
+  const labelPath = async (name: string) => `/api/labels/${encodeURIComponent(labelsIn(await workspace(), [name])[0]!)}`
+  tool(
+    'admin',
+    'write',
+    'update_label',
+    'Renames a label (its issues keep it) or changes its color.',
+    { name: z.string().describe('The label as it is called now'), newName: z.string().optional(), color: labelColor },
+    async ({ name, newName, color }) => api('PATCH', await labelPath(name), { name: newName, color }),
+  )
+
+  tool('admin', 'destructive', 'delete_label', 'Deletes a label and takes it off every issue.', { name: z.string() }, async ({ name }) => {
+    await api('DELETE', await labelPath(name))
+    return { ok: true }
+  })
+
+  tool(
+    'admin',
+    'write',
+    'create_project',
+    'Creates a project. Its key, 2 to 5 letters or digits, starts the key of every issue in it.',
+    { name: z.string(), key: z.string() },
+    async (project) => {
+      const { key, name } = await api<Project>('POST', '/api/projects', project)
+      return { key, name }
+    },
+  )
+
+  tool(
+    'admin',
+    'write',
+    'update_project',
+    'Renames a project, or archives it (its issues stay, new ones go elsewhere) or brings it back.',
+    { key: z.string().describe('A project key'), name: z.string().optional(), archived: z.boolean().optional() },
+    async ({ key, ...change }) => {
+      const saved = await api<Project>('PATCH', `/api/projects/${projectIn(await workspace(), key).id}`, change)
+      return { key: saved.key, name: saved.name, archived: saved.archived }
+    },
   )
 
   // Only ever the caller's own account, through the routes a person uses for theirs.
   const imageTypes = ['png', 'jpeg', 'webp', 'gif'] as const
   tool(
+    'admin',
+    'write',
     'set_my_picture',
     'Sets your own profile picture from an image as base64, up to 1 MB; a square image around 256 px is enough. data null removes it.',
     {
@@ -627,7 +706,46 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     },
   )
 
+  const names = new Set(shown.map((tool) => tool.name))
+  // Instructions only go out on initialize, so only then is the workspace read for them.
+  const messages = [
+    await request
+      .clone()
+      .json()
+      .catch(() => null),
+  ].flat() as ({ method?: string } | null)[]
+  const instructions = messages.some((message) => message?.method === 'initialize')
+    ? instructionsFor(await workspace(), me.name, names, enabled)
+    : undefined
+  const server = new McpServer({ name: 'tack', version: '1.0.0' }, { instructions })
+  for (const { register } of shown) register(server)
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   await server.connect(transport)
   return transport.handleRequest(request)
+}
+
+// The server's instructions for these tools only: a line whose tools are hidden is left out, so it never names one.
+function instructionsFor(ws: Workspace, you: string, names: Set<string>, enabled: Set<Toolset>) {
+  const has = (...tools: string[]) => tools.every((name) => names.has(name))
+  const editable = ['update_issue', 'update_document'].filter((name) => names.has(name))
+  const steps = [
+    has('list_issues', 'create_issue') && "Before filing, list_issues with a query, so you don't file a duplicate.",
+    has('update_issue') && 'Picking one up: assign it to yourself and set it in-progress.',
+    has('update_issue', 'comment') && "Done: set it done and comment what changed and what you didn't check.",
+    has('create_issue') && 'Work you leave unfinished, a bug you find in passing: file each as a backlog issue.',
+    has('ask', 'comment') &&
+      'A question for a person (a decision, an approval, an oracle law), 2 to 4 options with your pick first: when they are in your chat session, ask it there and comment their answer on the issue, so the decision has a record. Working unattended, ask it on the issue with ask; their answer shows in questions, get_issue and, with a webhook, wakes you.',
+  ].filter((step): step is string => !!step)
+  return [
+    `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.`,
+    `You are ${you}. Projects: ${ws.projects.map(({ key, name, archived }) => `${key} (${name}${archived ? ', archived' : ''})`).join(', ')}. Labels: ${ws.labels.map((label) => label.name).join(', ') || 'none'}. People: ${ws.users.map((user) => user.name).join(', ')}.`,
+    steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
+    has('comment') && "Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.",
+    editable.length &&
+      `Long text: ${editable.join(' and ')} take edit, { old, new }, to change one passage (old must occur exactly once), or { new } alone to add a paragraph at the end, so you don't resend the whole text or undo someone else's change.${names.has('update_issue') ? ' Likewise addLabels and removeLabels change single labels where labels replaces the set.' : ''}`,
+    !enabled.has('admin') &&
+      'Labels, projects and your own picture are managed with the admin toolset (?toolsets=admin on the server URL), which this connection leaves out.',
+  ]
+    .filter((part) => typeof part === 'string' && part)
+    .join('\n\n')
 }
