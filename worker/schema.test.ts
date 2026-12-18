@@ -16,6 +16,17 @@ function migrated() {
   return db
 }
 
+// db/schema.sql holds the current version of every table, index and trigger, though a trigger can be redefined in
+// several migrations. `pnpm test -u` rewrites it after a new migration.
+test('db/schema.sql is the schema every migration leaves', async () => {
+  const rows = migrated()
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY tbl_name, CASE type WHEN 'table' THEN 0 WHEN 'view' THEN 0 WHEN 'index' THEN 1 ELSE 2 END, name",
+    )
+    .all() as { sql: string }[]
+  await expect(rows.map(({ sql }) => `${sql};\n`).join('\n')).toMatchFileSnapshot('../db/schema.sql')
+})
+
 test("the database's CHECKs take every value the Worker accepts", () => {
   const db = migrated()
   const issue = db.prepare("INSERT INTO issues (title, status, priority) VALUES ('x', ?, ?)")
