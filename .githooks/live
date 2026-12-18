@@ -1,0 +1,5 @@
+#!/bin/sh
+# The last line of pnpm run deploy, for an agent waiting on it. A script, not an inline echo: pnpm echoes the command,
+# which would print this text before the deploy ran. The first echo ends the health check's JSON, which has no newline.
+echo
+echo "deploy: live $(git rev-parse --short HEAD)"
