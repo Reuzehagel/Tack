@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { diskTree, isStamped, stamp } from './gate-stamp.ts'
+
+// With two other checks running, one git spawn takes up to 3 s and a test here makes up to 14; still finite, so a hang fails.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 // Run inside the pre-commit hook, git's GIT_INDEX_FILE and GIT_DIR would point these repositories at Tack's own.
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name]
@@ -11,12 +14,19 @@ for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete
 let repo: string
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
 const write = (file: string, text: string) => writeFileSync(join(repo, file), text)
-beforeEach(() => {
-  repo = mkdtempSync(join(tmpdir(), 'gate-stamp-'))
+// The repository is made once and each test gets a copy, two git spawns fewer per test.
+let template: string
+beforeAll(() => {
+  template = repo = mkdtempSync(join(tmpdir(), 'gate-stamp-'))
   git('init', '--quiet')
   write('.gitignore', 'node_modules\n')
   write('a.ts', 'a')
   git('add', '.')
+})
+afterAll(() => rmSync(template, { recursive: true, force: true }))
+beforeEach(() => {
+  repo = mkdtempSync(join(tmpdir(), 'gate-stamp-'))
+  cpSync(template, repo, { recursive: true })
 })
 afterEach(() => rmSync(repo, { recursive: true, force: true }))
 
