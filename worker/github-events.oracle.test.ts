@@ -13,6 +13,8 @@ parseCheckRunEvent({ action: 'created', check_run: { status: 'queued', conclusio
 parseStatusEvent({ sha, context: 'ci', state: 'error', repository }) // → ok, as given
 parsePushEvent({ ref: 'refs/tags/v1', deleted: false, … }, keys) // → ok, null: not a branch
 parsePushEvent({ ref: 'refs/heads/main', commits: [{ message: 'Fix TCK-1\n\nTCK-2', … }], … }, ['TCK']) // → message 'Fix TCK-1', keys TCK-1 and TCK-2
+parsePushEvent({ ref: 'refs/heads/tck-4-x', commits: [{ message: 'Fix', distinct: true, … }], … }, ['TCK']) // → keys TCK-4, from the branch
+parsePushEvent({ ref: 'refs/heads/tck-4-x', commits: [{ message: 'Fix', distinct: false, … }], … }, ['TCK']) // → no keys: pushed before
 parseInstallationEvent('installation_repositories', { action: 'added', repositories_added: [{ id, full_name, private }], … }) // → ok, added as given
 ```
 
@@ -21,7 +23,10 @@ Why does a commit whose message is `Fix TCK-1` on its first line and
 issues? The message Tack shows is a commit's title, the text before its first
 line break; the keys come from the whole message, by the same rule as a pull
 request's (a listed project key in any ASCII case, a hyphen and a number with
-no leading zero, nothing alphanumeric touching).
+no leading zero, nothing alphanumeric touching). And why does the same commit
+on `tck-4-x` gain TCK-4 in one push and not in another? The branch's keys go
+only to a commit GitHub marks `distinct`, new to the repository: merging main
+into the branch lists main's commits too, already pushed and not distinct.
 
 Three parts decide the answers. The read set: each event reads a fixed set of
 actions (a review's submitted, edited and dismissed; a check run's created,
@@ -53,9 +58,10 @@ error and the repository right. For every push body and list of project keys,
 `parsePushEvent` needs `ref` a string and `deleted` true or false, ignores
 anything but a live branch, and otherwise accepts exactly when the repository
 is right and `commits` is a list whose every commit has an `id` that is a
-commit, a string `message`, a `url` starting `https://` and an `author`
-object whose `username` is a non-empty string, null or absent; each commit
-comes back with its title, its author's username or null, and its keys. For
+commit, a string `message`, a `url` starting `https://`, `distinct` true or
+false and an `author` object whose `username` is a non-empty string, null or
+absent; each commit comes back with its title, its author's username or null,
+and its keys: its message's, and the branch name's when it is distinct. For
 every event name and installation body, `parseInstallationEvent` ignores
 another event or an action outside its event's set, and otherwise accepts
 exactly when `installation.id` is a positive integer, `installation.account`
@@ -67,20 +73,20 @@ no string action, and never throws. The sources are GitHub's webhook events
 and payloads (pull_request_review, check_run, status, push, installation,
 installation_repositories) and decisions by Nick (GitHub Reuzehagel):
 2026-12-14, these five laws as proposed; 2026-12-15 (TCK-20), a reviewer is a
-bot exactly when GitHub's `review.user.type` is `Bot`.
+bot exactly when GitHub's `review.user.type` is `Bot`; 2026-12-18 (TCK-13), a
+distinct commit also mentions the keys its branch name mentions.
 
 The models walk the fields of the plan, which the drivers turn into JSON text
 and parse, so the bodies are what `request.json()` gives. The push model
 finds keys with `keysIn` from `github-keys-model.ts`, the same code point
-walk the pull request oracle uses, and compares each commit's keys sorted,
-so their order is free and a repeat shows. The checks compare the whole
-result.
+walk the pull request oracle uses, on the message and the branch name, and
+compares each commit's keys sorted, so their order is free and a repeat
+shows. The checks compare the whole result.
 
 Limits. Bodies are bounded mutations of one payload shape per event, not
 every JSON value; duplicate JSON keys are not generated. A push holds at most
-three commits, with messages of up to six tokens. Whether a commit on a
-branch named for an issue (tck-12-x) also mentions that issue is not decided:
-only its message counts here.
+three commits, with messages of up to six tokens, on one of a few branch
+names.
 */
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
@@ -91,6 +97,8 @@ const DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-14: the review, check run, status, push and installation laws as proposed; a dismissal reads as dismissed, a conclusion is null until completed, and a push link comes from commit messages only'
 const BOT_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-15 (TCK-20): a reviewer is a bot exactly when review.user.type is the string Bot; any other value, missing included, is a person and does not refuse the body'
+const BRANCH_DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-18 (TCK-13): a commit GitHub marks distinct also mentions the keys its branch name mentions, by the same rule as a message; one that is not distinct gets only its message keys'
 const ERR = 'Not an event Tack can read'
 
 const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value: unknown) =>
@@ -645,6 +653,7 @@ type CommitHistory = {
   sha: Json
   message: Token[] | 'null' | 'number' | 'missing'
   url: Json
+  distinct: Json
   author: 'object' | 'missing' | 'string'
   username: Json
 }
@@ -663,6 +672,7 @@ const commitArbitrary: fc.Arbitrary<CommitHistory> = fc.record({
     { arbitrary: fc.constantFrom<CommitHistory['message']>('null', 'number', 'missing'), weight: 1 },
   ),
   url: field(fc.constantFrom('https://github.com/a/b/commit/1', 'https://x'), ['http://x', '', null, undefined]),
+  distinct: field(fc.boolean(), ['true', 0, null, undefined]),
   author: shapeOf<'object' | 'missing' | 'string'>('object', ['missing', 'string']),
   username: fc.oneof(
     { arbitrary: fc.constantFrom<Json>('octocat', 'Reuzehagel'), weight: 8 },
@@ -673,7 +683,19 @@ const commitArbitrary: fc.Arbitrary<CommitHistory> = fc.record({
 const pushArbitrary: fc.Arbitrary<PushHistory> = fc.record({
   shape: bodyShape,
   ref: fc.oneof(
-    { arbitrary: fc.constantFrom<Json>('refs/heads/main', 'refs/heads/tck-12-fix', 'refs/heads/a/b'), weight: 10 },
+    // Branch names with no key, a key, a key after a folder, two keys, a key of an unlisted project, a leading zero.
+    {
+      arbitrary: fc.constantFrom<Json>(
+        'refs/heads/main',
+        'refs/heads/tck-12-fix',
+        'refs/heads/a/b',
+        'refs/heads/nick/WEB-7',
+        'refs/heads/tck-1-and-web-12',
+        'refs/heads/xyz-1-x',
+        'refs/heads/tck-012',
+      ),
+      weight: 10,
+    },
     { arbitrary: fc.constantFrom<Json>('refs/tags/v1', 'refs/heads/', 'refs/pull/1/head', 'main', 'REFS/HEADS/main'), weight: 3 },
     { arbitrary: fc.constantFrom<Json>(5, null, undefined), weight: 1 },
   ),
@@ -693,6 +715,7 @@ function pushText(h: PushHistory) {
     id: commit.sha,
     message: messageOf(commit.message),
     url: commit.url,
+    distinct: commit.distinct,
     ...(commit.author === 'object' && { author: { name: 'Someone', username: commit.username } }),
     ...(commit.author === 'string' && { author: 'Someone' }),
   }))
@@ -708,7 +731,12 @@ function pushModel(h: PushHistory) {
   if (h.deleted) return ignored('ignored-deleted')
   if (!h.ref.startsWith(BRANCH) || h.ref.length === BRANCH.length) return ignored('ignored-ref')
   if (h.commitList !== 'array' || !repositoryRight(h)) return refused('refused-field')
+  const branch = h.ref.slice(BRANCH.length)
+  const branchKeys = keysIn(branch, h.projects).found
   const commits = []
+  // Reach only: a commit gains a branch key its message lacks, or is denied one because it was pushed before.
+  let gained = false
+  let withheld = false
   for (const commit of h.commits) {
     const message = messageOf(commit.message)
     const username = commit.username === undefined || commit.username === null ? null : isFilled(commit.username) ? commit.username : false
@@ -717,23 +745,27 @@ function pushModel(h: PushHistory) {
       !isText(message) ||
       !isText(commit.url) ||
       !commit.url.startsWith('https://') ||
+      typeof commit.distinct !== 'boolean' ||
       commit.author !== 'object' ||
       username === false
     ) {
       return refused('refused-field')
     }
-    commits.push({
-      sha: commit.sha,
-      message: message.split(/[\n\r]/)[0]!,
-      url: commit.url,
-      author: username,
-      keys: [...new Set(keysIn(message, h.projects).found)].sort(),
-    })
+    // Branch keys go to a distinct commit only (BRANCH_DECISION); a key in both counts once.
+    const messageKeys = keysIn(message, h.projects).found
+    const keys = new Set([...messageKeys, ...(commit.distinct ? branchKeys : [])])
+    if (branchKeys.some((key) => !messageKeys.includes(key))) {
+      if (commit.distinct) gained = true
+      else withheld = true
+    }
+    commits.push({ sha: commit.sha, message: message.split(/[\n\r]/)[0]!, url: commit.url, author: username, keys: [...keys].sort() })
   }
   const states = [commits.length ? 'accepted-commits' : 'accepted-empty']
   if (commits.some((commit) => commit.keys.length)) states.push('commit-keys')
+  if (gained) states.push('branch-keys')
+  if (withheld) states.push('pushed-before')
   if (h.commits.some((commit) => /[\n\r]/.test(String(messageOf(commit.message))))) states.push('multi-line')
-  return accepted({ repo: h.repo, repoId: h.repoId, branch: h.ref.slice(BRANCH.length), commits }, states)
+  return accepted({ repo: h.repo, repoId: h.repoId, branch, commits }, states)
 }
 const RIGHT_COMMIT: CommitHistory = {
   sha: SHA,
@@ -746,6 +778,7 @@ const RIGHT_COMMIT: CommitHistory = {
     { kind: 'key', project: 'TCK', lower: true, number: '12' },
   ],
   url: 'https://github.com/a/b/commit/1',
+  distinct: true,
   author: 'object',
   username: 'octocat',
 }
@@ -777,18 +810,63 @@ oracleProperty({
   owns: ['worker/github.ts#parsePushEvent'],
   law: {
     statement:
-      'For every body and list of project keys, parsePushEvent refuses a non-object or one whose ref is not a string or whose deleted is not true or false, ignores (ok, null) a deleted ref or one that is not refs/heads/ and a name, and otherwise accepts exactly when the repository has a non-empty full_name and a positive integer id and commits is a list whose every commit has an id of 40 or 64 lowercase hex digits, a string message, a url starting "https://" and an author object whose username is a non-empty string, null or absent; it returns the branch name and each commit with its id, its message up to the first line break, its url, its author\'s username or null, and the issue keys its whole message mentions, and never throws.',
-    authority: `GitHub docs, push webhook (ref, deleted, commits[].id, message, url, author.username); ${DECISION}`,
-    limits:
-      'Bodies are bounded mutations of one payload shape, with at most three commits and messages of up to six tokens. A branch name never adds keys to its commits.',
+      'For every body and list of project keys, parsePushEvent refuses a non-object or one whose ref is not a string or whose deleted is not true or false, ignores (ok, null) a deleted ref or one that is not refs/heads/ and a name, and otherwise accepts exactly when the repository has a non-empty full_name and a positive integer id and commits is a list whose every commit has an id of 40 or 64 lowercase hex digits, a string message, a url starting "https://", distinct true or false and an author object whose username is a non-empty string, null or absent; it returns the branch name and each commit with its id, its message up to the first line break, its url, its author\'s username or null, and the issue keys its whole message mentions together with, when the commit is distinct, those its branch name mentions, each once, and never throws.',
+    authority: `GitHub docs, push webhook (ref, deleted, commits[].id, message, url, distinct, author.username); ${DECISION}; ${BRANCH_DECISION}`,
+    limits: 'Bodies are bounded mutations of one payload shape, with at most three commits, messages of up to six tokens and seven branch names.',
   },
   histories: {
     arbitrary: pushArbitrary,
     runs: 200,
     fixedSeeds: [20261214],
-    states: ['accepted-commits', 'accepted-empty', 'commit-keys', 'multi-line', 'ignored-deleted', 'ignored-ref', 'refused-field', 'not-an-object'],
+    states: [
+      'accepted-commits',
+      'accepted-empty',
+      'commit-keys',
+      'branch-keys',
+      'pushed-before',
+      'multi-line',
+      'ignored-deleted',
+      'ignored-ref',
+      'refused-field',
+      'not-an-object',
+    ],
     constructed: [
       { name: 'a commit with two keys', enters: ['accepted-commits', 'commit-keys', 'multi-line'], build: (): PushHistory => RIGHT_PUSH },
+      {
+        name: 'a branch key on a new commit',
+        enters: ['accepted-commits', 'commit-keys', 'branch-keys'],
+        build: (): PushHistory => ({ ...RIGHT_PUSH, commits: [{ ...RIGHT_COMMIT, message: [{ kind: 'text', text: 'fix' }] }] }),
+      },
+      {
+        name: 'two branch keys beside a message key',
+        enters: ['accepted-commits', 'commit-keys', 'branch-keys'],
+        build: (): PushHistory => ({ ...RIGHT_PUSH, ref: 'refs/heads/tck-1-and-web-12', projects: ['TCK', 'WEB'] }),
+      },
+      {
+        name: 'a commit pushed before',
+        enters: ['accepted-commits', 'pushed-before'],
+        build: (): PushHistory => ({
+          ...RIGHT_PUSH,
+          commits: [
+            { ...RIGHT_COMMIT, distinct: false, message: [{ kind: 'text', text: 'fix' }] },
+            { ...RIGHT_COMMIT, message: [{ kind: 'text', text: 'a' }] },
+          ],
+        }),
+      },
+      {
+        name: 'a branch of an unlisted project',
+        enters: ['accepted-commits'],
+        build: (): PushHistory => ({
+          ...RIGHT_PUSH,
+          ref: 'refs/heads/xyz-1-x',
+          commits: [{ ...RIGHT_COMMIT, message: [{ kind: 'text', text: 'fix' }] }],
+        }),
+      },
+      {
+        name: 'distinct missing',
+        enters: ['refused-field'],
+        build: (): PushHistory => ({ ...RIGHT_PUSH, commits: [{ ...RIGHT_COMMIT, distinct: undefined }] }),
+      },
       { name: 'a new branch with no commits', enters: ['accepted-empty'], build: (): PushHistory => ({ ...RIGHT_PUSH, commits: [] }) },
       {
         name: 'no username',
@@ -873,6 +951,39 @@ oracleProperty({
             repoId: 7701,
             branch: 'tck-12-fix',
             commits: [{ sha: SHA, message: 'fix TCK-1', url: 'https://github.com/a/b/commit/1', author: 'octocat', keys: ['TCK-1'] }],
+          },
+        }),
+    },
+    {
+      name: 'the branch ignored',
+      law: PUSH_LAW,
+      history: { constructed: 'a branch key on a new commit' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            repo: 'Reuzehagel/Tack',
+            repoId: 7701,
+            branch: 'tck-12-fix',
+            commits: [{ sha: SHA, message: 'fix', url: 'https://github.com/a/b/commit/1', author: 'octocat', keys: [] }],
+          },
+        }),
+    },
+    {
+      name: 'branch keys on a commit pushed before',
+      law: PUSH_LAW,
+      history: { constructed: 'a commit pushed before' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            repo: 'Reuzehagel/Tack',
+            repoId: 7701,
+            branch: 'tck-12-fix',
+            commits: [
+              { sha: SHA, message: 'fix', url: 'https://github.com/a/b/commit/1', author: 'octocat', keys: ['TCK-12'] },
+              { sha: SHA, message: 'a', url: 'https://github.com/a/b/commit/1', author: 'octocat', keys: ['TCK-12'] },
+            ],
           },
         }),
     },

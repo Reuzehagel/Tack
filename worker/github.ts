@@ -227,24 +227,28 @@ export type PushEvent = { repo: string; repoId: number; branch: string; commits:
 const BRANCH = 'refs/heads/'
 
 // A push delivery to a branch that still exists: its commits, each with its title (the message's first line), its
-// author's GitHub name when GitHub knows it, and the issue keys its whole message mentions. A tag, another ref or a
-// deleted branch is ignored.
+// author's GitHub name when GitHub knows it, and the issue keys its whole message mentions plus, for a commit new to the
+// repository (distinct), those its branch name mentions: a merge from main lists main's commits, pushed before. A tag,
+// another ref or a deleted branch is ignored.
 export function parsePushEvent(body: unknown, projectKeys: string[]): Parsed<PushEvent | null> {
   if (!isObject(body) || !isText(body.ref) || typeof body.deleted !== 'boolean') return unread
   const { ref } = body
   if (body.deleted || !ref.startsWith(BRANCH) || ref.length === BRANCH.length) return ignore
   const repository = repositoryOf(body.repository)
   if (!Array.isArray(body.commits) || !repository) return unread
+  const branch = ref.slice(BRANCH.length)
   const commits: PushCommit[] = []
   for (const commit of body.commits as unknown[]) {
     if (!isObject(commit) || !isObject(commit.author)) return unread
-    const { id: sha, message, url } = commit
+    const { id: sha, message, url, distinct } = commit
     const { username } = commit.author
-    if (!isSha(sha) || !isText(message) || !isText(url) || !url.startsWith('https://')) return unread
+    if (!isSha(sha) || !isText(message) || !isText(url) || !url.startsWith('https://') || typeof distinct !== 'boolean') return unread
     if (!(username === undefined || username === null || isFilled(username))) return unread
-    commits.push({ sha, message: message.split(/[\n\r]/)[0]!, url, author: username ?? null, keys: keysIn(message, projectKeys) })
+    // One text: a newline touches no key, so a key can't run from the message into the branch name.
+    const keys = keysIn(distinct ? `${message}\n${branch}` : message, projectKeys)
+    commits.push({ sha, message: message.split(/[\n\r]/)[0]!, url, author: username ?? null, keys })
   }
-  return { ok: true, value: { ...repository, branch: ref.slice(BRANCH.length), commits } }
+  return { ok: true, value: { ...repository, branch, commits } }
 }
 
 const installationActions = {

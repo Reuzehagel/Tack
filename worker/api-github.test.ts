@@ -320,6 +320,14 @@ describe('GitHub events', () => {
     return response.status
   }
   const repository = { full_name: 'Reuzehagel/Tack', id: 11 }
+  // A push's commit; distinct false is one already pushed, like main's commits in a merge from main.
+  const commit = (sha: string, message: string, distinct = true) => ({
+    id: sha,
+    message,
+    url: `https://github.com/Reuzehagel/Tack/commit/${sha}`,
+    distinct,
+    author: { name: 'Ada', username: 'Reuzehagel' },
+  })
   const pr = (action: string, fields: Record<string, unknown> = {}) => ({
     action,
     pull_request: {
@@ -456,12 +464,6 @@ describe('GitHub events', () => {
   test('a push keeps the commits that mention an issue; a tag changes nothing', async () => {
     await connect()
     await newIssue()
-    const commit = (sha: string, message: string) => ({
-      id: sha,
-      message,
-      url: `https://github.com/Reuzehagel/Tack/commit/${sha}`,
-      author: { name: 'Ada', username: 'Reuzehagel' },
-    })
     const push = {
       ref: 'refs/heads/main',
       deleted: false,
@@ -483,6 +485,31 @@ describe('GitHub events', () => {
       },
     ])
     expect(await rows('SELECT count(*) AS n FROM commits')).toEqual([{ n: 1 }])
+  })
+
+  test("a push to a key's branch links its new commits to that issue too, not those pushed before", async () => {
+    await connect()
+    await newIssue()
+    await newIssue()
+    const push = {
+      ref: 'refs/heads/tck-1-fix-the-login',
+      deleted: false,
+      repository,
+      commits: [
+        commit('1'.repeat(40), 'Fix the login'),
+        commit('2'.repeat(40), 'Also tck-2'),
+        commit('3'.repeat(40), 'From main', false),
+        commit('4'.repeat(40), 'From main, tck-2', false),
+      ],
+    }
+    expect(await deliver('push', push)).toBe(204)
+    expect(await deliver('push', push)).toBe(204)
+    expect(await rows('SELECT issue_number AS issue, substr(sha, 1, 1) AS sha FROM issue_commits ORDER BY sha, issue')).toEqual([
+      { issue: 1, sha: '1' },
+      { issue: 1, sha: '2' },
+      { issue: 2, sha: '2' },
+      { issue: 2, sha: '4' },
+    ])
   })
 
   test('installation events add and remove repositories, and an uninstall forgets them', async () => {
