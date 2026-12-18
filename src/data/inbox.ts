@@ -75,6 +75,11 @@ const subscribe = (listener: () => void) => {
   }
 }
 
+// Loads it again now, while anything shows it: after a change the server makes to it, like answering a question.
+export const reloadInbox = async () => {
+  if (listeners.size > 0) await load()
+}
+
 // Your notifications, newest first. undefined until the first load finishes.
 export const useInbox = () => useSyncExternalStore(subscribe, () => notifications)
 

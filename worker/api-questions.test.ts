@@ -73,6 +73,21 @@ describe('answering', () => {
     expect(await notifications(id + 1)).toEqual([{ who: 'ada', reason: 'reply' }])
   })
 
+  test("answering archives the answerer's notifications on that issue, and anything new brings them back (TCK-42)", async () => {
+    await newIssue()
+    const { id } = await ask()
+    const inbox = async () =>
+      (await call('GET', '/api/inbox', undefined, { as: 'grace' })).body as { readAt: string | null; archivedAt: string | null }[]
+    expect(await inbox()).toEqual([expect.objectContaining({ readAt: null, archivedAt: null })])
+
+    await answer(id, { option: 0 })
+    expect(await inbox()).toEqual([expect.objectContaining({ readAt: expect.any(String), archivedAt: expect.any(String) })])
+    expect(await notifications(id + 1)).toEqual([{ who: 'ada', reason: 'reply' }])
+
+    await comment(1, 'Thanks, @Grace Hopper')
+    expect((await inbox())[0]).toMatchObject({ readAt: null, archivedAt: null })
+  })
+
   test('in your own words, and again: the question points at the latest answer, the feed keeps both', async () => {
     await newIssue()
     const { id } = await ask()

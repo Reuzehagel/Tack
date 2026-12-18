@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { reloadActivity } from './activity'
 import { api } from './api'
+import { reloadInbox } from './inbox'
 import { getMe } from './session'
 
 // A question's options, the asker's pick first.
@@ -60,8 +61,8 @@ const subscribe = (listener: () => void) => {
 // undefined until the first load finishes.
 export const useMyQuestions = () => useSyncExternalStore(subscribe, () => mine)
 
-// Answers with an option or your own words, then reloads the issue's feed and your questions. Resolves to whether
-// the server saved it.
+// Answers with an option or your own words, then reloads the issue's feed, your questions and your Inbox (answering
+// archives the issue there). Resolves to whether the server saved it.
 export async function answerQuestion(issue: number, id: number, answer: Answer) {
   if (mine) set(mine.filter((question) => question.id !== id))
   try {
@@ -71,7 +72,7 @@ export async function answerQuestion(issue: number, id: number, answer: Answer) 
     toast("Couldn't answer", { description: (error as Error).message })
     return false
   } finally {
-    await Promise.all([reloadActivity(issue), listeners.size > 0 && load()])
+    await Promise.all([reloadActivity(issue), listeners.size > 0 && load(), reloadInbox()])
   }
 }
 
