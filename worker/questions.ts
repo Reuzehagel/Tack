@@ -34,7 +34,8 @@ const getQuestion = async (db: D1Database, id: number) => {
 
 export const mentionsIn = async (db: D1Database, body: string, also: string[] = []) => {
   const { results } = await db.prepare('SELECT id, name FROM users').all<{ id: string; name: string }>()
-  return JSON.stringify([...new Set([...also, ...mentionedIds(body, results)])])
+  const ids = also.filter((id) => results.some((user) => user.id === id))
+  return JSON.stringify([...new Set([...ids, ...mentionedIds(body, results)])])
 }
 
 type Row = { askedBy: string; askedOf: string; options: string; answered: number; withdrawn: number }

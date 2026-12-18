@@ -251,6 +251,12 @@ CREATE TABLE notifications (
 
 CREATE INDEX notifications_by_user ON notifications (user_id, id);
 
+CREATE TRIGGER notify_only_users BEFORE INSERT ON notifications
+WHEN NOT EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id)
+BEGIN
+  SELECT RAISE(IGNORE);
+END;
+
 CREATE TRIGGER queue_webhook AFTER INSERT ON notifications
 WHEN NEW.reason IN ('mention', 'assigned') AND EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id AND webhook_url IS NOT NULL)
 BEGIN

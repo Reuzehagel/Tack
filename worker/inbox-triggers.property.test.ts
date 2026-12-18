@@ -35,7 +35,7 @@ const textMentioning = (mentions: string[]) => [...mentions.map((id) => `@${user
 // mentionsIn in worker/questions.ts, without the database: it matches the accounts that still exist.
 const mentionsIn = (body: string, gone: Set<string>, also: string[] = []) => [
   ...new Set([
-    ...also,
+    ...also.filter((id) => !gone.has(id)),
     ...mentionedIds(
       body,
       users.filter((user) => !gone.has(user.id)),
@@ -171,10 +171,9 @@ class Model {
   }
 
   notify(user: string, event: number, reason: Reason) {
-    // shortcut: the triggers still tell a deleted account of a reply to its comment or an edit of a question asked of
-    // it (TCK-74), so this lets those through; once that's fixed, return here for a gone user.
+    if (this.gone.has(user)) return
     this.notes.set(`${user} ${event}`, { reason, read: false, archived: false })
-    if ((reason === 'mention' || reason === 'assigned') && hooked(user) && !this.gone.has(user)) this.queued.push(`${user} ${event} ${reason}`)
+    if ((reason === 'mention' || reason === 'assigned') && hooked(user)) this.queued.push(`${user} ${event} ${reason}`)
   }
 
   // Every notification a person has about an issue.
