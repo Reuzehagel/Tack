@@ -1,4 +1,5 @@
-import { type MouseEvent, type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
+import { type MouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
+import { scrollNearEdges } from './edge-scroll'
 
 // An item being dragged: where it started, where the pointer went down, what it's over, and whether a finger drags it.
 export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y: number }; over: T | undefined; touch: boolean }
@@ -20,14 +21,17 @@ export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y:
 // held finger 10px then drags, and the menu puts itself away (`IssueMenu`), as on iOS; lifting it leaves the menu open.
 // Scrolling is held off with a non-passive touchmove listener, as ui-sdk's own resize handles do: `touch-action` is read
 // when the finger lands, before anyone knows it will be held, so it can't change mid-gesture.
-export function usePointerDrag<I, T>(
-  find: (under: Element | null, alt: boolean, y: number) => T | undefined,
-  onMove?: (x: number, y: number) => void,
-) {
+//
+// While dragging, a pointer resting near a scroller's edge scrolls it, each frame (`scrollNearEdges`): the board
+// sideways, the list and each column up and down.
+export function usePointerDrag<I, T>(find: (under: Element | null, alt: boolean, y: number) => T | undefined) {
   const [drag, setDrag] = useState<PointerDrag<I, T> | null>(null)
   const justDragged = useRef(false)
   const followers = useRef(new Set<HTMLElement>())
   const offset = useRef('0px 0px')
+  // Ends the drag under way, if any: on unmount too, so nothing keeps listening or scrolling.
+  const active = useRef<() => void>(undefined)
+  useEffect(() => () => active.current?.(), [])
 
   const follow = (element: HTMLElement | null) => {
     if (!element) return
@@ -50,10 +54,19 @@ export function usePointerDrag<I, T>(
       let dragging = false
       let shown: string | undefined
       let frame = 0
+      let last = 0
+      // Whether the pointer moved, or Alt changed, since the last paint.
+      let changed = false
       let latest = { x: start.x, y: start.y, alt: false }
 
-      const paint = () => {
-        frame = 0
+      // Runs every frame from the drag's first move until it ends, for the edge scrolling; repaints only when the
+      // pointer moved or what's under it scrolled.
+      const paint = (now: number) => {
+        frame = requestAnimationFrame(paint)
+        const scrolled = scrollNearEdges(latest.x, latest.y, last ? Math.min(now - last, 50) : 16, element)
+        last = now
+        if (!changed && !scrolled) return
+        changed = false
         offset.current = `${latest.x - start.x}px ${latest.y - start.y}px`
         followers.current.forEach((element) => (element.style.translate = offset.current))
         const over = find(document.elementFromPoint(latest.x, latest.y), latest.alt, latest.y)
@@ -64,6 +77,7 @@ export function usePointerDrag<I, T>(
       }
       const schedule = (x: number, y: number, alt: boolean) => {
         latest = { x, y, alt }
+        changed = true
         frame ||= requestAnimationFrame(paint)
       }
       const held = () => dragging || element.hasAttribute('data-held')
@@ -71,11 +85,11 @@ export function usePointerDrag<I, T>(
         if (moved.pointerId !== event.pointerId || (touch && !held())) return
         if (!dragging && Math.hypot(moved.clientX - start.x, moved.clientY - start.y) < (touch ? 10 : 4)) return
         dragging = true
-        onMove?.(moved.clientX, moved.clientY)
         schedule(moved.clientX, moved.clientY, moved.altKey)
       }
       const holdScroll = (touched: TouchEvent) => held() && touched.preventDefault()
       const stop = () => {
+        active.current = undefined
         window.removeEventListener('touchmove', holdScroll, true)
         window.removeEventListener('pointermove', move)
         window.removeEventListener('pointerup', end)
@@ -106,6 +120,8 @@ export function usePointerDrag<I, T>(
           schedule(latest.x, latest.y, pressed.type === 'keydown')
         }
       }
+      active.current?.()
+      active.current = stop
       if (touch) window.addEventListener('touchmove', holdScroll, { capture: true, passive: false })
       window.addEventListener('pointermove', move)
       window.addEventListener('pointerup', end)

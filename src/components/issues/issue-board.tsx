@@ -1,6 +1,6 @@
 import { PlusIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
@@ -66,17 +66,7 @@ type Over = { column: Status; card?: number; side: Side | 'top' | 'end' }
 export default function IssueBoard({ issues, picked, selection, children }: IssueBoardProps) {
   const view = useView()
   const newIssue = useNewIssue()
-  const board = useRef<HTMLDivElement>(null)
   const columns = statusOptions.filter((option) => view.completed !== 'none' || !isCompleted({ status: option.value }))
-
-  // shortcut: scrolls only while the pointer moves; a timer would keep it going while the pointer rests at the edge.
-  const scrollNearEdge = (x: number) => {
-    const scroller = board.current
-    if (!scroller) return
-    const box = scroller.getBoundingClientRect()
-    if (x < box.left + 48) scroller.scrollLeft -= 16
-    else if (x > box.right - 48) scroller.scrollLeft += 16
-  }
 
   const manual = view.ordering === 'manual'
   const { drag, handlers, follow } = usePointerDrag<Dragged, Over>((under, _, y) => {
@@ -88,7 +78,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
     const box = card?.getBoundingClientRect()
     const side = box ? (y < box.top + box.height / 2 ? 'before' : 'after') : under?.closest('[data-band]') ? 'top' : 'end'
     return { column, card: card ? Number(card.dataset.issue) : undefined, side }
-  }, scrollNearEdge)
+  })
 
   // What a drop does: the column it changes the cards to (none when they're already there), the line showing where they
   // land, and the change.
@@ -153,8 +143,8 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
   return (
     <div className="flex h-full flex-col">
       {/* Below sm each column takes most of the width and snaps into place, so the next one peeks in from the side; not
-          during a drag, where snapping would undo each step of scrollNearEdge. */}
-      <div ref={board} className={cn('flex min-h-0 flex-1 gap-3 overflow-x-auto p-2', !drag && 'max-sm:snap-x max-sm:snap-mandatory')}>
+          during a drag, where snapping would undo each step of the edge scrolling. */}
+      <div className={cn('flex min-h-0 flex-1 gap-3 overflow-x-auto p-2', !drag && 'max-sm:snap-x max-sm:snap-mandatory')}>
         {columns.map(({ value: status, label }) => {
           const cards = issues.filter((issue) => issue.status === status)
           const tint = statusTints[status]
