@@ -12,13 +12,13 @@
 //   pnpm fake-github merge <number>
 //   pnpm fake-github close <number>
 //   pnpm fake-github push TCK-1 "Fix the redirect"
-//   pnpm fake-github app [--remove]              a fake GitHub App, installed on 17 repositories, one linked
+//   pnpm fake-github app [--remove]              a fake GitHub App, installed on 17 repositories
 //
 // The keys after open go in its title, so it moves those issues; --mention puts more in its description with no closing
 // word, so it only mentions them, and their status stays. --mine opens it as you (the dev user, Ada): it links Ada to a fake GitHub account first, so it shows under Reviews →
-// Created. `app` fills Settings → GitHub and the project's repositories dialog without making a real app; it only
-// writes the local database, so it works without the dev server. The dev server's address is this checkout's
-// (`pnpm worktree:setup` port, else 5173) unless TACK_URL says otherwise.
+// Created. `app` fills Settings → GitHub without making a real app; it only writes the local database, so it works
+// without the dev server. The dev server's address is this checkout's (`pnpm worktree:setup` port, else 5173) unless
+// TACK_URL says otherwise.
 import { createHmac, randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { querySql, runSql } from './d1.ts'
@@ -248,15 +248,13 @@ switch (command) {
       ...Array.from({ length: 15 }, (_, index) => `tack-dev/repo-${index + 1}`),
     ]
     names.forEach((name, index) =>
-      runSql(
-        `INSERT INTO github_repos (id, installation_id, full_name, private, project_id)
-         VALUES (?, 9000, ?, ?, ${index === 0 ? '(SELECT MIN(id) FROM projects WHERE archived = 0)' : 'NULL'})`,
-        [String(9000 + index), name, String(index % 2)],
-      ),
+      runSql('INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (?, 9000, ?, ?)', [
+        String(9000 + index),
+        name,
+        String(index % 2),
+      ]),
     )
-    console.log(
-      `Made the fake GitHub App ${FAKE}, installed on ${names.length} repositories; ${REPO} is linked to the first project. Undo it with --remove.`,
-    )
+    console.log(`Made the fake GitHub App ${FAKE}, installed on ${names.length} repositories. Undo it with --remove.`)
     break
   }
   default:

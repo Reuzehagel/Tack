@@ -1,15 +1,15 @@
 import { api } from './api'
 import type { PullRequest } from './pull-requests'
 
-// Tack's GitHub App (Settings → GitHub), where it's installed, the repositories it can see with the project each is
-// linked to, and the signed-in person's own linked GitHub account.
+// Tack's GitHub App (Settings → GitHub), where it's installed, the repositories it can see, and the signed-in person's
+// own linked GitHub account.
 export type GitHubStatus = {
   app: { slug: string; htmlUrl: string; owner: string; autoStatus: boolean; installUrl: string } | null
   installations: { id: number; account: string; accountType: string }[]
   repos: Repo[]
   githubLogin: string | null
 }
-export type Repo = { id: number; fullName: string; private: boolean; projectId: number | null }
+export type Repo = { id: number; fullName: string; private: boolean }
 
 export const getGitHub = () => api<GitHubStatus>('/api/github')
 
@@ -46,9 +46,8 @@ export async function linkGitHubAccount() {
 
 export const unlinkGitHubAccount = () => api<null>('/api/github/user', { method: 'DELETE' })
 
-// Replaces the project's repositories; one linked to another project moves here.
-export const setProjectRepos = (projectId: number, repoIds: number[]) =>
-  api<Repo[]>(`/api/projects/${projectId}/repos`, { method: 'PUT', body: JSON.stringify({ repoIds }) })
+// Reads a repository's 100 latest pull requests onto the issues they mention, answering how many it read.
+export const bringInPullRequests = (repoId: number) => api<{ count: number }>(`/api/github/repos/${repoId}/pull-requests`, { method: 'POST' })
 
 // A pull request on the Reviews page, with the issue numbers it mentions.
 export type ListedPullRequest = PullRequest & { updatedAt: string; issues: number[] }
