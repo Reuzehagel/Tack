@@ -8,10 +8,12 @@
 //   await page.shot('shots/01-assignee-picker-1280-dark.png')
 //   await page.close()
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { parseArgs } from 'node:util'
+import { devUrl } from './dev-port.ts'
 
 const browsers = [
   process.env.SHOTS_BROWSER,
@@ -164,5 +166,42 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       await sleep(300)
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
     },
+  }
+}
+
+// pnpm shots <path> [--click <text>]… [--port <n>]: the page at 390 and 1280 wide, light and dark, on this checkout's
+// dev server, clicking each control by its text in order before each shot.
+if (import.meta.main) {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { click: { type: 'string', multiple: true, default: [] }, port: { type: 'string' } },
+  })
+  const [arg] = positionals
+  if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--port <n>]')
+  // Git Bash turns /issues/tck-1 into C:/Program Files/Git/issues/tck-1.
+  if (/^[a-z]:[\\/]/i.test(arg)) throw new Error(`${arg} is a file path: from Git Bash, leave out the leading slash`)
+  const path = arg.startsWith('/') ? arg : `/${arg}`
+  const base = values.port ? `http://localhost:${values.port}` : devUrl()
+  const slug =
+    [path, ...values.click]
+      .join('-')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'home'
+  mkdirSync('shots', { recursive: true })
+  for (const width of [390, 1280]) {
+    for (const theme of ['light', 'dark'] as const) {
+      const page = await open({ width, theme })
+      try {
+        await page.goto(base + path)
+        if ((await page.evaluate<string>('location.pathname')) === '/login') {
+          throw new Error(`${base} showed its login page: run pnpm dev-login, then restart the dev server`)
+        }
+        for (const text of values.click) await page.click({ text })
+        console.log(await page.shot(`shots/${slug}-${width}-${theme}.png`))
+      } finally {
+        await page.close()
+      }
+    }
   }
 }

@@ -26,6 +26,7 @@
     "dev-login": "node scripts/dev-login.ts",
     "db:sql": "node scripts/sql.ts",
     "fake-github": "node scripts/fake-github.ts",
+    "shots": "node scripts/shots.ts",
     "tack": "node scripts/tack.ts",
     "worktree:setup": "node scripts/worktree-setup.ts"
   },

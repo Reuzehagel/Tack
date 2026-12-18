@@ -37,3 +37,6 @@ dist-ssr
 
 # Self-hosted data (pnpm start)
 /data
+
+# pnpm shots output
+/shots
