@@ -8,8 +8,13 @@ if (!sql) {
   console.error('Usage: pnpm db:sql "<SQL>" [--remote | --self-hosted]')
   process.exit(1)
 }
-for (const { columns, rows } of querySql(sql, { remote: process.argv.includes('--remote') })) {
-  if (columns.length === 0) continue
-  console.log(JSON.stringify(columns))
-  for (const row of rows) console.log(JSON.stringify(row))
+try {
+  for (const { columns, rows } of querySql(sql, { remote: process.argv.includes('--remote') })) {
+    if (columns.length === 0) continue
+    console.log(JSON.stringify(columns))
+    for (const row of rows) console.log(JSON.stringify(row))
+  }
+} catch (error) {
+  console.error((error as Error).message)
+  process.exit(1)
 }

@@ -1,6 +1,6 @@
 // Runs one parameterized statement on Tack's D1 database through the cf CLI: the local copy, or Cloudflare's with remote.
 // Given --self-hosted, on the self-hosted server's SQLite file instead ($DATA_DIR/tack.db, see docs/self-hosting.md).
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -29,7 +29,11 @@ function raw(sql: string, params: string[], remote: boolean) {
   const args = [cf, 'd1', 'raw', DATABASE_ID, '--sql', sql, ...(remote ? [] : ['--local'])]
   if (params.length > 0) args.push('--params', ...params)
   // No shell, so values reach cf as they are, quotes and spaces included.
-  const output = execFileSync(process.execPath, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  const { status, stdout: output, stderr, error } = spawnSync(process.execPath, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  if (error) throw error
+  // cf boxes the API's error: "┌ APIError", "│ [10001] no such table: x: SQLITE_ERROR", "│ 500 Internal Server Error", "└".
+  if (status !== 0) throw new Error(stderr.match(/^│ (\[\d+\] .*)$/mu)?.[1] ?? (stderr.trim() || `cf exited with ${status}`))
+  process.stderr.write(stderr)
   const results = JSON.parse(output.slice(output.indexOf('['))) as Result[]
   if (!results.every((result) => result.success)) throw new Error(`The query failed:\n${output}`)
   return results
