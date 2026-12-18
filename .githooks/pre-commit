@@ -16,10 +16,10 @@ node scripts/migration-numbers.ts || exit 1
 node scripts/gate-stamp.ts check pnpm --silent check || exit 1
 
 # Then the oracle gap check, over the code `pnpm oracles` lists, when what it measures changed: the --source files, an
-# oracle test, or the oracles script. It exits 0 even when gaps remain, so its done line must say 0 gaps. A change to the
-# laws (an oracle test or the script) gets the full run, about 3 minutes. A change to the code alone judges only the
-# mutants on its changed lines (--diff-base HEAD, about 30 seconds), without the evidence store, which a partial run
-# would leave out of step; `pnpm run deploy` runs the full check (.githooks/oracles-since-deploy).
+# oracle test, or the oracles script. A change to the laws (an oracle test or the script) gets the full run, about 5
+# minutes, unless a full `pnpm oracles` already passed this tree (scripts/oracles.ts stamps it). A change to the code
+# alone judges only the mutants on its changed lines (--diff-base HEAD, about 30 seconds), without the evidence store,
+# which a partial run would leave out of step; `pnpm run deploy` runs the full check (.githooks/oracles-since-deploy).
 sources=$(node -e "for (const m of require('./package.json').scripts.oracles.matchAll(/--source (\S+)/g)) console.log(m[1].split(',').join('\n'))")
 [ -n "$sources" ] || { echo "pre-commit: no --source files found in the oracles script"; exit 1; }
 # shellcheck disable=SC2086
@@ -29,12 +29,12 @@ if git diff --cached --quiet -- $sources &&
   exit 0
 fi
 if git diff --cached --name-only | grep -q '\.oracle\.test\.tsx\?$' || git diff --cached -U0 -- package.json | grep -q '^[-+] *"oracles"'; then
+  node scripts/gate-stamp.ts oracles && exit 0
+  echo "oracles: the full gap check, about 5 minutes"
   gaps=$(pnpm --silent oracles 2>&1)
 else
   gaps=$(pnpm --silent oracles --diff-base HEAD --no-store 2>&1)
-fi
-done_lines=$(echo "$gaps" | grep '^oracle-gaps: done' | sort -u)
-if [ "$(echo "$done_lines" | wc -l)" -ne 1 ] || echo "$done_lines" | grep -vq 'completed, 0 gaps'; then
+fi || {
   echo "$gaps" | tail -20
   exit 1
-fi
+}

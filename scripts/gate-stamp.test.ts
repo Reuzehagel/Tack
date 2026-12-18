@@ -33,16 +33,19 @@ test('an ignored file leaves the tree on disk', () => {
   expect(diskTree(repo)).toBe(git('write-tree'))
 })
 
-test('an unstaged change or an untracked file means the files on disk are no tree', () => {
+test('unstaged changes and untracked files are in the tree on disk, which is the tree `git add -A` then commits', () => {
+  const index = git('write-tree')
   write('a.ts', 'b')
-  expect(diskTree(repo)).toBeNull()
-  git('add', 'a.ts')
   write('b.test.ts', 'b')
-  expect(diskTree(repo)).toBeNull()
+  const tree = diskTree(repo)
+  expect(tree).not.toBe(index)
+  expect(git('write-tree')).toBe(index)
+  git('add', '-A')
+  expect(git('write-tree')).toBe(tree)
 })
 
 test('a stamp names one tree and one gate, and every worktree sees it', () => {
-  const tree = diskTree(repo)!
+  const tree = diskTree(repo)
   expect(isStamped(repo, 'check', tree)).toBe(false)
   stamp(repo, 'check', tree)
   expect(isStamped(repo, 'check', tree)).toBe(true)
@@ -50,13 +53,13 @@ test('a stamp names one tree and one gate, and every worktree sees it', () => {
 
   write('a.ts', 'b')
   git('add', 'a.ts')
-  expect(isStamped(repo, 'check', diskTree(repo)!)).toBe(false)
+  expect(isStamped(repo, 'check', diskTree(repo))).toBe(false)
 
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'b')
   const other = join(repo, 'other')
   git('worktree', 'add', '--quiet', '--detach', other)
-  expect(isStamped(other, 'check', diskTree(other)!)).toBe(false)
-  stamp(other, 'check', diskTree(other)!)
+  expect(isStamped(other, 'check', diskTree(other))).toBe(false)
+  stamp(other, 'check', diskTree(other))
   expect(isStamped(repo, 'check', git('write-tree'))).toBe(true)
 })
 

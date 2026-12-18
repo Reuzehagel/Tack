@@ -14,12 +14,12 @@ if base=$(git rev-parse -q --verify deployed); then
     exit 0
   fi
 fi
-echo "oracles: the full gap check, about 3 minutes"
-gaps=$(pnpm --silent oracles 2>&1)
-done_lines=$(echo "$gaps" | grep '^oracle-gaps: done' | sort -u)
-if [ "$(echo "$done_lines" | wc -l)" -ne 1 ] || echo "$done_lines" | grep -vq 'completed, 0 gaps'; then
+# A tree a full `pnpm oracles` already passed (by hand, in the pre-commit hook or in pnpm merge) skips it.
+node scripts/gate-stamp.ts oracles && exit 0
+echo "oracles: the full gap check, about 5 minutes"
+gaps=$(pnpm --silent oracles 2>&1) || {
   echo "$gaps" | tail -20
   echo "A gap in a file nobody changed can be the evidence store's: docs/oracles.md says how to tell."
   exit 1
-fi
-echo "$done_lines"
+}
+echo "$gaps" | grep '^oracle-gaps: done'
