@@ -37,4 +37,4 @@ Nick reads issue comments, review documents, the issues you file and your questi
 
 ## Oracle tests
 
-Before you change code that `pnpm oracles` checks (the `--source` lists in `package.json`: the Worker's parsers of issue, question, inbox, document, relation, account and GitHub webhook bodies, the upload check, the document icon and the issue store's updates) or an `*.oracle.test.ts(x)` file, read `docs/oracles.md` in full: those laws belong to Nick, and the work goes oracle first. The `@tanstack/oracles` setup block lives there too.
+A Claude hook (`.claude/hooks/oracle-edit.mjs`) stops your first edit of an oracle-owned file in a session and sends you to `docs/oracles.md`: read it in full first. The `@tanstack/oracles` setup block lives there too.
