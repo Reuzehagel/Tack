@@ -244,7 +244,7 @@ Dragging is native pointer events, no library: `pointerdown` on the item, then `
 
 An issue group band folds on one click of its chevron, or a double-click anywhere else on the band, so a stray click on the label does nothing. Keyboard Enter and Space on the trigger always fold. See `onOpenChange` in `src/components/issues/issue-list.tsx`.
 
-A menu with a search at its top (the Filter menu in `src/components/issues/view-controls.tsx`) catches keys on its content in the capture phase (`keepTypingInSearch`): keys typed in the field stay there, except the arrows, Tab and Escape, and a letter typed on an item goes to the field instead of ui-sdk's typeahead. The field takes focus a frame after the menu opens, except by touch. Below `sm` there's no room beside the menu, so its submenus open below their item (`side="bottom"`).
+A menu with a search at its top (the Filter menu in `src/components/issues/view-controls.tsx`) catches keys on its content in the capture phase (`keepTypingInSearch`): keys typed in the field stay there, except the arrows, Tab and Escape, and a letter typed on an item goes to the field instead of ui-sdk's typeahead. The field takes focus a frame after the menu opens, except by touch. Below `sm` there's no room beside the menu, so its submenus open below their item (`side="bottom"`). ui-sdk says a menu shouldn't hold a text field, so a ui-sdk update that changes menu key handling can break typing or the arrow keys there: check it after upgrading.
 
 ## Rules
 
