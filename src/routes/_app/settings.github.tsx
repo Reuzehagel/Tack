@@ -31,7 +31,7 @@ function GitHub() {
   }, [])
   useEffect(() => {
     if (!returned) return
-    toast("Couldn't finish connecting GitHub", { description: returned })
+    toast('Couldn’t finish connecting GitHub', { description: returned })
     navigate({ to: '/settings/github', search: {}, replace: true })
   }, [returned, navigate])
 
@@ -41,7 +41,7 @@ function GitHub() {
         setStatus(next)
         toast('Repositories refreshed')
       },
-      (failure: Error) => toast("Couldn't refresh from GitHub", { description: failure.message }),
+      (failure: Error) => toast('Couldn’t refresh from GitHub', { description: failure.message }),
     )
 
   return (
@@ -95,7 +95,7 @@ function GitHub() {
                     aria-label="Move issues with their pull requests"
                     checked={status.app.autoStatus}
                     onCheckedChange={(on) =>
-                      setAutoStatus(on).then(setStatus, (failure: Error) => toast("Couldn't change the setting", { description: failure.message }))
+                      setAutoStatus(on).then(setStatus, (failure: Error) => toast('Couldn’t change the setting', { description: failure.message }))
                     }
                   />
                 </Row>,
@@ -117,7 +117,7 @@ function GitHub() {
             <DialogClose render={<Button />}>Cancel</DialogClose>
             <DialogClose
               render={<Button variant="danger" />}
-              onClick={() => disconnectGitHub().then(load, (failure: Error) => toast("Couldn't disconnect GitHub", { description: failure.message }))}
+              onClick={() => disconnectGitHub().then(load, (failure: Error) => toast('Couldn’t disconnect GitHub', { description: failure.message }))}
             >
               Disconnect
             </DialogClose>
@@ -183,7 +183,7 @@ function Repositories({ status }: { status: GitHubStatus }) {
       setRepoId(undefined)
       setRuns((n) => n + 1)
     } catch (failure) {
-      toast("Couldn't bring in the pull requests", { description: (failure as Error).message })
+      toast('Couldn’t bring in the pull requests', { description: (failure as Error).message })
     } finally {
       setPending(false)
     }

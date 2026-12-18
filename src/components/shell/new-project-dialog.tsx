@@ -33,7 +33,7 @@ export default function NewProjectDialog({ open, onOpenChange }: { open: boolean
       navigate({ to: '/projects/$key', params: { key: project.key } })
     } catch (error) {
       // The dialog stays open with what was typed, so a taken key can be changed.
-      toast("Couldn't create the project", { description: (error as Error).message })
+      toast('Couldn’t create the project', { description: (error as Error).message })
     } finally {
       setSaving(false)
     }

@@ -68,14 +68,14 @@ function Members() {
     load()
   }
   const { error, pending, submit } = useSubmit(() => showLink(email.trim()))
-  const linkFor = (to: string) => showLink(to).catch((failure: Error) => toast("Couldn't make an invite link", { description: failure.message }))
+  const linkFor = (to: string) => showLink(to).catch((failure: Error) => toast('Couldn’t make an invite link', { description: failure.message }))
   const revoke = (pendingInvite: Invite) =>
     revokeInvite(pendingInvite.id).then(
       () => {
         toast(`${pendingInvite.email}'s invite link no longer works`)
         load()
       },
-      (failure: Error) => toast("Couldn't revoke the invite", { description: failure.message }),
+      (failure: Error) => toast('Couldn’t revoke the invite', { description: failure.message }),
     )
   const closeInvite = () => {
     setInviting(false)

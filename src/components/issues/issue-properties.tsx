@@ -140,7 +140,7 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
                 const label = await createLabel(name)
                 await updateIssue(issue.number, { labels: [...issue.labels, label.name] })
               } catch (error) {
-                toast(`Couldn't create ${name}`, { description: (error as Error).message })
+                toast(`Couldn’t create ${name}`, { description: (error as Error).message })
               }
             }}
             emptyText="No labels match"

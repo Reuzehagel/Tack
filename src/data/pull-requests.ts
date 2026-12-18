@@ -44,7 +44,7 @@ async function load(number: number) {
     lists.set(number, { pullRequests, commits })
     listeners.forEach((listener) => listener())
   } catch (error) {
-    toast("Couldn't load the pull requests", { description: (error as Error).message })
+    toast('Couldn’t load the pull requests', { description: (error as Error).message })
   }
 }
 

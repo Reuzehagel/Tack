@@ -25,7 +25,7 @@ function Picture() {
       await save()
       setPicture(getMe().avatarUrl)
     } catch (failure) {
-      toast(kind === 'uploading' ? "Couldn't upload the picture" : "Couldn't remove the picture", { description: (failure as Error).message })
+      toast(kind === 'uploading' ? 'Couldn’t upload the picture' : 'Couldn’t remove the picture', { description: (failure as Error).message })
     } finally {
       setBusy(undefined)
     }
@@ -166,7 +166,7 @@ function Connections() {
   const load = () =>
     getGitHub().then(
       (status) => setGitHub({ connected: status.app !== null, login: status.githubLogin }),
-      (failure: Error) => toast("Couldn't load your connections", { description: failure.message }),
+      (failure: Error) => toast('Couldn’t load your connections', { description: failure.message }),
     )
   useEffect(() => {
     load()

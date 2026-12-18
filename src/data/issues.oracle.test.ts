@@ -9,7 +9,7 @@ what a reload may replace, checked on what `useIssues`, `useIssuesStatus`,
 ```ts
 updateIssue(1, { status: 'done' }) // → TCK-4 (its key) shows done at once
 updateIssue(1, { priority: 'high' }) // → sent only once the first answer is in, never beside it
-updateIssue(1, { status: 'canceled' }) // → "Couldn't update TCK-4" (its key), a reload, then false, when the server refuses
+updateIssue(1, { status: 'canceled' }) // → "Couldn’t update TCK-4" (its key), a reload, then false, when the server refuses
 window.dispatchEvent(new Event('focus')) // → a load on its way; so does every 15 s while the tab is visible
 // a reload that answers → the server's copy, status 'ready'; the list as it was when a change is still saving
 // once every request is answered → the list is the server's issues
@@ -33,7 +33,7 @@ For every change, the list shows it at once, on its issue only (shown at once).
 For every issue, its changes reach the server once each, in the order they were
 made, never two at once (in order). For every change, `updateIssue` resolves
 `true` when the server saved it and `false` when it refused it, and never rejects
-(result). For every refusal, one toast says "Couldn't update" and the issue's
+(result). For every refusal, one toast says "Couldn’t update" and the issue's
 key, as the server gave it (`WEB-2`, whatever its number), with the server's
 message, and a reload answers before `updateIssue` resolves (refusal).
 For every answer to a change while that issue still has later changes waiting,
@@ -44,7 +44,7 @@ projects, and "ready" (loaded); every load that answers while one does leaves
 the list as it was and, unless a change was answered on its way, sends no load
 until the last change in flight has answered (kept while saving). Every load the
 server fails says
-"Couldn't load issues" with its message and leaves the status "error" (load
+"Couldn’t load issues" with its message and leaves the status "error" (load
 failure). Once a change is saved with nothing behind it in line, the list shows
 that issue as saved until the next change to it (never older). Once every
 request is answered and the last load did not fail, the list shows exactly the
@@ -60,7 +60,7 @@ labels, the users and the projects"), the comments in `src/data/issues.ts`
 server's copy. Resolves to whether the server saved it", "One issue's changes go
 to the server one at a time, in order", "An older answer would undo changes
 still on their way", "a copy of the server's issues, loaded on first use",
-people "Comes with the issues"), the issue list's "Couldn't load issues. Reload
+people "Comes with the issues"), the issue list's "Couldn’t load issues. Reload
 to try again." for the "error" status, a decision by Nick (GitHub Reuzehagel),
 2026-12-11: once every request is answered, the list shows the server's issues;
 decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: the store
@@ -488,8 +488,8 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
     ),
   [REFUSAL]: (trace) => {
     const answers = all<Answered>(trace, 'answer')
-    const owed = answers.filter(refusedAnswer).map((a) => ({ title: `Couldn't update ${KEYS[a.issue!]}`, description: MESSAGE }))
-    const told = all<{ title: string }>(trace, 'toast').filter((t) => t.title.startsWith("Couldn't update"))
+    const owed = answers.filter(refusedAnswer).map((a) => ({ title: `Couldn’t update ${KEYS[a.issue!]}`, description: MESSAGE }))
+    const told = all<{ title: string }>(trace, 'toast').filter((t) => t.title.startsWith('Couldn’t update'))
     const verdict = differs('toast', REFUSAL, told, owed, 'each refusal owes one toast naming its issue, with the server’s message')
     if (verdict) return verdict
     // A refused call resolves false only after a load answered since the last refusal before it.
@@ -540,12 +540,12 @@ const checks: Record<string, (trace: ReadonlyArray<Observation>, expected: Expec
   },
   [LOAD_FAILURE]: (trace) => {
     const failed = all<Answered>(trace, 'answer').filter((a) => a.method === 'GET' && !a.ok)
-    const told = all<{ title: string }>(trace, 'toast').filter((t) => t.title === "Couldn't load issues")
+    const told = all<{ title: string }>(trace, 'toast').filter((t) => t.title === 'Couldn’t load issues')
     const verdict = differs(
       'toast',
       LOAD_FAILURE,
       told,
-      failed.map(() => ({ title: "Couldn't load issues", description: DOWN })),
+      failed.map(() => ({ title: 'Couldn’t load issues', description: DOWN })),
       'each failed load owes one toast with the server’s message',
     )
     return (
@@ -840,7 +840,7 @@ oracleProperty({
   id: 'issues/refusal',
   law: {
     statement:
-      "For every refusal, one toast says \"Couldn't update\" and the issue's key as the server gave it, with the server's message, and a reload answers before updateIssue resolves false.",
+      'For every refusal, one toast says "Couldn’t update" and the issue\'s key as the server gave it, with the server\'s message, and a reload answers before updateIssue resolves false.',
     authority:
       "src/data/issues.ts comment on updateIssue ('if the server rejects it, says so and reloads the server's copy'); docs/data.md ('reloads from the server if one fails'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a refused change resolves once its reload has answered; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the toast names the issue by its project's key",
     limits: 'A reload that fails still answers.',
@@ -853,7 +853,7 @@ oracleProperty({
       law: REFUSAL,
       history: { constructed: 'a refusal' },
       corrupt: (trace) =>
-        trace.map((o) => (o.checkpoint === 'toast' ? { ...o, value: { ...(o.value as object), title: "Couldn't update TCK-1" } } : o)),
+        trace.map((o) => (o.checkpoint === 'toast' ? { ...o, value: { ...(o.value as object), title: 'Couldn’t update TCK-1' } } : o)),
     },
     {
       name: 'resolves before the reload',
@@ -935,9 +935,9 @@ oracleProperty({
   owns: ['src/data/issues.ts#updateIssue'],
   id: 'issues/load-failure',
   law: {
-    statement: "For every load the server fails, one toast says \"Couldn't load issues\" with the server's message, and the status is 'error'.",
+    statement: "For every load the server fails, one toast says \"Couldn’t load issues\" with the server's message, and the status is 'error'.",
     authority:
-      "src/components/issues/issue-list.tsx (status 'error' shows 'Couldn't load issues. Reload to try again.'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a failed load toasts the server's message and sets 'error'",
+      "src/components/issues/issue-list.tsx (status 'error' shows 'Couldn’t load issues. Reload to try again.'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a failed load toasts the server's message and sets 'error'",
     limits: 'Only reloads fail; the first load always answers.',
   },
   check: check(LOAD_FAILURE),
@@ -946,7 +946,7 @@ oracleProperty({
       name: 'silent failure',
       law: LOAD_FAILURE,
       history: { constructed: 'a refusal whose reload fails' },
-      corrupt: (trace) => trace.filter((o) => !(o.checkpoint === 'toast' && (o.value as { title: string }).title === "Couldn't load issues")),
+      corrupt: (trace) => trace.filter((o) => !(o.checkpoint === 'toast' && (o.value as { title: string }).title === 'Couldn’t load issues')),
     },
   ],
 })

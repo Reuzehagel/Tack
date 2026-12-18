@@ -9,6 +9,6 @@ export function archiveProject(project: Project, archived: boolean) {
         description: archived ? 'It left the sidebar. Its issues stay at their links and in search.' : undefined,
         action: { label: 'Undo', onAction: () => archiveProject(project, !archived) },
       }),
-    (error: Error) => toast(archived ? "Couldn't archive the project" : "Couldn't unarchive the project", { description: error.message }),
+    (error: Error) => toast(archived ? 'Couldn’t archive the project' : 'Couldn’t unarchive the project', { description: error.message }),
   )
 }

@@ -48,11 +48,11 @@ function Agents() {
       if (action === 'replace') setShown({ agent: agent.name, token: await newAgentToken(agent.id) })
       else {
         await revokeAgentToken(agent.id)
-        toast(`${agent.name} can't use Tack until it gets a new token`)
+        toast(`${agent.name} can’t use Tack until it gets a new token`)
       }
       await load()
     } catch (failure) {
-      toast(action === 'replace' ? "Couldn't make a new token" : "Couldn't revoke the token", { description: (failure as Error).message })
+      toast(action === 'replace' ? 'Couldn’t make a new token' : 'Couldn’t revoke the token', { description: (failure as Error).message })
     }
   }
 
@@ -179,7 +179,7 @@ function Agents() {
 
   // A picture saves the moment it's uploaded or removed, as your own does.
   function changePicture(agent: Agent, save: () => Promise<Agent>) {
-    save().then(load, (failure: Error) => toast(`Couldn't change ${agent.name}'s picture`, { description: failure.message }))
+    save().then(load, (failure: Error) => toast(`Couldn’t change ${agent.name}’s picture`, { description: failure.message }))
   }
 
   // An agent with no token has nothing to lose, so it gets one without asking.
@@ -189,7 +189,7 @@ function Agents() {
         setShown({ agent: agent.name, token })
         load()
       },
-      (failure: Error) => toast("Couldn't make a new token", { description: failure.message }),
+      (failure: Error) => toast('Couldn’t make a new token', { description: failure.message }),
     )
   }
 }

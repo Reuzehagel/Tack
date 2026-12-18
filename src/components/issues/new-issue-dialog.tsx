@@ -60,7 +60,7 @@ export default function NewIssueDialog({
       })
     } catch (error) {
       // The dialog stays open with the draft, so nothing typed is lost.
-      toast("Couldn't create the issue", { description: (error as Error).message })
+      toast('Couldn’t create the issue', { description: (error as Error).message })
       return
     } finally {
       setSaving(false)

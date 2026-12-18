@@ -52,7 +52,7 @@ function DocumentPage() {
       navigate({ to: '/documents' })
       toast(`Deleted "${document.title}"`)
     } catch (error) {
-      toast("Couldn't delete the document", { description: (error as Error).message })
+      toast('Couldn’t delete the document', { description: (error as Error).message })
     }
   }
 

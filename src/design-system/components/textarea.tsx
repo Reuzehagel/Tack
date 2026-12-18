@@ -61,7 +61,7 @@ function insertImages(field: HTMLTextAreaElement, files: File[], upload: (file: 
       (url) => replace(`![${alt}](${url})`),
       (cause: unknown) => {
         replace('')
-        toast(`Couldn't upload ${file.name}`, { description: cause instanceof Error ? cause.message : undefined })
+        toast(`Couldn’t upload ${file.name}`, { description: cause instanceof Error ? cause.message : undefined })
       },
     )
   }

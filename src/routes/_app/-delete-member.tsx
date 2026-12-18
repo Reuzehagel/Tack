@@ -19,7 +19,7 @@ export default function DeleteMemberDialog({
         toast(`${target.name} is deleted`)
         onDeleted()
       },
-      (error: Error) => toast(`Couldn't delete ${target.name}`, { description: error.message }),
+      (error: Error) => toast(`Couldn’t delete ${target.name}`, { description: error.message }),
     )
 
   return (

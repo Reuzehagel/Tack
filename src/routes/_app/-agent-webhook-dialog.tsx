@@ -47,7 +47,7 @@ export default function AgentWebhookDialog({ agent, onClose, onChanged }: { agen
         toast(`${target.name} has no webhook`)
         onChanged()
       },
-      (failure: Error) => toast("Couldn't remove the webhook", { description: failure.message }),
+      (failure: Error) => toast('Couldn’t remove the webhook', { description: failure.message }),
     )
 
   return (

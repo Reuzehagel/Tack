@@ -284,6 +284,6 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - `src/design-system/tokens.css` holds the tokens, semantic colors, type scale, radius and shadows.
 - Color scheme preference: `src/design-system/color-scheme.tsx` (its storage key is repeated in `index.html` to avoid a flash)
 - Living preview of every component in both themes: `/settings/design-system` (`src/routes/_app/settings.design-system.tsx`)
-- Lint: outtrue's `all` design-system rules and `code-recommended` hygiene rules in `.oxlintrc.json`, with the required parts of Menu, Dialog, Tooltip and Popover. Run with `pnpm lint`; `.claude/hooks/lint-edit.mjs` also lints each file Claude edits and hands errors back.
+- Lint: outtrue's `all` preset (design-system and hygiene rules, IDs `outtrue/<rule>`, settings under `settings.outtrue`) in `.oxlintrc.json`, with the required parts of Menu, Dialog, Tooltip and Popover. Run with `pnpm lint`; `.claude/hooks/lint-edit.mjs` also lints each file Claude edits and hands errors back.
 
 When a component, token or rule changes, update its line here, on the preview page and in `complete-composition` parts in the same change.
