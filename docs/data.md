@@ -137,8 +137,8 @@ A Cron Trigger (`cloudflare.config.ts`, daily at 03:00 UTC) runs `sweepUploads`.
 
 ## Schema changes
 
-A schema change is a new numbered file in `migrations/`, never an edit to an applied one. The tables have no foreign keys: rebuilding the issues table would cascade into them.
+A schema change is a new numbered file in `migrations/`, never an edit to an applied one. `db/schema.sql` is the schema they leave, every table, index and trigger at its current version: read it there, not in the migrations. `worker/schema.test.ts` fails until `pnpm test -u` rewrites it. The tables have no foreign keys: rebuilding the issues table would cascade into them.
 
 Status, priority, relation, label color, document color and event kind lists live in the Worker (`worker/issue-input.ts`, `worker/document-input.ts`, `worker/relations.ts`, `worker/events.ts`), and the store's types are derived from them. The migrations' CHECKs repeat them: `worker/schema.test.ts` applies every migration to an empty SQLite database and fails when a CHECK refuses a value the Worker uses, or the Inbox triggers stop telling the right people. A new status also needs its label, option and icon in `src/components/issues`.
 
-SQLite can't change a CHECK, so changing one rebuilds the table. Copy `migrations/0003_in_review_status.sql` for `issues` (it keeps the label links and the number counter; carry over every column added since, like `parent_number`, `project_id` and `key_number`, and recreate the numbering triggers and `issues_by_key` from 0013) or `migrations/0012_sub_issues_and_relations.sql` for `issue_events` (it keeps the ids and recreates the Inbox triggers).
+SQLite can't change a CHECK, so changing one rebuilds the table. Copy `migrations/0003_in_review_status.sql` for `issues` (it keeps the label links and the number counter) or `migrations/0012_sub_issues_and_relations.sql` for `issue_events` (it keeps the ids), and take the table's current columns, indexes and triggers from `db/schema.sql`, since dropping the old table drops its indexes and triggers.
