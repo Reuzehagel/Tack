@@ -119,6 +119,19 @@ describe('deliveries', () => {
     })
   })
 
+  test('an edit that mentions the assigned agent posts mentioned, though the comment already told it as activity', async () => {
+    const issue = await newIssue({ assigneeId: 'claude' })
+    const posted = await comment(issue.number, 'Looks stuck')
+    await background()
+    received = []
+
+    await call('PATCH', `/api/issues/${issue.number}/comments/${posted.id}`, { body: 'Looks stuck, @Claude can you take this?' })
+    await background()
+
+    expect(received.map(({ headers }) => headers['tack-event'])).toEqual(['mentioned'])
+    expect(JSON.parse(received[0]!.body).comment.id).toBe(posted.id)
+  })
+
   test("the agent's own actions, other activity, and agents without a webhook post nothing", async () => {
     const issue = await newIssue({ assigneeId: 'claude' })
     await background()
