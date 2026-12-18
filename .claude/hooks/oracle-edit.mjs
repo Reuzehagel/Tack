@@ -1,5 +1,5 @@
 // PreToolUse hook: the first edit of an oracle-owned file in a session (a `--source` file of `pnpm oracles`, or an
-// `*.oracle.test.ts(x)` file) is refused once with a pointer to docs/oracles.md, so the doc is read before the edit.
+// `*.oracle.test.ts(x)` or `*.oracle.model.ts` file) is refused once with a pointer to docs/oracles.md, so the doc is read before the edit.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -15,7 +15,7 @@ const rel = relative(root, resolve(file)).replaceAll('\\', '/')
 
 const script = existsSync(join(root, 'package.json')) ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.oracles : undefined
 const sources = [...(script ?? '').matchAll(/--source\s+(\S+)/g)].flatMap((m) => m[1].split(','))
-if (!sources.includes(rel) && !/\.oracle\.test\.tsx?$/.test(rel)) process.exit(0)
+if (!sources.includes(rel) && !/\.oracle\.(test|model)\.tsx?$/.test(rel)) process.exit(0)
 
 const marker = join(tmpdir(), `tack-oracle-hook-${String(input.session_id).replace(/\W/g, '')}`)
 if (existsSync(marker)) process.exit(0)

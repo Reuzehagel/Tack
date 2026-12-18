@@ -78,7 +78,7 @@ distinct commit also mentions the keys its branch name mentions.
 
 The models walk the fields of the plan, which the drivers turn into JSON text
 and parse, so the bodies are what `request.json()` gives. The push model
-finds keys with `keysIn` from `github-keys-model.ts`, the same code point
+finds keys with `keysIn` from `github-keys.oracle.model.ts`, the same code point
 walk the pull request oracle uses, on the message and the branch name, and
 compares each commit's keys sorted, so their order is free and a repeat
 shows. The checks compare the whole result.
@@ -91,7 +91,7 @@ names.
 import fc from 'fast-check'
 import { differs, oracleProperty, pass, type Observation, type Verdict } from '@tanstack/oracles'
 import { parseCheckRunEvent, parseInstallationEvent, parsePushEvent, parseReviewEvent, parseStatusEvent } from './github'
-import { keysIn } from './github-keys-model'
+import { keysIn } from './github-keys.oracle.model'
 
 const DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-14: the review, check run, status, push and installation laws as proposed; a dismissal reads as dismissed, a conclusion is null until completed, and a push link comes from commit messages only'
