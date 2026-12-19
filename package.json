@@ -27,6 +27,7 @@
     "merge": "node scripts/merge.ts",
     "db:sql": "node scripts/sql.ts",
     "fake-github": "node scripts/fake-github.ts",
+    "align": "node scripts/align.ts",
     "shots": "node scripts/shots.ts",
     "tack": "node scripts/tack.ts",
     "worktree:setup": "node scripts/worktree-setup.ts"
