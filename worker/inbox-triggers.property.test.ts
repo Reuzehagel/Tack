@@ -110,7 +110,7 @@ const action = fc.oneof(
     weight: 2,
     arbitrary: fc.record({
       kind: fc.constant('github' as const),
-      event: fc.constantFrom('pr-linked', 'pr-moved', 'pr-closed', 'pr-merged', 'pr-review'),
+      event: fc.constantFrom('pr-linked', 'pr-moved', 'pr-closed', 'pr-merged', 'pr-review', 'pr-checks'),
       issues: fc.array(pick, { minLength: 1, maxLength: 3 }),
       author: fc.option(user, { nil: null }),
     }),

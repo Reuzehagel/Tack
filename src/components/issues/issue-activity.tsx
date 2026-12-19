@@ -20,6 +20,7 @@ import { answerQuestion, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
 import PersonAvatar from './person-avatar'
+import CheckStateIcon from './check-state-icon'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
@@ -104,6 +105,8 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
       <StatusIcon status={event.to.status} />
     ) : event.kind === 'pr-linked' || event.kind === 'pr-review' || event.kind === 'pr-closed' ? (
       <PullRequestIcon state={event.kind === 'pr-closed' ? 'closed' : 'open'} />
+    ) : event.kind === 'pr-checks' ? (
+      <CheckStateIcon state={event.to.checks} />
     ) : event.kind === 'priority' ? (
       <PriorityIcon priority={event.to} />
     ) : event.kind === 'due' ? (

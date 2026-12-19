@@ -49,6 +49,8 @@ type EventFields = EveryKind<{
   'pr-moved': { from: Status; to: PullRequestRef & { status: Status } }
   // An approval or a change request on a pull request that mentions the issue, by the reviewer's GitHub name.
   'pr-review': { to: PullRequestRef & { state: 'approved' | 'changes_requested'; reviewer: string } }
+  // A pull request's checks on its head commit (sha) became failing, or passing once all finished.
+  'pr-checks': { to: PullRequestRef & { checks: 'failing' | 'passing'; sha: string } }
 }>
 
 // One entry in an issue's activity, as GET /api/issues/:number/activity returns it. userId is null on 'due' and

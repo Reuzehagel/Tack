@@ -5,6 +5,7 @@ import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
 import { usePeople } from '@/data/issues'
 import { cn } from '@/design-system/cn'
 import PersonAvatar from './person-avatar'
+import CheckStateIcon from './check-state-icon'
 import Button from '@/design-system/components/button'
 import { markdownText } from '@/design-system/markdown'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
@@ -47,6 +48,10 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
       ) : event.kind === 'pr-linked' || event.kind === 'pr-review' || event.kind === 'pr-closed' ? (
         <span className="flex size-8 shrink-0 items-center justify-center">
           <PullRequestIcon state={event.kind === 'pr-closed' ? 'closed' : 'open'} />
+        </span>
+      ) : event.kind === 'pr-checks' ? (
+        <span className="flex size-8 shrink-0 items-center justify-center">
+          <CheckStateIcon state={event.to.checks} />
         </span>
       ) : (
         <span className="flex size-8 shrink-0 items-center justify-center">
