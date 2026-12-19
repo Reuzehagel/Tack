@@ -27,6 +27,7 @@ const cases: Record<string, () => Promise<Record<string, unknown>>> = {
   relate: async () => ({ key: 'TCK-1', type: 'blocks', other: `TCK-${(await newIssue()).number}` }),
   inbox: async () => ({ all: true }),
   mark_inbox: async () => ({ keys: ['TCK-1'], read: true }),
+  wait: async () => ({ seconds: 0 }),
   list_documents: async () => ({}),
   get_document: async () => ({ id: (await call('POST', '/api/documents', { title: 'Plan' })).body.id }),
   create_document: async () => ({ title: 'Plan' }),
@@ -40,7 +41,7 @@ const cases: Record<string, () => Promise<Record<string, unknown>>> = {
   update_project: async () => ({ key: 'TCK', name: 'Tack' }),
   set_my_picture: async () => ({ data: null }),
 }
-const reads = ['list_issues', 'get_issue', 'questions', 'inbox', 'list_documents', 'get_document', 'list_pull_requests']
+const reads = ['list_issues', 'get_issue', 'questions', 'inbox', 'wait', 'list_documents', 'get_document', 'list_pull_requests']
 const destructive = ['update_issue', 'edit_comment', 'delete_comment', 'update_document', 'delete_document', 'delete_label']
 const admin = ['create_label', 'update_label', 'delete_label', 'create_project', 'update_project', 'set_my_picture']
 const everything = Object.keys(cases)

@@ -92,6 +92,10 @@ const MAX_RESULT_CHARS = 80_000
 // get_issue shows the newest events of a long issue.
 const MAX_ACTIVITY = 50
 
+// wait answers within this, under the 60 s an MCP client's request times out by default; it polls the Inbox meanwhile.
+const MAX_WAIT_SECONDS = 50
+const WAIT_POLL_MS = 2000
+
 const closed = ['done', 'canceled']
 // Tool sets an agent picks with ?toolsets= on the server's URL; without it, the default ones.
 const toolsets = ['issues', 'documents', 'github', 'admin'] as const
@@ -174,6 +178,13 @@ export async function handleMcp(request: Request, me: { id: string; name: string
       : null,
     withdrawn: question.withdrawnAt ? { by: nameOf(ws, question.withdrawnBy), at: question.withdrawnAt } : undefined,
   })
+  // An activity event as an agent reads it: names for ids; a comment with its id, reply and reactions.
+  const eventFor = (ws: Workspace, { id, kind, userId, body, from, to, createdAt, parentId, reactions }: Event) =>
+    kind === 'comment'
+      ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
+      : kind === 'assignee'
+        ? { kind, by: nameOf(ws, userId), at: createdAt, from: nameOf(ws, from as string | null), to: nameOf(ws, to as string | null) }
+        : { kind, by: nameOf(ws, userId), at: createdAt, from: from ?? undefined, to: to ?? undefined }
   const summary = (ws: Workspace, issue: Issue) => ({
     key: issue.key,
     title: issue.title,
@@ -306,15 +317,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         commits: some(commits.map((commit) => ({ ...commit, authorId: undefined }))),
         questions: some(questions.map((question) => questionFor(ws, question))),
         olderActivity: events && events.length > MAX_ACTIVITY ? events.length - MAX_ACTIVITY : undefined,
-        activity: events
-          ?.slice(-MAX_ACTIVITY)
-          .map(({ id, kind, userId, body, from, to, createdAt, parentId, reactions }) =>
-            kind === 'comment'
-              ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
-              : kind === 'assignee'
-                ? { kind, by: nameOf(ws, userId), at: createdAt, from: nameOf(ws, from as string | null), to: nameOf(ws, to as string | null) }
-                : { kind, by: nameOf(ws, userId), at: createdAt, from: from ?? undefined, to: to ?? undefined },
-          ),
+        activity: events?.slice(-MAX_ACTIVITY).map((event) => eventFor(ws, event)),
       }
     },
   )
@@ -548,6 +551,51 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     },
   )
 
+  tool(
+    'issues',
+    'read',
+    'wait',
+    'Waits up to seconds for anything new for you: your Inbox, or your question withdrawn; with key, on that issue only. Answers what happened or timedOut, with a cursor for the next wait. Without one, it starts after your last change: ask, then wait.',
+    {
+      key: z.string().optional().describe('An issue key: only what happens on it'),
+      cursor: z.string().optional().describe('The cursor the last wait answered'),
+      seconds: z.number().int().min(0).max(MAX_WAIT_SECONDS).default(MAX_WAIT_SECONDS).describe('How long to wait; 0 only looks'),
+    },
+    async ({ key, cursor, seconds }) => {
+      type Item = { reason: string; issue: { number: number; key: string; title: string; status: string }; event: Event }
+      type New = { items: Item[]; withdrawn: Question[]; cursor: string }
+      const issue = key === undefined ? undefined : issueIn(await workspace(), key).number
+      const deadline = Date.now() + seconds * 1000
+      for (let after = cursor; ;) {
+        const params = new URLSearchParams()
+        if (after !== undefined) params.set('after', after)
+        if (issue !== undefined) params.set('issue', String(issue))
+        const found = await api<New>('GET', `/api/inbox/new?${params}`)
+        if (found.items.length || found.withdrawn.length) {
+          const ws = await workspace()
+          return {
+            happened: [
+              ...found.items.map(({ reason, issue, event }) => ({ key: issue.key, title: issue.title, reason, ...eventFor(ws, event) })),
+              ...found.withdrawn.map((question) => ({
+                key: question.key,
+                title: question.title,
+                reason: 'withdrawn',
+                question: question.id,
+                by: nameOf(ws, question.withdrawnBy),
+                at: question.withdrawnAt,
+              })),
+            ],
+            cursor: found.cursor,
+          }
+        }
+        after = found.cursor
+        const left = deadline - Date.now()
+        if (left <= 0) return { timedOut: true, cursor: after }
+        await new Promise((resolve) => setTimeout(resolve, Math.min(WAIT_POLL_MS, left)))
+      }
+    },
+  )
+
   tool('documents', 'read', 'list_documents', 'Documents (Markdown pages) by id and title, most recently updated first.', {}, async () =>
     (await api<Document[]>('GET', '/api/documents')).map(({ id, title, updatedAt }) => ({ id, title, updatedAt })),
   )
@@ -734,7 +782,7 @@ function instructionsFor(ws: Workspace, you: string, names: Set<string>, enabled
     has('update_issue', 'comment') && "Done: set it done and comment what changed and what you didn't check.",
     has('create_issue') && 'Work you leave unfinished, a bug you find in passing: file each as a backlog issue.',
     has('ask', 'comment') &&
-      'A question for a person (a decision, an approval, an oracle law), 2 to 4 options with your pick first: when they are in your chat session, ask it there and comment their answer on the issue, so the decision has a record. Working unattended, ask it on the issue with ask; their answer shows in questions, get_issue and, with a webhook, wakes you.',
+      `A question for a person (a decision, an approval, an oracle law), 2 to 4 options with your pick first: when they are in your chat session, ask it there and comment their answer on the issue, so the decision has a record. Working unattended, ask it on the issue with ask; their answer shows in questions, get_issue and, with a webhook, wakes you.${names.has('wait') ? ' Without one, wait with the issue key blocks until it comes: call it again with its cursor while it times out.' : ''}`,
   ].filter((step): step is string => !!step)
   return [
     `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.`,
