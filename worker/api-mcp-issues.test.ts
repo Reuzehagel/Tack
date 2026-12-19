@@ -1,6 +1,6 @@
 // The MCP server's issue tools, driven by a real MCP client: issues, comments, questions, relations and the inbox.
 import { describe, expect, test } from 'vitest'
-import { activity, call, comment, newIssue, notifications } from './api-harness'
+import { activity, call, comment, newIssue, notifications, pauseAt } from './api-harness'
 import { connect } from './api-mcp-client'
 
 describe('MCP', () => {
@@ -153,6 +153,17 @@ describe('MCP', () => {
     await tool('update_document', { id, edit: { old: 'Steps', new: 'Plan' } })
     expect((await tool('get_document', { id })).content).toBe('# Plan')
     expect((await tool('update_document', { id, content: 'x', edit: { new: 'y' } })).error).toBe('Give content or edit, not both')
+  })
+  test('an edit keeps a change someone saves while it runs', async () => {
+    const tool = await connect()
+    const { id } = (await call('POST', '/api/documents', { title: 'Plan', content: 'One' })).body
+    const pause = pauseAt(/^\s*UPDATE documents/)
+    const editing = tool('update_document', { id, edit: { old: 'One', new: 'Uno' } })
+    await pause.reached
+    await call('PATCH', `/api/documents/${id}`, { content: 'One\n\nTwo' })
+    pause.release()
+    await editing
+    expect((await tool('get_document', { id })).content).toBe('Uno\n\nTwo')
   })
 
   test('the agent edits and deletes its own comments only, and reacts to anyone’s', async () => {
