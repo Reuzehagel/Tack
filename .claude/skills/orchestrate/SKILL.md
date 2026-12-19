@@ -46,8 +46,6 @@ Done when the merge names every PR merged and the deploy ends with `deploy: live
 
 ## 5. Close out
 
-The deploy comments on each shipped issue. Look at what you can on the live site and comment only what's still unverified. Report to Nick in one table: issue, what changed, PR, review document. Then offer to archive the batch's sessions; archive them on his yes.
+The deploy comments on each shipped issue. Look at what you can on the live site and comment only what's still unverified. Report to Nick in one table: issue, what changed, PR, review document. Then offer to archive the batch's sessions; archive them on his yes. Archiving a session gives its worktree back to the desktop app, which reuses the folders under `.claude/worktrees/`: never `git worktree remove` one.
 
-Archiving doesn't always take the worktree with it, and each holds its own `node_modules`. After the archive, `git worktree list` from the main checkout: for each of the batch's merged issues still listed, `git worktree remove <path>`. One that refuses has uncommitted or untracked work: leave it and tell Nick which, never `--force`. A worktree whose PR didn't merge stays.
-
-Done when every issue in the batch is Done or back in Backlog with a comment saying what's left, and no merged issue's worktree is left in `git worktree list`.
+Done when every issue in the batch is Done or back in Backlog with a comment saying what's left.
