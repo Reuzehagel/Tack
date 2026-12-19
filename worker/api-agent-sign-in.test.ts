@@ -49,7 +49,8 @@ describe('agent sign-in links', () => {
     await addAgent()
     const path = await link()
     const code = path.split('/').pop()!
-    const [stored] = await rows("SELECT code_hash, user_id, (julianday(expires_at) - julianday('now')) * 86400 AS seconds FROM agent_sign_in_codes")
+    // Whole seconds: a julianday is a double near 2.46 million days, so a difference of two is off by up to ~40 µs.
+    const [stored] = await rows("SELECT code_hash, user_id, unixepoch(expires_at) - unixepoch('now') AS seconds FROM agent_sign_in_codes")
     expect(stored).toMatchObject({ code_hash: await hashToken(code), user_id: 'bot' })
     expect((stored as { seconds: number }).seconds).toBeGreaterThan(50)
     expect((stored as { seconds: number }).seconds).toBeLessThanOrEqual(60)

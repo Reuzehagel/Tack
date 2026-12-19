@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { deployComments, type Issue } from './deploy-comments.ts'
+import { deployComments, type Issue } from './worker-deploy-comments.ts'
 
 const issue = (number: number, status: string, formerKeys: string[] = []): Issue => ({ number, key: `TCK-${number}`, formerKeys, status })
 const [done, open, moved] = [issue(4, 'done'), issue(5, 'in-review'), issue(6, 'done', ['OLD-2'])]

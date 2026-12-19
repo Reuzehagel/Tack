@@ -19,5 +19,5 @@
     "noUncheckedIndexedAccess": true
   },
   "include": ["vite.config.ts", "vitest.config.ts", "scripts"],
-  "exclude": ["scripts/deploy-comments*.ts"]
+  "exclude": ["scripts/worker-*.ts"]
 }

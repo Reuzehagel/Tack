@@ -1,13 +1,24 @@
 // Pre-commit: a migration this commit adds must take a number no other branch uses and that is higher than every one
 // on main, so parallel branches (each in its own worktree) never collide when they merge. Reads every local branch and
-// every origin branch, after a quiet fetch. Prints the next free number when it refuses.
+// every origin branch, after a quiet fetch. Prints the next free number when it refuses. A migration staged as added
+// that main or the branch being merged in (a merge of main) already holds, byte for byte, is theirs, not this commit's.
 import { execFileSync } from 'node:child_process'
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
 const lines = (text: string) => text.split('\n').filter(Boolean)
 const number = (file: string) => Number(/(\d{4})_[^/]*\.sql$/.exec(file)?.[1] ?? NaN)
+const blob = (spec: string) => {
+  try {
+    return git('rev-parse', '--verify', '--quiet', spec)
+  } catch {
+    return '' // no such ref or file
+  }
+}
+const theirs = (file: string) => ['origin/main', 'MERGE_HEAD'].some((ref) => blob(`${ref}:${file}`) === blob(`:${file}`))
 
-const added = lines(git('diff', '--cached', '--name-only', '--diff-filter=A', '--', 'migrations/')).filter((file) => !Number.isNaN(number(file)))
+const added = lines(git('diff', '--cached', '--name-only', '--diff-filter=A', '--', 'migrations/')).filter(
+  (file) => !Number.isNaN(number(file)) && !theirs(file),
+)
 if (added.length === 0) process.exit(0)
 
 try {
