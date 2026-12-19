@@ -56,7 +56,7 @@ allow, holding exactly the known fields that were present, and never throws. The
 rules come from `worker/issue-input.ts` ("Unknown fields are ignored; a field that
 is present must be valid"), its error messages, the CHECKs in
 `migrations/0003_in_review_status.sql`, and `docs/data.md` ("`worker/issue-input.ts`
-validates every issue, label, project, comment and reaction body"). A refused body owes the message of one of its invalid
+validates every issue, label, project, comment, reaction, question and answer body"). A refused body owes the message of one of its invalid
 fields; which one is not stated, so any of them is allowed.
 
 For every JSON body, `parseNewLabel` accepts exactly a plain object whose name
@@ -490,7 +490,6 @@ function fieldOptions(field: Field, raw: Json | EditBody): Option[] {
   }
 }
 
-// Every combination of the present fields' options.
 function combinations(lists: Array<[Field, Option[]]>): Array<Array<[Field, Option]>> {
   return lists.reduce<Array<Array<[Field, Option]>>>(
     (acc, [field, options]) => acc.flatMap((prefix) => options.map((option) => [...prefix, [field, option] as [Field, Option]])),
@@ -564,7 +563,6 @@ function driver(call: 'new' | 'patch') {
   }
 }
 
-// The check: the observed result is one of the allowed outcomes.
 function check(law: string) {
   return (_history: unknown, observations: ReadonlyArray<Observation>, expected: Expected): Verdict => {
     const result = observations.find((observation) => observation.checkpoint === 'result')?.value

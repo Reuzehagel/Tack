@@ -83,5 +83,5 @@ export function ordered(issues: Issue[], ordering: ViewOptions['ordering']) {
   })
 }
 
-// The board's columns run in workflow order, left to right; the list's groups put what's nearest done first.
+// The board's columns run in workflow order, left to right.
 export const byColumn = (issues: Issue[]) => statusOptions.flatMap(({ value }) => issues.filter((issue) => issue.status === value))

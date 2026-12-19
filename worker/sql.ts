@@ -1,4 +1,4 @@
-// SQL pieces the routes (worker/routes/) and the GitHub webhook (github-webhook.ts) share.
+// SQL pieces shared across worker/.
 
 // An issue's key: its project's key and its number in that project (migration 0013).
 export const keyOf = (issues: string) => `(SELECT key FROM projects WHERE id = ${issues}.project_id) || '-' || ${issues}.key_number`

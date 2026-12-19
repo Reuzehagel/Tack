@@ -133,7 +133,7 @@ test('"is not" hides the issues holding any of the field\'s values, and passes t
   expect(not({ labels: ['Bug'] }, ['labels'])).toEqual([3, 4])
   expect(not({ labels: ['Bug', 'UI'] }, ['labels'])).toEqual([4])
   expect(not({ assignee: ['unassigned'] }, ['assignee'])).toEqual([4])
-  // AND across fields still: not Bug, and is UI.
+  // AND across fields still: is UI and not unassigned, then not Bug and unassigned.
   expect(not({ labels: ['UI'], assignee: ['unassigned'] }, ['assignee'])).toEqual([])
   expect(not({ labels: ['Bug'], assignee: ['unassigned'] }, ['labels'])).toEqual([3])
   // A field marked "is not" with nothing picked filters nothing.

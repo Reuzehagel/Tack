@@ -16,7 +16,6 @@ export const referencedUploads = (texts: string[]) =>
 // R2's delete takes up to 1000 keys at a time.
 const chunks = <T>(items: T[], size = 1000) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
 
-// Answers the ids it deleted.
 export async function sweepUploads(env: Pick<Env, 'DB' | 'UPLOADS'>, now: number) {
   const { results } = await env.DB.prepare(texts).all<{ text: string }>()
   const seen = [...referencedUploads(results.map((row) => row.text))]

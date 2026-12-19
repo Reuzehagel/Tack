@@ -8,7 +8,6 @@ export type FilterField = 'editors' | 'linked'
 // What the Documents page shows: its search text, its ordering, and the filters, each empty while it's off.
 export type DocumentView = { query: string; ordering: Ordering; editors: string[]; linked: Linked[] }
 
-// Who saved a document last; the author when no editor was recorded.
 export const editorOf = (document: Document) => document.lastEditedBy ?? document.authorId
 
 export const filterCount = (view: DocumentView) => view.editors.length + view.linked.length

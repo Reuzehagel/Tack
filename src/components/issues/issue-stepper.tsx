@@ -7,11 +7,11 @@ import { issueKey, useIssues } from '@/data/issues'
 import { getListOrder, useView } from '@/data/view'
 import { ordered, visible } from './list-view'
 
-// "2 / 38" with buttons to the issue above and below it in the list it was opened from (K and J).
-// Opened from a link, it steps through all issues as filtered and ordered, without grouping. within steps through
-// another list instead, like the Inbox, opening each with its own open.
+// within steps through another list instead, like the Inbox, opening each with its own open.
 export type StepWithin = { order: number[]; open: (number: number) => void }
 
+// "2 / 38" with buttons to the issue above and below it in the list it was opened from (K and J).
+// Opened from a link, it steps through all issues as filtered and ordered, without grouping.
 export default function IssueStepper({ number, within }: { number: number; within?: StepWithin }) {
   const navigate = useNavigate()
   const view = useView()

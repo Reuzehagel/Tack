@@ -36,7 +36,7 @@ order. The sources are `worker/relations.ts` ("'blocked-by' and 'duplicated-by'
 are those rows read from the other end"), `migrations/0012` ("stored once:
 issue_number blocks related_number ('blocks'), is a duplicate of it
 ('duplicate')", "'related', which reads the same both ways"),
-`worker/relations.test.ts`, `worker/index.ts` (the PUT reads the type "as it
+`worker/relations.test.ts`, `worker/routes/issues.ts` (the PUT reads the type "as it
 reads from the first"; the activity records the other end on the other issue),
 and a decision by Nick (GitHub Reuzehagel), 2026-12-11: extra fields in a
 relation body are ignored.
@@ -50,7 +50,7 @@ records their results; the check compares them, the rows of a set as a
 multiset.
 
 Limits. Self-relations are not generated: the Worker refuses them before
-relationRow (index.ts), and the CHECK forbids them. Rows whose kind the CHECK
+relationRow (worker/routes/issues.ts), and the CHECK forbids them. Rows whose kind the CHECK
 forbids are not generated. Duplicate keys are not generated.
 */
 import fc from 'fast-check'

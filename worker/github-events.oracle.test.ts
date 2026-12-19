@@ -78,8 +78,8 @@ exactly when `installation.id` is a positive integer, `installation.account`
 has a non-empty `login` and `type`, and, for installation_repositories,
 `repositories_added` and `repositories_removed` are lists of repositories
 with a positive `id`, a non-empty `full_name` and `private` true or false.
-Every parser refuses a body that isn't a JSON object, or (but a status) has
-no string action, and never throws. The sources are GitHub's webhook events
+Every parser refuses a body that isn't a JSON object, or (but a status or a
+push) has no string action, and never throws. The sources are GitHub's webhook events
 and payloads (pull_request_review, check_run, status, push, installation,
 installation_repositories) and decisions by Nick (GitHub Reuzehagel):
 2026-12-14, these five laws as proposed; 2026-12-15 (TCK-20), a reviewer is a

@@ -8,7 +8,6 @@ import type { QuestionState } from './questions'
 // One person's emoji on a comment. A comment's reactions come oldest first.
 export type Reaction = { emoji: string; userId: string }
 
-// A pull request as an event names it.
 type PullRequestRef = { repo: string; number: number; title: string; url: string }
 
 // What each kind of event carries. The kinds come from the Worker: one it records that this doesn't describe
