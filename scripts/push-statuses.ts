@@ -75,11 +75,11 @@ if (import.meta.main) {
     try {
       const cwd = process.cwd()
       const log = join(
-        execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(),
+        execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', windowsHide: true }).trim(),
         'tack-push-statuses.log',
       )
       for (const head of pushedHeads(readFileSync(0, 'utf8'))) {
-        const tree = execFileSync('git', ['rev-parse', `${head}^{tree}`], { encoding: 'utf8' }).trim()
+        const tree = execFileSync('git', ['rev-parse', `${head}^{tree}`], { encoding: 'utf8', windowsHide: true }).trim()
         const earned = contexts((gate) => isStamped(cwd, gate, tree))
         if (earned.length === 0) {
           console.log(`statuses: none for ${head.slice(0, 7)}, its tree never passed pnpm check here`)
