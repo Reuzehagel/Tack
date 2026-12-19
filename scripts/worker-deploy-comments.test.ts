@@ -23,5 +23,6 @@ test('one comment per issue, its commit titles oldest first, open issues partly 
 })
 
 test('no commits name an issue, no comments', () => {
-  expect(deployComments([{ message: 'Bump a dependency' }], [done], projects, 'abc1234')).toEqual([])
+  const commits = [{ message: 'Bump a dependency' }, { message: 'pnpm shots takes /issues/tck-4 from Git Bash' }]
+  expect(deployComments(commits, [done], projects, 'abc1234')).toEqual([])
 })

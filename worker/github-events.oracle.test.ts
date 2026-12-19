@@ -16,6 +16,8 @@ parsePushEvent({ ref: 'refs/tags/v1', deleted: false, … }, keys) // → ok, nu
 parsePushEvent({ ref: 'refs/heads/main', commits: [{ message: 'Fix TCK-1\n\nTCK-2', … }], … }, ['TCK']) // → message 'Fix TCK-1', keys TCK-1 and TCK-2
 parsePushEvent({ ref: 'refs/heads/tck-4-x', commits: [{ message: 'Fix', distinct: true, … }], … }, ['TCK']) // → keys TCK-4, from the branch
 parsePushEvent({ ref: 'refs/heads/tck-4-x', commits: [{ message: 'Fix', distinct: false, … }], … }, ['TCK']) // → no keys: pushed before
+parsePushEvent({ ref: 'refs/heads/a/tck-4-x', commits: [{ message: 'Shots of /issues/tck-1', distinct: true, … }], … }, ['TCK'])
+  // → keys TCK-4: /tck-1 in a message is a path, a branch name's key counts after / in any case
 parseInstallationEvent('installation_repositories', { action: 'added', repositories_added: [{ id, full_name, private }], … }) // → ok, added as given
 ```
 
@@ -68,7 +70,8 @@ is right and `commits` is a list whose every commit has an `id` that is a
 commit, a string `message`, a `url` starting `https://`, `distinct` true or
 false and an `author` object whose `username` is a non-empty string, null or
 absent; each commit comes back with its title, its author's username or null,
-and its keys: its message's, and the branch name's when it is distinct. For
+and its keys: its message's, but for one right after `/` that isn't in
+capitals (a path), and the branch name's when it is distinct. For
 every event name and installation body, `parseInstallationEvent` ignores
 another event or an action outside its event's set, and otherwise accepts
 exactly when `installation.id` is a positive integer, `installation.account`
@@ -82,7 +85,8 @@ installation_repositories) and decisions by Nick (GitHub Reuzehagel):
 2026-12-14, these five laws as proposed; 2026-12-15 (TCK-20), a reviewer is a
 bot exactly when GitHub's `review.user.type` is `Bot`; 2026-12-18 (TCK-13), a
 distinct commit also mentions the keys its branch name mentions; 2026-12-19
-(TCK-69), a check's https link and UTC times, else null, never refusing.
+(TCK-69), a check's https link and UTC times, else null, never refusing;
+2026-12-19 (TCK-99), a message's key right after `/` counts only in capitals.
 
 The models walk the fields of the plan, which the drivers turn into JSON text
 and parse, so the bodies are what `request.json()` gives. The push model
@@ -107,6 +111,8 @@ const BOT_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-15 (TCK-20): a reviewer is a bot exactly when review.user.type is the string Bot; any other value, missing included, is a person and does not refuse the body'
 const BRANCH_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-18 (TCK-13): a commit GitHub marks distinct also mentions the keys its branch name mentions, by the same rule as a message; one that is not distinct gets only its message keys'
+const PATHS_DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-19 (TCK-99): in a title, body or commit message, a key right after / does not count unless it is in capitals; branch names unchanged'
 const LINK_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-19 (TCK-69): a check run returns url (html_url when it starts https://, else null) and startedAt and completedAt (UTC times, else null); a status returns url (target_url when it starts https://, else null); none of them ever refuses the body'
 const ERR = 'Not an event Tack can read'
@@ -822,7 +828,7 @@ const tokenArbitrary = fc.oneof(
     weight: 3,
   },
   {
-    arbitrary: fc.record({ kind: fc.constant('text' as const), text: fc.constantFrom(' ', '\n', '\r\n', '\r', 'fix', 'a', '9', '-', 'K') }),
+    arbitrary: fc.record({ kind: fc.constant('text' as const), text: fc.constantFrom(' ', '\n', '\r\n', '\r', 'fix', 'a', '9', '-', 'K', '/') }),
     weight: 4,
   },
 ) as fc.Arbitrary<Token>
@@ -869,6 +875,7 @@ const pushArbitrary: fc.Arbitrary<PushHistory> = fc.record({
         'refs/heads/tck-12-fix',
         'refs/heads/a/b',
         'refs/heads/nick/WEB-7',
+        'refs/heads/a/tck-12-x',
         'refs/heads/tck-1-and-web-12',
         'refs/heads/xyz-1-x',
         'refs/heads/tck-012',
@@ -911,7 +918,7 @@ function pushModel(h: PushHistory) {
   if (!h.ref.startsWith(BRANCH) || h.ref.length === BRANCH.length) return ignored('ignored-ref')
   if (h.commitList !== 'array' || !repositoryRight(h)) return refused('refused-field')
   const branch = h.ref.slice(BRANCH.length)
-  const branchKeys = keysIn(branch, h.projects).found
+  const branchKeys = keysIn(branch, h.projects, true).found
   const commits = []
   // Reach only: a commit gains a branch key its message lacks, or is denied one because it was pushed before.
   let gained = false
@@ -944,6 +951,9 @@ function pushModel(h: PushHistory) {
   if (gained) states.push('branch-keys')
   if (withheld) states.push('pushed-before')
   if (h.commits.some((commit) => /[\n\r]/.test(String(messageOf(commit.message))))) states.push('multi-line')
+  if (h.commits.some((commit) => keysIn(String(messageOf(commit.message)), h.projects).paths.length)) states.push('message-path')
+  // A distinct commit gains a branch key after / in lowercase, which a message would leave out.
+  if (h.commits.some((commit) => commit.distinct) && keysIn(branch, h.projects).paths.length) states.push('branch-folder')
   return accepted({ repo: h.repo, repoId: h.repoId, branch, commits }, states)
 }
 const RIGHT_COMMIT: CommitHistory = {
@@ -983,14 +993,21 @@ const sortedKeys = (result: unknown) => {
   }
 }
 
+// The observed push with its first commit's keys swapped, for a calibration that gets only the keys wrong.
+const withKeys = (trace: ReadonlyArray<Observation>, keys: string[]) => {
+  const result = observed(trace, 'result') as { value: { commits: object[] } }
+  const [first, ...rest] = result.value.commits
+  return withValue(trace, 'result', { ...result, value: { ...result.value, commits: [{ ...first, keys }, ...rest] } })
+}
+
 const PUSH_LAW = 'pushes'
 oracleProperty({
   id: 'github/pushes',
   owns: ['worker/github.ts#parsePushEvent'],
   law: {
     statement:
-      'For every body and list of project keys, parsePushEvent refuses a non-object or one whose ref is not a string or whose deleted is not true or false, ignores (ok, null) a deleted ref or one that is not refs/heads/ and a name, and otherwise accepts exactly when the repository has a non-empty full_name and a positive integer id and commits is a list whose every commit has an id of 40 or 64 lowercase hex digits, a string message, a url starting "https://", distinct true or false and an author object whose username is a non-empty string, null or absent; it returns the branch name and each commit with its id, its message up to the first line break, its url, its author\'s username or null, and the issue keys its whole message mentions together with, when the commit is distinct, those its branch name mentions, each once, and never throws.',
-    authority: `GitHub docs, push webhook (ref, deleted, commits[].id, message, url, distinct, author.username); ${DECISION}; ${BRANCH_DECISION}`,
+      'For every body and list of project keys, parsePushEvent refuses a non-object or one whose ref is not a string or whose deleted is not true or false, ignores (ok, null) a deleted ref or one that is not refs/heads/ and a name, and otherwise accepts exactly when the repository has a non-empty full_name and a positive integer id and commits is a list whose every commit has an id of 40 or 64 lowercase hex digits, a string message, a url starting "https://", distinct true or false and an author object whose username is a non-empty string, null or absent; it returns the branch name and each commit with its id, its message up to the first line break, its url, its author\'s username or null, and the issue keys its whole message mentions, but for one right after / whose project key is not in capitals, together with, when the commit is distinct, those its branch name mentions (after / or not), each once, and never throws.',
+    authority: `GitHub docs, push webhook (ref, deleted, commits[].id, message, url, distinct, author.username); ${DECISION}; ${BRANCH_DECISION}; ${PATHS_DECISION}`,
     limits: 'Bodies are bounded mutations of one payload shape, with at most three commits, messages of up to six tokens and seven branch names.',
   },
   histories: {
@@ -1004,6 +1021,8 @@ oracleProperty({
       'branch-keys',
       'pushed-before',
       'multi-line',
+      'message-path',
+      'branch-folder',
       'ignored-deleted',
       'ignored-ref',
       'refused-field',
@@ -1020,6 +1039,27 @@ oracleProperty({
         name: 'two branch keys beside a message key',
         enters: ['accepted-commits', 'commit-keys', 'branch-keys'],
         build: (): PushHistory => ({ ...RIGHT_PUSH, ref: 'refs/heads/tck-1-and-web-12', projects: ['TCK', 'WEB'] }),
+      },
+      {
+        name: 'a path in the message, a folder in the branch',
+        enters: ['accepted-commits', 'commit-keys', 'branch-keys', 'message-path', 'branch-folder'],
+        build: (): PushHistory => ({
+          ...RIGHT_PUSH,
+          ref: 'refs/heads/a/tck-12-x',
+          commits: [
+            {
+              ...RIGHT_COMMIT,
+              message: [
+                { kind: 'text', text: 'fix' },
+                { kind: 'text', text: ' ' },
+                { kind: 'text', text: '/' },
+                { kind: 'key', project: 'TCK', lower: true, number: '1' },
+                { kind: 'text', text: '/' },
+                { kind: 'key', project: 'TCK', lower: false, number: '7' },
+              ],
+            },
+          ],
+        }),
       },
       {
         name: 'a commit pushed before',
@@ -1117,6 +1157,18 @@ oracleProperty({
             ],
           },
         }),
+    },
+    {
+      name: 'a message path kept',
+      law: PUSH_LAW,
+      history: { constructed: 'a path in the message, a folder in the branch' },
+      corrupt: (trace) => withKeys(trace, ['TCK-1', 'TCK-12', 'TCK-7']),
+    },
+    {
+      name: 'a branch folder dropped',
+      law: PUSH_LAW,
+      history: { constructed: 'a path in the message, a folder in the branch' },
+      corrupt: (trace) => withKeys(trace, ['TCK-7']),
     },
     {
       name: 'keys from the title only',

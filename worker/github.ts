@@ -18,12 +18,20 @@ export async function verifySignature(secret: string, body: Uint8Array, header: 
 // letters, matched without the i flag: under it, the Kelvin sign would read as a K.
 const keyPattern = /(?<![\p{L}\p{N}])([A-Za-z][A-Za-z0-9]{1,4})-([1-9][0-9]*)(?![\p{L}\p{N}])/gu
 
-// The issue keys of these projects that a text mentions, in capitals, each once.
-export function keysIn(text: string, projectKeys: string[]) {
+// The issue keys of these projects that a text and a branch name mention, in capitals, each once. In the text, a key
+// right after `/` counts only in capitals: `/issues/tck-1` is a path. Branch names are lowercase (`nick/tck-4-x`).
+export function keysIn(text: string, projectKeys: string[], branch = '') {
   const keys = new Set<string>()
-  for (const [, project, number] of text.matchAll(keyPattern)) {
-    const key = project!.toUpperCase()
-    if (projectKeys.includes(key)) keys.add(`${key}-${number}`)
+  for (const [part, isBranch] of [
+    [text, false],
+    [branch, true],
+  ] as const) {
+    for (const match of part.matchAll(keyPattern)) {
+      const [, project, number] = match
+      const key = project!.toUpperCase()
+      if (!isBranch && part[match.index - 1] === '/' && project !== key) continue
+      if (projectKeys.includes(key)) keys.add(`${key}-${number}`)
+    }
   }
   return [...keys]
 }
@@ -132,9 +140,9 @@ export function parsePullRequestEvent(body: unknown, projectKeys: string[]): Par
   ) {
     return refused
   }
-  // One text: a newline touches no key, so a key can't run from one part into the next.
-  const keys = keysIn([title, text ?? '', ref].join('\n'), projectKeys)
-  const moving = new Set([...keysIn(`${title}\n${ref}`, projectKeys), ...closedIn(text ?? '', projectKeys)])
+  // One text: a newline touches no key, so a key can't run from the title into the body.
+  const keys = keysIn(`${title}\n${text ?? ''}`, projectKeys, ref)
+  const moving = new Set([...keysIn(title, projectKeys, ref), ...closedIn(text ?? '', projectKeys)])
   return {
     ok: true,
     value: {
@@ -265,8 +273,7 @@ export function parsePushEvent(body: unknown, projectKeys: string[]): Parsed<Pus
     const { username } = commit.author
     if (!isSha(sha) || !isText(message) || !isText(url) || !url.startsWith('https://') || typeof distinct !== 'boolean') return unread
     if (!(username === undefined || username === null || isFilled(username))) return unread
-    // One text: a newline touches no key, so a key can't run from the message into the branch name.
-    const keys = keysIn(distinct ? `${message}\n${branch}` : message, projectKeys)
+    const keys = keysIn(message, projectKeys, distinct ? branch : '')
     commits.push({ sha, message: message.split(/[\n\r]/)[0]!, url, author: username ?? null, keys })
   }
   return { ok: true, value: { ...repository, branch, commits } }

@@ -12,6 +12,8 @@ parsePullRequestEvent({ action: 'labeled', … }, keys) // → ok, null: ignored
 parsePullRequestEvent({ action: 'closed', pull_request: { merged: true, state: 'closed', … }, … }, keys) // → ok, state 'merged'
 parsePullRequestEvent({ action: 'ready_for_review', pull_request: { draft: false, head: { sha }, user: { id }, … }, repository: { id }, … }, keys) // → ok, draft, headSha, authorId, repoId as given
 parsePullRequestEvent({ …, pull_request: { title: 'Fix tck-12', head: { ref: 'tck-123-x' } } }, ['TCK']) // → keys TCK-12 and TCK-123
+parsePullRequestEvent({ …, pull_request: { title: 'Shots of /issues/tck-1', body: 'TCK-95/TCK-92', head: { ref: 'nick/tck-4-x' } } }, ['TCK'])
+  // → keys TCK-95, TCK-92 and TCK-4: /tck-1 is a path, but a branch name's keys count after / in any case
 parsePullRequestEvent({ …, pull_request: { title: 'Agents (TCK-7)', body: 'Follow-ups: TCK-24', head: { ref: 'main' } } }, ['TCK'])
   // → keys TCK-7 and TCK-24, moves TCK-7: TCK-24 is only mentioned
 parsePullRequestEvent({ …, pull_request: { title: 'Agents', body: 'Fixes: TCK-8, TCK-9 and TCK-10. Prefixes TCK-11', … } }, ['TCK'])
@@ -30,7 +32,9 @@ hex in `X-Hub-Signature-256`. The action: opened, edited, reopened, closed,
 ready_for_review, converted_to_draft, review_requested and synchronize are
 read, any other is ignored. The runs: a key is a listed project key in any
 ASCII case, a hyphen and a number with no leading zero, with no letter or
-digit touching either end. The closing words: close, closes, closed, fix,
+digit touching either end; in the title or body, one right after `/` that
+isn't in capitals is a path (`/issues/tck-1`), not a key, while a branch
+name's always counts (`nick/tck-4-x`). The closing words: close, closes, closed, fix,
 fixes, fixed, resolve, resolves, resolved, complete, completes and
 completed, in any ASCII case, with no letter or digit touching either end.
 In the body a key moves when it follows a closing word, an optional colon
@@ -63,7 +67,7 @@ digest of the payload) and its pull_request webhook payload, and decisions by
 Nick (GitHub Reuzehagel): on 2026-12-12 these five laws, uppercase hex
 refused, and `merged: true` alone means merged; on 2026-12-14 the four more
 actions and the ids, draft and head commit; on 2026-12-15 which keys
-move (TCK-26, after Linear's closing words).
+move (TCK-26, after Linear's closing words); on 2026-12-19 paths (TCK-99).
 
 The model reads the digest from WebCrypto's HMAC sign, which the driver
 records beside the header it sends, never from production's verify. The body
@@ -88,6 +92,8 @@ const DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-12: the signature, key, ignored actions, fields and keys laws, uppercase hex refused, merged: true alone means merged'
 const MOVES_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-15 (TCK-26): keys in the title or branch move, and in the body only after a closing word (close, fix, resolve, complete and their -s and -d forms, no -ing) or joined to a moving key by a comma or "and" on the same line; every other key only mentions'
+const PATHS_DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-19 (TCK-99): in a title, body or commit message, a key right after / does not count unless it is in capitals; branch names unchanged'
 const APP_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-14: ready_for_review, converted_to_draft, review_requested and synchronize are read too, and a read delivery carries the repository and author ids, draft and the head commit (40 or 64 lowercase hex digits)'
 
@@ -752,13 +758,20 @@ const resolveKeys = (h: KeysHistory): KeysPlan => ({
 })
 
 function keysModel(plan: KeysPlan) {
-  const parts = { title: keysIn(plan.title, plan.projects), body: keysIn(plan.body ?? '', plan.projects), branch: keysIn(plan.branch, plan.projects) }
+  const parts = {
+    title: keysIn(plan.title, plan.projects),
+    body: keysIn(plan.body ?? '', plan.projects),
+    branch: keysIn(plan.branch, plan.projects, true),
+  }
   const all = [...parts.title.found, ...parts.body.found, ...parts.branch.found]
   const states = [
     ...(['title', 'body', 'branch'] as const).filter((part) => parts[part].found.length > 0),
     ...(all.length > new Set(all).size ? ['repeated'] : []),
     ...(all.length === 0 ? ['none'] : []),
     ...(Object.values(parts).some((part) => part.nearMisses.length > 0) ? ['near-miss'] : []),
+    ...(parts.title.paths.length + parts.body.paths.length > 0 ? ['path'] : []),
+    // A branch key after / in lowercase, which a title or body would leave out.
+    ...(keysIn(plan.branch, plan.projects).paths.length > 0 ? ['branch-folder'] : []),
   ]
   return { keys: [...new Set(all)].sort(), states }
 }
@@ -778,16 +791,26 @@ oracleProperty({
   owns: ['worker/github.ts#parsePullRequestEvent'],
   law: {
     statement:
-      'For every title, body, branch name and list of project keys, keys is the set of issue keys written in them: a listed project key in any case, a hyphen and a number with no leading zero, with no letter or digit right before or after, in capitals, each once, in any order.',
-    authority: `${DECISION}; docs/data.md (a key is its project's key and its number in that project)`,
+      'For every title, body, branch name and list of project keys, keys is the set of issue keys written in them: a listed project key in any case, a hyphen and a number with no leading zero, with no letter or digit right before or after, but in the title or body not right after / unless the project key is in capitals, in capitals, each once, in any order.',
+    authority: `${DECISION}; ${PATHS_DECISION}; docs/data.md (a key is its project's key and its number in that project)`,
     limits: 'Texts are up to six tokens from a fixed set of keys and the characters around them.',
   },
   histories: {
     arbitrary: keysArbitrary,
     runs: 200,
     fixedSeeds: [20261212],
-    states: ['title', 'body', 'branch', 'repeated', 'none', 'near-miss'],
+    states: ['title', 'body', 'branch', 'repeated', 'none', 'near-miss', 'path', 'branch-folder'],
     constructed: [
+      {
+        name: 'paths',
+        enters: ['body', 'branch', 'path', 'branch-folder'],
+        build: (): KeysHistory => ({
+          projects: ['TCK', 'OP1'],
+          title: [word('/'), key('TCK', '1', 'lower'), word(' '), word('/'), key('OP1', '7', 'mixed')],
+          body: [key('TCK', '123'), word('/'), key('TCK', '99999999999999999999'), word('/'), key('TCK', '12', 'mixed')],
+          branch: [word('a'), word('/'), key('TCK', '7', 'lower'), word('-'), word('login')],
+        }),
+      },
       {
         name: 'a lowercase key in the title',
         enters: ['title'],
@@ -895,6 +918,18 @@ oracleProperty({
       history: { constructed: 'a lowercase key in the title' },
       corrupt: (trace) => withValue(trace, 'keys', ['tck-12']),
     },
+    {
+      name: 'a path kept',
+      law: KEYS_LAW,
+      history: { constructed: 'paths' },
+      corrupt: (trace) => withValue(trace, 'keys', ['TCK-1', 'TCK-123', 'TCK-7', 'TCK-99999999999999999999']),
+    },
+    {
+      name: 'a branch folder dropped',
+      law: KEYS_LAW,
+      history: { constructed: 'paths' },
+      corrupt: (trace) => withValue(trace, 'keys', ['TCK-123', 'TCK-99999999999999999999']),
+    },
   ],
 })
 
@@ -940,7 +975,7 @@ const movesArbitrary: fc.Arbitrary<KeysHistory> = fc.record({
 })
 
 function movesModel(plan: KeysPlan) {
-  const named = [...keysIn(plan.title, plan.projects).found, ...keysIn(plan.branch, plan.projects).found]
+  const named = [...keysIn(plan.title, plan.projects).found, ...keysIn(plan.branch, plan.projects, true).found]
   const body = movesIn(plan.body ?? '', plan.projects)
   const moves = new Set([...named, ...body.moves])
   const mentioned = keysIn(plan.body ?? '', plan.projects).found.filter((key) => !moves.has(key))
