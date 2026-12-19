@@ -1,10 +1,21 @@
 import { expect, test } from 'vitest'
-import { land, pick, type Pr } from './merge.ts'
+import { held, land, pick, type Pr } from './merge.ts'
 
-const pr = (number: string): Pr => ({ number, headRefOid: `head${number}`, title: number })
+const pr = (number: string): Pr => ({ number, headRefOid: `head${number}`, title: number, url: `https://github.com/o/r/pull/${number}` })
 const [a, b, c] = [pr('1'), pr('2'), pr('3')]
 const names = (prs: Pr[]) => prs.map((p) => p.number).join('+')
 const treesOf = (stack: Pr[]) => stack.map((_, i) => `tree:${names(stack.slice(0, i + 1))}`)
+
+test('a PR whose issue has an open blocking question is held, with the question named; the rest are not', () => {
+  const pulls = [a, b, c].map((p, i) => ({ url: p.url, issues: [i + 10] }))
+  const question = (issueNumber: number, blocking: boolean) => ({ issueNumber, key: `TCK-${issueNumber}`, body: 'Which one?\nmore', blocking })
+  // b's issue has a blocking question, c's one that doesn't block; another repository's #2 is not b.
+  const other = { url: 'https://github.com/o/other/pull/2', issues: [10] }
+  expect(held([a, b, c], [other, ...pulls], [question(11, true), question(12, false)])).toEqual([
+    { pr: b, problem: '#2 waits on an answer in Tack: TCK-11 "Which one?"' },
+  ])
+  expect(held([a], [], [question(10, true)])).toEqual([])
+})
 
 // A check that fails any stack holding one of the bad PRs, and records the stacks it was given.
 const checker = (...bad: Pr[]) => {
