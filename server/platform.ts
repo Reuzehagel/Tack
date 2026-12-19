@@ -118,3 +118,45 @@ export function limiter({ limit, period }: { limit: number; period: number }) {
     },
   }
 }
+
+// Workers KV on a table of the same SQLite database, so the OAuth library's clients, grants and tokens
+// (worker/oauth.ts) outlive a restart. Only what that library calls: get (text or JSON), put with a lifetime and
+// metadata, delete, and list by prefix. Expired rows read as gone and are deleted on the next put.
+export function kv(db: DatabaseSync) {
+  db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, metadata TEXT, expiration INTEGER) WITHOUT ROWID')
+  const seconds = () => Math.floor(Date.now() / 1000)
+  const live = '(expiration IS NULL OR expiration > ?)'
+  return {
+    async get(key: string, options?: 'json' | { type?: string }) {
+      const row = db.prepare(`SELECT value FROM kv WHERE key = ? AND ${live}`).get(key, seconds()) as { value: string } | undefined
+      if (!row) return null
+      return (typeof options === 'string' ? options : options?.type) === 'json' ? JSON.parse(row.value) : row.value
+    },
+    async put(key: string, value: string, options: { expirationTtl?: number; expiration?: number; metadata?: unknown } = {}) {
+      const now = seconds()
+      db.prepare('DELETE FROM kv WHERE expiration <= ?').run(now)
+      db.prepare('INSERT OR REPLACE INTO kv (key, value, metadata, expiration) VALUES (?, ?, ?, ?)').run(
+        key,
+        value,
+        options.metadata === undefined ? null : JSON.stringify(options.metadata),
+        options.expiration ?? (options.expirationTtl === undefined ? null : now + options.expirationTtl),
+      )
+    },
+    async delete(key: string) {
+      db.prepare('DELETE FROM kv WHERE key = ?').run(key)
+    },
+    // The cursor is the last key of the page before.
+    async list({ prefix = '', limit = 1000, cursor = '' }: { prefix?: string; limit?: number; cursor?: string | null } = {}) {
+      const rows = db
+        .prepare(`SELECT key, metadata, expiration FROM kv WHERE substr(key, 1, ?) = ? AND key > ? AND ${live} ORDER BY key LIMIT ?`)
+        .all(prefix.length, prefix, cursor ?? '', seconds(), limit + 1) as { key: string; metadata: string | null; expiration: number | null }[]
+      const complete = rows.length <= limit
+      const keys = rows.slice(0, limit).map((row) => ({
+        name: row.key,
+        ...(row.expiration === null ? {} : { expiration: row.expiration }),
+        ...(row.metadata === null ? {} : { metadata: JSON.parse(row.metadata) as unknown }),
+      }))
+      return complete ? { keys, list_complete: true as const } : { keys, list_complete: false as const, cursor: keys.at(-1)!.name }
+    },
+  }
+}

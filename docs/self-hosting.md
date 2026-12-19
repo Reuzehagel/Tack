@@ -42,6 +42,10 @@ The session cookie is `Secure`, so a browser keeps it only over https or on `loc
 
 Behind a proxy every request comes from the proxy's address, and the sign-in limit (five a minute) is kept per address, so all sign-ins share one limit.
 
+### Connecting claude.ai and the Claude apps
+
+Claude.ai's connectors sign in to the MCP server over OAuth (Agents and MCP in `docs/data.md`). Nothing to set: it works once Tack is served over https as above, and its clients and tokens are kept in `tack.db`. Add `https://<your address>/api/mcp` as a custom connector in Claude. Claude's servers must reach that address, so it needs Tack on the internet, not only on a tailnet; Claude Code on a machine that can reach Tack connects either way (`claude mcp add --transport http tack https://<your address>/api/mcp`, then `/mcp` to sign in). On plain http, other than `localhost`, Tack offers no OAuth, and an agent's token (`pnpm add-agent --self-hosted`) still works.
+
 ### Updating and backups
 
 Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses. Back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup.db"` (or stop the server first; it runs in WAL mode, so `tack.db-wal` holds recent writes) and the `uploads/` folder.
@@ -50,16 +54,17 @@ Pull, `pnpm build` (or rebuild the image) and restart: the server applies any ne
 
 `server/node.ts` imports the Worker as `cf build` bundles it (the same file Cloudflare runs; Node can't load `worker/*.ts` directly, whose imports have no extensions), builds the `Env` the Worker expects from `server/platform.ts`, and serves it with `node:http`:
 
-| Cloudflare                            | Self-hosted                                                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| D1 (`DB`)                             | `d1()`: `node:sqlite` in D1's shape (prepare, bind, first, all, run, batch in a transaction) |
-| `cf d1 migrations apply`              | `migrate()` on start: each file once, in its own transaction                                 |
-| R2 (`UPLOADS`)                        | `bucket()`: a file per upload in `DATA_DIR/uploads`, its content type in a `.json` beside it |
-| Rate Limiting (`LOGIN_LIMIT`)         | `limiter()`: a fixed window per key, in memory                                               |
-| Cron Trigger (the daily upload sweep) | The Worker's `scheduled` on start and every 24 hours                                         |
-| Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` goes to the Worker           |
-| `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                  |
-| `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                    |
+| Cloudflare                            | Self-hosted                                                                                                 |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| D1 (`DB`)                             | `d1()`: `node:sqlite` in D1's shape (prepare, bind, first, all, run, batch in a transaction)                |
+| `cf d1 migrations apply`              | `migrate()` on start: each file once, in its own transaction                                                |
+| R2 (`UPLOADS`)                        | `bucket()`: a file per upload in `DATA_DIR/uploads`, its content type in a `.json` beside it                |
+| Rate Limiting (`LOGIN_LIMIT`)         | `limiter()`: a fixed window per key, in memory                                                              |
+| KV (`OAUTH_KV`, MCP over OAuth)       | `kv()`: a `kv` table in `tack.db`, made on start; expired rows go on the next write                         |
+| Cron Trigger (the daily upload sweep) | The Worker's `scheduled` on start and every 24 hours                                                        |
+| Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` and `/.well-known/oauth-*` go to the Worker |
+| `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                                 |
+| `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                                   |
 
 `server/platform.ts` has only what the Worker calls today. When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.
 

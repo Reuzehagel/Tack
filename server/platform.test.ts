@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vitest'
 import { hashPassword } from '../worker/auth'
 import worker from '../worker/index'
-import { bucket, d1, limiter, migrate } from './platform'
+import { bucket, d1, kv, limiter, migrate } from './platform'
 
 const migrations = join(import.meta.dirname, '../migrations')
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
@@ -60,4 +60,24 @@ test('the limiter allows the limit per key per window', async () => {
   expect(await Promise.all(tries)).toEqual([{ success: true }, { success: true }, { success: false }])
   expect(await limit.limit({ key: 'b' }, 0)).toEqual({ success: true })
   expect(await limit.limit({ key: 'a' }, 60_000)).toEqual({ success: true })
+})
+
+test('kv keeps values and metadata, lists by prefix in pages, and drops what expired', async () => {
+  const store = kv(new DatabaseSync(':memory:'))
+  await store.put('grant:ada:1', JSON.stringify({ n: 1 }), { metadata: { client: 'c' } })
+  await store.put('grant:ada:2', 'two', { expirationTtl: 60 })
+  await store.put('grant:bob:1', 'other')
+  await store.put('gone', 'x', { expiration: 1 })
+  expect(await store.get('grant:ada:1', { type: 'json' })).toEqual({ n: 1 })
+  expect(await store.get('grant:ada:2')).toBe('two')
+  expect(await store.get('gone')).toBeNull()
+
+  const first = await store.list({ prefix: 'grant:ada:', limit: 1 })
+  expect(first).toMatchObject({ keys: [{ name: 'grant:ada:1', metadata: { client: 'c' } }], list_complete: false })
+  const rest = await store.list({ prefix: 'grant:ada:', limit: 1, cursor: first.cursor })
+  expect(rest.keys.map((key) => key.name)).toEqual(['grant:ada:2'])
+  expect(rest.list_complete).toBe(true)
+
+  await store.delete('grant:ada:1')
+  expect(await store.get('grant:ada:1')).toBeNull()
 })

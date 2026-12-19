@@ -9,7 +9,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
-import { bucket, d1, limiter, migrate } from './platform.ts'
+import { registerHooks } from 'node:module'
+import { bucket, d1, kv, limiter, migrate } from './platform.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const build = join(root, '.cloudflare/output/v1/workers/default')
@@ -17,6 +18,13 @@ if (!existsSync(join(build, 'bundle/index.js'))) {
   console.error('No build found: run `pnpm build` first.')
   process.exit(1)
 }
+// The OAuth library imports WorkerEntrypoint from the Workers runtime, only to tell a class handler from an object.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === 'cloudflare:workers'
+      ? { url: 'data:text/javascript,export class WorkerEntrypoint {}', shortCircuit: true }
+      : next(specifier, context),
+})
 const { default: worker } = (await import(pathToFileURL(join(build, 'bundle/index.js')).href)) as { default: ExportedHandler<Env> }
 
 const dataDir = resolve(process.env.DATA_DIR ?? join(root, 'data'))
@@ -38,6 +46,7 @@ function sessionSecret() {
 const env = {
   DB: d1(db),
   UPLOADS: bucket(join(dataDir, 'uploads')),
+  OAUTH_KV: kv(db),
   // The same limit as LOGIN_LIMIT in cloudflare.config.ts.
   LOGIN_LIMIT: limiter({ limit: 5, period: 60 }),
   SESSION_SECRET: sessionSecret(),
@@ -104,7 +113,10 @@ const server = createServer(async (req, res) => {
       body: hasBody ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
       duplex: 'half',
     } as RequestInit)
-    const response = url.pathname.startsWith('/api/') ? await worker.fetch!(request as never, env, context) : asset(url.pathname)
+    const response =
+      url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/oauth-')
+        ? await worker.fetch!(request as never, env, context)
+        : asset(url.pathname)
     res.statusCode = response.status
     for (const [name, value] of response.headers) if (name !== 'set-cookie') res.setHeader(name, value)
     if (response.headers.getSetCookie().length > 0) res.setHeader('set-cookie', response.headers.getSetCookie())

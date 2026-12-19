@@ -6,6 +6,7 @@ import { publicOrigin } from './github-app'
 import { githubCallbacks, githubRoutes } from './github-routes'
 import { githubWebhook } from './github-webhook'
 import { handleMcp } from './mcp'
+import { consentRoutes, mcpOverOAuth, oauthRoutes } from './oauth'
 import { questionRoutes } from './questions'
 import { agentRoutes } from './routes/agents'
 import { authRoutes, authenticate, signUpRoutes } from './routes/auth'
@@ -20,7 +21,14 @@ import { type User, dispatch, error } from './routes/table'
 import { uploadRoutes } from './routes/uploads'
 import { sweepUploads } from './sweep-uploads'
 
-async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
+// /api/mcp as a user, however they signed in: an agent's token, a person's cookie or an OAuth token (oauth.ts).
+async function serveMcp(request: Request, env: Env, user: User) {
+  // The pull-request tool shows once GitHub has sent Tack a pull request.
+  const github = !!(await env.DB.prepare('SELECT 1 FROM pull_requests LIMIT 1').first())
+  return handleMcp(request, user, (call) => route(call, env, new URL(call.url).pathname, user), github)
+}
+
+async function handleApi(request: Request, env: Env, path: string, ctx?: ExecutionContext): Promise<Response> {
   if (path === '/api/health') return Response.json({ ok: true })
 
   // GitHub's deliveries carry no session: the signature over their exact bytes shows they came from GitHub.
@@ -34,15 +42,22 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (signUp) return signUp
   const signInCode = path.match(/^\/api\/sign-in\/([^/]+)$/)
   if (signInCode && request.method === 'GET') return openSignInLink(request, env.DB, signInCode[1]!, env.SESSION_SECRET)
+  const oauth = await oauthRoutes(request, env, path, serveMcp, ctx)
+  if (oauth) return oauth
   const user = await authenticate(request, env, path)
+  if (path === '/api/mcp') {
+    // Anything but an agent's own token in the header is an OAuth token; with no header and no session, the answer
+    // is the 401 that tells an MCP client where to sign in.
+    const header = request.headers.get('authorization')
+    const overOAuth = (header ? !/^Bearer tack_/i.test(header) : user instanceof Response) && mcpOverOAuth(request, env, serveMcp, ctx)
+    if (overOAuth) return overOAuth
+  }
   if (user instanceof Response) return user
+  const consent = await consentRoutes(request, env, path, user)
+  if (consent) return consent
   // Here, not in route(): the MCP tools call route(), and a link is for an agent's own token, never a tool.
   if (path === '/api/agent-sign-in' && request.method === 'POST') return makeSignInLink(request, env.DB, user.id, publicOrigin(request))
-  if (path === '/api/mcp') {
-    // The pull-request tool shows once GitHub has sent Tack a pull request.
-    const github = !!(await env.DB.prepare('SELECT 1 FROM pull_requests LIMIT 1').first())
-    return handleMcp(request, user, (call) => route(call, env, new URL(call.url).pathname, user), github)
-  }
+  if (path === '/api/mcp') return serveMcp(request, env, user)
   return route(request, env, path, user)
 }
 
@@ -89,9 +104,10 @@ export default {
   // ctx is absent only when a test calls fetch directly; then nothing is delivered.
   async fetch(request, env, ctx?: ExecutionContext) {
     const path = new URL(request.url).pathname
-    if (!path.startsWith('/api/')) return new Response('Not found', { status: 404 })
+    // Besides the API, the two OAuth discovery documents (worker/oauth.ts), which clients look for at the root.
+    if (!path.startsWith('/api/') && !path.startsWith('/.well-known/oauth-')) return new Response('Not found', { status: 404 })
     try {
-      const response = await handleApi(request, env, path)
+      const response = await handleApi(request, env, path, ctx)
       // After the write committed, without making the person wait; a delivery that fails never fails the change.
       if (request.method !== 'GET' && request.method !== 'HEAD') ctx?.waitUntil(deliverWebhooks(env, publicOrigin(request)))
       return response

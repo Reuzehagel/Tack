@@ -11,6 +11,7 @@ export function AuthCard({
   pending,
   submit,
   onSubmit,
+  secondary,
   children,
 }: {
   title: string
@@ -19,6 +20,8 @@ export function AuthCard({
   pending: boolean
   submit: { label: string; pending: string }
   onSubmit: () => void
+  // A second button under the submit, like Deny on the page that connects an app.
+  secondary?: ReactNode
   children: ReactNode
 }) {
   useEffect(() => {
@@ -47,6 +50,7 @@ export function AuthCard({
           <Button type="submit" variant="primary" disabled={pending} className="w-full">
             {pending ? submit.pending : submit.label}
           </Button>
+          {secondary}
         </form>
       </Card>
     </main>

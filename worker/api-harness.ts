@@ -12,7 +12,7 @@ import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest'
 import { SESSION_COOKIE, createSession, hashPassword } from './auth'
 import worker from './index'
-import { bucket, d1, limiter, migrate } from '../server/platform'
+import { bucket, d1, kv, limiter, migrate } from '../server/platform'
 
 export const SECRET = 'test-secret'
 export const HOOK_SECRET = 'hook-secret'
@@ -55,6 +55,7 @@ beforeAll(async () => {
       DB: pausable(d1(db) as unknown as D1Database),
       LOGIN_LIMIT: limiter({ limit: 5, period: 60 }),
       UPLOADS: bucket(uploads),
+      OAUTH_KV: kv(db),
       ...secrets,
     } as unknown as Env
     exec = async (sql) => db.exec(sql)
@@ -71,12 +72,13 @@ beforeAll(async () => {
             DB: { type: 'd1', id: 'tack-test' },
             LOGIN_LIMIT: { type: 'rate-limit', namespace: '1001', simple: { limit: 5, period: 60 } },
             UPLOADS: { type: 'r2', name: 'tack-test-uploads' },
+            OAUTH_KV: { type: 'kv', id: 'tack-test-oauth' },
           },
         },
       },
     ],
   })
-  const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS'>>()
+  const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS' | 'OAUTH_KV'>>()
   env = { ...bindings, DB: pausable(bindings.DB), ...secrets } as Env
   exec = (sql) => bindings.DB.exec(sql)
   for (const file of readdirSync(migrations).sort()) {

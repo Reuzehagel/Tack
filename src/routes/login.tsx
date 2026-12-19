@@ -3,9 +3,13 @@ import { useState } from 'react'
 import { hasSession, setUp, setupNeeded, signIn } from '@/data/session'
 import { AuthCard, AuthField } from './-auth-card'
 
+// Where signing in leads: a page of this site that asked for it (/authorize, when an app is connecting), else the issues.
+const after = (to: string | undefined) => (to && new URL(to, window.location.origin).origin === window.location.origin ? to : '/issues')
+
 export const Route = createFileRoute('/login')({
-  beforeLoad: async () => {
-    if (await hasSession()) throw redirect({ to: '/issues' })
+  validateSearch: (search): { to?: string } => (typeof search.to === 'string' ? { to: search.to } : {}),
+  beforeLoad: async ({ search }) => {
+    if (await hasSession()) throw redirect({ href: after(search.to) })
   },
   // A server nobody can sign in to yet asks for its first account instead.
   loader: setupNeeded,
@@ -14,6 +18,7 @@ export const Route = createFileRoute('/login')({
 
 function Login() {
   const navigate = useNavigate()
+  const { to } = Route.useSearch()
   const firstAccount = Route.useLoaderData()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
@@ -29,7 +34,7 @@ function Login() {
       setError(failure)
       return
     }
-    navigate({ to: '/issues' })
+    navigate({ href: after(to) })
   }
 
   return (

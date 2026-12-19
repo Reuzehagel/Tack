@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => ({
     triggers: [triggers.scheduled({ schedule: '0 3 * * *' })],
     assets: {
       notFoundHandling: 'single-page-application',
-      runWorkerFirst: ['/api/*'],
+      runWorkerFirst: ['/api/*', '/.well-known/oauth-*'],
     },
     env: {
       // Dev uses a local copy under .cloudflare/state, which `pnpm db:migrate` and `pnpm db:seed` write to.
@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => ({
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),
       // Pasted images (worker/uploads.ts). `cf dev` keeps a local bucket under .cloudflare/state.
       UPLOADS: bindings.r2({ name: 'tack-uploads' }),
+      // OAuth clients, grants and tokens for the MCP server (worker/oauth.ts). No id: `cf deploy` makes the namespace.
+      OAUTH_KV: bindings.kv(),
       // Five sign-in attempts a minute per IP, and five password changes a minute per user. The namespace is any number unique to this account.
       LOGIN_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 5, period: 60 } }),
     },
