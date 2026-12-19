@@ -65,7 +65,7 @@ function AppLayout() {
   useEffect(() => {
     if (!returnedTo.has('preferences')) return
     const problem = returnedTo.get('error')
-    if (problem) toast("Couldn't link your GitHub account", { description: problem })
+    if (problem) toast('Couldn’t link your GitHub account', { description: problem })
     history.replaceState(history.state, '', location.pathname)
   }, [returnedTo])
   const openPreferences = () => {

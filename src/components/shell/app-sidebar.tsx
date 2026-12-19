@@ -137,7 +137,7 @@ export default function AppSidebar({
     if (action === 'create-document') {
       createDocument().then(
         (document) => navigate({ to: '/documents/$id', params: { id: String(document.id) } }),
-        (error: Error) => toast("Couldn't create a document", { description: error.message }),
+        (error: Error) => toast('Couldn’t create a document', { description: error.message }),
       )
     }
     if (action === 'design-system') navigate({ to: '/settings/design-system' })

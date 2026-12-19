@@ -16,7 +16,7 @@ function useNewDocument() {
       const document = await createDocument()
       navigate({ to: '/documents/$id', params: { id: String(document.id) } })
     } catch (error) {
-      toast("Couldn't create a document", { description: (error as Error).message })
+      toast('Couldn’t create a document', { description: (error as Error).message })
     }
   }
 }

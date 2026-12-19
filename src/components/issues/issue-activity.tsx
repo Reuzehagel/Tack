@@ -411,7 +411,7 @@ function CommentEntry({
           <DialogDescription>
             {replies > 0
               ? `It's deleted for everyone with its ${replies === 1 ? 'reply' : `${replies} replies`}, and can't be restored.`
-              : "It's deleted for everyone and can't be restored."}
+              : 'It’s deleted for everyone and can’t be restored.'}
           </DialogDescription>
           <div className="flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>

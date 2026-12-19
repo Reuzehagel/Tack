@@ -37,7 +37,7 @@ async function load() {
   try {
     set(await api<Question[]>('/api/questions?askedOf=me'))
   } catch (error) {
-    toast("Couldn't load your questions", { description: (error as Error).message })
+    toast('Couldn’t load your questions', { description: (error as Error).message })
   }
 }
 
@@ -69,7 +69,7 @@ export async function answerQuestion(issue: number, id: number, answer: Answer) 
     await api(`/api/issues/${issue}/questions/${id}/answer`, { method: 'POST', body: JSON.stringify(answer) })
     return true
   } catch (error) {
-    toast("Couldn't answer", { description: (error as Error).message })
+    toast('Couldn’t answer', { description: (error as Error).message })
     return false
   } finally {
     await Promise.all([reloadActivity(issue), listeners.size > 0 && load(), reloadInbox()])
@@ -80,7 +80,7 @@ export async function withdrawQuestion(issue: number, id: number) {
   try {
     await api(`/api/issues/${issue}/questions/${id}`, { method: 'DELETE' })
   } catch (error) {
-    toast("Couldn't withdraw the question", { description: (error as Error).message })
+    toast('Couldn’t withdraw the question', { description: (error as Error).message })
   }
   await Promise.all([reloadActivity(issue), listeners.size > 0 && load()])
 }

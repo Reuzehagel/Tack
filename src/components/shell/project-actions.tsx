@@ -60,7 +60,7 @@ function EditProjectDialog({ project, open, onClose }: { project: Project; open:
       onClose()
     } catch (error) {
       // The dialog stays open with what was typed, so a taken key can be changed.
-      toast("Couldn't save the project", { description: (error as Error).message })
+      toast('Couldn’t save the project', { description: (error as Error).message })
     } finally {
       setSaving(false)
     }
@@ -116,7 +116,7 @@ function DeleteProjectDialog({ project, open, onClose }: { project: Project; ope
         if (path === `/projects/${project.key.toLowerCase()}`) navigate({ to: '/issues' })
         toast(`${project.name} deleted`)
       },
-      (error: Error) => toast("Couldn't delete the project", { description: error.message }),
+      (error: Error) => toast('Couldn’t delete the project', { description: error.message }),
     )
 
   return (

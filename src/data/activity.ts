@@ -68,7 +68,7 @@ async function load(number: number) {
   try {
     set(number, await api<IssueEvent[]>(`/api/issues/${number}/activity`))
   } catch (error) {
-    toast("Couldn't load the activity", { description: (error as Error).message })
+    toast('Couldn’t load the activity', { description: (error as Error).message })
   }
 }
 
@@ -94,7 +94,7 @@ export async function addComment(number: number, body: string, parentId: number 
     set(number, [...(feeds.get(number) ?? []), comment])
     return true
   } catch (error) {
-    toast("Couldn't post the comment", { description: (error as Error).message })
+    toast('Couldn’t post the comment', { description: (error as Error).message })
     return false
   }
 }
@@ -109,7 +109,7 @@ export async function editComment(number: number, id: number, body: string) {
     )
     return true
   } catch (error) {
-    toast("Couldn't save the comment", { description: (error as Error).message })
+    toast('Couldn’t save the comment', { description: (error as Error).message })
     return false
   }
 }
@@ -132,7 +132,7 @@ export async function toggleReaction(number: number, id: number, emoji: string, 
     const saved = await api<Reaction[]>(`/api/issues/${number}/comments/${id}/reactions`, { method: 'POST', body: JSON.stringify({ emoji }) })
     withReactions(() => saved)
   } catch (error) {
-    toast("Couldn't react", { description: (error as Error).message })
+    toast('Couldn’t react', { description: (error as Error).message })
     await load(number)
   }
 }
@@ -146,7 +146,7 @@ export async function deleteComment(number: number, id: number) {
   try {
     await api<null>(`/api/issues/${number}/comments/${id}`, { method: 'DELETE' })
   } catch (error) {
-    toast("Couldn't delete the comment", { description: (error as Error).message })
+    toast('Couldn’t delete the comment', { description: (error as Error).message })
     await load(number)
   }
 }

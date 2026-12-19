@@ -39,13 +39,13 @@ export function LabelMenu({ label, uses }: { label: Label; uses: number }) {
         <DialogContent size="sm" className="flex flex-col gap-4">
           <DialogTitle>Delete the label {label.name}?</DialogTitle>
           <DialogDescription>
-            {uses > 0 ? `${issueCount(uses)} will lose it. This can't be undone.` : "No issue uses it. This can't be undone."}
+            {uses > 0 ? `${issueCount(uses)} will lose it. This can’t be undone.` : 'No issue uses it. This can’t be undone.'}
           </DialogDescription>
           <div className="flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>
             <DialogClose
               render={<Button variant="danger" />}
-              onClick={() => deleteLabel(label.name).catch((error: Error) => toast(`Couldn't delete ${label.name}`, { description: error.message }))}
+              onClick={() => deleteLabel(label.name).catch((error: Error) => toast(`Couldn’t delete ${label.name}`, { description: error.message }))}
             >
               Delete label
             </DialogClose>
@@ -81,7 +81,7 @@ export function LabelDialog({ label, open, onOpenChange }: { label?: Label; open
       onOpenChange(false)
     } catch (error) {
       // The dialog stays open with what was typed, so a taken name can be changed.
-      toast(label ? `Couldn't save ${label.name}` : "Couldn't create the label", { description: (error as Error).message })
+      toast(label ? `Couldn’t save ${label.name}` : 'Couldn’t create the label', { description: (error as Error).message })
     } finally {
       setSaving(false)
     }

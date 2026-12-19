@@ -6,7 +6,7 @@ export async function copy(text: string, what: string) {
     await navigator.clipboard.writeText(text)
     toast(`Copied ${what}`)
   } catch {
-    toast(`Couldn't copy ${what}`)
+    toast(`Couldn’t copy ${what}`)
   }
 }
 

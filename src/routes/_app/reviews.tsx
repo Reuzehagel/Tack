@@ -18,7 +18,7 @@ function Reviews() {
   const navigate = useNavigate()
   const [pullRequests, setPullRequests] = useState<ListedPullRequest[]>()
   useEffect(() => {
-    listPullRequests().then(setPullRequests, (error: Error) => toast("Couldn't load the pull requests", { description: error.message }))
+    listPullRequests().then(setPullRequests, (error: Error) => toast('Couldn’t load the pull requests', { description: error.message }))
   }, [])
   const me = getMe().id
   const shown = all ? pullRequests : pullRequests?.filter((pr) => pr.authorId === me)

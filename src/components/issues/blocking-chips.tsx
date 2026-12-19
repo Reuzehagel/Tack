@@ -117,7 +117,7 @@ function IssueSummary({ issue, label }: { issue: Issue; label: string }) {
         </span>
         {project && (
           <span className="flex items-center gap-1.5">
-            <FolderIcon aria-hidden="true" className="size-4" />
+            <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
             {project.name}
           </span>
         )}

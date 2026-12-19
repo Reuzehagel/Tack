@@ -41,7 +41,7 @@ function load() {
     .then((documents) => commit({ status: 'ready', documents }))
     .catch((error: Error) => {
       commit({ status: 'error' })
-      toast("Couldn't load documents", { description: error.message })
+      toast('Couldn’t load documents', { description: error.message })
     })
     .finally(() => (loading = undefined))
   return loading
@@ -75,7 +75,7 @@ export async function updateDocument(id: number, patch: Partial<DocumentFields>)
     commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
     return true
   } catch (error) {
-    toast("Couldn't save the document", { description: (error as Error).message })
+    toast('Couldn’t save the document', { description: (error as Error).message })
     await load()
     return false
   }

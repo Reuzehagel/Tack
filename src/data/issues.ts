@@ -110,7 +110,7 @@ function load() {
   })()
     .catch((error: Error) => {
       commit({ status: 'error' })
-      toast("Couldn't load issues", { description: error.message })
+      toast('Couldn’t load issues', { description: error.message })
     })
     .finally(() => (loading = undefined))
   return loading
@@ -180,7 +180,7 @@ export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Is
       if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
       return true
     } catch (error) {
-      toast(`Couldn't update ${key}`, { description: (error as Error).message })
+      toast(`Couldn’t update ${key}`, { description: (error as Error).message })
       await load()
       return false
     } finally {
@@ -217,7 +217,7 @@ export async function setRelation(number: number, other: number, type: RelationT
     const saved = await send<Issue[]>(path, type ? { method: 'PUT', body: JSON.stringify({ type }) } : { method: 'DELETE' })
     commit({ issues: state.issues.map((issue) => saved.find((one) => one.number === issue.number) ?? issue) })
   } catch (error) {
-    toast(`Couldn't change how ${issueKey(number)} relates to ${issueKey(other)}`, { description: (error as Error).message })
+    toast(`Couldn’t change how ${issueKey(number)} relates to ${issueKey(other)}`, { description: (error as Error).message })
     await load()
   }
 }

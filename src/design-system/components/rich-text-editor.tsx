@@ -167,7 +167,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
       }
       upload(file).then(settle, (cause: unknown) => {
         settle(null)
-        toast(`Couldn't upload ${file.name}`, { description: cause instanceof Error ? cause.message : undefined })
+        toast(`Couldn’t upload ${file.name}`, { description: cause instanceof Error ? cause.message : undefined })
       })
     })
   }
