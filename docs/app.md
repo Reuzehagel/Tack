@@ -31,7 +31,8 @@ What each page and composite does, and where it lives. Storage, routes and keys 
 - Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `O`). The `documents` table, `GET`/`POST /api/documents` and `GET`/`PATCH`/`DELETE /api/documents/:id` (the `GET` is the MCP server's `get_document`), validated by `worker/document-input.ts`; the author is the signed-in user. `src/data/documents.ts` is their store, built like the issues one.
 - A new document starts as "Untitled".
 - Each has an icon and color picked from `document-icons.ts` (the name is stored; an unknown name shows the plain page), and the Worker records who saved it last (`last_edited_by`), shown in the "Updated 2m ago" popover under the title.
-- The document list, and the linked-documents block on an issue page.
+- The document list (`document-list.tsx`): each row shows who saved the document last and when. Above it, the page's view (TCK-145, `document-view.ts`, kept in memory until a reload): a search box over titles and text as you type (`searchDocuments`, title matches first, a text match with its words after the title), and in the header a Filter menu (Last edited by; Issues: linked to an issue or not, read from the issues' `documents`) and a Display popover with Ordering (Last updated, Created, which shows the created date, or Title), both built like the issue list's (`document-controls.tsx`). Filters are OR within a field and AND across them, and the count beside a value is among what the search and the other field let through.
+- The linked-documents block on an issue page.
 
 ## Settings
 
