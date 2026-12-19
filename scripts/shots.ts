@@ -27,8 +27,17 @@ const browsers = [
 ]
 
 // A CSS selector, or a control (button, link, menu item…) by its text or, for an icon-only one, its aria-label or
-// title: exact first, else containing it, the nth one (0 first), optionally inside the `within` selector.
+// title: exact first, else containing it, optionally inside the `within` selector. When several elements match
+// equally it refuses unless `nth` (0 first) says which; the one it uses is printed.
 export type Target = string | { text: string; within?: string; nth?: number }
+
+type Match = { tag: string; text: string; x: number; y: number; width: number; height: number }
+
+// One line for a matched element, e.g. `<button> "High" 64×24 at 120,300`.
+export function describe({ tag, text, x, y, width, height }: Match) {
+  const label = text.replace(/\s+/g, ' ').trim()
+  return `<${tag}> "${label.length > 40 ? `${label.slice(0, 40)}…` : label}" ${Math.round(width)}×${Math.round(height)} at ${Math.round(x)},${Math.round(y)}`
+}
 
 type Options = { width?: number; height?: number; theme?: 'light' | 'dark'; scale?: number }
 type Message = { id?: number; result?: unknown; error?: { message: string } }
@@ -98,22 +107,39 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
   })
   if (width < 768) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
 
-  const find = (target: Target) => {
-    if (typeof target === 'string') return `document.querySelector(${JSON.stringify(target)})`
+  // The elements a text target matches (the exact-text ones, else those containing it), as a page expression.
+  const candidates = (target: { text: string; within?: string }) => {
     const root = target.within ? `document.querySelector(${JSON.stringify(target.within)})` : 'document.body'
     const controls =
       'button,a,input,textarea,label,summary,[role=button],[role=combobox],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=switch],[contenteditable=true]'
-    return `(() => { const root = ${root}; if (!root) return null;
+    return `(() => { const root = ${root}; if (!root) return [];
       const all = [...root.querySelectorAll('*')].filter((e) => e.getClientRects().length), text = ${JSON.stringify(target.text)};
       const names = (e) => [e.textContent.trim(), e.getAttribute('aria-label'), e.getAttribute('title')].filter(Boolean);
-      const pick = (l) => [...new Set(l.filter((e) => !l.some((o) => o !== e && e.contains(o))).map((e) => e.closest(${JSON.stringify(controls)}) ?? e))][${target.nth ?? 0}];
-      return pick(all.filter((e) => names(e).includes(text))) ?? pick(all.filter((e) => names(e).some((n) => n.includes(text)))) })()`
+      const pick = (l) => [...new Set(l.filter((e) => !l.some((o) => o !== e && e.contains(o))).map((e) => e.closest(${JSON.stringify(controls)}) ?? e))];
+      const exact = pick(all.filter((e) => names(e).includes(text)));
+      return exact.length ? exact : pick(all.filter((e) => names(e).some((n) => n.includes(text)))) })()`
   }
+  const find = (target: Target) =>
+    typeof target === 'string' ? `document.querySelector(${JSON.stringify(target)})` : `${candidates(target)}[${target.nth ?? 0}]`
   const center = async (target: Target) => {
     await waitFor(find(target))
-    return evaluate<{ x: number; y: number }>(
-      `(() => { const e = ${find(target)}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+    if (typeof target === 'string') {
+      return evaluate<{ x: number; y: number }>(
+        `(() => { const e = ${find(target)}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+      )
+    }
+    const { used, count, others } = await evaluate<{ used: Match; count: number; others: Match[] }>(
+      `(() => { const list = ${candidates(target)}, e = list[${target.nth ?? 0}]; e.scrollIntoView({ block: 'center' });
+        const box = (e) => { const r = e.getBoundingClientRect(); return { tag: e.tagName.toLowerCase(), text: e.getAttribute('aria-label') ?? e.textContent, x: r.x, y: r.y, width: r.width, height: r.height } };
+        return { used: box(e), count: list.length, others: list.slice(0, 5).map(box) } })()`,
     )
+    if (target.nth === undefined && count > 1) {
+      throw new Error(
+        `${JSON.stringify(target.text)} matches ${count} elements: ${others.map(describe).join('; ')}. Set nth, or narrow it with within.`,
+      )
+    }
+    console.log(`matched ${JSON.stringify(target.text)}: ${describe(used)}`)
+    return { x: used.x + used.width / 2, y: used.y + used.height / 2 }
   }
   const mouse = (type: string, point: { x: number; y: number }, button = 'left') =>
     send('Input.dispatchMouseEvent', { type, ...point, button, clickCount: 1 })
@@ -124,10 +150,16 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
     evaluate,
     waitFor,
     sleep,
-    // Loads a page and waits for it to settle (data loaded, fonts in).
-    async goto(url: string, settle = 1200) {
+    // Loads a page and waits for it to settle: <main> has content (a dev server still optimizing deps serves a blank
+    // page for a while), then data loaded, fonts in.
+    async goto(url: string, settle = 1200, timeout = 60_000) {
       await send('Page.navigate', { url })
       await waitFor(`document.readyState === 'complete'`)
+      try {
+        await waitFor(`document.querySelector('main')?.textContent.trim()`, timeout)
+      } catch {
+        throw new Error(`${url} still had no <main> content after ${timeout / 1000} s: the dev server may still be starting, or the page is blank`)
+      }
       await sleep(settle)
     },
     async click(target: Target, settle = 400) {
@@ -212,7 +244,8 @@ if (import.meta.main) {
         if ((await page.evaluate<string>('location.pathname')) === '/login') {
           throw new Error(`${base} showed its login page: run pnpm dev-login, then restart the dev server`)
         }
-        for (const text of values.click) await page.click({ text })
+        // nth 0: the command line has no way to say which, so it keeps the first match (printed) instead of refusing.
+        for (const text of values.click) await page.click({ text, nth: 0 })
         console.log(await page.shot(`shots/${slug}-${width}-${theme}.png`))
       } finally {
         await page.close()
