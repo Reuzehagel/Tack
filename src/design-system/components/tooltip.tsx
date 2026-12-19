@@ -10,7 +10,7 @@ export function TooltipContent({ className, sideOffset = 6, ...props }: Placed<t
       {...props}
       sideOffset={sideOffset}
       className={cn(
-        'flex items-center gap-2 rounded-lg bg-inverted px-2 py-1 text-sm font-medium text-fg-inverted shadow-md transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-ending-style:duration-100 data-starting-style:opacity-0',
+        'flex items-center gap-2 rounded-lg bg-inverted px-2 py-1 text-start text-sm font-medium text-fg-inverted shadow-md transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-ending-style:duration-100 data-starting-style:opacity-0',
         className,
       )}
     />
