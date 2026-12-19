@@ -37,8 +37,8 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
               return (
                 <li key={reviewer.login}>
                   <Tooltip type="label">
-                    <TooltipTrigger render={<span className="flex h-7 items-center gap-2 pr-2 text-base text-fg" />}>
-                      <Avatar name={name} src={person?.avatarUrl} size="sm" />
+                    <TooltipTrigger render={<span className="flex h-6 items-center gap-2 pr-2 text-sm text-fg" />}>
+                      <Avatar name={name} src={person?.avatarUrl} size="xs" />
                       <span className="flex-1 truncate">{name}</span>
                       <span className={cn('flex shrink-0', review.color)}>
                         <review.Icon aria-hidden="true" className="size-4" />
@@ -58,30 +58,29 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
   )
 }
 
-// An open pull request's checks, as in GitHub's merge box: a bar split by how many fail, pass and run, with the counts
-// in words, which open the list of each check, failing first, with its duration and a link to its run on GitHub.
+// A line under a pull request: its icon where the PR's #number starts, its text 24px on, smaller than the PR's own row.
+const detailRow = cn(row, 'h-6 text-sm')
+
+// An open pull request's checks: the worst state's icon and the counts in words, which open the list of each check,
+// failing first, with its duration and a link to its run on GitHub.
 function Checks({ checks }: { checks: Check[] }) {
   if (!checks.length) return null
   const counts = (['failing', 'passing', 'running'] as const)
     .map((state) => ({ state, count: checks.filter((check) => check.state === state).length }))
     .filter(({ count }) => count > 0)
+  const has = (state: Check['state']) => checks.some((check) => check.state === state)
+  const worst = checkStates[has('failing') ? 'failing' : has('running') ? 'running' : 'passing']
   return (
-    <Collapsible className="ml-8">
-      <CollapsibleTrigger className="my-1.5 w-full items-start">
-        <span className="mr-2 flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="truncate text-sm text-fg-muted">
-            <span className="sr-only">Checks: </span>
-            {counts.map(({ state, count }) => `${count} ${state}`).join(' · ')}
-          </span>
-          <span aria-hidden="true" className="flex h-1.5 gap-0.5 overflow-hidden rounded-full">
-            {counts.map(({ state, count }) => (
-              <span key={state} style={{ flexGrow: count }} className={cn('bg-current', checkStates[state].color)} />
-            ))}
-          </span>
+    <Collapsible className="mr-2 ml-8">
+      <CollapsibleTrigger chevron="end" className="h-6 w-full">
+        <worst.Icon aria-hidden="true" className={cn('size-4 shrink-0', worst.color)} />
+        <span className="min-w-0 flex-1 truncate text-sm text-fg-muted">
+          <span className="sr-only">Checks: </span>
+          {counts.map(({ state, count }) => `${count} ${state}`).join(' · ')}
         </span>
       </CollapsibleTrigger>
       <CollapsiblePanel>
-        <ul className="flex flex-col">
+        <ul className="-mx-2 flex flex-col">
           {checks.map((check) => {
             const state = checkStates[check.state]
             const duration = checkDuration(check.startedAt, check.completedAt)
@@ -96,11 +95,11 @@ function Checks({ checks }: { checks: Check[] }) {
             return (
               <li key={check.name}>
                 {check.url ? (
-                  <a href={check.url} target="_blank" rel="noreferrer" className={row}>
+                  <a href={check.url} target="_blank" rel="noreferrer" className={detailRow}>
                     {content}
                   </a>
                 ) : (
-                  <span className={cn(row, 'hover:bg-transparent')}>{content}</span>
+                  <span className={cn(detailRow, 'hover:bg-transparent')}>{content}</span>
                 )}
               </li>
             )
@@ -126,7 +125,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
           <h2 id={pullsHeading} className="text-sm text-fg-muted">
             Pull requests
           </h2>
-          <ul className="-mx-2 flex flex-col">
+          <ul className="-mx-2 flex flex-col gap-2">
             {pullRequests.map((pr) => {
               const signals = signalText(pr)
               return (
