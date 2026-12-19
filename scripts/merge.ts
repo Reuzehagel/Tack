@@ -9,15 +9,30 @@
 // which is the stack built here, so main's tree after each merge must equal the tree checked here; it stops at the
 // first that doesn't. --dry-run stops before merging. A passing check stamps the squashed tree
 // (scripts/gate-stamp.ts), so `pnpm run deploy` on the main that gets it skips pnpm check.
+// Before any of that, a PR whose issue has an open blocking question in Tack is left out, with the question named, and
+// the rest go on; when Tack can't be asked, nothing merges.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-export type Pr = { number: string; headRefOid: string; title: string }
+export type Pr = { number: string; headRefOid: string; title: string; url: string }
 // trees: the tree after each PR of the stack is squashed on, the last one the tree the gate passed.
 type Check = { ok: true; trees: string[] } | { ok: false; problem: string }
 export type Landed = { sha: string; parent: string; tree: string }
+
+// What Tack says: each pull request's issues (GET /api/pull-requests) and the open questions (GET /api/questions).
+export type Pull = { url: string; issues: number[] }
+export type Question = { issueNumber: number; key: string; body: string; blocking: boolean }
+
+// The PRs an open blocking question holds back, each with its questions named. A PR Tack doesn't list has no issues.
+export const held = (prs: Pr[], pulls: Pull[], questions: Question[]) =>
+  prs.flatMap((pr) => {
+    const issues = pulls.find((pull) => pull.url === pr.url)?.issues ?? []
+    const open = questions.filter((question) => question.blocking && issues.includes(question.issueNumber))
+    const named = open.map(({ key, body }) => `${key} "${body.split('\n')[0]!.slice(0, 100)}"`)
+    return open.length ? [{ pr, problem: `#${pr.number} waits on an answer in Tack: ${named.join(', ')}` }] : []
+  })
 
 // The PRs to merge, in order, and those left out with why. The whole stack is checked first; one at a time only when
 // it fails, so one bad PR doesn't hold back the rest.
@@ -88,13 +103,22 @@ if (import.meta.main) {
   const list = (prs: Pr[]) => prs.map((pr) => `#${pr.number}`).join(' ')
 
   const prs = numbers.map((number): Pr => {
-    type View = { state: string; isDraft: boolean; baseRefName: string; headRefOid: string; title: string }
-    const view = JSON.parse(run('gh', ['pr', 'view', number, '--json', 'state,isDraft,baseRefName,headRefOid,title'])) as View
+    type View = { state: string; isDraft: boolean; baseRefName: string; headRefOid: string; title: string; url: string }
+    const view = JSON.parse(run('gh', ['pr', 'view', number, '--json', 'state,isDraft,baseRefName,headRefOid,title,url'])) as View
     if (view.state !== 'OPEN') refuse(`#${number} is ${view.state.toLowerCase()}`)
     if (view.isDraft) refuse(`#${number} is a draft`)
     if (view.baseRefName !== 'main') refuse(`#${number} merges into ${view.baseRefName}, not main`)
-    return { number, headRefOid: view.headRefOid, title: view.title }
+    return { number, headRefOid: view.headRefOid, title: view.title, url: view.url }
   })
+
+  let waiting: ReturnType<typeof held> = []
+  try {
+    const tack = (route: string) => JSON.parse(run(process.execPath, ['scripts/tack.ts', 'api', 'GET', route])) as unknown
+    waiting = held(prs, tack('api/pull-requests') as Pull[], tack('api/questions') as Question[])
+  } catch (error) {
+    refuse(`Tack didn't say which questions are open: ${(error as Error).message}`)
+  }
+  const free = prs.filter((pr) => !waiting.some((one) => one.pr === pr))
 
   run('git', ['fetch', '--quiet', 'origin', 'main', ...numbers.map((n) => `pull/${n}/head`)])
   const main = run('git', ['rev-parse', 'origin/main'])
@@ -126,15 +150,18 @@ if (import.meta.main) {
     return { ok: true, trees }
   }
 
-  let picked: ReturnType<typeof pick>
+  let picked: ReturnType<typeof pick> = { passed: [], trees: [], failed: [] }
   try {
-    run('git', ['worktree', 'add', '--quiet', '--detach', dir, main])
-    picked = pick(prs, check, console.log)
+    if (free.length) {
+      run('git', ['worktree', 'add', '--quiet', '--detach', dir, main])
+      picked = pick(free, check, console.log)
+    }
   } finally {
     spawnSync('git', ['worktree', 'remove', '--force', dir])
     rmSync(dir, { recursive: true, force: true })
   }
-  const { passed, trees, failed } = picked
+  const { passed, trees } = picked
+  const failed = [...waiting, ...picked.failed]
   const problems = failed.map(({ problem }) => problem).join('\n')
   if (passed.length === 0 && failed.length === 1) refuse(problems)
   if (problems) console.error(problems)
