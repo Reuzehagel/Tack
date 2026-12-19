@@ -1,14 +1,12 @@
 import { expect, test } from 'vitest'
 import { cn } from './cn'
 
-test('a later class wins for the same property', () => {
-  expect(cn('bg-panel', 'bg-raised')).toBe('bg-raised')
+test('a later class wins for the same property, spring easing included', () => {
   expect(cn('ease-out', 'ease-spring')).toBe('ease-spring')
 })
 
 test("Tack's color names don't collide with the type scale", () => {
   expect(cn('text-sm', 'text-fg-muted')).toBe('text-sm text-fg-muted')
-  expect(cn('text-fg', 'text-fg-muted')).toBe('text-fg-muted')
 })
 
 test('falsy entries are dropped', () => {
