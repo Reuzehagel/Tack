@@ -19,7 +19,7 @@ export async function verifySignature(secret: string, body: Uint8Array, header: 
 const keyPattern = /(?<![\p{L}\p{N}])([A-Za-z][A-Za-z0-9]{1,4})-([1-9][0-9]*)(?![\p{L}\p{N}])/gu
 
 // The issue keys of these projects that a text mentions, in capitals, each once.
-function keysIn(text: string, projectKeys: string[]) {
+export function keysIn(text: string, projectKeys: string[]) {
   const keys = new Set<string>()
   for (const [, project, number] of text.matchAll(keyPattern)) {
     const key = project!.toUpperCase()
