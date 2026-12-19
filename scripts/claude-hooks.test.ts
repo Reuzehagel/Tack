@@ -9,6 +9,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+// Run inside the pre-commit hook of a worktree, git's GIT_DIR would make the `git init` below re-initialise Tack's own
+// repository as bare, and point the hooks' git calls at it.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name]
+
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const hook = (name: string, input: object) => {
   const run = spawnSync(process.execPath, [join(repo, '.claude/hooks', name)], { input: JSON.stringify(input), encoding: 'utf8', windowsHide: true })

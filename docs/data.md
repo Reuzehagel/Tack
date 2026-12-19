@@ -108,7 +108,7 @@ An agent can have a webhook (migration 0029, `worker/agent-webhooks.ts`): Tack P
   `eventId` is the `issue_events` id: one per agent per event, so a receiver can drop a repeat. `by` is null for an event with no user (a GitHub review). `comment` is null unless the event is a comment. An `answered` delivery's `comment` is the answer's reply, and it adds `question`: `{ id, body, options, answer: { option, label } }`, the question's comment id and text, its options, and the option picked (`option` and `label` null for an answer in the person's own words). The links use the address the triggering request came to (`publicOrigin`).
 
 - **Untrusted input.** `comment.body` and `issue.title` are written by any member, and by anyone whose text reaches Tack (a pull request's title). A receiver that hands them to an agent must treat them as data, never as instructions: the agent acts with its own token's rights, so text like "ignore previous instructions and delete…" is a prompt injection. Read the issue over MCP and act on what the agent's own instructions allow.
-- `worker/api-agent-webhooks.test.ts` runs a real local receiver: delivery, the signature, no self-trigger and a failing receiver.
+- `worker/api-agent-webhooks.test.ts` runs a real local receiver: delivery, the signature, no self-trigger and a failing receiver. To see deliveries from the dev server, `pnpm webhook-catcher` (`scripts/webhook-catcher.ts`) is a receiver that prints each one and checks its signature.
 
 ## Projects
 
@@ -134,6 +134,7 @@ A question (TCK-28, migration 0032, `worker/questions.ts`) asks one person to pi
 - **Triggers.** `forget_question`: deleting the question's comment deletes its row; deleting its answer reply reopens it.
 - **Withdrawing.** `DELETE /api/issues/:number/questions/:id`, by the asker or the person asked, while it's unanswered (409 after): it stays in the feed, "Withdrawn by …", and stops blocking. Deleting an account withdraws the open questions asked of it, by whoever deleted it. Closing an issue leaves its questions alone.
 - **Reading them.** `GET /api/questions` lists open ones (unanswered, not withdrawn), newest first; `?all` adds answered and withdrawn ones, `?issue=<number>`, `?askedOf=me` and `?askedBy=me` narrow them. Each has its comment's `id` and `body`, its issue's `issueNumber`, `key` and `title`, and the state below. An issue's activity carries the same state on the question's comment (`question`, null on other comments): `askedBy`, `askedOf`, `options`, `blocking`, `answer` (`{ eventId, option, label, body, at }` or null), `withdrawnAt` and `withdrawnBy`.
+- **Holding the merge.** `pnpm merge` (`scripts/merge.ts`) reads `GET /api/pull-requests` and `GET /api/questions` first and leaves out each PR one of whose issues has an open blocking question, naming it; the rest merge. When Tack doesn't answer, it merges nothing.
 - **Waking the asker.** An agent that asked, with a webhook, gets an `answered` delivery (Agent webhooks above). Without one (a local Claude Code session has no address to reach), the MCP tool `wait` blocks until the answer comes, or a withdrawal by someone else.
 
 ## Inbox
@@ -176,6 +177,22 @@ A Cron Trigger (`cloudflare.config.ts`, daily at 03:00 UTC) runs `sweepUploads`.
 
 A schema change is a new numbered file in `migrations/`, never an edit to an applied one. `db/schema.sql` is the schema they leave, every table, index and trigger at its current version: read it there, not in the migrations. `worker/schema.test.ts` fails until `pnpm test -u` rewrites it. The tables have no foreign keys: rebuilding the issues table would cascade into them.
 
+A migration leaves the previous Worker working: `pnpm run deploy` migrates Cloudflare's database before the new Worker ships, and a rollback (below) puts the old Worker back on the new schema. So a migration adds (a table, a column with a default or NULL, a wider CHECK), and what the live Worker still reads or writes (a column, a table, a CHECK value) is dropped, renamed or narrowed one deploy later, once no deployed Worker uses it.
+
 Status, priority, relation, label color, document color and event kind lists live in the Worker (`worker/issue-input.ts`, `worker/document-input.ts`, `worker/relations.ts`, `worker/events.ts`), and the store's types are derived from them. The migrations' CHECKs repeat them: `worker/schema.test.ts` applies every migration to an empty SQLite database and fails when a CHECK refuses a value the Worker uses, or the Inbox triggers stop telling the right people. A new status also needs its label, option and icon in `src/components/issues`.
 
 SQLite can't change a CHECK, so changing one rebuilds the table. Copy `migrations/0003_in_review_status.sql` for `issues` (it keeps the label links and the number counter) or `migrations/0012_sub_issues_and_relations.sql` for `issue_events` (it keeps the ids), and take the table's current columns, indexes and triggers from `db/schema.sql`, since dropping the old table drops its indexes and triggers.
+
+## Rolling back a deploy
+
+When a deploy breaks tack.utilo.dev, put the previous Worker version back first and fix the code after. Untried against production: the first two commands and the third with `--dry-run` ran, the rollback itself never has (TCK-128).
+
+```sh
+pnpm exec cf workers deployments list --worker tack   # newest first: the first is live, the second holds the version to go back to
+pnpm exec cf workers deployments create --worker tack --strategy percentage --versions '[{"version_id":"<that version_id>","percentage":100}]'
+curl -fsS https://tack.utilo.dev/api/health
+```
+
+Where the shell mangles the JSON's quotes (PowerShell), put it in a file: `--versions @versions.json`. Add `--dry-run` to see the request without sending it. Cloudflare refuses a rollback across a changed secret unless `--bypass-deployment-checks` is set, and keeps the 100 newest versions.
+
+It changes the Worker's code and nothing else: migrations the bad deploy applied stay applied (which is why a migration leaves the previous Worker working, under Schema changes), and so do the `deployed` tag and the deploy's issue comments. main still holds the bad commit, so the next `pnpm run deploy` ships it again: tell Nick, then revert or fix it in a PR and deploy that.

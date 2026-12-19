@@ -1,6 +1,0 @@
-#!/bin/sh
-# Posts the pnpm check result of each pushed branch head to GitHub as commit statuses (scripts/push-statuses.ts), from
-# the gate stamps, so nothing runs again. It never stops a push.
-[ -f scripts/push-statuses.ts ] || exit 0
-node scripts/push-statuses.ts
-exit 0
