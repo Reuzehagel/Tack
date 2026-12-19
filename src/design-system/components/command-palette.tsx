@@ -93,7 +93,7 @@ export default function CommandPalette({
             onAction(String(value))
           }}
         >
-          <div className="flex h-12 items-center gap-2.5 px-4">
+          <div className="flex h-12 items-center gap-3 px-4">
             <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
             <CommandInput
               aria-label="Search commands"
@@ -115,7 +115,8 @@ export default function CommandPalette({
                     className="flex min-h-9 cursor-default items-center gap-3 rounded-lg px-2 py-1.5 text-base select-none data-disabled:opacity-50 data-highlighted:bg-hover"
                   >
                     {item.icon && <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>}
-                    {item.prefix && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{item.prefix}</span>}
+                    {/* An issue list row's key width, so titles start in one column whatever the key's length. */}
+                    {item.prefix && <span className="min-w-14 shrink-0 text-sm text-fg-muted tabular-nums">{item.prefix}</span>}
                     {/* Below sm the detail takes its own line: beside the title it showed only a few characters. */}
                     <span className="flex min-w-0 flex-1 max-sm:flex-col sm:items-center sm:gap-3">
                       <span className={item.detail ? 'truncate sm:max-w-3/5 sm:shrink-0' : 'min-w-0 truncate'}>{item.label}</span>

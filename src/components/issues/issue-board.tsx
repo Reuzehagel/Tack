@@ -159,8 +159,9 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
               <div
                 // A card dropped on the band goes to the top of the column, in Manual ordering.
                 data-band
+                // Padded to the cards' content, so its icon and + sit over each card's first icon and avatar.
                 className={cn(
-                  'flex h-9 shrink-0 items-center gap-2 rounded-md bg-sunken pr-1.5 pl-2 text-sm font-medium text-fg select-none',
+                  'flex h-9 shrink-0 items-center gap-2 rounded-md bg-sunken pr-3 pl-3.5 text-sm font-medium text-fg select-none',
                   tint && 'bg-linear-to-r to-60%',
                   tint,
                 )}

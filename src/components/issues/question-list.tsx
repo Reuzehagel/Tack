@@ -15,7 +15,8 @@ function QuestionRow({ question, open, name }: { question: Question; open: boole
       data-selected={open || undefined}
       className="group/row relative flex items-start gap-3 rounded-md py-2 ps-4 pe-2 transition-colors duration-100 ease-out hover:bg-hover data-selected:bg-selected"
     >
-      <span className="flex size-8 shrink-0 items-center justify-center">
+      {/* As tall as the two lines beside it, so the icon centers on them as an Inbox row's avatar does. */}
+      <span className="flex h-9.5 w-8 shrink-0 items-center justify-center">
         <QuestionMarkCircleIcon aria-hidden="true" className="size-4 text-fg-muted" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
