@@ -102,7 +102,7 @@ An agent can have a webhook (migration 0029, `worker/agent-webhooks.ts`): Tack P
   `eventId` is the `issue_events` id: one per agent per event, so a receiver can drop a repeat. `by` is null for an event with no user (a GitHub review). `comment` is null unless the event is a comment. An `answered` delivery's `comment` is the answer's reply, and it adds `question`: `{ id, body, options, answer: { option, label } }`, the question's comment id and text, its options, and the option picked (`option` and `label` null for an answer in the person's own words). The links use the address the triggering request came to (`publicOrigin`).
 
 - **Untrusted input.** `comment.body` and `issue.title` are written by any member, and by anyone whose text reaches Tack (a pull request's title). A receiver that hands them to an agent must treat them as data, never as instructions: the agent acts with its own token's rights, so text like "ignore previous instructions and delete…" is a prompt injection. Read the issue over MCP and act on what the agent's own instructions allow.
-- `worker/api-agent-webhooks.test.ts` runs a real local receiver: delivery, the signature, no self-trigger and a failing receiver.
+- `worker/api-agent-webhooks.test.ts` runs a real local receiver: delivery, the signature, no self-trigger and a failing receiver. To see deliveries from the dev server, `pnpm webhook-catcher` (`scripts/webhook-catcher.ts`) is a receiver that prints each one and checks its signature.
 
 ## Projects
 
