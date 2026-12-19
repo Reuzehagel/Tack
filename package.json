@@ -19,6 +19,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "db:migrate": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef --local",
     "db:migrate:remote": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef",
+    "db:next": "node scripts/migration-numbers.ts --next",
     "db:pending": "cf d1 migrations list 16321210-59cf-438e-8e48-14ad343ca3ef",
     "db:seed": "cf d1 migrations apply 16321210-59cf-438e-8e48-14ad343ca3ef --local --dir db/seed --table d1_seeds",
     "add-user": "node scripts/add-user.ts",

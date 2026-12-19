@@ -21,9 +21,9 @@ const commit = (file: string, text: string) => {
   git('commit', '--quiet', '--no-verify', '-m', file)
 }
 // The hook's exit code and what it printed.
-const hook = () => {
+const hook = (...args: string[]) => {
   try {
-    return { code: 0, out: execFileSync('node', [script], { cwd: work, encoding: 'utf8', stdio: 'pipe' }) }
+    return { code: 0, out: execFileSync('node', [script, ...args], { cwd: work, encoding: 'utf8', stdio: 'pipe' }) }
   } catch (error) {
     const failed = error as { status: number; stdout: string }
     return { code: failed.status, out: failed.stdout }
@@ -79,4 +79,10 @@ test("a file named like main's new migration but with other content is still ref
   const { code, out } = hook()
   expect(code).toBe(1)
   expect(out).toContain('migrations/0002_b.sql: main already reaches 2')
+})
+
+test('--next prints the number after every branch and every file on disk', () => {
+  expect(hook('--next')).toEqual({ code: 0, out: '0003\n' })
+  writeFileSync(join(work, 'migrations/0007_d.sql'), 'CREATE TABLE d (id INTEGER);\n')
+  expect(hook('--next')).toEqual({ code: 0, out: '0008\n' })
 })
