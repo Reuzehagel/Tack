@@ -27,9 +27,19 @@ export type Reviewer = { login: string; state: 'approved' | 'changes_requested' 
 // A pushed commit whose message mentions the issue: its title (the message's first line) and its author's GitHub name.
 export type Commit = { repo: string; sha: string; message: string; url: string; author: string | null; authorId: string | null; pushedAt: string }
 
+// One check on a pull request's head commit: a check run's latest run or a commit status. url: its run on GitHub, when
+// GitHub sent one. startedAt and completedAt: a check run's, null for a status or while GitHub hasn't said.
+export type Check = {
+  name: string
+  state: 'passing' | 'running' | 'failing'
+  url: string | null
+  startedAt: string | null
+  completedAt: string | null
+}
+
 // fixes: the pull request moves the issue (its key is in the title or branch, or after a closing word like "Fixes");
-// otherwise it only mentions it, and never changes its status.
-export type GitHubLinks = { pullRequests: (PullRequest & { fixes: boolean })[]; commits: Commit[] }
+// otherwise it only mentions it, and never changes its status. checkList: each check, failing first, then running.
+export type GitHubLinks = { pullRequests: (PullRequest & { fixes: boolean; checkList: Check[] })[]; commits: Commit[] }
 
 // Each issue's pull requests and commits once its page has shown them.
 const lists = new Map<number, GitHubLinks>()

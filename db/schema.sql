@@ -13,7 +13,7 @@ CREATE TABLE check_runs (
   status TEXT NOT NULL,
   conclusion TEXT,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-);
+, url TEXT, started_at TEXT, completed_at TEXT);
 
 CREATE INDEX check_runs_by_commit ON check_runs (repo, head_sha);
 
@@ -30,7 +30,7 @@ CREATE TABLE commit_statuses (
   sha TEXT NOT NULL,
   context TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('pending', 'success', 'failure', 'error')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), url TEXT,
   PRIMARY KEY (repo, sha, context)
 );
 

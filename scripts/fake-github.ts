@@ -8,7 +8,8 @@
 //   pnpm fake-github draft <number>              back to draft
 //   pnpm fake-github review <number> approve|changes|comment|dismiss [--bot|--mine|--as <login>]
 //                                                as grace-dev, claude[bot], you, or anyone (--bot or a [bot] login sends user type Bot)
-//   pnpm fake-github checks <number> pass|fail|running
+//   pnpm fake-github checks <number> pass|fail|running [--name lint]
+//                                                one check, "test" unless named: run it again with other names for more
 //   pnpm fake-github merge <number>
 //   pnpm fake-github close <number>
 //   pnpm fake-github push TCK-1 "Fix the redirect" [--branch]
@@ -28,10 +29,10 @@ import { devUrl } from './dev-port.ts'
 const REPO = 'tack-dev/fake'
 const repository = { full_name: REPO, id: 1 }
 const url = devUrl()
-// The words that aren't flags, nor the value after --title, --as or --mention.
+// The words that aren't flags, nor the value after --title, --as, --mention or --name.
 const [command, ...rest] = process.argv
   .slice(2)
-  .filter((arg, index, args) => !arg.startsWith('--') && !['--title', '--as', '--mention'].includes(args[index - 1]!))
+  .filter((arg, index, args) => !arg.startsWith('--') && !['--title', '--as', '--mention', '--name'].includes(args[index - 1]!))
 const flag = (name: string) => process.argv.includes(`--${name}`)
 const option = (name: string) => {
   const at = process.argv.indexOf(`--${name}`)
@@ -188,19 +189,26 @@ switch (command) {
     const outcome = rest[1]
     if (outcome !== 'pass' && outcome !== 'fail' && outcome !== 'running') fail('Say how: pnpm fake-github checks <number> pass|fail|running')
     const running = outcome === 'running'
-    // A new run each time, as a rerun is: the newest run of a check is the one that counts.
+    const name = option('name') ?? 'test'
+    // A new run each time, as a rerun is: the newest run of a check is the one that counts. It ran 1 to 5 minutes.
+    const id = Date.now()
+    const now = id
+    const time = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`
     await deliver('check_run', {
       action: running ? 'created' : 'completed',
       check_run: {
-        id: Date.now(),
+        id,
         head_sha: row.head_sha,
-        name: 'test',
+        name,
         status: running ? 'in_progress' : 'completed',
         conclusion: running ? null : outcome === 'pass' ? 'success' : 'failure',
+        html_url: `https://github.com/${REPO}/runs/${id}`,
+        started_at: time(now - (60 + Math.floor(Math.random() * 240)) * 1000),
+        completed_at: running ? null : time(now),
       },
       repository,
     })
-    console.log(`Checks on #${row.number}: ${outcome === 'pass' ? 'passing' : outcome === 'fail' ? 'failing' : 'running'}.`)
+    console.log(`${name} on #${row.number}: ${outcome === 'pass' ? 'passing' : outcome === 'fail' ? 'failing' : 'running'}.`)
     break
   }
   case 'merge':

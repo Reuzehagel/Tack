@@ -59,6 +59,7 @@ describe('GitHub webhook', () => {
         reviewers: [],
         checks: null,
         fixes: true,
+        checkList: [],
       },
     ])
   })
@@ -351,6 +352,7 @@ describe('GitHub events', () => {
       review: string | null
       reviewers: unknown[]
       checks: string | null
+      checkList: unknown[]
     }[]
 
   test('a draft moves its issues to In Progress, ready for review to In Review, never backwards, and only on a change of stage', async () => {
@@ -446,7 +448,16 @@ describe('GitHub events', () => {
     await deliver('pull_request', pr('opened'))
     const run = (id: number, status: string, conclusion: string | null, sha = SHA) => ({
       action: status === 'completed' ? 'completed' : 'created',
-      check_run: { id, head_sha: sha, name: 'test', status, conclusion },
+      check_run: {
+        id,
+        head_sha: sha,
+        name: 'test',
+        status,
+        conclusion,
+        html_url: `https://github.com/Reuzehagel/Tack/runs/${id}`,
+        started_at: '2026-12-19T10:00:00Z',
+        completed_at: status === 'completed' ? '2026-12-19T10:03:05Z' : null,
+      },
       repository,
     })
     expect(await pulls()).toMatchObject([{ checks: null }])
@@ -457,8 +468,19 @@ describe('GitHub events', () => {
     await deliver('check_run', run(2, 'completed', 'success'))
     await deliver('check_run', run(3, 'completed', 'failure', 'c'.repeat(40)))
     expect(await pulls()).toMatchObject([{ checks: 'passing' }])
-    await deliver('status', { sha: SHA, context: 'deploy', state: 'error', repository })
+    await deliver('status', { sha: SHA, context: 'deploy', state: 'error', target_url: 'https://ci.example.com/42', repository })
     expect(await pulls()).toMatchObject([{ checks: 'failing' }])
+    // Each check, failing first: the status with its link and no times, then the rerun that passed.
+    expect((await pulls())[0]!.checkList).toEqual([
+      { name: 'deploy', state: 'failing', url: 'https://ci.example.com/42', startedAt: null, completedAt: null },
+      {
+        name: 'test',
+        state: 'passing',
+        url: 'https://github.com/Reuzehagel/Tack/runs/2',
+        startedAt: '2026-12-19T10:00:00Z',
+        completedAt: '2026-12-19T10:03:05Z',
+      },
+    ])
   })
 
   test('a push keeps the commits that mention an issue; a tag changes nothing', async () => {

@@ -83,6 +83,19 @@ const prColumns = (pr: string) => `${pr}.draft = 1 AS draft,
       FROM check_runs WHERE id IN (SELECT max(id) FROM check_runs WHERE repo = ${pr}.repo AND head_sha = ${pr}.head_sha GROUP BY name)
     UNION ALL SELECT state IN ('failure', 'error'), state = 'pending' FROM commit_statuses WHERE repo = ${pr}.repo AND sha = ${pr}.head_sha)) AS checks`
 
+// Each check on a pull request's head commit, read by the same rules as `checks` (the latest run of each check, and the
+// statuses), as JSON { name, state, url, startedAt, completedAt }: failing first, then running, then passing, by name.
+const checkListOf = (
+  pr: string,
+) => `(SELECT json_group_array(json_object('name', name, 'state', state, 'url', url, 'startedAt', started_at, 'completedAt', completed_at))
+  FROM (SELECT * FROM (
+    SELECT name, CASE WHEN conclusion IN ('failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure') THEN 'failing'
+        WHEN status <> 'completed' THEN 'running' ELSE 'passing' END AS state, url, started_at, completed_at
+      FROM check_runs WHERE id IN (SELECT max(id) FROM check_runs WHERE repo = ${pr}.repo AND head_sha = ${pr}.head_sha GROUP BY name)
+    UNION ALL SELECT context, CASE WHEN state IN ('failure', 'error') THEN 'failing' WHEN state = 'pending' THEN 'running' ELSE 'passing' END, url, NULL, NULL
+      FROM commit_statuses WHERE repo = ${pr}.repo AND sha = ${pr}.head_sha)
+    ORDER BY CASE state WHEN 'failing' THEN 0 WHEN 'running' THEN 1 ELSE 2 END, name))`
+
 // The Tack person whose linked GitHub account wrote a pull request (Preferences → Connections), or null.
 const authorOf = (pr: string) => `(SELECT id FROM users WHERE github_login = ${pr}.author COLLATE NOCASE)`
 
@@ -842,14 +855,21 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   if (pulls && request.method === 'GET') {
     const { results } = await db
       .prepare(
-        `SELECT pull_requests.repo, number, title, url, state, author, ${authorOf('pull_requests')} AS authorId, ${prColumns('pull_requests')}, link.moves AS fixes
+        `SELECT pull_requests.repo, number, title, url, state, author, ${authorOf('pull_requests')} AS authorId, ${prColumns('pull_requests')}, link.moves AS fixes,
+           ${checkListOf('pull_requests')} AS checkList
          FROM pull_requests JOIN issue_pull_requests AS link ON link.repo = pull_requests.repo AND link.pr_number = pull_requests.number
          WHERE link.issue_number = ? ORDER BY pull_requests.updated_at DESC, number DESC`,
       )
       .bind(Number(pulls[1]))
-      .all<{ draft: number; reviewers: string; fixes: number }>()
+      .all<{ draft: number; reviewers: string; fixes: number; checkList: string }>()
     return Response.json(
-      results.map((pr) => ({ ...pr, draft: pr.draft === 1, reviewers: JSON.parse(pr.reviewers) as unknown, fixes: pr.fixes === 1 })),
+      results.map((pr) => ({
+        ...pr,
+        draft: pr.draft === 1,
+        reviewers: JSON.parse(pr.reviewers) as unknown,
+        fixes: pr.fixes === 1,
+        checkList: JSON.parse(pr.checkList) as unknown,
+      })),
     )
   }
 
