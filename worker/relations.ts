@@ -1,4 +1,5 @@
 import type { Parsed } from './issue-input'
+// Scratch comment, never merge.
 
 // How a relation reads from one of its two issues. issue_relations stores each pair once (migrations/0012), in the
 // direction of 'blocks', 'duplicate-of' and 'related'; 'blocked-by' and 'duplicated-by' are those rows read from the
