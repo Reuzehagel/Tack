@@ -10,13 +10,14 @@ const error = (status: number, message: string) => Response.json({ error: messag
 const readJson = (request: Request) => request.json().catch(() => undefined)
 
 // A question's state as JSON fields, from its questions row (alias q): who asked whom, the options, whether it blocks,
-// the answer (null while open) with the option's label, and whether and by whom it was withdrawn.
+// the answer (null while open) with the option's label and who relayed it, if anyone, and whether and by whom it was
+// withdrawn.
 const stateFields = (q: string) =>
   `'askedBy', ${q}.asked_by, 'askedOf', ${q}.asked_of, 'options', json(${q}.options),
    'blocking', json(CASE ${q}.blocking WHEN 1 THEN 'true' ELSE 'false' END),
    'answer', json(CASE WHEN ${q}.answer_event_id IS NULL THEN NULL ELSE json_object('eventId', ${q}.answer_event_id, 'option', ${q}.answer_option,
      'label', json_extract(${q}.options, '$[' || ${q}.answer_option || '].label'), 'body', (SELECT body FROM issue_events WHERE id = ${q}.answer_event_id),
-     'at', ${q}.answered_at) END),
+     'at', ${q}.answered_at, 'relayedBy', ${q}.relayed_by) END),
    'withdrawnAt', ${q}.withdrawn_at, 'withdrawnBy', ${q}.withdrawn_by`
 
 // The question a comment asks, as JSON, or NULL: the activity feed's comments carry it (routes/activity.ts).
@@ -92,33 +93,41 @@ export async function questionRoutes(request: Request, db: D1Database, path: str
     return Response.json(await getQuestion(db, inserted!.results[0]!.id), { status: 201 })
   }
 
-  const answering = path.match(/^\/api\/issues\/(\d+)\/questions\/(\d+)\/answer$/)
+  // /relay (TCK-102): the asker records the answer the person gave it elsewhere, in a chat, while the question is open.
+  // The reply is the asker's and the row says who relayed it, so it never reads as the person's click; everything an
+  // answer moves (the Inbox, Waiting on, the merge gate, the answered webhook) moves the same.
+  const answering = path.match(/^\/api\/issues\/(\d+)\/questions\/(\d+)\/(answer|relay)$/)
   if (answering && request.method === 'POST') {
     const id = Number(answering[2])
+    const relay = answering[3] === 'relay'
     const question = await rowOf(db, Number(answering[1]), id)
     if (!question) return error(404, 'No such question')
-    if (question.askedOf !== user.id) return error(403, 'Only the person asked can answer')
+    if (relay ? question.askedBy !== user.id : question.askedOf !== user.id)
+      return error(403, relay ? 'Only the asker can record an answer given elsewhere' : 'Only the person asked can answer')
     if (question.withdrawn) return error(409, 'This question was withdrawn')
+    if (relay && question.answered) return error(409, 'This question is answered')
     const options = JSON.parse(question.options) as QuestionOption[]
     const parsed = parseAnswer(await readJson(request), options.length)
     if (!parsed.ok) return error(400, parsed.error)
     const option = 'option' in parsed.value ? parsed.value.option : null
     const body = option === null ? (parsed.value as { body: string }).body : options[option]!.label
     // The answer is a reply to the question; answering again points the question at the new one. It also archives
-    // the answerer's notifications on the issue, as PUT /api/inbox/archived/:number does.
+    // the person asked's notifications on the issue, as PUT /api/inbox/archived/:number does.
     await db.batch([
       db
         .prepare("INSERT INTO issue_events (issue_number, user_id, kind, body, parent_id, mentions) VALUES (?, ?, 'comment', ?, ?, ?)")
         .bind(Number(answering[1]), user.id, body, id, await mentionsIn(db, body)),
       db
-        .prepare(`UPDATE questions SET answer_event_id = last_insert_rowid(), answer_option = ?, answered_at = ${now} WHERE comment_id = ?`)
-        .bind(option, id),
+        .prepare(
+          `UPDATE questions SET answer_event_id = last_insert_rowid(), answer_option = ?, answered_at = ${now}, relayed_by = ? WHERE comment_id = ?`,
+        )
+        .bind(option, relay ? user.id : null, id),
       db
         .prepare(
           `UPDATE notifications SET archived_at = coalesce(archived_at, ${now}), read_at = coalesce(read_at, ${now})
            WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number = ?)`,
         )
-        .bind(user.id, Number(answering[1])),
+        .bind(question.askedOf, Number(answering[1])),
     ])
     return Response.json(await getQuestion(db, id))
   }
@@ -141,16 +150,18 @@ export async function questionRoutes(request: Request, db: D1Database, path: str
   return null
 }
 
-// The questions this user asked that someone else withdrew at or after since (on one issue, given one), oldest first:
-// what MCP wait reports besides the Inbox, since a withdrawal records no event.
-// shortcut: at or after, so a withdrawal in the very millisecond the cursor was read comes twice rather than never.
-export const withdrawnSince = async (db: D1Database, userId: string, since: string, issue: number | null) => {
+// The questions this user asked that someone else withdrew, or that got a relayed answer, at or after since (on one
+// issue, given one), oldest first: what MCP wait reports besides the Inbox, since a withdrawal records no event and a
+// relayed answer is the asker's own reply, which tells nobody (another session of the same agent may be waiting).
+// shortcut: at or after, so a change in the very millisecond the cursor was read comes twice rather than never.
+export const closedSince = async (db: D1Database, userId: string, since: string, issue: number | null) => {
   const { results } = await db
     .prepare(
-      `${selectQuestions} WHERE q.asked_by = ? AND q.withdrawn_by IS NOT q.asked_by AND q.withdrawn_at >= ? ${issue === null ? '' : 'AND q.issue_number = ?'}
-       ORDER BY q.withdrawn_at`,
+      `${selectQuestions} WHERE q.asked_by = ? ${issue === null ? '' : 'AND q.issue_number = ?'}
+         AND ((q.withdrawn_by IS NOT q.asked_by AND q.withdrawn_at >= ?) OR (q.relayed_by IS NOT NULL AND q.answered_at >= ?))
+       ORDER BY coalesce(q.withdrawn_at, q.answered_at)`,
     )
-    .bind(...[userId, since, issue].filter((value) => value !== null))
+    .bind(...[userId, issue, since, since].filter((value) => value !== null))
     .all<{ question: string }>()
   return results.map((row) => JSON.parse(row.question) as unknown)
 }

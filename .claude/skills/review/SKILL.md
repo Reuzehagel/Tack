@@ -71,8 +71,10 @@ icon (no `icon` or `color`), like every other review. Text fits on one screen
    section `More sizes and themes` with the rest, no text between them, in viewing order.
 3. **Questions**, only if the issue has any: each from `questions` with the issue's key and `includeClosed`, one line
    apiece, open ones first: the question, then "waiting on Nick" (open) or the answer. A decision still open isn't
-   written here as prose: ask it on the issue with `ask` (your pick first) before handing over. A blocking one holds
-   the PR out of Ready to merge in Tack until it's answered.
+   written here as prose: before handing over, ask Nick in your chat session when he's there and comment his answer
+   on the issue, or, working unattended, ask it on the issue with `ask` (your pick first). A question you opened with
+   `ask` that he then answered in chat, you close with `record_answer`. A blocking one holds the PR out of Ready to
+   merge in Tack until it's answered.
 4. **Not checked**: a short list.
 5. One line: the PR link and the branch.
 

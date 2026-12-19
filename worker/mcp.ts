@@ -57,7 +57,7 @@ type Question = {
   askedOf: string
   options: { label: string; reason: string }[]
   blocking: boolean
-  answer: { option: number | null; label: string | null; body: string; at: string } | null
+  answer: { option: number | null; label: string | null; body: string; at: string; relayedBy: string | null } | null
   withdrawnAt: string | null
   withdrawnBy: string | null
 }
@@ -164,7 +164,13 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     options: question.options,
     blocking: question.blocking,
     answer: question.answer
-      ? { option: question.answer.option, label: question.answer.label, body: question.answer.body, at: question.answer.at }
+      ? {
+          option: question.answer.option,
+          label: question.answer.label,
+          body: question.answer.body,
+          at: question.answer.at,
+          relayedBy: nameOf(ws, question.answer.relayedBy),
+        }
       : null,
     withdrawn: question.withdrawnAt ? { by: nameOf(ws, question.withdrawnBy), at: question.withdrawnAt } : undefined,
   })
@@ -418,6 +424,35 @@ export async function handleMcp(request: Request, me: { id: string; name: string
 
   tool(
     'issues',
+    'write',
+    'record_answer',
+    'Records the answer a person gave you in your chat to an open question you asked with ask: the option they picked, or their own words. It closes the question as their answer in Tack would and shows as relayed by you.',
+    {
+      key,
+      question: z.number().int().describe('The question id ask answered'),
+      option: z.string().optional().describe('The label of the option they picked'),
+      words: z.string().optional().describe('Their answer in their own words, instead of an option'),
+    },
+    async ({ key, question, option, words }) => {
+      if ((option === undefined) === (words === undefined)) fail('Give exactly one of option or words')
+      const ws = await workspace()
+      const issue = issueIn(ws, key)
+      const asked =
+        (await api<Question[]>('GET', `/api/questions?all&issue=${issue.number}`)).find((found) => found.id === question) ??
+        fail(`No question ${question} on ${issue.key}`)
+      const index = asked.options.findIndex((found) => found.label.toLowerCase() === option?.trim().toLowerCase())
+      if (option !== undefined && index < 0) fail(`No option ${option}. Options: ${asked.options.map((found) => found.label).join(', ')}`)
+      const answered = await api<Question>(
+        'POST',
+        `/api/issues/${issue.number}/questions/${question}/relay`,
+        option === undefined ? { body: words } : { option: index },
+      )
+      return questionFor(ws, answered)
+    },
+  )
+
+  tool(
+    'issues',
     'read',
     'questions',
     'Questions, newest first: open ones unless includeClosed, on one issue, asked of you or asked by you, each with its answer once given.',
@@ -542,7 +577,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     'issues',
     'read',
     'wait',
-    'Waits up to seconds for anything new for you: your Inbox, or your question withdrawn; with key, on that issue only. Answers what happened or timedOut, with a cursor for the next wait. Without one, it starts after your last change: ask, then wait.',
+    'Waits up to seconds for anything new for you: your Inbox, your question withdrawn or relayed; with key, that issue only. Answers what happened or timedOut, with a cursor for the next one. Without one, it starts after your last change: ask, then wait.',
     {
       key: z.string().optional().describe('An issue key: only what happens on it'),
       cursor: z.string().optional().describe('The cursor the last wait answered'),
@@ -550,7 +585,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     },
     async ({ key, cursor, seconds }) => {
       type Item = { reason: string; issue: { number: number; key: string; title: string; status: string }; event: Event }
-      type New = { items: Item[]; withdrawn: Question[]; cursor: string }
+      type New = { items: Item[]; closed: Question[]; cursor: string }
       const issue = key === undefined ? undefined : issueIn(await workspace(), key).number
       const deadline = Date.now() + seconds * 1000
       for (let after = cursor; ;) {
@@ -558,19 +593,23 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         if (after !== undefined) params.set('after', after)
         if (issue !== undefined) params.set('issue', String(issue))
         const found = await api<New>('GET', `/api/inbox/new?${params}`)
-        if (found.items.length || found.withdrawn.length) {
+        if (found.items.length || found.closed.length) {
           const ws = await workspace()
           return {
             happened: [
               ...found.items.map(({ reason, issue, event }) => ({ key: issue.key, title: issue.title, reason, ...eventFor(ws, event) })),
-              ...found.withdrawn.map((question) => ({
-                key: question.key,
-                title: question.title,
-                reason: 'withdrawn',
-                question: question.id,
-                by: nameOf(ws, question.withdrawnBy),
-                at: question.withdrawnAt,
-              })),
+              ...found.closed.map((question) =>
+                question.withdrawnAt
+                  ? {
+                      key: question.key,
+                      title: question.title,
+                      reason: 'withdrawn',
+                      question: question.id,
+                      by: nameOf(ws, question.withdrawnBy),
+                      at: question.withdrawnAt,
+                    }
+                  : { key: question.key, title: question.title, reason: 'answered', question: question.id, answer: questionFor(ws, question).answer },
+              ),
             ],
             cursor: found.cursor,
           }
@@ -764,7 +803,7 @@ function instructionsFor(ws: Workspace, you: string, names: Set<string>, enabled
     has('update_issue', 'comment') && "Done: set it done and comment what changed and what you didn't check.",
     has('create_issue') && 'Work you leave unfinished, a bug you find in passing: file each as a backlog issue.',
     has('ask', 'comment') &&
-      `A question for a person (a decision, an approval, an oracle law), 2 to 4 options with your pick first: when they are in your chat session, ask it there and comment their answer on the issue, so the decision has a record. Working unattended, ask it on the issue with ask; their answer shows in questions, get_issue and, with a webhook, wakes you.${names.has('wait') ? ' Without one, wait with the issue key blocks until it comes: call it again with its cursor while it times out.' : ''}`,
+      `A question for a person (a decision, an approval, an oracle law), 2 to 4 options with your pick first: when they are in your chat session, ask it there and comment their answer on the issue, so the decision has a record${names.has('record_answer') ? '; if you already asked it with ask, record their answer with record_answer' : ''}. Working unattended, ask it on the issue with ask; their answer shows in questions, get_issue and, with a webhook, wakes you.${names.has('wait') ? ' Without one, wait with the issue key blocks until it comes: call it again with its cursor while it times out.' : ''}`,
   ].filter((step): step is string => !!step)
   return [
     `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.`,

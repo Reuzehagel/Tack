@@ -137,7 +137,7 @@ END;
 CREATE TRIGGER forget_question AFTER DELETE ON issue_events
 BEGIN
   DELETE FROM questions WHERE comment_id = OLD.id;
-  UPDATE questions SET answer_event_id = NULL, answer_option = NULL, answered_at = NULL WHERE answer_event_id = OLD.id;
+  UPDATE questions SET answer_event_id = NULL, answer_option = NULL, answered_at = NULL, relayed_by = NULL WHERE answer_event_id = OLD.id;
 END;
 
 CREATE TRIGGER notify_event AFTER INSERT ON issue_events
@@ -321,7 +321,7 @@ CREATE TABLE questions (
   answered_at TEXT,
   withdrawn_at TEXT,
   withdrawn_by TEXT
-);
+, relayed_by TEXT);
 
 CREATE INDEX questions_by_issue ON questions (issue_number);
 

@@ -20,6 +20,14 @@ const cases: Record<string, () => Promise<Record<string, unknown>>> = {
     ],
     askedOf: 'Grace',
   }),
+  record_answer: async () => {
+    const options = [
+      { label: 'A', reason: 'a' },
+      { label: 'B', reason: 'b' },
+    ]
+    const asked = await call('POST', '/api/issues/1/questions', { body: 'Which?', options, askedOf: 'grace' }, { as: 'claude' })
+    return { key: 'TCK-1', question: asked.body.id, option: 'B' }
+  },
   questions: async () => ({ includeClosed: true }),
   edit_comment: async () => ({ key: 'TCK-1', id: (await comment(1, 'Mine', { as: 'claude' })).id, body: 'Edited' }),
   delete_comment: async () => ({ key: 'TCK-1', id: (await comment(1, 'Mine', { as: 'claude' })).id }),

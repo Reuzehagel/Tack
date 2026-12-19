@@ -9,13 +9,14 @@ import { getMe } from './session'
 export type QuestionOption = { label: string; reason: string }
 
 // What a question comment carries in the feed: who asked whom, the options, whether the issue waits on it, the latest
-// answer (a reply by the person asked; option null when in their own words), and whether it was withdrawn.
+// answer (a reply by the person asked, or by the asker relaying what they said in a chat; option null when in their own
+// words), and whether it was withdrawn.
 export type QuestionState = {
   askedBy: string
   askedOf: string
   options: QuestionOption[]
   blocking: boolean
-  answer: { eventId: number; option: number | null; label: string | null; body: string; at: string } | null
+  answer: { eventId: number; option: number | null; label: string | null; body: string; at: string; relayedBy: string | null } | null
   withdrawnAt: string | null
   withdrawnBy: string | null
 }
