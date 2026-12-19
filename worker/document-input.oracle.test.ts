@@ -13,6 +13,8 @@ parseDocumentPatch({ icon: 'not-a-known-icon', color: null }) // → ok, as sent
 parseDocumentPatch({ content: '', authorId: 'alan' }) // → ok, { content: '' }: unknown fields are ignored
 parseDocumentPatch({ authorId: 'alan' }) // → refused: Nothing to update
 parseDocumentPatch({ title: '👨‍👩‍👧'.repeat(41) }) // → refused: 205 characters, as code points count
+parseDocumentPatch({ edit: { old: ' a ', new: 'b' } }) // → ok, { edit: { old: ' a ', new: 'b' } }: one passage, as sent
+parseDocumentPatch({ content: '', edit: { new: 'b' } }) // → refused: Give content or edit, not both
 ```
 
 What does a new document made from JSON `null` get? A request with no body, or
@@ -45,6 +47,14 @@ points; a title with nothing to see is refused; titles are trimmed with
 JavaScript's trim; an icon name is 1 to 40 of a-z, 0-9 and "-", known or not;
 when several fields are invalid any of their messages may come back.
 
+A patch can also change one passage instead of sending the whole content
+(TCK-24): `edit` is an object whose `new` is text of at most 100,000 code points
+and whose `old`, when sent, is text with something in it, `{ new }` alone adding
+a paragraph. Both are kept exactly as sent, `old` only when it was sent. With
+`content` in the same body it is refused, a refusal that counts as one more
+invalid field. On a new document `edit` is an unknown field, ignored. Decision
+by Nick (GitHub Reuzehagel), 2026-12-19.
+
 The model reads the history's fields and predicts the set of allowed outcomes.
 The driver sends the body as JSON text and parses it as `request.json()` does
 (no body becomes `undefined`, as in `readJson`), calls production, and records
@@ -62,7 +72,9 @@ import { parseDocumentPatch, parseNewDocument } from './document-input'
 type Json = string | number | boolean | null | string[]
 // undefined: the key is absent from the body
 type Slot = Json | undefined
-type ObjectBody = { kind: 'object'; title: Slot; content: Slot; icon: Slot; color: Slot; extra: string | undefined }
+// An edit as a client writes it; undefined leaves the key out. note is a key inside it that means nothing.
+type EditBody = { old: Slot; new: Slot; note: number | undefined }
+type ObjectBody = { kind: 'object'; title: Slot; content: Slot; icon: Slot; color: Slot; edit: EditBody | Slot; extra: string | undefined }
 // value undefined: the request has no body, or text that is not JSON
 type OtherBody = { kind: 'other'; value: Json | undefined }
 type History = ObjectBody | OtherBody
@@ -81,6 +93,9 @@ const ERR = {
   icon: 'icon must be an icon name or null',
   color: `color must be one of ${COLORS.join(', ')}, or null`,
   nothing: 'Nothing to update',
+  edit: 'edit must be { old, new }: new a string, old left out or a non-empty string',
+  editLength: 'edit.new must be at most 100000 characters',
+  contentAndEdit: 'Give content or edit, not both',
 }
 
 const family = '👨‍👩‍👧'
@@ -136,6 +151,28 @@ const slot = (values: Json[]) =>
     ),
     { nil: undefined, freq: 3 },
   )
+// Edits: old left out, empty, padded, astral, a lone surrogate or not text; new at and over the limit in code points
+// (50,001 emoji are 100,002 UTF-16 units but 50,001 characters), empty, or not text; or an edit that is not an object.
+// Left out three times in four, so the other fields still get bodies of their own.
+const editText = (extra: Json[]) =>
+  fc.oneof(fc.constant(undefined), fc.constantFrom<Json>(...extra, '', ' ', 'a', '  pad  ', '😀', '\ud800'), otherJson)
+const editSlot = fc.oneof(
+  { arbitrary: fc.constant(undefined), weight: 3 },
+  {
+    arbitrary: fc.oneof(
+      {
+        arbitrary: fc.record({
+          old: editText(['x'.repeat(100_001)]),
+          new: editText(['x'.repeat(100_000), 'x'.repeat(100_001), '😀'.repeat(50_001), '😀'.repeat(100_000), '😀'.repeat(100_001)]),
+          note: fc.option(fc.constant(1), { nil: undefined }),
+        }),
+        weight: 4,
+      },
+      { arbitrary: otherJson, weight: 1 },
+    ),
+    weight: 1,
+  },
+)
 
 const arbitrary = fc.oneof(
   {
@@ -145,6 +182,7 @@ const arbitrary = fc.oneof(
       content: slot(contents),
       icon: slot([null, ...icons]),
       color: slot([null, ...COLORS, 'gray', 'Blue', ' blue', 'pink', '']),
+      edit: editSlot,
       // '__proto__' and 'constructor' are keys a body can carry that shadow prototype names.
       extra: fc.option(fc.constantFrom('authorId', '__proto__', 'constructor', 'id'), { nil: undefined }),
     }),
@@ -162,7 +200,9 @@ const arbitrary = fc.oneof(
 // The request text a client sends. Built by hand so '__proto__' stays an own key, as JSON.parse keeps it.
 function requestText(history: History): string | undefined {
   if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
-  const entries = FIELDS.filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  const entries = [...FIELDS, 'edit' as const]
+    .filter((field) => history[field] !== undefined)
+    .map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
   if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
   return `{${entries.join(',')}}`
 }
@@ -194,13 +234,29 @@ function fieldOption(field: Field, raw: Json): Option {
   }
 }
 
+// A patch's edit: an object whose new is text within the content's limit and whose old, when sent, is text with
+// something in it; both kept exactly as sent, and old only when sent.
+function editOption(raw: Json | EditBody): Option {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { error: ERR.edit }
+  const { old, new: text } = raw
+  if (typeof text !== 'string' || !(old === undefined || (typeof old === 'string' && old !== ''))) return { error: ERR.edit }
+  if (codePoints(text) > 100_000) return { error: ERR.editLength }
+  return { value: old === undefined ? { new: text } : { old, new: text } }
+}
+
 function model(call: 'new' | 'patch', history: History): Expected {
   if (history.kind === 'other' && !(call === 'new' && history.value === undefined))
     return { allowed: [{ ok: false, error: ERR.body }], states: ['not-an-object'] }
-  const fields =
+  const fields: Array<readonly [string, Option]> =
     history.kind === 'object'
       ? FIELDS.filter((field) => history[field] !== undefined).map((field) => [field, fieldOption(field, history[field] as Json)] as const)
       : []
+  // On a new document edit is an unknown field. On a patch it is known, and content with it sets the text both ways,
+  // a refusal that counts as one more invalid field.
+  if (call === 'patch' && history.kind === 'object' && history.edit !== undefined) {
+    fields.push(['edit', editOption(history.edit)])
+    if (history.content !== undefined) fields.push(['edit', { error: ERR.contentAndEdit }])
+  }
   const errors = fields.flatMap(([, option]) => ('error' in option ? [option.error] : []))
   // Which invalid field a refusal names is open (Nick's decision), so each is allowed.
   if (errors.length > 0) return { allowed: [...new Set(errors)].map((error) => ({ ok: false, error })), states: ['field-invalid'] }
@@ -243,6 +299,7 @@ const only = (fields: Partial<ObjectBody>): History => ({
   content: undefined,
   icon: undefined,
   color: undefined,
+  edit: undefined,
   extra: undefined,
   ...fields,
 })
@@ -255,11 +312,11 @@ oracleProperty({
   owns: ['worker/document-input.ts#parseDocumentPatch'],
   law: {
     statement:
-      'For every JSON body, parseDocumentPatch returns exactly the known fields that were present (title trimmed) when all of them pass the field rules and there is at least one, refuses the rest with the body message, Nothing to update, or the message of one invalid field, and never throws.',
+      'For every JSON body, parseDocumentPatch returns exactly the known fields that were present (title trimmed; edit an object whose new is text of at most 100,000 code points and whose old, when sent, is non-empty text, both kept as sent) when all of them pass the field rules and there is at least one, refuses a body with content and edit as one more invalid field, refuses the rest with the body message, Nothing to update, or the message of one invalid field, and never throws.',
     authority:
-      "worker/document-input.ts comments ('Unknown fields are ignored; a field that is present must be valid', 'one it doesn't know shows as the plain page', 'null is gray') and error messages; migrations/0005_document_icon_and_editor.sql color CHECK ('NULL is gray'); worker/text.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: limits count code points; a title with nothing to see is refused; titles are trimmed with JavaScript's trim; an icon name is 1 to 40 of a-z, 0-9 and '-', known or not; any invalid field's message may come back",
+      "worker/document-input.ts comments ('Unknown fields are ignored; a field that is present must be valid', 'one it doesn't know shows as the plain page', 'null is gray') and error messages; migrations/0005_document_icon_and_editor.sql color CHECK ('NULL is gray'); worker/text.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: limits count code points; a title with nothing to see is refused; titles are trimmed with JavaScript's trim; an icon name is 1 to 40 of a-z, 0-9 and '-', known or not; any invalid field's message may come back. Decision by Nick (GitHub Reuzehagel), 2026-12-19: a patch takes edit ({ old, new }: new text within the content's limit, old left out or non-empty text, both kept as sent) as a known field; content with edit is refused",
     limits:
-      'Lone surrogates count as visible and as one character. Whether the app lists the icon name is the icon oracle’s concern. Duplicate keys are not generated.',
+      'Lone surrogates count as visible and as one character. Whether the app lists the icon name is the icon oracle’s concern. Duplicate keys are not generated. Whether edit.old occurs once in the content, and whether the edited content fits, is checked by the Worker in SQL.',
   },
   histories: {
     arbitrary,
@@ -285,6 +342,28 @@ oracleProperty({
       { name: 'gray by name', enters: ['field-invalid'], build: () => only({ color: 'gray' }) },
       { name: 'every field invalid', enters: ['field-invalid'], build: () => only({ title: '', content: 42, icon: 'Rocket', color: 'pink' }) },
       { name: 'an array body', enters: ['not-an-object'], build: (): History => ({ kind: 'other', value: EMPTY }) },
+      // Each edit case alone, so no other field's message can stand in for it.
+      { name: 'replace a passage', enters: ['accepted'], build: () => only({ edit: { old: '  pad  ', new: '', note: 1 } }) },
+      { name: 'add a paragraph', enters: ['accepted'], build: () => only({ edit: { old: undefined, new: 'a', note: undefined } }) },
+      { name: 'an edit and a title', enters: ['accepted'], build: () => only({ title: 'Notes', edit: { old: 'a', new: ' ', note: undefined } }) },
+      {
+        name: 'an edit of 50,001 emoji',
+        enters: ['accepted'],
+        build: () => only({ edit: { old: undefined, new: '😀'.repeat(50_001), note: undefined } }),
+      },
+      {
+        name: 'an edit one over the limit',
+        enters: ['field-invalid'],
+        build: () => only({ edit: { old: 'a', new: 'x'.repeat(100_001), note: undefined } }),
+      },
+      { name: 'an edit with an empty old', enters: ['field-invalid'], build: () => only({ edit: { old: '', new: 'a', note: undefined } }) },
+      { name: 'an edit with no new', enters: ['field-invalid'], build: () => only({ edit: { old: 'a', new: undefined, note: undefined } }) },
+      { name: 'an edit that is null', enters: ['field-invalid'], build: () => only({ edit: null }) },
+      {
+        name: 'content and an edit',
+        enters: ['field-invalid'],
+        build: () => only({ content: '', edit: { old: undefined, new: 'a', note: undefined } }),
+      },
     ],
   },
   model: (history) => model('patch', history),
@@ -322,6 +401,24 @@ oracleProperty({
       history: { constructed: 'gray by name' },
       corrupt: (trace) => withResult(trace, { ok: true, value: { color: 'gray' } }),
     },
+    {
+      name: 'edit old trimmed',
+      law: PATCH_LAW,
+      history: { constructed: 'replace a passage' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { edit: { old: 'pad', new: '' } } }),
+    },
+    {
+      name: 'edit limit counted in UTF-16 units',
+      law: PATCH_LAW,
+      history: { constructed: 'an edit of 50,001 emoji' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.editLength }),
+    },
+    {
+      name: 'content and edit both kept',
+      law: PATCH_LAW,
+      history: { constructed: 'content and an edit' },
+      corrupt: (trace) => withResult(trace, { ok: true, value: { content: '', edit: { new: 'a' } } }),
+    },
   ],
 })
 
@@ -354,6 +451,12 @@ oracleProperty({
       },
       { name: 'icon and color cleared', enters: ['filled', 'accepted'], build: () => only({ icon: null, color: null }) },
       { name: 'a null title', enters: ['field-invalid'], build: () => only({ title: null }) },
+      // edit is a patch's field: on a new document it is unknown, even one a patch would refuse.
+      {
+        name: 'an edit on a new document',
+        enters: ['filled', 'accepted'],
+        build: () => only({ content: 'a', edit: { old: '', new: 'a', note: undefined } }),
+      },
     ],
   },
   model: (history) => model('new', history),
@@ -378,6 +481,12 @@ oracleProperty({
       law: NEW_LAW,
       history: { constructed: 'only an unknown field' },
       corrupt: (trace) => withResult(trace, { ok: true, value: { title: 'Untitled', content: '', icon: null } }),
+    },
+    {
+      name: 'edit refused on a new document',
+      law: NEW_LAW,
+      history: { constructed: 'an edit on a new document' },
+      corrupt: (trace) => withResult(trace, { ok: false, error: ERR.contentAndEdit }),
     },
   ],
 })

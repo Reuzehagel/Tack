@@ -31,6 +31,8 @@ parseIssuePatch({ dueDate: '2028-02-29' }) // → ok, { dueDate: '2028-02-29' }:
 parseIssuePatch({ dueDate: '2026-02-30' }) // → refused: no such day
 parseIssuePatch({ sortOrder: -2.5 }) // → ok, { sortOrder: -2.5 }: a place in Manual ordering, kept as sent
 parseIssuePatch({ sortOrder: '2' }) // → refused: sortOrder must be a number
+parseIssuePatch({ edit: { old: ' a ', new: 'b' }, addLabels: [' Bug '] }) // → ok, { edit: { old: ' a ', new: 'b' }, addLabels: ['Bug'] }
+parseIssuePatch({ description: 'a', edit: { new: 'b' } }) // → refused: Give description or edit, not both
 ```
 
 Nick (GitHub Reuzehagel) decided five questions on 2026-12-11: the 200 limit is
@@ -112,6 +114,18 @@ keeps it absent, and the database puts it above every other issue. Decision by
 Nick (GitHub Reuzehagel), 2026-12-12. JSON has no NaN or Infinity, so a
 finite number is every number a body can carry.
 
+A patch also changes one passage of the description, or labels one at a time,
+without sending the whole value (TCK-24): `edit` is an object whose `new` is
+text of at most 10,000 code points and whose `old`, when sent, is text with
+something in it, `{ new }` alone adding a paragraph; `addLabels` and
+`removeLabels` follow the `labels` rule with their own messages. Each is a known
+field, so `{ addLabels: [] }` alone is accepted. `old` and `new` are kept
+exactly as sent, untrimmed, and `old` comes back only when it was sent. A body
+that sets a value both ways, `description` with `edit` or `labels` with either
+list, is refused, and that refusal counts as one more invalid field. On a new
+issue all three are unknown fields, ignored. Decision by Nick (GitHub
+Reuzehagel), 2026-12-19.
+
 Limits. The 64-unit limit on `assigneeId`, and an empty
 `assigneeId` being refused, come only from the code. Whether `assigneeId` names a
 user, and whether `parentNumber` names an issue other than the issue itself and
@@ -125,6 +139,8 @@ import { parseIssuePatch, parseLabelPatch, parseNewIssue, parseNewLabel, parseNe
 type Json = string | number | boolean | null | Array<string | number>
 // undefined: the key is absent from the body
 type Slot = Json | undefined
+// An edit as a client writes it; undefined leaves the key out. note is a key inside it that means nothing.
+type EditBody = { old: Slot; new: Slot; note: number | undefined }
 type ObjectBody = {
   kind: 'object'
   title: Slot
@@ -138,6 +154,9 @@ type ObjectBody = {
   projectId: Slot
   dueDate: Slot
   sortOrder: Slot
+  edit: EditBody | Slot
+  addLabels: Slot
+  removeLabels: Slot
   extra: string | undefined
 }
 // value undefined: the request text is not JSON at all
@@ -157,7 +176,9 @@ const FIELDS = [
   'dueDate',
   'sortOrder',
 ] as const
-type Field = (typeof FIELDS)[number]
+// Fields only a patch knows: on a new issue they are unknown, so ignored.
+const ISSUE_PATCH_FIELDS = ['edit', 'addLabels', 'removeLabels'] as const
+type Field = (typeof FIELDS)[number] | (typeof ISSUE_PATCH_FIELDS)[number]
 
 // From migrations/0003_in_review_status.sql, not from production.
 const STATUSES = ['backlog', 'todo', 'in-progress', 'in-review', 'done', 'canceled']
@@ -178,6 +199,12 @@ const ERR = {
   projectId: 'projectId must be a project id',
   dueDate: 'dueDate must be a date like 2026-12-31, or null',
   sortOrder: 'sortOrder must be a number',
+  edit: 'edit must be { old, new }: new a string, old left out or a non-empty string',
+  editLength: 'edit.new must be at most 10000 characters',
+  addLabels: 'addLabels must be a list of up to 20 label names',
+  removeLabels: 'removeLabels must be a list of up to 20 label names',
+  descriptionAndEdit: 'Give description or edit, not both',
+  labelsAndChanges: 'Give labels, or addLabels and removeLabels, not both',
   required: 'title, status and priority are required',
   nothing: 'Nothing to update',
 }
@@ -263,6 +290,25 @@ const projectSlot = fc.option(fc.oneof(fc.constantFrom<Json>(null, 0, -1, 1.5, '
   freq: 4,
 })
 const labelSlot = fc.option(fc.oneof(labelList, jsonValue), { nil: undefined, freq: 4 })
+// The patch-only fields are left out three times in four, so the fields every body shares still get bodies of their own.
+const rare = <T>(arbitrary: fc.Arbitrary<T>) => fc.oneof({ arbitrary: fc.constant(undefined), weight: 3 }, { arbitrary, weight: 1 })
+// Edits: old left out, empty, padded, astral, a lone surrogate or not text; new at and over the limit in code points
+// (5,001 emoji are 10,002 UTF-16 units but 5,001 characters), empty, or not text; or an edit that is not an object.
+const editText = (extra: Json[]) =>
+  fc.oneof(fc.constant(undefined), fc.constantFrom<Json>(...extra, '', ' ', 'a', '  Fix it  ', '😀', '\ud800'), jsonValue)
+const editSlot = rare(
+  fc.oneof(
+    {
+      arbitrary: fc.record({
+        old: editText(['x'.repeat(10_001)]),
+        new: editText(['x'.repeat(10_000), 'x'.repeat(10_001), '😀'.repeat(5_001), '😀'.repeat(10_000), '😀'.repeat(10_001)]),
+        note: fc.option(fc.constant(1), { nil: undefined }),
+      }),
+      weight: 4,
+    },
+    { arbitrary: jsonValue, weight: 1 },
+  ),
+)
 // Due dates: days at the calendar's edges (leap days in 2000, 1900 and 2026, month ends, year 0000 and 9999), and the
 // shapes around a day: a time, padding, other separators, digits outside ASCII, no dashes.
 const edgeDays = [
@@ -335,6 +381,9 @@ const arbitrary = fc.oneof(
       projectId: projectSlot,
       dueDate: dueSlot,
       sortOrder: sortSlot,
+      edit: editSlot,
+      addLabels: rare(fc.oneof(labelList, jsonValue)),
+      removeLabels: rare(fc.oneof(labelList, jsonValue)),
       // '__proto__' and 'toString' are keys a body can carry that shadow prototype names.
       extra: fc.option(fc.constantFrom('number', '__proto__', 'toString', 'id'), { nil: undefined }),
     }),
@@ -354,7 +403,9 @@ const arbitrary = fc.oneof(
 // The request text a client sends. Built by hand so '__proto__' stays an own key, as JSON.parse keeps it.
 function requestText(history: History): string | undefined {
   if (history.kind === 'other') return history.value === undefined ? undefined : JSON.stringify(history.value)
-  const entries = FIELDS.filter((field) => history[field] !== undefined).map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
+  const entries = [...FIELDS, ...ISSUE_PATCH_FIELDS]
+    .filter((field) => history[field] !== undefined)
+    .map((field) => `${JSON.stringify(field)}:${JSON.stringify(history[field])}`)
   if (history.extra !== undefined) entries.push(`${JSON.stringify(history.extra)}:99`)
   return `{${entries.join(',')}}`
 }
@@ -378,8 +429,26 @@ const isWrittenDay = (raw: Json) => {
   return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= daysIn(year, month)
 }
 
+// Up to 20 names, each with something visible and at most 40 code points once trimmed; stored trimmed, each name once.
+function labelListOptions(raw: Json, error: string): Option[] {
+  const isName = (name: unknown) => typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40
+  if (!Array.isArray(raw) || raw.length > 20 || !raw.every(isName)) return [{ error }]
+  return [{ value: [...new Set(raw.map((name) => String(name).trim()))] }]
+}
+
+// An object whose new is text within the description's limit and whose old, when sent, is text with something in it;
+// both kept exactly as sent, and old only when sent.
+function editOptions(raw: Json | EditBody): Option[] {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return [{ error: ERR.edit }]
+  const { old, new: text } = raw
+  if (typeof text !== 'string' || !(old === undefined || (typeof old === 'string' && old !== ''))) return [{ error: ERR.edit }]
+  return within(codePoints(text), 10_000, ERR.editLength, old === undefined ? { new: text } : { old, new: text })
+}
+
 // The field rules: what each present field may become.
-function fieldOptions(field: Field, raw: Json): Option[] {
+function fieldOptions(field: Field, raw: Json | EditBody): Option[] {
+  if (field === 'edit') return editOptions(raw)
+  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) throw new Error(`${field} holds an edit`)
   switch (field) {
     case 'title': {
       if (typeof raw !== 'string' || blank(raw.trim())) return [{ error: ERR.title }]
@@ -413,12 +482,11 @@ function fieldOptions(field: Field, raw: Json): Option[] {
     case 'sortOrder':
       // Decision by Nick, 2026-12-12: a finite number, kept as sent; anything else is refused, null included.
       return typeof raw === 'number' && Number.isFinite(raw) ? [{ value: raw }] : [{ error: ERR.sortOrder }]
-    case 'labels': {
-      // Up to 20 names, each with something visible and at most 40 code points once trimmed; stored trimmed, each name once.
-      const isName = (name: unknown) => typeof name === 'string' && !blank(name.trim()) && codePoints(name.trim()) <= 40
-      if (!Array.isArray(raw) || raw.length > 20 || !raw.every(isName)) return [{ error: ERR.labels }]
-      return [{ value: [...new Set(raw.map((name) => String(name).trim()))] }]
-    }
+    case 'labels':
+    case 'addLabels':
+    case 'removeLabels':
+      // addLabels and removeLabels take the labels rule, each with its own message.
+      return labelListOptions(raw, ERR[field])
   }
 }
 
@@ -432,16 +500,26 @@ function combinations(lists: Array<[Field, Option[]]>): Array<Array<[Field, Opti
 
 function model(call: 'new' | 'patch', history: History): Expected {
   if (history.kind === 'other') return { allowed: [{ ok: false, error: ERR.body }] }
-  const present = FIELDS.filter((field) => history[field] !== undefined).map((field): [Field, Option[]] => [
-    field,
-    fieldOptions(field, history[field] as Json),
-  ])
+  const known: readonly Field[] = call === 'new' ? FIELDS : [...FIELDS, ...ISSUE_PATCH_FIELDS]
+  const present = known
+    .filter((field) => history[field] !== undefined)
+    .map((field): [Field, Option[]] => [field, fieldOptions(field, history[field] as Json | EditBody)])
+  // A patch can't set a field both ways: the whole description and an edit of it, or the label set and changes to it.
+  // Either refusal counts as one more invalid field.
+  const sent = (field: Field) => history[field] !== undefined
+  const conflicts =
+    call === 'new'
+      ? []
+      : [
+          ...(sent('description') && sent('edit') ? [ERR.descriptionAndEdit] : []),
+          ...(sent('labels') && (sent('addLabels') || sent('removeLabels')) ? [ERR.labelsAndChanges] : []),
+        ]
   const allowed: Outcome[] = []
   const add = (outcome: Outcome) => {
     if (!allowed.some((known) => differs('result', 'model', known, outcome) === undefined)) allowed.push(outcome)
   }
   for (const choice of combinations(present)) {
-    const errors = choice.flatMap(([, option]) => ('error' in option ? [option.error] : []))
+    const errors = [...conflicts, ...choice.flatMap(([, option]) => ('error' in option ? [option.error] : []))]
     const values = Object.fromEntries(choice.flatMap(([field, option]) => ('value' in option ? [[field, option.value]] : [])))
     const missing = call === 'new' && !('title' in values && 'status' in values && 'priority' in values)
     // Which invalid field a refusal names is not stated, so each is allowed; a missing required field may be named instead.
@@ -510,6 +588,9 @@ const only = (fields: Partial<ObjectBody>): History => ({
   projectId: undefined,
   dueDate: undefined,
   sortOrder: undefined,
+  edit: undefined,
+  addLabels: undefined,
+  removeLabels: undefined,
   extra: undefined,
   ...fields,
 })
@@ -552,6 +633,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: 'number',
         }),
       },
@@ -571,6 +655,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: undefined,
         }),
       },
@@ -590,6 +677,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: undefined,
         }),
       },
@@ -609,6 +699,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: undefined,
         }),
       },
@@ -633,6 +726,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: undefined,
         }),
       },
@@ -684,6 +780,22 @@ oracleProperty({
         name: 'array body',
         enters: ['not-an-object'],
         build: (): History => ({ kind: 'other', value: ['todo'] }),
+      },
+      // The patch-only fields, even ones a patch would refuse, are unknown on a new issue.
+      {
+        name: 'a new issue with an edit and label changes',
+        enters: ['accepted'],
+        build: () =>
+          only({
+            title: 'a',
+            status: 'todo',
+            priority: 'none',
+            description: 'a',
+            labels: ['Bug'],
+            edit: { old: '', new: 'a', note: undefined },
+            addLabels: ['Design'],
+            removeLabels: 'Bug',
+          }),
       },
     ],
   },
@@ -767,6 +879,12 @@ oracleProperty({
       corrupt: (trace) =>
         withResult(trace, () => ({ ok: true, value: { title: 'a', description: '', status: 'todo', priority: 'none', assigneeId: null } })),
     },
+    {
+      name: 'label changes kept on a new issue',
+      law: NEW_LAW,
+      history: { constructed: 'a new issue with an edit and label changes' },
+      corrupt: (trace) => withResult(trace, (value) => (value.ok ? { ok: true, value: { ...value.value, addLabels: ['Design'] } } : value)),
+    },
   ],
 })
 
@@ -776,11 +894,11 @@ oracleProperty({
   owns: ['worker/issue-input.ts#parseIssuePatch'],
   law: {
     statement:
-      'For every JSON body, parseIssuePatch returns one of the outcomes allowed by the body gate and the field rules, holding exactly the known fields that were present (title trimmed; projectId a whole number from 1; dueDate null or a day written YYYY-MM-DD that exists, kept as sent; sortOrder a finite number, kept as sent), refuses a body with no known field, and never throws.',
+      'For every JSON body, parseIssuePatch returns one of the outcomes allowed by the body gate and the field rules, holding exactly the known fields that were present (title trimmed; projectId a whole number from 1; dueDate null or a day written YYYY-MM-DD that exists, kept as sent; sortOrder a finite number, kept as sent; edit an object whose new is text of at most 10,000 code points and whose old, when sent, is non-empty text, both kept as sent; addLabels and removeLabels by the labels rule), refuses a body with description and edit, or labels and addLabels or removeLabels, as one more invalid field, refuses a body with no known field, and never throws.',
     authority:
-      "worker/issue-input.ts comment 'Unknown fields are ignored; a field that is present must be valid' and its error messages ('Nothing to update'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1, never null. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone. Decision by Nick (GitHub Reuzehagel), 2026-12-12: sortOrder, when present, is a finite JSON number kept exactly as sent, anything else refused with 'sortOrder must be a number'; a new issue without one goes above every other issue. CHECKs in migrations/0003_in_review_status.sql",
+      "worker/issue-input.ts comment 'Unknown fields are ignored; a field that is present must be valid' and its error messages ('Nothing to update'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1, never null. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone. Decision by Nick (GitHub Reuzehagel), 2026-12-12: sortOrder, when present, is a finite JSON number kept exactly as sent, anything else refused with 'sortOrder must be a number'; a new issue without one goes above every other issue. Decision by Nick (GitHub Reuzehagel), 2026-12-19: a patch takes edit ({ old, new }: new text within the description's limit, old left out or non-empty text, both kept as sent), addLabels and removeLabels (each by the labels rule), each a known field; description with edit, or labels with addLabels or removeLabels, is refused. CHECKs in migrations/0003_in_review_status.sql",
     limits:
-      'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
+      'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker. Whether edit.old occurs once in the description, and whether the edited description fits, is checked by the Worker in SQL.',
   },
   histories: {
     arbitrary,
@@ -804,6 +922,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: 'number',
         }),
       },
@@ -823,6 +944,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: '__proto__',
         }),
       },
@@ -842,6 +966,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: undefined,
         }),
       },
@@ -862,6 +989,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: undefined,
         }),
       },
@@ -881,6 +1011,9 @@ oracleProperty({
           projectId: undefined,
           dueDate: undefined,
           sortOrder: undefined,
+          edit: undefined,
+          addLabels: undefined,
+          removeLabels: undefined,
           extra: undefined,
         }),
       },
@@ -943,6 +1076,42 @@ oracleProperty({
       { name: 'a null place', enters: ['field-invalid'], build: () => only({ sortOrder: null }) },
       { name: 'a place as text', enters: ['field-invalid'], build: () => only({ sortOrder: '2' }) },
       { name: 'a place as true', enters: ['field-invalid'], build: () => only({ sortOrder: true }) },
+      // Each edit case alone, so no other field's message can stand in for it.
+      { name: 'replace a passage', enters: ['accepted'], build: () => only({ edit: { old: '  Fix it  ', new: '', note: 1 } }) },
+      { name: 'add a paragraph', enters: ['accepted'], build: () => only({ edit: { old: undefined, new: 'a', note: undefined } }) },
+      {
+        name: 'an edit of 5,001 emoji',
+        enters: ['accepted'],
+        build: () => only({ edit: { old: 'a', new: '😀'.repeat(5_001), note: undefined } }),
+      },
+      {
+        name: 'an edit at the limit',
+        enters: ['accepted'],
+        build: () => only({ edit: { old: undefined, new: 'x'.repeat(10_000), note: undefined } }),
+      },
+      {
+        name: 'an edit one over the limit',
+        enters: ['field-invalid'],
+        build: () => only({ edit: { old: 'a', new: 'x'.repeat(10_001), note: undefined } }),
+      },
+      { name: 'an edit with an empty old', enters: ['field-invalid'], build: () => only({ edit: { old: '', new: 'a', note: undefined } }) },
+      { name: 'an edit with a null old', enters: ['field-invalid'], build: () => only({ edit: { old: null, new: 'a', note: undefined } }) },
+      { name: 'an edit with no new', enters: ['field-invalid'], build: () => only({ edit: { old: 'a', new: undefined, note: undefined } }) },
+      { name: 'an edit that is text', enters: ['field-invalid'], build: () => only({ edit: 'a' }) },
+      { name: 'an edit that is null', enters: ['field-invalid'], build: () => only({ edit: null }) },
+      {
+        name: 'a description and an edit',
+        enters: ['field-invalid'],
+        build: () => only({ description: 'a', edit: { old: undefined, new: 'a', note: undefined } }),
+      },
+      { name: 'add twenty labels', enters: ['accepted'], build: () => only({ addLabels: twenty }) },
+      { name: 'add and remove labels', enters: ['accepted'], build: () => only({ addLabels: ['Bug'], removeLabels: [' Bug ', 'Design'] }) },
+      { name: 'remove no labels', enters: ['accepted'], build: () => only({ removeLabels: [] }) },
+      { name: 'add twenty-one labels', enters: ['field-invalid'], build: () => only({ addLabels: [...twenty, 'L20'] }) },
+      { name: 'remove an invisible label', enters: ['field-invalid'], build: () => only({ removeLabels: [' \u200B '] }) },
+      { name: 'labels to add that are not a list', enters: ['field-invalid'], build: () => only({ addLabels: 'Bug' }) },
+      { name: 'labels and labels to add', enters: ['field-invalid'], build: () => only({ labels: ['Bug'], addLabels: ['Design'] }) },
+      { name: 'labels and labels to remove', enters: ['field-invalid'], build: () => only({ labels: [], removeLabels: ['Bug'] }) },
     ],
   },
   model: (history) => model('patch', history),
@@ -1003,6 +1172,30 @@ oracleProperty({
       law: PATCH_LAW,
       history: { constructed: 'only an unknown field' },
       corrupt: (trace) => withResult(trace, () => ({ ok: true, value: {} })),
+    },
+    {
+      name: 'edit old trimmed',
+      law: PATCH_LAW,
+      history: { constructed: 'replace a passage' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { edit: { old: 'Fix it', new: '' } } })),
+    },
+    {
+      name: 'edit limit counted in UTF-16 units',
+      law: PATCH_LAW,
+      history: { constructed: 'an edit of 5,001 emoji' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: false, error: ERR.editLength })),
+    },
+    {
+      name: 'description and edit both kept',
+      law: PATCH_LAW,
+      history: { constructed: 'a description and an edit' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { description: 'a', edit: { new: 'a' } } })),
+    },
+    {
+      name: 'labels to remove kept untrimmed',
+      law: PATCH_LAW,
+      history: { constructed: 'add and remove labels' },
+      corrupt: (trace) => withResult(trace, () => ({ ok: true, value: { addLabels: ['Bug'], removeLabels: [' Bug ', 'Design'] } })),
     },
   ],
 })

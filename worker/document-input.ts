@@ -1,4 +1,4 @@
-import type { Parsed } from './issue-input'
+import { parseEdit, type Edit, type Parsed } from './issue-input'
 import { length, visible } from './text'
 
 // The source of the client's DocumentColor; schema.test.ts checks it against the CHECK.
@@ -54,8 +54,16 @@ export function parseNewDocument(body: unknown): Parsed<DocumentInput> {
   return { ok: true, value: { title, content, icon, color } }
 }
 
-export function parseDocumentPatch(body: unknown): Parsed<Partial<DocumentInput>> {
+// A patch can instead edit one passage of the content, which the Worker applies in SQL; a new document ignores edit.
+export function parseDocumentPatch(body: unknown): Parsed<Partial<DocumentInput> & { edit?: Edit }> {
   const parsed = parseDocumentFields(body)
-  if (parsed.ok && Object.keys(parsed.value).length === 0) return { ok: false, error: 'Nothing to update' }
-  return parsed
+  if (!parsed.ok) return parsed
+  const value: Partial<DocumentInput> & { edit?: Edit } = parsed.value
+  if ('edit' in (body as object)) {
+    const edit = parseEdit((body as { edit: unknown }).edit, 100_000)
+    if (!edit.ok) return edit
+    if ('content' in value) return { ok: false, error: 'Give content or edit, not both' }
+    value.edit = edit.value
+  }
+  return Object.keys(value).length === 0 ? { ok: false, error: 'Nothing to update' } : { ok: true, value }
 }

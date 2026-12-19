@@ -67,6 +67,40 @@ describe('issues', () => {
     expect((await call('PATCH', '/api/issues/99', { status: 'done' })).status).toBe(404)
   })
 
+  test('PATCH /api/issues/:number edits one passage and adds or removes single labels on what is saved', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('API', 'blue'), ('UI', 'green')")
+    await newIssue({ description: 'one two aaa\u00A0 \n', labels: ['UI'] })
+    const patch = (body: unknown) => call('PATCH', '/api/issues/1', body)
+
+    // Sent together, as two agents might: each applies to what is saved, so both survive.
+    await Promise.all([patch({ edit: { old: 'one', new: '1' } }), patch({ edit: { old: 'two', new: '2' } })])
+    await Promise.all([patch({ addLabels: ['Bug'] }), patch({ addLabels: ['API', 'UI'], removeLabels: ['UI'] })])
+    // A paragraph goes after the text with JavaScript's whitespace trimmed off its end.
+    expect((await patch({ edit: { new: 'end' }, status: 'done' })).body).toMatchObject({
+      description: '1 2 aaa\n\nend',
+      labels: ['API', 'Bug'],
+      status: 'done',
+    })
+    // One labels event each, whichever landed first; the later one starts from the earlier one's set.
+    const [first, second, more] = (await activity(1)).filter((event) => event.kind === 'labels')
+    expect([first!.from, second!.to, more]).toEqual([['UI'], ['API', 'Bug'], undefined])
+    expect(second!.from).toEqual(first!.to)
+
+    // A refused edit changes nothing else in the patch.
+    for (const [edit, error] of [
+      [{ old: 'nowhere', new: 'x' }, "edit.old doesn't occur in the text"],
+      [{ old: 'aa', new: 'x' }, 'edit.old occurs more than once; include more of the text around it'],
+      [{ new: 'x'.repeat(10_000) }, 'description must be at most 10000 characters'],
+    ] as const)
+      expect(await patch({ edit, status: 'todo' })).toMatchObject({ status: 400, body: { error } })
+    expect((await call('GET', '/api/issues/1')).body).toMatchObject({ description: '1 2 aaa\n\nend', status: 'done' })
+    expect((await patch({ addLabels: ['Nope'] })).status).toBe(400)
+    expect((await call('PATCH', '/api/issues/99', { edit: { new: 'x' } })).status).toBe(404)
+
+    await newIssue({ description: ' \n ' })
+    expect((await call('PATCH', '/api/issues/2', { edit: { new: 'first' } })).body.description).toBe('first')
+  })
+
   test('a due date is set on a new issue, changed and cleared by PATCH, each change recorded once', async () => {
     const { number } = await newIssue({ dueDate: '2028-02-29' })
     expect((await call('GET', '/api/issues')).body.issues[0]).toMatchObject({ number, dueDate: '2028-02-29' })

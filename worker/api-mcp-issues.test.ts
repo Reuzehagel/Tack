@@ -138,7 +138,6 @@ describe('MCP', () => {
       'Give labels, or addLabels and removeLabels, not both',
     )
   })
-
   test('edit changes one passage of a description or document, or adds a paragraph, and refuses an ambiguous one', async () => {
     const tool = await connect()
     await newIssue({ description: 'Steps: open the app. Then open the menu.' })
