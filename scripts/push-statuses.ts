@@ -35,7 +35,12 @@ const post = (sha: string, context: string) =>
   new Promise<string | null>((done) => {
     const args = ['api', '--silent', '-X', 'POST', `repos/{owner}/{repo}/statuses/${sha}`, '-f', 'state=success', '-f', `context=${context}`]
     const description = context === 'oracles' ? 'pnpm oracles passed on a dev machine' : 'pnpm check passed on a dev machine'
-    const child = spawn('gh', [...args, '-f', `description=${description}`], { timeout: 15_000, stdio: ['ignore', 'ignore', 'pipe'] })
+    // This runs in the detached copy, which has no console: without windowsHide, Windows opens a window per gh call.
+    const child = spawn('gh', [...args, '-f', `description=${description}`], {
+      timeout: 15_000,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    })
     let error = ''
     child.stderr.on('data', (chunk) => (error += chunk))
     child.on('error', (e) => done(e.message))
