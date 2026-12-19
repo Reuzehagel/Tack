@@ -1,35 +1,78 @@
-// PostToolUse hook: formats the file Claude just edited (oxfmt, which skips what .oxfmtrc.json ignores), then lints
-// it and hands any errors back so they get fixed in the same turn.
-import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+// PostToolUse hook: formats the files Claude just changed (oxfmt, which skips what .oxfmtrc.json ignores), then lints
+// them as `pnpm lint` does and hands any errors back so they get fixed in the same turn. After Edit or Write that's
+// the one file; after Bash (sed -i, a script) it's every changed or new file in git written since the command began,
+// a time this same hook notes as PreToolUse on Bash.
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const input = JSON.parse(readFileSync(0, 'utf8') || '{}')
-const file = input.tool_input?.file_path ?? input.tool_response?.filePath
+const started = join(tmpdir(), `claude-lint-edit-${String(input.tool_use_id ?? input.session_id ?? 'bash').replace(/\W/g, '')}`)
+if (input.hook_event_name === 'PreToolUse') {
+  writeFileSync(started, String(Date.now()))
+  process.exit(0)
+}
 
-// Lint from the checkout that holds the file: a worktree under .claude/worktrees has its own .oxlintrc.json, and
+const findRoot = (from) => {
+  let root = from
+  while (!existsSync(join(root, 'package.json')) && dirname(root) !== root) root = dirname(root)
+  return root
+}
+
+// Lint from the checkout that holds the files: a worktree under .claude/worktrees has its own .oxlintrc.json, and
 // linting it from the main checkout loads both configs and fails on the plugin registered twice.
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-let root = file ? dirname(resolve(file)) : projectRoot
-while (!existsSync(join(root, 'package.json')) && dirname(root) !== root) root = dirname(root)
+const file = input.tool_input?.file_path ?? input.tool_response?.filePath
+let root = findRoot(file ? dirname(resolve(file)) : resolve(input.cwd ?? projectRoot))
 if (!existsSync(join(root, '.oxlintrc.json'))) root = projectRoot
 
-const rel = file ? relative(root, resolve(file)) : ''
-const outside = /^(\.\.|node_modules|\.claude)[\\/]/.test(rel)
+let files = file ? [resolve(file)] : []
+if (input.tool_name === 'Bash') {
+  const since = existsSync(started) ? Number(readFileSync(started, 'utf8')) : NaN
+  rmSync(started, { force: true })
+  if (Number.isNaN(since)) process.exit(0)
+  let changed = []
+  try {
+    const out = execFileSync('git', ['ls-files', '-z', '--modified', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+    changed = out.split('\0').filter(Boolean)
+  } catch {
+    process.exit(0) // not a git checkout
+  }
+  // mtime has coarse steps on some filesystems, so allow a second before the start.
+  files = changed.map((name) => join(root, name)).filter((path) => existsSync(path) && statSync(path).mtimeMs >= since - 1000)
+}
+
+const rels = files
+  .filter((path) => existsSync(path))
+  .map((path) => relative(root, path))
+  .filter((rel) => !/^(\.\.|node_modules|\.claude)[\\/]/.test(rel))
+if (rels.length === 0) process.exit(0)
+
+const oxfmt = join(root, 'node_modules/oxfmt/bin/oxfmt')
+const oxlint = join(root, 'node_modules/oxlint/bin/oxlint')
+// While `pnpm install` (or `pnpm worktree:setup`) is still running there's nothing to run yet.
+if (!existsSync(oxfmt) || !existsSync(oxlint)) {
+  console.log('lint-edit: oxfmt or oxlint not installed yet, so this edit was not formatted or linted')
+  process.exit(0)
+}
 
 // Formatted first, so `pnpm check`'s `oxfmt --check` never fails on an edit. A file oxfmt can't parse is the
 // linter's to report, so its failure is ignored here.
-const oxfmt = join(root, 'node_modules/oxfmt/bin/oxfmt')
-if (file && !outside && existsSync(file) && existsSync(oxfmt)) spawnSync(process.execPath, [oxfmt, rel], { cwd: root, encoding: 'utf8' })
+spawnSync(process.execPath, [oxfmt, ...rels], { cwd: root, encoding: 'utf8' })
 
 // .oxlintrc.json ignores .claude/**, so oxlint would answer "No files found to lint" there.
-if (!/\.(tsx?|jsx?|mjs)$/.test(rel) || outside || !existsSync(file)) process.exit(0)
+const lintable = rels.filter((rel) => /\.(tsx?|jsx?|mjs)$/.test(rel))
+if (lintable.length === 0) process.exit(0)
 
-const oxlint = join(root, 'node_modules/oxlint/bin/oxlint')
-const result = spawnSync(process.execPath, [oxlint, rel], { cwd: root, encoding: 'utf8' })
-
+const result = spawnSync(process.execPath, [oxlint, '--deny-warnings', ...lintable], { cwd: root, encoding: 'utf8' })
+const output = `${result.stdout}${result.stderr}`
+if (/Cannot find module|MODULE_NOT_FOUND/.test(output)) {
+  console.log('lint-edit: oxlint is not fully installed yet, so this edit was not linted')
+  process.exit(0)
+}
 if (result.status !== 0) {
-  process.stderr.write(`oxlint found problems in ${rel}. Fix them before moving on:\n${result.stdout}${result.stderr}`)
+  process.stderr.write(`oxlint found problems in ${lintable.join(', ')}. Fix them before moving on:\n${output}`)
   process.exit(2)
 }
