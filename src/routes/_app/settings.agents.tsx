@@ -69,12 +69,8 @@ function Agents() {
             ...(agents ?? []).map((agent) => (
               <Row
                 key={agent.id}
-                label={
-                  <span className="flex items-center gap-2">
-                    <Avatar name={agent.name} src={agent.avatarUrl} size="sm" />
-                    <span className="truncate">{agent.name}</span>
-                  </span>
-                }
+                icon={<Avatar name={agent.name} src={agent.avatarUrl} size="sm" />}
+                label={agent.name}
                 hint={agent.connected ? 'Has a token' : "No token: it can't use Tack"}
               >
                 <Button type="button" onClick={() => (agent.connected ? setConfirming({ agent, action: 'replace' }) : confirmFresh(agent))}>

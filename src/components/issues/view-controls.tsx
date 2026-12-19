@@ -210,8 +210,8 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
           {field.label}
           {picked > 0 && <span className="text-sm text-fg-muted tabular-nums">{picked}</span>}
         </MenuSubTrigger>
-        {/* A phone has no room beside the menu, so the values drop down over it. */}
-        <MenuSubContent className="w-60" {...(narrow && { side: 'bottom', align: 'end', alignOffset: 0 })}>
+        {/* A phone has no room beside the menu, so the values drop down over it, its items in line with the menu's. */}
+        <MenuSubContent className="w-60" {...(narrow && { side: 'bottom', align: 'start' })}>
           {field.values.map((value) => checkbox(field, value, counts))}
         </MenuSubContent>
       </MenuSub>

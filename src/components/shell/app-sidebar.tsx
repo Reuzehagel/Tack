@@ -64,8 +64,9 @@ function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void })
   const me = getMe()
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="ghost" className="min-w-0 flex-1 justify-start" />}>
-        <Avatar name={me.name} src={me.avatarUrl} size="sm" className="-ml-1.5" />
+      {/* A nav row's padding and gap, and the avatar in a 16px icon's room, so it lines up with the nav below. */}
+      <MenuTrigger render={<Button variant="ghost" size="row" className="min-w-0 flex-1 justify-start" />}>
+        <Avatar name={me.name} src={me.avatarUrl} size="sm" className="-mx-0.5" />
         <span className="truncate font-medium text-fg">{me.name}</span>
         <ChevronDownIcon aria-hidden="true" />
       </MenuTrigger>

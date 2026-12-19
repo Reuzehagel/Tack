@@ -10,12 +10,15 @@ import { toast } from '@/design-system/components/toast'
 // One setting: its name and hint on the left, its value or field on the right. On a phone a text field drops below,
 // and so do the controls of a `wide` row (a picker), which also take the field's column so they line up with it.
 export function Row({
+  icon,
   label,
   hint,
   field,
   wide = field !== undefined,
   children,
 }: {
+  // Beside the name and hint, like an agent's avatar, so the hint starts under the name.
+  icon?: ReactNode
   label: ReactNode
   hint?: string
   field?: string
@@ -23,6 +26,14 @@ export function Row({
   children?: ReactNode
 }) {
   const Name = field ? 'label' : 'span'
+  const text = (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <Name htmlFor={field} className="font-medium text-fg">
+        {label}
+      </Name>
+      {hint && <span className="text-sm text-pretty text-fg-muted">{hint}</span>}
+    </div>
+  )
   return (
     <div
       className={cn(
@@ -30,12 +41,14 @@ export function Row({
         wide ? 'flex-col sm:flex-row sm:items-center sm:justify-between' : 'flex-row items-center justify-between',
       )}
     >
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <Name htmlFor={field} className="font-medium text-fg">
-          {label}
-        </Name>
-        {hint && <span className="text-sm text-pretty text-fg-muted">{hint}</span>}
-      </div>
+      {icon ? (
+        <div className="flex min-w-0 items-center gap-2">
+          {icon}
+          {text}
+        </div>
+      ) : (
+        text
+      )}
       <div className={cn('flex shrink-0 justify-end gap-2', wide ? 'sm:w-64' : 'min-w-0')}>{children}</div>
     </div>
   )

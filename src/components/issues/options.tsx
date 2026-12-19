@@ -63,16 +63,17 @@ export function useLabelColor() {
 export const labelColorOptions = (Object.keys(labelDots) as LabelColor[]).map((color) => ({
   value: color,
   label: color[0]!.toUpperCase() + color.slice(1),
-  icon: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', labelDots[color])} />,
+  icon: <span aria-hidden="true" className={cn('mx-1 size-2 shrink-0 rounded-full', labelDots[color])} />,
 }))
 
-// Every label, as picker options with their colored dot.
+// Every label, as picker options with their colored dot. Like the color options' dots, it takes a 16px icon's room
+// (mx-1), so names line up with the search text and the "Create …" row.
 export function useLabelOptions() {
   const labelColor = useLabelColor()
   return useLabels().map((label) => ({
     value: label.name,
     label: label.name,
-    icon: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', labelColor(label.name))} />,
+    icon: <span aria-hidden="true" className={cn('mx-1 size-2 shrink-0 rounded-full', labelColor(label.name))} />,
   }))
 }
 

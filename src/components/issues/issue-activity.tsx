@@ -373,7 +373,8 @@ function CommentEntry({
         <>
           {question && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
-              <QuestionMarkCircleIcon aria-hidden="true" className="size-4" />
+              {/* An avatar's room, so the icon and text sit under the author's picture and name. */}
+              <QuestionMarkCircleIcon aria-hidden="true" className="mx-0.5 size-4" />
               <span>
                 Question for <Value>{name(question.askedOf)}</Value>
               </span>
