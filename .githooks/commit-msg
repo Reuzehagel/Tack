@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prints which Tack issues this commit's message links ("links: TCK-4"), so a key named in passing shows before the push
-# comments on that issue. Never refuses a commit.
-[ -f scripts/worker-links.ts ] && node scripts/worker-links.ts "$1"
+# Prints which Tack issues this commit's message and branch link ("links: TCK-4"), and warns about a key only the branch
+# names, so a key named in passing shows before the push comments on (or moves) that issue. Never refuses a commit.
+[ -f scripts/worker-links.ts ] && node scripts/worker-links.ts "$1" --branch "$(git branch --show-current)"
 exit 0

@@ -11,9 +11,15 @@ import { keysIn } from '../worker/github.ts'
 type Project = { key: string; formerKeys: string[] }
 
 // A commit message's `#` lines are git's own help text, which never reaches GitHub.
+// A key only the branch names gets its own warning line: a branch's keys move their issues, and a wrong number in a
+// branch name is easy to miss.
 export const linksLine = (text: string, projectKeys: string[], branch = '') => {
-  const keys = keysIn(text.replace(/^#.*$/gm, ''), projectKeys, branch)
-  return keys.length === 0 ? 'links: no issues' : `links: ${keys.join(', ')}`
+  const message = text.replace(/^#.*$/gm, '')
+  const keys = keysIn(message, projectKeys, branch)
+  const named = new Set(keysIn(message, projectKeys))
+  const branchOnly = keysIn('', projectKeys, branch).filter((key) => !named.has(key))
+  const line = keys.length === 0 ? 'links: no issues' : `links: ${keys.join(', ')}`
+  return branchOnly.length === 0 ? line : `${line}\nlinks: the branch ${branch} moves ${branchOnly.join(', ')}, which the message doesn't name`
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
