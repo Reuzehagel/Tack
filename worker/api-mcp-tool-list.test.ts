@@ -121,7 +121,7 @@ describe('tool list', () => {
         name,
         { readOnlyHint: reads.includes(name), destructiveHint: destructive.includes(name), openWorldHint: false },
       ])
-      expect([name, description!.length <= 250]).toEqual([name, true])
+      expect(description!.length, `${name}'s description length`).toBeLessThanOrEqual(250)
       expect([name, inputSchema.type, inputSchema.additionalProperties, 'anyOf' in inputSchema, 'oneOf' in inputSchema]).toEqual([
         name,
         'object',

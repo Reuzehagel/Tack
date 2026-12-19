@@ -6,9 +6,13 @@
 //                                                         for a day, for the Browser pane's navigate
 //   pnpm tack check-doc 74                                fetches every uploaded image in document 74, names any
 //                                                         that fail and exits 1 then
+//   pnpm tack mcp get_issue '{"key":"TCK-3"}'             calls an MCP tool (every toolset) and prints its answer;
+//                                                         `mcp` alone lists the tools
 // On tack.utilo.dev by default; --local uses this checkout's dev server (`pnpm worktree:setup` port, else 5173), where
-// DEV_AUTO_SIGN_IN needs no token. TACK_TOKEN, when set, is the token instead: signin-link --local needs one, from
-// `pnpm add-agent`. An upload nothing refers to is deleted after two days, so post its Markdown soon.
+// DEV_AUTO_SIGN_IN needs no token. TACK_TOKEN, when set, is the token instead: signin-link --local and mcp --local need
+// one, from `pnpm add-agent`. An upload nothing refers to is deleted after two days, so post its Markdown soon.
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -22,9 +26,9 @@ const flag = (name: string) => {
 const local = args.includes('--local') && !!args.splice(args.indexOf('--local'), 1)
 const base = local ? devUrl() : 'https://tack.utilo.dev'
 const command = args.shift()
-if (command !== 'signin-link' && ((command !== 'upload' && command !== 'api' && command !== 'check-doc') || args.length === 0)) {
+if (command !== 'signin-link' && command !== 'mcp' && ((command !== 'upload' && command !== 'api' && command !== 'check-doc') || args.length === 0)) {
   console.error(
-    'usage: pnpm tack [--local] upload [--to <route>] <image>... | api <METHOD> <route> [json] | signin-link [--to <path>] | check-doc <id>',
+    'usage: pnpm tack [--local] upload [--to <route>] <image>... | api <METHOD> <route> [json] | signin-link [--to <path>] | check-doc <id> | mcp [<tool> [json]]',
   )
   process.exit(2)
 }
@@ -53,6 +57,26 @@ if (command === 'api') {
   console.error(response.status)
   console.log(await response.text())
   process.exit(response.ok ? 0 : 1)
+}
+
+if (command === 'mcp') {
+  const headers = auth()
+  if (!headers.authorization) throw new Error('mcp --local needs TACK_TOKEN: a local agent token from `pnpm add-agent`')
+  const client = new Client({ name: 'pnpm-tack', version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/mcp?toolsets=all`), { requestInit: { headers } }))
+  const [tool, json] = args
+  if (!tool) {
+    for (const { name, description } of (await client.listTools()).tools) console.log(`${name}: ${description?.split('\n')[0] ?? ''}`)
+  } else {
+    const result = (await client.callTool({ name: tool, arguments: json ? JSON.parse(json) : {} })) as {
+      content: { text?: string }[]
+      isError?: boolean
+    }
+    console.log(result.content.map((part) => part.text ?? JSON.stringify(part)).join('\n'))
+    process.exitCode = result.isError ? 1 : 0
+  }
+  await client.close()
+  process.exit()
 }
 
 if (command === 'check-doc') {
