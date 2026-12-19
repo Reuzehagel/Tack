@@ -13,6 +13,7 @@ import { signalText } from './pull-request-signal-text'
 import PullRequestSignals from './pull-request-signals'
 import { reviewStates } from './review-states'
 import { pullRequestStates } from './pull-request-states'
+import { WaitingOnLine } from './waiting-on'
 
 const row = 'flex h-7 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover'
 
@@ -147,6 +148,8 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                   </Tooltip>
                   {pr.state === 'open' && (
                     <>
+                      {/* The merge gate: Tack holds a PR while its issue waits on an answer. */}
+                      <WaitingOnLine issue={issue.number} className="my-1.5 ml-8" />
                       <Checks checks={pr.checkList} />
                       <Reviewers reviewers={pr.reviewers} />
                     </>

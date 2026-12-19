@@ -69,7 +69,10 @@ icon (no `icon` or `color`), like every other review. Text fits on one screen
    works differently, what got better. Biggest first.
 2. **Screenshots**: the 2–5 that show it, at 1280 light, each with a one-line caption of what to look at. Then a
    section `More sizes and themes` with the rest, no text between them, in viewing order.
-3. **Decisions for you**, only if any: each a question with the options, your pick first.
+3. **Questions**, only if the issue has any: each from `questions` with the issue's key and `includeClosed`, one line
+   apiece, open ones first: the question, then "waiting on Nick" (open) or the answer. A decision still open isn't
+   written here as prose: ask it on the issue with `ask` (your pick first) before handing over. A blocking one holds
+   the PR out of Ready to merge in Tack until it's answered.
 4. **Not checked**: a short list.
 5. One line: the PR link and the branch.
 

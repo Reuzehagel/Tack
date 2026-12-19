@@ -5,6 +5,7 @@ import Checkbox from '@/design-system/components/checkbox'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import BlockingChips from './blocking-chips'
+import { WaitingOnChip } from './waiting-on'
 import IssueMenu from './issue-menu'
 import type { RowDrag } from './list-drag'
 import Combobox from '@/design-system/components/combobox'
@@ -90,6 +91,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       >
         {issue.title}
       </Link>
+      <WaitingOnChip issue={issue.number} />
       <BlockingChips issue={issue} />
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">

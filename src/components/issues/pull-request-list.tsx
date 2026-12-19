@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useIssues } from '@/data/issues'
+import { useOpenQuestions, waitingOn } from '@/data/questions'
 import type { ListedPullRequest } from '@/data/github'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import EmptyState from '@/design-system/components/empty-state'
@@ -10,15 +11,17 @@ import { timeAgo } from '@/design-system/time-ago'
 import PersonAvatar from './person-avatar'
 import { signalText } from './pull-request-signal-text'
 import PullRequestSignals from './pull-request-signals'
+import { WaitingOnChip } from './waiting-on'
 
-// Ready to merge: open, not a draft, approved, and no check failing or still running.
-const ready = (pr: ListedPullRequest) =>
-  pr.state === 'open' && !pr.draft && pr.review === 'approved' && (pr.checks === null || pr.checks === 'passing')
+// Ready to merge: open, not a draft, approved, no check failing or still running, and not held (an issue it names waits
+// on an answer to a blocking question: Tack's own merge gate).
+const ready = (pr: ListedPullRequest, held: boolean) =>
+  pr.state === 'open' && !pr.draft && pr.review === 'approved' && (pr.checks === null || pr.checks === 'passing') && !held
 
 // The groups, in order; merged and closed start folded, since they're done with.
-const groups: { id: string; label: string; icon: ReactNode; open: boolean; holds: (pr: ListedPullRequest) => boolean }[] = [
+const groups: { id: string; label: string; icon: ReactNode; open: boolean; holds: (pr: ListedPullRequest, held: boolean) => boolean }[] = [
   { id: 'ready', label: 'Ready to merge', icon: <PullRequestIcon state="open" />, open: true, holds: ready },
-  { id: 'open', label: 'Open', icon: <PullRequestIcon state="open" />, open: true, holds: (pr) => pr.state === 'open' && !ready(pr) },
+  { id: 'open', label: 'Open', icon: <PullRequestIcon state="open" />, open: true, holds: (pr, held) => pr.state === 'open' && !ready(pr, held) },
   { id: 'merged', label: 'Merged', icon: <PullRequestIcon state="merged" />, open: false, holds: (pr) => pr.state === 'merged' },
   { id: 'closed', label: 'Closed', icon: <PullRequestIcon state="closed" />, open: false, holds: (pr) => pr.state === 'closed' },
 ]
@@ -27,12 +30,14 @@ const groups: { id: string; label: string; icon: ReactNode; open: boolean; holds
 // picture once they've linked their GitHub account, else their GitHub name.
 export default function PullRequestList({ pullRequests, empty }: { pullRequests: ListedPullRequest[] | undefined; empty: ReactNode }) {
   const issues = useIssues()
+  const questions = useOpenQuestions()
+  const held = (pr: ListedPullRequest) => pr.issues.some((number) => waitingOn(questions, number).length > 0)
   if (!pullRequests) return null
   if (!pullRequests.length) return <EmptyState>{empty}</EmptyState>
   return (
     <div className="flex flex-col gap-3 p-2">
       {groups.map((group) => {
-        const rows = pullRequests.filter(group.holds)
+        const rows = pullRequests.filter((pr) => group.holds(pr, held(pr)))
         if (!rows.length) return null
         return (
           <Collapsible key={group.id} defaultOpen={group.open}>
@@ -75,6 +80,7 @@ export default function PullRequestList({ pullRequests, empty }: { pullRequests:
                         )
                       )
                     })}
+                    {pr.state === 'open' && pr.issues.map((number) => <WaitingOnChip key={number} issue={number} words />)}
                     {/* Ready to merge already says approved and passing; elsewhere the icons get their names on hover. */}
                     {group.id !== 'ready' && signalText(pr) && (
                       <Tooltip type="label">

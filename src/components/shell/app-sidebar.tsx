@@ -16,6 +16,7 @@ import {
   PencilIcon,
   PencilSquareIcon,
   PlusIcon,
+  QuestionMarkCircleIcon,
   QueueListIcon,
   SunIcon,
   SwatchIcon,
@@ -134,6 +135,7 @@ export default function AppSidebar({
     if (action === 'inbox') navigate({ to: '/inbox' })
     if (action === 'issues') navigate({ to: '/issues' })
     if (action === 'my-issues') navigate({ to: '/my-issues' })
+    if (action === 'questions') navigate({ to: '/questions' })
     if (action === 'documents') navigate({ to: '/documents' })
     if (action === 'create-document') {
       createDocument().then(
@@ -197,6 +199,7 @@ export default function AppSidebar({
               { value: 'inbox', label: 'Go to inbox', icon: <InboxIcon />, keys: ['G', 'N'] },
               { value: 'issues', label: 'Go to all issues', icon: <QueueListIcon />, keys: ['G', 'I'] },
               { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
+              { value: 'questions', label: 'Go to questions', icon: <QuestionMarkCircleIcon />, keys: ['G', 'Q'] },
               { value: 'documents', label: 'Go to documents', icon: <DocumentTextIcon />, keys: ['G', 'O'] },
               { value: 'settings', label: 'Go to settings', icon: <Cog6ToothIcon />, keys: ['G', 'S'] },
               { value: 'members', label: 'Go to members', icon: <UsersIcon />, keywords: ['people', 'team'] },
@@ -261,6 +264,7 @@ export default function AppSidebar({
         />
         <NavItem to="/my-issues" icon={<UserCircleIcon aria-hidden="true" />} label="My issues" count={mine.length} />
         <NavItem to="/reviews" icon={<PullRequestIcon />} label="Reviews" />
+        <NavItem to="/questions" icon={<QuestionMarkCircleIcon aria-hidden="true" />} label="Questions" />
         <NavItem to="/documents" icon={<DocumentTextIcon aria-hidden="true" />} label="Documents" />
       </nav>
 

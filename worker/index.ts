@@ -19,7 +19,7 @@ import { deliverWebhooks, isLocalHost, newWebhookSecret, parseWebhookUrl } from 
 import { publicOrigin } from './github-app'
 import { githubCallbacks, githubRoutes } from './github-routes'
 import { githubWebhook } from './github-webhook'
-import { keyOf, now } from './sql'
+import { checksOf, keyOf, now } from './sql'
 import { parseInboxUpdate } from './inbox'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from './relations'
 import { handleMcp } from './mcp'
@@ -70,19 +70,14 @@ const selectIssues = `
 
 // A pull request's draft flag, its reviews (changes requested wins over approved, as on GitHub), each reviewer whose
 // review stands (oldest first, as JSON, with the Tack person whose linked GitHub account it is) and the checks on its
-// head commit: failing when the latest run of any check or any status failed, running while one hasn't finished,
-// passing once there's any and all passed, else null. A rerun's newer run of a check replaces the older one. A
-// reviewer is a bot as GitHub's review said (reviewer_bot).
+// head commit (checksOf). A reviewer is a bot as GitHub's review said (reviewer_bot).
 const prColumns = (pr: string) => `${pr}.draft = 1 AS draft,
   (SELECT CASE WHEN max(state = 'changes_requested') THEN 'changes_requested' WHEN max(state = 'approved') THEN 'approved' END
     FROM pull_request_reviews WHERE repo = ${pr}.repo AND pr_number = ${pr}.number) AS review,
   (SELECT json_group_array(json_object('login', reviewer, 'state', state, 'bot', json(CASE WHEN reviewer_bot THEN 'true' ELSE 'false' END),
       'userId', (SELECT id FROM users WHERE github_id = reviewer_id)))
     FROM (SELECT * FROM pull_request_reviews WHERE repo = ${pr}.repo AND pr_number = ${pr}.number AND state <> 'dismissed' ORDER BY updated_at, reviewer_id)) AS reviewers,
-  (SELECT CASE WHEN sum(failing) > 0 THEN 'failing' WHEN sum(running) > 0 THEN 'running' WHEN count(*) > 0 THEN 'passing' END FROM (
-    SELECT conclusion IN ('failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure') AS failing, status <> 'completed' AS running
-      FROM check_runs WHERE id IN (SELECT max(id) FROM check_runs WHERE repo = ${pr}.repo AND head_sha = ${pr}.head_sha GROUP BY name)
-    UNION ALL SELECT state IN ('failure', 'error'), state = 'pending' FROM commit_statuses WHERE repo = ${pr}.repo AND sha = ${pr}.head_sha)) AS checks`
+  ${checksOf(pr)} AS checks`
 
 // Each check on a pull request's head commit, read by the same rules as `checks` (the latest run of each check, and the
 // statuses), as JSON { name, state, url, startedAt, completedAt }: failing first, then running, then passing, by name.
@@ -128,7 +123,7 @@ const eventColumns = `id, kind, user_id AS userId, body, from_value AS "from", t
   mentions, ${reactionsOf('issue_events.id')} AS reactions, ${questionOf('issue_events.id')} AS question`
 type EventRow = { kind: string; from: string | null; to: string | null; reactions: string; mentions: string | null; question: string | null }
 // A labels event holds JSON lists of names, a parent event issue numbers or null, a project event project ids, a
-// relation event relations as JSON { type, number } or null, a pull request event's (pr-merged, pr-linked, pr-closed, pr-moved, pr-review) to its pull request as JSON; every other
+// relation event relations as JSON { type, number } or null, a pull request event's (pr-merged, pr-linked, pr-closed, pr-moved, pr-review, pr-checks) to its pull request as JSON; every other
 // value is plain text. Only comments carry reactions, mentions (the ids of the people they mention) and the question
 // they ask, if any (questions.ts).
 const toEvent = ({ reactions, mentions, question, ...row }: EventRow) =>
