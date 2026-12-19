@@ -2,6 +2,7 @@ import { Avatar as AvatarBase, AvatarFallback, AvatarImage } from '@ui-sdk/react
 import { cn } from '../cn'
 
 const sizes = {
+  xs: 'size-4 text-xs',
   sm: 'size-5 text-xs',
   md: 'size-6 text-sm',
   lg: 'size-8 text-sm',
@@ -17,11 +18,12 @@ export type AvatarProps = {
   className?: string
 }
 
-const initials = (name: string) =>
+// Two letters crowd the 16px xs circle, so it shows one.
+const initials = (name: string, count: number) =>
   name
     .split(/\s+/)
     .filter(Boolean)
-    .slice(0, 2)
+    .slice(0, count)
     .map((word) => word[0]?.toUpperCase())
     .join('')
 
@@ -37,7 +39,7 @@ export default function Avatar({ name, src, size = 'md', agent, className }: Ava
       )}
     >
       {src && <AvatarImage src={src} alt="" className="size-full object-cover" />}
-      <AvatarFallback aria-hidden="true">{initials(name)}</AvatarFallback>
+      <AvatarFallback aria-hidden="true">{initials(name, size === 'xs' ? 1 : 2)}</AvatarFallback>
     </AvatarBase>
   )
 }

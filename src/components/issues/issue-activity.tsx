@@ -112,7 +112,7 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
     ) : event.kind === 'due' ? (
       <CalendarIcon aria-hidden="true" className="size-3.5 text-fg-muted" />
     ) : event.userId ? (
-      <PersonAvatar id={event.userId} />
+      <PersonAvatar id={event.userId} size="xs" />
     ) : (
       <PlusIcon aria-hidden="true" className="size-3.5 text-fg-subtle" />
     )
