@@ -1,0 +1,84 @@
+// Documents: listing, creating, editing (a passage at a time with edit) and deleting them.
+import { parseDocumentPatch, parseNewDocument } from '../document-input'
+import { editProblem, editSql } from '../edit'
+import { now } from '../sql'
+import { type Route, error, readJson } from './table'
+
+const documentColumns =
+  'id, title, content, icon, color, author_id AS authorId, last_edited_by AS lastEditedBy, created_at AS createdAt, updated_at AS updatedAt'
+const selectDocuments = `SELECT ${documentColumns} FROM documents`
+const documentPath = /^\/api\/documents\/(\d+)$/
+
+export const documentRoutes: Route[] = [
+  [
+    'GET',
+    '/api/documents',
+    async ({ db }) => {
+      const { results } = await db.prepare(`${selectDocuments} ORDER BY updated_at DESC`).all()
+      return Response.json(results)
+    },
+  ],
+
+  [
+    'POST',
+    '/api/documents',
+    async ({ request, db, user }) => {
+      const parsed = parseNewDocument(await readJson(request))
+      if (!parsed.ok) return error(400, parsed.error)
+      const created = await db
+        .prepare(
+          `INSERT INTO documents (title, content, icon, color, author_id, last_edited_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${documentColumns}`,
+        )
+        .bind(parsed.value.title, parsed.value.content, parsed.value.icon, parsed.value.color, user.id, user.id)
+        .first()
+      return Response.json(created, { status: 201 })
+    },
+  ],
+
+  [
+    'GET',
+    documentPath,
+    async ({ db, params }) => {
+      const found = await db.prepare(`${selectDocuments} WHERE id = ?`).bind(Number(params[0])).first()
+      return found ? Response.json(found) : error(404, 'No such document')
+    },
+  ],
+
+  [
+    'PATCH',
+    documentPath,
+    async ({ request, db, user, params }) => {
+      const parsed = parseDocumentPatch(await readJson(request))
+      if (!parsed.ok) return error(400, parsed.error)
+      // Only the parsed fields, whose names are DocumentInput's own, end up in SET. ?1 and ?2 are the edit's.
+      const { edit, ...change } = parsed.value
+      const fields = Object.entries(change)
+      const sql = edit && editSql('content', edit, 100_000)
+      const set = [...fields.map(([field], i) => `${field} = ?${i + 3}`), ...(sql ? [`content = ${sql.text}`] : [])]
+      const id = Number(params[0])
+      const updated = await db
+        .prepare(
+          `UPDATE documents SET ${set.join(', ')}, last_edited_by = ?${fields.length + 3}, updated_at = ${now}
+           WHERE id = ?${fields.length + 4}${sql ? ` AND ${sql.applies}` : ''} RETURNING ${documentColumns}`,
+        )
+        .bind(edit?.old ?? null, edit?.new ?? null, ...fields.map(([, value]) => value), user.id, id)
+        .first()
+      if (updated) return Response.json(updated)
+      const problem = edit && (await editProblem(db, 'documents WHERE id', 'content', id, edit, 100_000))
+      return problem ? error(400, problem) : error(404, 'No such document')
+    },
+  ],
+
+  [
+    'DELETE',
+    documentPath,
+    async ({ db, params }) => {
+      const id = Number(params[0])
+      const [deleted] = await db.batch([
+        db.prepare('DELETE FROM documents WHERE id = ? RETURNING id').bind(id),
+        db.prepare('DELETE FROM issue_documents WHERE document_id = ?').bind(id),
+      ])
+      return deleted!.results.length > 0 ? new Response(null, { status: 204 }) : error(404, 'No such document')
+    },
+  ],
+]

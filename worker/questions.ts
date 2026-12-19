@@ -19,7 +19,7 @@ const stateFields = (q: string) =>
      'at', ${q}.answered_at) END),
    'withdrawnAt', ${q}.withdrawn_at, 'withdrawnBy', ${q}.withdrawn_by`
 
-// The question a comment asks, as JSON, or NULL: the activity feed's comments carry it (index.ts).
+// The question a comment asks, as JSON, or NULL: the activity feed's comments carry it (routes/activity.ts).
 export const questionOf = (commentId: string) => `(SELECT json_object(${stateFields('q')}) FROM questions AS q WHERE q.comment_id = ${commentId})`
 
 const selectQuestions = `SELECT json_object('id', q.comment_id, 'issueNumber', q.issue_number, 'key', ${keyOf('i')}, 'title', i.title, 'body', e.body,
