@@ -29,6 +29,7 @@
     "merge": "node scripts/merge.ts",
     "db:sql": "node scripts/sql.ts",
     "fake-github": "node scripts/fake-github.ts",
+    "webhook-catcher": "node scripts/webhook-catcher.ts",
     "align": "node scripts/align.ts",
     "shots": "node scripts/shots.ts",
     "tack": "node scripts/tack.ts",
