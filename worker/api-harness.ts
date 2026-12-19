@@ -51,7 +51,12 @@ beforeAll(async () => {
     const db = new DatabaseSync(':memory:')
     migrate(db, migrations)
     uploads = mkdtempSync(join(tmpdir(), 'tack-test-uploads-'))
-    env = { DB: d1(db), LOGIN_LIMIT: limiter({ limit: 5, period: 60 }), UPLOADS: bucket(uploads), ...secrets } as unknown as Env
+    env = {
+      DB: pausable(d1(db) as unknown as D1Database),
+      LOGIN_LIMIT: limiter({ limit: 5, period: 60 }),
+      UPLOADS: bucket(uploads),
+      ...secrets,
+    } as unknown as Env
     exec = async (sql) => db.exec(sql)
     return
   }
@@ -72,12 +77,50 @@ beforeAll(async () => {
     ],
   })
   const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS'>>()
-  env = { ...bindings, ...secrets } as Env
-  exec = (sql) => env.DB.exec(sql)
+  env = { ...bindings, DB: pausable(bindings.DB), ...secrets } as Env
+  exec = (sql) => bindings.DB.exec(sql)
   for (const file of readdirSync(migrations).sort()) {
     await env.DB.batch(statements(readFileSync(join(migrations, file), 'utf8')).map((sql) => env.DB.prepare(sql)))
   }
 })
+
+// A test's hold on the next statement prepared whose SQL matches: `reached` resolves when a request gets to running it,
+// and it runs only once the test calls `release()`, so another request can run in between, as two would on D1.
+type Pause = { match: RegExp; arrive: () => void; gate: Promise<void> }
+const pauses: Pause[] = []
+export function pauseAt(match: RegExp) {
+  let arrive!: () => void
+  let release!: () => void
+  const reached = new Promise<void>((resolve) => (arrive = resolve))
+  pauses.push({ match, arrive, gate: new Promise((resolve) => (release = resolve)) })
+  return { reached, release }
+}
+
+// The bindings' D1 with pauseAt's hold; a statement no pause matches is D1's own.
+function pausable(db: D1Database): D1Database {
+  const held = new WeakMap<object, { statement: D1PreparedStatement; wait: () => Promise<void> }>()
+  const hold = (statement: D1PreparedStatement, pause: Pause): D1PreparedStatement => {
+    const wait = () => (pause.arrive(), pause.gate)
+    const wrapped = {
+      bind: (...values: unknown[]) => hold(statement.bind(...values), pause),
+      first: async (column?: string) => (await wait(), statement.first(column!)),
+      run: async () => (await wait(), statement.run()),
+      all: async () => (await wait(), statement.all()),
+    } as unknown as D1PreparedStatement
+    held.set(wrapped, { statement, wait })
+    return wrapped
+  }
+  return {
+    prepare: (sql: string) => {
+      const at = pauses.findIndex((pause) => pause.match.test(sql))
+      return at === -1 ? db.prepare(sql) : hold(db.prepare(sql), pauses.splice(at, 1)[0]!)
+    },
+    batch: async (list: D1PreparedStatement[]) => {
+      for (const statement of list) await held.get(statement)?.wait()
+      return db.batch(list.map((statement) => held.get(statement)?.statement ?? statement))
+    },
+  } as D1Database
+}
 
 afterAll(async () => {
   await mf?.dispose()
