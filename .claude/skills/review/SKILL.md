@@ -18,6 +18,7 @@ and writes it at 1280 and 390, light and dark, to `shots/<path-and-clicks>-WIDTH
 
 ```sh
 pnpm shots /issues/tck-1 --click High   # the priority picker, open
+pnpm shots /issues/tck-1 --clip 'main aside'   # only the issue's sidebar, for a close-up
 ```
 
 A state that needs typing, hovering, keys, or a click by selector or inside a region: a script in your scratchpad on `scripts/shots.ts`,

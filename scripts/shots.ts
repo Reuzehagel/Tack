@@ -173,6 +173,11 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       await mouse('mouseMoved', await center(target), 'none')
       await sleep(settle)
     },
+    // The pointer to the page's top-left corner, so what it last clicked loses its hover look.
+    async unhover(settle = 200) {
+      await mouse('mouseMoved', { x: 0, y: 0 }, 'none')
+      await sleep(settle)
+    },
     async type(text: string, settle = 300) {
       await send('Input.insertText', { text })
       await sleep(settle)
@@ -187,9 +192,23 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode })
       await sleep(settle)
     },
-    // A PNG of the viewport, or of the whole document with fullPage.
-    async shot(path: string, { fullPage = false } = {}) {
-      const { data } = await send<{ data: string }>('Page.captureScreenshot', { format: 'png', captureBeyondViewport: fullPage })
+    // A PNG of the viewport, of the whole document with fullPage, or of the first element matching the CSS selector
+    // clip, scrolled into view, with 8px around it.
+    async shot(path: string, { fullPage = false, clip }: { fullPage?: boolean; clip?: string } = {}) {
+      const box = clip
+        ? await evaluate<{ x: number; y: number; width: number; height: number } | string>(`(() => {
+            const element = document.querySelector(${JSON.stringify(clip)})
+            if (!element) return 'matched nothing'
+            element.scrollIntoView({ block: 'center' })
+            const r = element.getBoundingClientRect()
+            if (!r.width || !r.height) return 'is hidden at this width'
+            const x = Math.max(0, r.left + scrollX - 8), y = Math.max(0, r.top + scrollY - 8)
+            return { x, y, width: r.right + scrollX + 8 - x, height: r.bottom + scrollY + 8 - y }
+          })()`)
+        : undefined
+      if (typeof box === 'string') throw new Error(`--clip ${clip} ${box}`)
+      const area = box ? { clip: { ...box, scale: 1 }, captureBeyondViewport: true } : { captureBeyondViewport: fullPage }
+      const { data } = await send<{ data: string }>('Page.captureScreenshot', { format: 'png', ...area })
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, Buffer.from(data, 'base64'))
       return path
@@ -219,23 +238,28 @@ export function routeOf(arg: string) {
   return route.startsWith('/') ? route : `/${route}`
 }
 
-// pnpm shots <path> [--click <text>]… [--port <n>]: the page at 390 and 1280 wide, light and dark, on this checkout's
-// dev server, clicking each control by its text (or aria-label) in order before each shot.
+// pnpm shots <path> [--click <text>]… [--clip <selector>] [--port <n>]: the page at 390 and 1280 wide, light and dark,
+// on this checkout's dev server, clicking each control by its text (or aria-label) in order before each shot; with
+// --clip, only the first element matching that CSS selector.
 if (import.meta.main) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { click: { type: 'string', multiple: true, default: [] }, port: { type: 'string' } },
+    options: { click: { type: 'string', multiple: true, default: [] }, clip: { type: 'string' }, port: { type: 'string' } },
   })
   const [arg] = positionals
-  if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--port <n>]')
+  if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--clip <selector>] [--port <n>]')
   const path = routeOf(arg)
   const base = values.port ? `http://localhost:${values.port}` : devUrl()
-  const slug =
-    [path, ...values.click]
-      .join('-')
+  const words = (text: string) =>
+    text
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'home'
+      .replace(/^-|-$/g, '')
+  // A selector names the clip by its first 24 characters' words, enough to tell two clips apart.
+  const slug = [
+    words([path, ...values.click].join('-')) || 'home',
+    ...(values.clip ? [`clip-${words(values.clip).slice(0, 24).replace(/-$/, '')}`] : []),
+  ].join('-')
   for (const width of [390, 1280]) {
     for (const theme of ['light', 'dark'] as const) {
       const page = await open({ width, theme })
@@ -246,7 +270,8 @@ if (import.meta.main) {
         }
         // nth 0: the command line has no way to say which, so it keeps the first match (printed) instead of refusing.
         for (const text of values.click) await page.click({ text, nth: 0 })
-        console.log(await page.shot(`shots/${slug}-${width}-${theme}.png`))
+        if (values.click.length) await page.unhover()
+        console.log(await page.shot(`shots/${slug}-${width}-${theme}.png`, { clip: values.clip }))
       } finally {
         await page.close()
       }
