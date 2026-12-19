@@ -1,8 +1,8 @@
 // PostToolUse hook: formats the files Claude just changed (oxfmt, which skips what .oxfmtrc.json ignores), then lints
 // them as `pnpm lint` does and hands any finding back so it gets fixed in the same turn (an unused name only as a note).
 // scripts/claude-hooks.test.ts runs it on sample input. After Edit or Write that's
-// the one file; after Bash (sed -i, a script) it's every changed or new file in git written since the command began,
-// a time this same hook notes as PreToolUse on Bash.
+// the one file; after Bash (sed -i, a script) it's every file in git the command added or changed: as PreToolUse on
+// Bash this same hook notes each changed file's modification time, and afterwards takes the files new or different.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,11 +10,6 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const input = JSON.parse(readFileSync(0, 'utf8') || '{}')
-const started = join(tmpdir(), `claude-lint-edit-${String(input.tool_use_id ?? input.session_id ?? 'bash').replace(/\W/g, '')}`)
-if (input.hook_event_name === 'PreToolUse') {
-  writeFileSync(started, String(Date.now()))
-  process.exit(0)
-}
 
 const findRoot = (from) => {
   let root = from
@@ -29,20 +24,37 @@ const file = input.tool_input?.file_path ?? input.tool_response?.filePath
 let root = findRoot(file ? dirname(resolve(file)) : resolve(input.cwd ?? projectRoot))
 if (!existsSync(join(root, '.oxlintrc.json'))) root = projectRoot
 
-let files = file ? [resolve(file)] : []
-if (input.tool_name === 'Bash') {
-  const since = existsSync(started) ? Number(readFileSync(started, 'utf8')) : NaN
-  rmSync(started, { force: true })
-  if (Number.isNaN(since)) process.exit(0)
-  let changed = []
+// Every modified or untracked file in git, by its modification time; null outside a git checkout.
+const changedFiles = () => {
   try {
     const out = execFileSync('git', ['ls-files', '-z', '--modified', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
-    changed = out.split('\0').filter(Boolean)
+    return Object.fromEntries(
+      out
+        .split('\0')
+        .filter((name) => name && existsSync(join(root, name)))
+        .map((name) => [name, statSync(join(root, name)).mtimeMs]),
+    )
   } catch {
-    process.exit(0) // not a git checkout
+    return null
   }
-  // mtime has coarse steps on some filesystems, so allow a second before the start.
-  files = changed.map((name) => join(root, name)).filter((path) => existsSync(path) && statSync(path).mtimeMs >= since - 1000)
+}
+
+const snapshot = join(tmpdir(), `claude-lint-edit-${String(input.tool_use_id ?? input.session_id ?? 'bash').replace(/\W/g, '')}`)
+if (input.hook_event_name === 'PreToolUse') {
+  const before = changedFiles()
+  if (before) writeFileSync(snapshot, JSON.stringify(before))
+  process.exit(0)
+}
+
+let files = file ? [resolve(file)] : []
+if (input.tool_name === 'Bash') {
+  const before = existsSync(snapshot) ? JSON.parse(readFileSync(snapshot, 'utf8')) : null
+  rmSync(snapshot, { force: true })
+  const after = before && changedFiles()
+  if (!after) process.exit(0)
+  files = Object.entries(after)
+    .filter(([name, time]) => before[name] !== time)
+    .map(([name]) => join(root, name))
 }
 
 const rels = files
