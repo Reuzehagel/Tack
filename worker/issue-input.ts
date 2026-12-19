@@ -16,9 +16,21 @@ export type IssueInput = {
   dueDate: string | null
 }
 
+// One passage of a text, old, replaced by new; without old, new added as a paragraph at the end. The Worker applies it
+// in SQL, so a change saved meanwhile isn't lost.
+export type Edit = { old?: string; new: string }
+
 // A patch can also replace the issue's labels, by name, and its linked documents, by id. They live in issue_labels
-// and issue_documents, not in issues columns.
-export type IssuePatch = Partial<IssueInput> & { labels?: string[]; documents?: number[]; projectId?: number; sortOrder?: number }
+// and issue_documents, not in issues columns. It can instead edit the description, and add or remove single labels.
+export type IssuePatch = Partial<IssueInput> & {
+  labels?: string[]
+  documents?: number[]
+  projectId?: number
+  sortOrder?: number
+  edit?: Edit
+  addLabels?: string[]
+  removeLabels?: string[]
+}
 
 // The source of the client's LabelColor; schema.test.ts checks it against the CHECK.
 export const labelColors = ['red', 'orange', 'green', 'blue', 'purple', 'gray'] as const
@@ -28,6 +40,20 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 const isLabelName = (name: unknown): name is string => typeof name === 'string' && visible(name) && length(name.trim()) <= 40
 
 const isObject = (body: unknown): body is Record<string, unknown> => typeof body === 'object' && body !== null && !Array.isArray(body)
+
+// Up to 20 label names, stored trimmed, each once; undefined when the list breaks that.
+const labelList = (labels: unknown) =>
+  Array.isArray(labels) && labels.length <= 20 && labels.every(isLabelName) ? [...new Set(labels.map((name) => name.trim()))] : undefined
+
+// An edit of a text whose limit is max code points: new within it, old left out or with something in it, both as sent.
+export function parseEdit(edit: unknown, max: number): Parsed<Edit> {
+  const { old, new: text } = isObject(edit) ? edit : {}
+  if (typeof text !== 'string' || !(old === undefined || (typeof old === 'string' && old))) {
+    return { ok: false, error: 'edit must be { old, new }: new a string, old left out or a non-empty string' }
+  }
+  if (length(text) > max) return { ok: false, error: `edit.new must be at most ${max} characters` }
+  return { ok: true, value: old === undefined ? { new: text } : { old, new: text } }
+}
 
 export function parseNewLabel(body: unknown): Parsed<{ name: string; color?: (typeof labelColors)[number] }> {
   if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
@@ -159,11 +185,8 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
     value.assigneeId = id
   }
   if ('labels' in input) {
-    const labels = input.labels
-    if (!Array.isArray(labels) || labels.length > 20 || !labels.every(isLabelName)) {
-      return { ok: false, error: 'labels must be a list of up to 20 label names' }
-    }
-    value.labels = [...new Set(labels.map((name) => name.trim()))]
+    value.labels = labelList(input.labels)
+    if (!value.labels) return { ok: false, error: 'labels must be a list of up to 20 label names' }
   }
   if ('documents' in input) {
     const ids = input.documents
@@ -213,9 +236,25 @@ export function parseNewIssue(body: unknown): Parsed<NewIssue> {
   return { ok: true, value: { title, description, status, priority, assigneeId, parentNumber, dueDate, ...links } }
 }
 
+// A patch also takes edit, addLabels and removeLabels, which a new issue ignores; none sets a value both ways.
 export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {
   const parsed = parseFields(body)
-  if (parsed.ok && Object.keys(parsed.value).length === 0) return { ok: false, error: 'Nothing to update' }
+  if (!parsed.ok) return parsed
+  const input = body as Record<string, unknown>
+  const value = parsed.value
+  for (const field of ['addLabels', 'removeLabels'] as const) {
+    if (!(field in input)) continue
+    value[field] = labelList(input[field])
+    if (!value[field]) return { ok: false, error: `${field} must be a list of up to 20 label names` }
+  }
+  if ('edit' in input) {
+    const edit = parseEdit(input.edit, 10_000)
+    if (!edit.ok) return edit
+    value.edit = edit.value
+  }
+  if (value.edit && 'description' in value) return { ok: false, error: 'Give description or edit, not both' }
+  if (value.labels && (value.addLabels || value.removeLabels)) return { ok: false, error: 'Give labels, or addLabels and removeLabels, not both' }
+  if (Object.keys(value).length === 0) return { ok: false, error: 'Nothing to update' }
   return parsed
 }
 // A project: a name like a label's, and the key its issues' keys start with (WEB-1), stored uppercase. Each rule gives

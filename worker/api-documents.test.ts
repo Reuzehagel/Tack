@@ -23,6 +23,24 @@ describe('documents', () => {
     expect((await call('PATCH', '/api/documents/9', { title: 'x' })).status).toBe(404)
   })
 
+  test('PATCH /api/documents/:id edits one passage of what is saved, so edits sent together both survive', async () => {
+    await call('POST', '/api/documents', { content: '# Plan\n\nStep one. Step two.' })
+    const patch = (body: unknown) => call('PATCH', '/api/documents/1', body, { as: 'grace' })
+    await Promise.all([patch({ edit: { old: 'one', new: '1' } }), patch({ edit: { old: 'two', new: '2' }, title: 'Plan' })])
+    expect((await patch({ edit: { new: 'Done.' } })).body).toMatchObject({
+      title: 'Plan',
+      content: '# Plan\n\nStep 1. Step 2.\n\nDone.',
+      lastEditedBy: 'grace',
+    })
+    expect(await patch({ edit: { old: 'Step', new: 'x' }, title: 'Nope' })).toMatchObject({
+      status: 400,
+      body: { error: 'edit.old occurs more than once; include more of the text around it' },
+    })
+    expect((await patch({ edit: { new: 'x'.repeat(100_000) } })).body.error).toBe('content must be at most 100000 characters')
+    expect((await call('GET', '/api/documents/1')).body.title).toBe('Plan')
+    expect((await call('PATCH', '/api/documents/9', { edit: { new: 'x' } })).status).toBe(404)
+  })
+
   test('DELETE /api/documents/:id deletes it and unlinks it from every issue', async () => {
     await call('POST', '/api/documents', { title: 'Spec' })
     await newIssue({ documents: [1] })

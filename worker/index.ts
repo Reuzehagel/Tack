@@ -12,6 +12,7 @@ import {
 } from './auth'
 import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
+import { editProblem, editSql } from './edit'
 import type { EventKind } from './events'
 import { makeSignInLink, openSignInLink } from './agent-sign-in'
 import { deliverWebhooks, isLocalHost, newWebhookSecret, parseWebhookUrl } from './agent-webhooks'
@@ -705,14 +706,28 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   if (match && request.method === 'PATCH') {
     const parsed = parseIssuePatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    const { labels, documents, projectId, ...patch } = parsed.value
+    const { labels, documents, projectId, edit, addLabels, removeLabels, ...patch } = parsed.value
     if (!(await userExists(db, patch.assigneeId))) return error(400, 'assigneeId is not a user')
     if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
     if (labels && !(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
+    if (addLabels && !(await labelsExist(db, addLabels))) return error(400, 'addLabels must name existing labels')
     if (documents && !(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
     const number = Number(match[1])
     const parentError = await parentProblem(db, patch.parentNumber, number)
     if (parentError) return error(400, parentError)
+    // The edit goes first, on its own: one that can't apply (old not there once, or too long) changes nothing else.
+    if (edit) {
+      const sql = editSql('description', edit, 10_000)
+      const edited = await db
+        .prepare(`UPDATE issues SET description = ${sql.text}, updated_at = ${now} WHERE number = ?3 AND ${sql.applies} RETURNING number`)
+        .bind(edit.old ?? null, edit.new, number)
+        .first()
+      if (!edited) {
+        const problem = await editProblem(db, 'issues WHERE number', 'description', number, edit, 10_000)
+        return problem ? error(400, problem) : error(404, 'No such issue')
+      }
+      if (Object.keys(parsed.value).length === 1) return Response.json(await getIssue(db, number))
+    }
     const fields = Object.entries(patch) as [keyof typeof columns, unknown][]
     const set = fields.map(([field]) => `${columns[field]} = ?`)
     // A move in Manual ordering isn't an edit: a patch of sortOrder alone leaves updated_at, so renumbering a group
@@ -733,7 +748,8 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
             .bind(user.id, kind, value, number, value),
         ]
       }),
-      ...(labels
+      // The new set: the one sent, or the current one with addLabels added and then removeLabels taken off.
+      ...(labels || addLabels || removeLabels
         ? [
             db
               .prepare(
@@ -741,11 +757,20 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
                  SELECT * FROM (
                    SELECT number, ?, 'labels',
                      (SELECT json_group_array(label_name) FROM (SELECT label_name FROM issue_labels WHERE issue_number = issues.number ORDER BY label_name)) AS old_labels,
-                     ? AS new_labels
+                     ${
+                       labels
+                         ? '?'
+                         : `(SELECT json_group_array(name) FROM (SELECT label_name AS name FROM issue_labels WHERE issue_number = issues.number
+                              UNION SELECT value FROM json_each(?) EXCEPT SELECT value FROM json_each(?) ORDER BY name))`
+                     } AS new_labels
                    FROM issues WHERE number = ?
                  ) WHERE old_labels IS NOT new_labels`,
               )
-              .bind(user.id, JSON.stringify([...labels].sort()), number),
+              .bind(
+                user.id,
+                ...(labels ? [JSON.stringify([...labels].sort())] : [JSON.stringify(addLabels ?? []), JSON.stringify(removeLabels ?? [])]),
+                number,
+              ),
           ]
         : []),
     ]
@@ -778,6 +803,18 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
               ...labels.map((name) =>
                 db.prepare('INSERT INTO issue_labels (issue_number, label_name) SELECT number, ? FROM issues WHERE number = ?').bind(name, number),
               ),
+            ]
+          : []),
+        ...(addLabels ?? []).map((name) =>
+          db
+            .prepare('INSERT OR IGNORE INTO issue_labels (issue_number, label_name) SELECT number, ? FROM issues WHERE number = ?')
+            .bind(name, number),
+        ),
+        ...(removeLabels
+          ? [
+              db
+                .prepare('DELETE FROM issue_labels WHERE issue_number = ? AND label_name IN (SELECT value FROM json_each(?))')
+                .bind(number, JSON.stringify(removeLabels)),
             ]
           : []),
         ...(documents
@@ -1244,14 +1281,22 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   if (document && request.method === 'PATCH') {
     const parsed = parseDocumentPatch(await readJson(request))
     if (!parsed.ok) return error(400, parsed.error)
-    // Only the parsed fields, whose names are DocumentInput's own, end up in SET.
-    const fields = Object.entries(parsed.value)
-    const set = fields.map(([field]) => `${field} = ?`).join(', ')
+    // Only the parsed fields, whose names are DocumentInput's own, end up in SET. ?1 and ?2 are the edit's.
+    const { edit, ...change } = parsed.value
+    const fields = Object.entries(change)
+    const sql = edit && editSql('content', edit, 100_000)
+    const set = [...fields.map(([field], i) => `${field} = ?${i + 3}`), ...(sql ? [`content = ${sql.text}`] : [])]
+    const id = Number(document[1])
     const updated = await db
-      .prepare(`UPDATE documents SET ${set}, last_edited_by = ?, updated_at = ${now} WHERE id = ? RETURNING ${documentColumns}`)
-      .bind(...fields.map(([, value]) => value), user.id, Number(document[1]))
+      .prepare(
+        `UPDATE documents SET ${set.join(', ')}, last_edited_by = ?${fields.length + 3}, updated_at = ${now}
+         WHERE id = ?${fields.length + 4}${sql ? ` AND ${sql.applies}` : ''} RETURNING ${documentColumns}`,
+      )
+      .bind(edit?.old ?? null, edit?.new ?? null, ...fields.map(([, value]) => value), user.id, id)
       .first()
-    return updated ? Response.json(updated) : error(404, 'No such document')
+    if (updated) return Response.json(updated)
+    const problem = edit && (await editProblem(db, 'documents WHERE id', 'content', id, edit, 100_000))
+    return problem ? error(400, problem) : error(404, 'No such document')
   }
 
   if (document && request.method === 'DELETE') {

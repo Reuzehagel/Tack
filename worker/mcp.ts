@@ -74,16 +74,6 @@ const escapedNewlines = (value: unknown): boolean =>
     ? value.includes('\\n') && !value.includes('\n')
     : typeof value === 'object' && value !== null && Object.values(value).some(escapedNewlines)
 
-// The text with one passage, old (which must occur exactly once), replaced by new; without old, new added as a paragraph
-// at the end.
-const edited = (text: string, { old, new: replacement }: { old?: string; new: string }) => {
-  if (old === undefined) return text.trim() ? `${text.trimEnd()}\n\n${replacement}` : replacement
-  const at = old ? text.indexOf(old) : -1
-  if (at === -1) fail("edit.old doesn't occur in the text")
-  if (text.indexOf(old, at + 1) !== -1) fail('edit.old occurs more than once; include more of the text around it')
-  return text.slice(0, at) + replacement + text.slice(at + old.length)
-}
-
 // Well below an upload's 10 MB: a picture shows at avatar size, and the base64 travels inside the JSON-RPC body.
 const MAX_PICTURE_BYTES = 1024 * 1024
 
@@ -373,16 +363,13 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     },
     async ({ key, edit, addLabels, removeLabels, ...args }) => {
       const ws = await workspace()
-      const issue = issueIn(ws, key)
-      // shortcut: reads the issue, then writes the whole description or label set, so a change landing in between is
-      // lost; a route that applied the edit in SQL would close that window.
-      if (edit) args.description = args.description === undefined ? edited(issue.description, edit) : fail('Give description or edit, not both')
-      if (addLabels || removeLabels) {
-        if (args.labels) fail('Give labels, or addLabels and removeLabels, not both')
-        const removed = labelsIn(ws, removeLabels ?? [])
-        args.labels = [...new Set([...issue.labels, ...labelsIn(ws, addLabels ?? [])])].filter((name) => !removed.includes(name))
-      }
-      const updated = await api<Issue>('PATCH', `/api/issues/${issue.number}`, bodyFor(ws, args))
+      // The route applies edit, addLabels and removeLabels to what's saved, so a change landing meanwhile is kept.
+      const updated = await api<Issue>('PATCH', `/api/issues/${issueIn(ws, key).number}`, {
+        ...bodyFor(ws, args),
+        edit,
+        addLabels: addLabels && labelsIn(ws, addLabels),
+        removeLabels: removeLabels && labelsIn(ws, removeLabels),
+      })
       return summary(ws, updated)
     },
   )
@@ -633,14 +620,9 @@ export async function handleMcp(request: Request, me: { id: string; name: string
       edit: edit.describe('Changes one passage of the content instead of replacing it'),
       ...looks,
     },
-    async ({ id, edit, ...change }) => {
-      // shortcut: reads the document, then writes its whole content, so a save landing in between is lost; a route
-      // that applied the edit in SQL would close that window.
-      if (edit) {
-        if (change.content !== undefined) fail('Give content or edit, not both')
-        change.content = edited((await api<Document>('GET', `/api/documents/${id}`)).content, edit)
-      }
-      const saved = await api<Document>('PATCH', `/api/documents/${id}`, change)
+    async ({ id, ...body }) => {
+      // The route applies edit to what's saved, so a save landing meanwhile is kept.
+      const saved = await api<Document>('PATCH', `/api/documents/${id}`, body)
       return { id: saved.id, title: saved.title }
     },
   )
