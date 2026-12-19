@@ -22,7 +22,7 @@ function QuestionRow({ question, open, name, everyone }: { question: Question; o
       <>
         <span className="shrink-0 text-sm text-fg-muted tabular-nums">{question.key}</span>
         <span className="truncate font-medium text-fg">{question.title}</span>
-        {question.blocking && <Badge tone="warning">Blocking</Badge>}
+        {question.blocking && !everyone && <Badge tone="warning">Blocking</Badge>}
       </>
     ),
   }

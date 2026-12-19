@@ -23,13 +23,20 @@ function useWaitingNames(questions: Question[]) {
   return new Intl.ListFormat('en').format(names)
 }
 
+// A question's text on one line, without the "@Name" of the person asked that it opens with.
+function usePreview() {
+  const people = usePeople()
+  return (question: Question) => withoutAddress(markdownText(question.body), people.find((person) => person.id === question.askedOf)?.name ?? '')
+}
+
 const icon = <QuestionMarkCircleIcon aria-hidden="true" className="text-fg-warning" />
 
 // A list row's or board card's marker: the icon and who it waits on, opening the oldest question; the hover card lists
-// each question. Nothing while the issue waits on no one. words says "Waiting on" out loud, as on the Reviews page.
+// each question. Nothing while the issue waits on no one. words also shows "Waiting on", from sm (the Reviews page).
 export function WaitingOnChip({ issue, words = false, className }: { issue: number; words?: boolean; className?: string }) {
   const questions = useWaitingOn(issue)
   const names = useWaitingNames(questions)
+  const preview = usePreview()
   const [first] = questions
   if (!first) return null
   return (
@@ -47,7 +54,7 @@ export function WaitingOnChip({ issue, words = false, className }: { issue: numb
       >
         {icon}
         <span className={words ? 'truncate' : 'max-w-24 truncate'}>
-          <span className={words ? undefined : 'sr-only'}>Waiting on </span>
+          <span className={words ? 'max-sm:sr-only' : 'sr-only'}>Waiting on </span>
           {names}
         </span>
       </HoverCardTrigger>
@@ -61,7 +68,7 @@ export function WaitingOnChip({ issue, words = false, className }: { issue: numb
             hash={`comment-${question.id}`}
             className="line-clamp-3 text-pretty decoration-fg-subtle underline-offset-2 hover:underline"
           >
-            {markdownText(question.body)}
+            {preview(question)}
           </Link>
         ))}
       </HoverCardContent>
@@ -74,10 +81,9 @@ export function WaitingOnChip({ issue, words = false, className }: { issue: numb
 export function WaitingOnLine({ issue, className }: { issue: number; className?: string }) {
   const questions = useWaitingOn(issue)
   const names = useWaitingNames(questions)
-  const people = usePeople()
+  const preview = usePreview()
   const [first] = questions
   if (!first) return null
-  const asked = people.find((person) => person.id === first.askedOf)?.name ?? ''
   return (
     <a
       href={`#comment-${first.id}`}
@@ -85,7 +91,7 @@ export function WaitingOnLine({ issue, className }: { issue: number; className?:
     >
       {icon}
       <span className="shrink-0 text-fg">Waiting on {names}</span>
-      <span className="truncate">{withoutAddress(markdownText(first.body), asked)}</span>
+      <span className="truncate">{preview(first)}</span>
     </a>
   )
 }
