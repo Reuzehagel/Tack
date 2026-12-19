@@ -177,13 +177,14 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
       const parsed = parseCheckRunEvent(body)
       if (!parsed.ok) return error(400, parsed.error)
       if (!parsed.value) return done()
-      const { id, repo, headSha, name, status, conclusion } = parsed.value
+      const { id, repo, headSha, name, status, conclusion, url, startedAt, completedAt } = parsed.value
       await db
         .prepare(
-          `INSERT INTO check_runs (id, repo, head_sha, name, status, conclusion) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET name = excluded.name, status = excluded.status, conclusion = excluded.conclusion, updated_at = ${now}`,
+          `INSERT INTO check_runs (id, repo, head_sha, name, status, conclusion, url, started_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET name = excluded.name, status = excluded.status, conclusion = excluded.conclusion, url = excluded.url,
+             started_at = excluded.started_at, completed_at = excluded.completed_at, updated_at = ${now}`,
         )
-        .bind(id, repo, headSha, name, status, conclusion)
+        .bind(id, repo, headSha, name, status, conclusion, url, startedAt, completedAt)
         .run()
       return done()
     }
@@ -191,13 +192,13 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
     case 'status': {
       const parsed = parseStatusEvent(body)
       if (!parsed.ok) return error(400, parsed.error)
-      const { repo, sha, context, state } = parsed.value
+      const { repo, sha, context, state, url } = parsed.value
       await db
         .prepare(
-          `INSERT INTO commit_statuses (repo, sha, context, state) VALUES (?, ?, ?, ?)
-           ON CONFLICT (repo, sha, context) DO UPDATE SET state = excluded.state, updated_at = ${now}`,
+          `INSERT INTO commit_statuses (repo, sha, context, state, url) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (repo, sha, context) DO UPDATE SET state = excluded.state, url = excluded.url, updated_at = ${now}`,
         )
-        .bind(repo, sha, context, state)
+        .bind(repo, sha, context, state, url)
         .run()
       return done()
     }

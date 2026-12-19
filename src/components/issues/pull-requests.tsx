@@ -4,7 +4,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/compone
 import Avatar from '@/design-system/components/avatar'
 import { cn } from '@/design-system/cn'
 import { usePeople, type Issue } from '@/data/issues'
-import { usePullRequests, type Reviewer } from '@/data/pull-requests'
+import { usePullRequests, type Check, type Reviewer } from '@/data/pull-requests'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
+import { checkDuration, checkStates } from './check-states'
 import PersonAvatar from './person-avatar'
 import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import { signalText } from './pull-request-signal-text'
@@ -55,6 +57,59 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
   )
 }
 
+// An open pull request's checks, as in GitHub's merge box: a bar split by how many fail, pass and run, with the counts
+// in words, which open the list of each check, failing first, with its duration and a link to its run on GitHub.
+function Checks({ checks }: { checks: Check[] }) {
+  if (!checks.length) return null
+  const counts = (['failing', 'passing', 'running'] as const)
+    .map((state) => ({ state, count: checks.filter((check) => check.state === state).length }))
+    .filter(({ count }) => count > 0)
+  return (
+    <Collapsible className="ml-8">
+      <CollapsibleTrigger className="my-1.5 w-full items-start">
+        <span className="mr-2 flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="truncate text-sm text-fg-muted">
+            <span className="sr-only">Checks: </span>
+            {counts.map(({ state, count }) => `${count} ${state}`).join(' · ')}
+          </span>
+          <span aria-hidden="true" className="flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+            {counts.map(({ state, count }) => (
+              <span key={state} style={{ flexGrow: count }} className={cn('bg-current', checkStates[state].color)} />
+            ))}
+          </span>
+        </span>
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <ul className="flex flex-col">
+          {checks.map((check) => {
+            const state = checkStates[check.state]
+            const duration = checkDuration(check.startedAt, check.completedAt)
+            const content = (
+              <>
+                <state.Icon aria-hidden="true" className={cn('size-4 shrink-0', state.color)} />
+                <span className="sr-only">{state.label}:</span>
+                <span className="flex-1 truncate">{check.name}</span>
+                {duration && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{duration}</span>}
+              </>
+            )
+            return (
+              <li key={check.name}>
+                {check.url ? (
+                  <a href={check.url} target="_blank" rel="noreferrer" className={row}>
+                    {content}
+                  </a>
+                ) : (
+                  <span className={cn(row, 'hover:bg-transparent')}>{content}</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </CollapsiblePanel>
+    </Collapsible>
+  )
+}
+
 // The pull requests and commits on GitHub that mention the issue's key, each opening on GitHub. Shows nothing until
 // there's one: they come from GitHub, not from Tack. A PR that only mentions the issue, and never moves it, says so.
 export default function PullRequests({ issue }: { issue: Issue }) {
@@ -82,7 +137,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                       <span className="shrink-0 text-sm text-fg-muted tabular-nums">#{pr.number}</span>
                       <span className="flex-1 truncate">{pr.title}</span>
                       {!pr.fixes && <span className="shrink-0 text-sm text-fg-muted">Mentions</span>}
-                      <PullRequestSignals pr={pr} />
+                      <PullRequestSignals pr={pr} checks={false} />
                       {pr.authorId && <PersonAvatar id={pr.authorId} />}
                     </TooltipTrigger>
                     <TooltipContent>
@@ -90,7 +145,12 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                       {signals && `, ${signals}`} · {pr.fixes ? 'Fixes' : 'Only mentions'} this issue · {pr.repo}#{pr.number} by {pr.author}
                     </TooltipContent>
                   </Tooltip>
-                  {pr.state === 'open' && <Reviewers reviewers={pr.reviewers} />}
+                  {pr.state === 'open' && (
+                    <>
+                      <Checks checks={pr.checkList} />
+                      <Reviewers reviewers={pr.reviewers} />
+                    </>
+                  )}
                 </li>
               )
             })}

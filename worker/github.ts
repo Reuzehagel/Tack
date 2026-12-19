@@ -70,6 +70,9 @@ const isId = (value: unknown): value is number => Number.isInteger(value) && (va
 // A commit: 40 lowercase hex digits (SHA-1), or 64 in a SHA-256 repository.
 const isSha = (value: unknown): value is string => isText(value) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)
 const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => list.includes(value as T)
+// A check's link and times are extras: one that isn't an https link or a UTC time reads as none, never refusing.
+const linkOf = (value: unknown) => (isText(value) && value.startsWith('https://') ? value : null)
+const timeOf = (value: unknown) => (isText(value) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) ? value : null)
 
 // The repository every event names, or undefined when it isn't one.
 function repositoryOf(value: unknown) {
@@ -194,9 +197,13 @@ export type CheckRunEvent = {
   name: string
   status: (typeof checkStatuses)[number]
   conclusion: (typeof conclusions)[number] | null
+  url: string | null
+  startedAt: string | null
+  completedAt: string | null
 }
 
-// A check_run delivery: one CI job on a commit. Its conclusion is null until it completes.
+// A check_run delivery: one CI job on a commit. Its conclusion is null until it completes; its link to the run on
+// GitHub and its start and finish times are null when GitHub sent none it can use.
 export function parseCheckRunEvent(body: unknown): Parsed<CheckRunEvent | null> {
   if (!isObject(body) || !isText(body.action)) return unread
   const action = checkActions.find((one) => one === body.action)
@@ -207,19 +214,33 @@ export function parseCheckRunEvent(body: unknown): Parsed<CheckRunEvent | null> 
   const { id, head_sha: headSha, name, status, conclusion } = run
   if (!isId(id) || !isSha(headSha) || !isFilled(name) || !oneOf(checkStatuses, status)) return unread
   if (status === 'completed' ? !oneOf(conclusions, conclusion) : conclusion !== null) return unread
-  return { ok: true, value: { action, ...repository, id, headSha, name, status, conclusion: conclusion as CheckRunEvent['conclusion'] } }
+  return {
+    ok: true,
+    value: {
+      action,
+      ...repository,
+      id,
+      headSha,
+      name,
+      status,
+      conclusion: conclusion as CheckRunEvent['conclusion'],
+      url: linkOf(run.html_url),
+      startedAt: timeOf(run.started_at),
+      completedAt: timeOf(run.completed_at),
+    },
+  }
 }
 
 const statusStates = ['pending', 'success', 'failure', 'error'] as const
-export type StatusEvent = { repo: string; repoId: number; sha: string; context: string; state: (typeof statusStates)[number] }
+export type StatusEvent = { repo: string; repoId: number; sha: string; context: string; state: (typeof statusStates)[number]; url: string | null }
 
-// A status delivery: a commit status, which CI that doesn't use check runs reports.
+// A status delivery: a commit status, which CI that doesn't use check runs reports, with its link when it has one.
 export function parseStatusEvent(body: unknown): Parsed<StatusEvent> {
   if (!isObject(body)) return unread
   const { sha, context, state } = body
   const repository = repositoryOf(body.repository)
   if (!isSha(sha) || !isFilled(context) || !oneOf(statusStates, state) || !repository) return unread
-  return { ok: true, value: { ...repository, sha, context, state } }
+  return { ok: true, value: { ...repository, sha, context, state, url: linkOf(body.target_url) } }
 }
 
 export type PushCommit = { sha: string; message: string; url: string; author: string | null; keys: string[] }

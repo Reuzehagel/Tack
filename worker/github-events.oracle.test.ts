@@ -10,7 +10,8 @@ parseReviewEvent({ action: 'dismissed', review: { state: 'approved', … }, … 
 parseReviewEvent({ review: { user: { login: 'Copilot', type: 'Bot', … }, … }, … }) // → ok, bot true
 parseReviewEvent({ review: { user: { login: 'claude[bot]', type: 'bot', … }, … }, … }) // → ok, bot false: only 'Bot' is a bot
 parseCheckRunEvent({ action: 'created', check_run: { status: 'queued', conclusion: 'success', … }, … }) // → refused: no conclusion before completed
-parseStatusEvent({ sha, context: 'ci', state: 'error', repository }) // → ok, as given
+parseCheckRunEvent({ check_run: { html_url: 'http://ci.example', started_at: '2026-12-19 10:00:00Z', … }, … }) // → ok, url and startedAt null
+parseStatusEvent({ sha, context: 'ci', state: 'error', repository }) // → ok, as given, url null
 parsePushEvent({ ref: 'refs/tags/v1', deleted: false, … }, keys) // → ok, null: not a branch
 parsePushEvent({ ref: 'refs/heads/main', commits: [{ message: 'Fix TCK-1\n\nTCK-2', … }], … }, ['TCK']) // → message 'Fix TCK-1', keys TCK-1 and TCK-2
 parsePushEvent({ ref: 'refs/heads/tck-4-x', commits: [{ message: 'Fix', distinct: true, … }], … }, ['TCK']) // → keys TCK-4, from the branch
@@ -54,7 +55,13 @@ non-empty string, `status` one of GitHub's six, `conclusion` null until the
 status is completed and then one of GitHub's nine, and the repository right.
 For every status body, `parseStatusEvent` accepts exactly when `sha` is a
 commit, `context` a non-empty string, `state` pending, success, failure or
-error and the repository right. For every push body and list of project keys,
+error and the repository right. Each accepted check run and status also
+carries its link to its run: `html_url` (a status's `target_url`) when it is
+a string starting `https://`, else null; and a check run carries
+`started_at` and `completed_at` only when each is a UTC time, digits as
+`YYYY-MM-DDTHH:MM:SS`, an optional `.` and one or more digits, then `Z`,
+else null. A link or a time that isn't one never refuses the body: the check
+still counts, without its link or duration. For every push body and list of project keys,
 `parsePushEvent` needs `ref` a string and `deleted` true or false, ignores
 anything but a live branch, and otherwise accepts exactly when the repository
 is right and `commits` is a list whose every commit has an `id` that is a
@@ -74,7 +81,8 @@ and payloads (pull_request_review, check_run, status, push, installation,
 installation_repositories) and decisions by Nick (GitHub Reuzehagel):
 2026-12-14, these five laws as proposed; 2026-12-15 (TCK-20), a reviewer is a
 bot exactly when GitHub's `review.user.type` is `Bot`; 2026-12-18 (TCK-13), a
-distinct commit also mentions the keys its branch name mentions.
+distinct commit also mentions the keys its branch name mentions; 2026-12-19
+(TCK-69), a check's https link and UTC times, else null, never refusing.
 
 The models walk the fields of the plan, which the drivers turn into JSON text
 and parse, so the bodies are what `request.json()` gives. The push model
@@ -99,6 +107,8 @@ const BOT_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-15 (TCK-20): a reviewer is a bot exactly when review.user.type is the string Bot; any other value, missing included, is a person and does not refuse the body'
 const BRANCH_DECISION =
   'Decision by Nick (GitHub Reuzehagel), 2026-12-18 (TCK-13): a commit GitHub marks distinct also mentions the keys its branch name mentions, by the same rule as a message; one that is not distinct gets only its message keys'
+const LINK_DECISION =
+  'Decision by Nick (GitHub Reuzehagel), 2026-12-19 (TCK-69): a check run returns url (html_url when it starts https://, else null) and startedAt and completedAt (UTC times, else null); a status returns url (target_url when it starts https://, else null); none of them ever refuses the body'
 const ERR = 'Not an event Tack can read'
 
 const withValue = (trace: ReadonlyArray<Observation>, checkpoint: string, value: unknown) =>
@@ -135,6 +145,58 @@ const isFilled = (value: Json): value is string => isText(value) && value !== ''
 const isId = (value: Json): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1
 const isSha = (value: Json): value is string =>
   isText(value) && (value.length === 40 || value.length === 64) && [...value].every((c) => '0123456789abcdef'.includes(c))
+
+// A check's link and times (LINK_DECISION): kept ones, near misses that come back null, and absent or null.
+const link = fc.oneof(
+  { arbitrary: fc.constantFrom<Json>('https://github.com/Reuzehagel/Tack/runs/9001', 'https://ci.example.com/build/7', 'https://'), weight: 6 },
+  {
+    arbitrary: fc.constantFrom<Json>('http://ci.example.com', 'HTTPS://github.com', ' https://x', 'https:/x', 'javascript:alert(1)', '', 5, {
+      href: 'https://x',
+    }),
+    weight: 3,
+  },
+  { arbitrary: fc.constantFrom<Json>(null, undefined), weight: 2 },
+)
+const time = fc.oneof(
+  { arbitrary: fc.constantFrom<Json>('2026-12-19T10:00:00Z', '2026-12-19T10:03:05.123Z', '1999-01-31T23:59:59.5Z'), weight: 6 },
+  {
+    arbitrary: fc.constantFrom<Json>(
+      '2026-12-19T10:00:00',
+      '2026-12-19 10:00:00Z',
+      '2026-12-19T10:00:00+01:00',
+      '2026-12-19T10:00:00.Z',
+      'x2026-12-19T10:00:00Z',
+      '2026-12-19T10:00:00Zx',
+      '2026-1a-19T10:00:00Z',
+      '2026-12-19T10:00:00.1aZ',
+      '2026-12-19T10:00:00.1.2Z',
+      '',
+      5,
+    ),
+    weight: 3,
+  },
+  { arbitrary: fc.constantFrom<Json>(null, undefined), weight: 2 },
+)
+// From LINK_DECISION: a link is the text when its first eight characters are https://, else null.
+const linkOf = (value: Json) => (isText(value) && value.slice(0, 8) === 'https://' ? value : null)
+// From LINK_DECISION: a UTC time is the text when it ends in Z and before that has digits and separators in the shape
+// below, then optionally a dot and one or more digits; else null.
+const DIGITS = '0123456789'
+const TIME_SHAPE = 'dddd-dd-ddTdd:dd:dd'
+function timeOf(value: Json) {
+  if (!isText(value) || value.at(-1) !== 'Z') return null
+  const [main = '', fraction, ...more] = value.slice(0, -1).split('.')
+  const shaped = main.length === TIME_SHAPE.length && [...TIME_SHAPE].every((c, i) => (c === 'd' ? DIGITS.includes(main[i]!) : main[i] === c))
+  const fractionRight = fraction === undefined || (fraction !== '' && [...fraction].every((c) => DIGITS.includes(c)))
+  return shaped && fractionRight && more.length === 0 ? value : null
+}
+// Reach: a link kept, or one sent (not null or absent) that came back null; the same for times.
+const sent = (value: Json) => value !== null && value !== undefined
+const linkStates = (given: Json, kept: string | null) => (kept !== null ? ['link-kept'] : sent(given) ? ['link-dropped'] : [])
+const timeStates = (given: Json[], kept: (string | null)[]) => [
+  ...(kept.some((one) => one !== null) ? ['time-kept'] : []),
+  ...(given.some((one, i) => sent(one) && kept[i] === null) ? ['time-dropped'] : []),
+]
 
 // The repository part every event shares.
 type RepositoryChoice = { repository: 'object' | 'missing' | 'null'; repo: Json; repoId: Json }
@@ -435,8 +497,14 @@ type CheckHistory = RepositoryChoice & {
   name: Json
   status: Json
   conclusion: Json
+  htmlUrl: Json
+  startedAt: Json
+  completedAt: Json
 }
 const checkArbitrary: fc.Arbitrary<CheckHistory> = fc.record({
+  htmlUrl: link,
+  startedAt: time,
+  completedAt: time,
   shape: bodyShape,
   action: actionOf(CHECK_ACTIONS, ['requested_action', 'Completed']),
   checkRun: shapeOf<'object' | 'missing'>('object', ['missing']),
@@ -453,7 +521,17 @@ const checkArbitrary: fc.Arbitrary<CheckHistory> = fc.record({
 })
 function checkText(h: CheckHistory) {
   const event: Record<string, Json> = { action: h.action }
-  if (h.checkRun === 'object') event.check_run = { id: h.checkId, head_sha: h.sha, name: h.name, status: h.status, conclusion: h.conclusion }
+  if (h.checkRun === 'object')
+    event.check_run = {
+      id: h.checkId,
+      head_sha: h.sha,
+      name: h.name,
+      status: h.status,
+      conclusion: h.conclusion,
+      html_url: h.htmlUrl,
+      started_at: h.startedAt,
+      completed_at: h.completedAt,
+    }
   if (h.repository !== 'missing') event.repository = repositoryJson(h)
   return asText(h.shape, event)
 }
@@ -472,9 +550,27 @@ function checkModel(h: CheckHistory) {
     (completed ? isText(h.conclusion) && CONCLUSIONS.includes(h.conclusion) : h.conclusion === null) &&
     repositoryRight(h)
   if (!right) return refused('refused-field')
+  // LINK_DECISION: the link and times never refuse; each is kept or null on its own.
+  const [url, startedAt, completedAt] = [linkOf(h.htmlUrl), timeOf(h.startedAt), timeOf(h.completedAt)]
   return accepted(
-    { action: h.action, repo: h.repo, repoId: h.repoId, id: h.checkId, headSha: h.sha, name: h.name, status: h.status, conclusion: h.conclusion },
-    [completed ? 'accepted-completed' : 'accepted-running'],
+    {
+      action: h.action,
+      repo: h.repo,
+      repoId: h.repoId,
+      id: h.checkId,
+      headSha: h.sha,
+      name: h.name,
+      status: h.status,
+      conclusion: h.conclusion,
+      url,
+      startedAt,
+      completedAt,
+    },
+    [
+      completed ? 'accepted-completed' : 'accepted-running',
+      ...linkStates(h.htmlUrl, url),
+      ...timeStates([h.startedAt, h.completedAt], [startedAt, completedAt]),
+    ],
   )
 }
 const RIGHT_CHECK: CheckHistory = {
@@ -486,6 +582,9 @@ const RIGHT_CHECK: CheckHistory = {
   name: 'ci / test',
   status: 'completed',
   conclusion: 'failure',
+  htmlUrl: 'https://github.com/Reuzehagel/Tack/runs/9001',
+  startedAt: '2026-12-19T10:00:00Z',
+  completedAt: '2026-12-19T10:03:05.123Z',
   ...RIGHT_REPOSITORY,
 }
 
@@ -495,17 +594,46 @@ oracleProperty({
   owns: ['worker/github.ts#parseCheckRunEvent'],
   law: {
     statement:
-      'For every body, parseCheckRunEvent refuses a non-object or one without a string action, ignores (ok, null) an action other than created, completed and rerequested, and otherwise accepts exactly when check_run.id is a positive integer, head_sha 40 or 64 lowercase hex digits, name a non-empty string, status one of queued, in_progress, completed, waiting, requested and pending, conclusion null unless the status is completed and then one of success, failure, neutral, cancelled, skipped, timed_out, action_required, stale and startup_failure, and the repository has a non-empty full_name and a positive integer id; it returns them as given, and never throws.',
-    authority: `GitHub docs, check_run webhook and the check run object (status, conclusion); ${DECISION}`,
-    limits: 'Bodies are bounded mutations of one payload shape. Duplicate JSON keys are not generated.',
+      'For every body, parseCheckRunEvent refuses a non-object or one without a string action, ignores (ok, null) an action other than created, completed and rerequested, and otherwise accepts exactly when check_run.id is a positive integer, head_sha 40 or 64 lowercase hex digits, name a non-empty string, status one of queued, in_progress, completed, waiting, requested and pending, conclusion null unless the status is completed and then one of success, failure, neutral, cancelled, skipped, timed_out, action_required, stale and startup_failure, and the repository has a non-empty full_name and a positive integer id; it returns them as given, plus url, html_url when it is a string starting https:// and else null, and startedAt and completedAt, started_at and completed_at each when it is a UTC time (YYYY-MM-DDTHH:MM:SS in ASCII digits, an optional dot and one or more digits, then Z) and else null, none of which refuses the body; and it never throws.',
+    authority: `GitHub docs, check_run webhook and the check run object (status, conclusion, html_url, started_at, completed_at); ${DECISION}; ${LINK_DECISION}`,
+    limits:
+      'Bodies are bounded mutations of one payload shape. Duplicate JSON keys are not generated. Links and times come from a few kept values and near misses, not every string.',
   },
   histories: {
     arbitrary: checkArbitrary,
     runs: 200,
     fixedSeeds: [20261214],
-    states: ['accepted-completed', 'accepted-running', 'ignored', 'refused-field', 'no-action', 'not-an-object'],
+    states: [
+      'accepted-completed',
+      'accepted-running',
+      'ignored',
+      'refused-field',
+      'no-action',
+      'not-an-object',
+      'link-kept',
+      'link-dropped',
+      'time-kept',
+      'time-dropped',
+    ],
     constructed: [
-      { name: 'failed', enters: ['accepted-completed'], build: (): CheckHistory => RIGHT_CHECK },
+      { name: 'failed', enters: ['accepted-completed', 'link-kept', 'time-kept'], build: (): CheckHistory => RIGHT_CHECK },
+      {
+        name: 'an http link and a time with a space',
+        enters: ['accepted-completed', 'link-dropped', 'time-dropped'],
+        build: (): CheckHistory => ({ ...RIGHT_CHECK, htmlUrl: 'http://ci.example.com', startedAt: '2026-12-19 10:00:00Z' }),
+      },
+      {
+        name: 'running with no link or finish',
+        enters: ['accepted-running', 'time-kept'],
+        build: (): CheckHistory => ({
+          ...RIGHT_CHECK,
+          action: 'created',
+          status: 'in_progress',
+          conclusion: null,
+          htmlUrl: undefined,
+          completedAt: null,
+        }),
+      },
       {
         name: 'queued',
         enters: ['accepted-running'],
@@ -562,22 +690,45 @@ oracleProperty({
           },
         }),
     },
+    {
+      name: 'an http link and a spaced time kept',
+      law: CHECK_LAW,
+      history: { constructed: 'an http link and a time with a space' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: {
+            action: 'completed',
+            repo: 'Reuzehagel/Tack',
+            repoId: 7701,
+            id: 9001,
+            headSha: SHA,
+            name: 'ci / test',
+            status: 'completed',
+            conclusion: 'failure',
+            url: 'http://ci.example.com',
+            startedAt: '2026-12-19 10:00:00Z',
+            completedAt: '2026-12-19T10:03:05.123Z',
+          },
+        }),
+    },
   ],
 })
 
 // Commit statuses.
 
 const STATUS_STATES = ['pending', 'success', 'failure', 'error']
-type StatusHistory = RepositoryChoice & { shape: 'object' | 'array' | 'null' | 'string'; sha: Json; context: Json; state: Json }
+type StatusHistory = RepositoryChoice & { shape: 'object' | 'array' | 'null' | 'string'; sha: Json; context: Json; state: Json; targetUrl: Json }
 const statusArbitrary: fc.Arbitrary<StatusHistory> = fc.record({
   shape: bodyShape,
+  targetUrl: link,
   sha: field(sha, wrongShas),
   context: field(name, ['', 4, null, undefined]),
   state: field(fc.constantFrom(...STATUS_STATES), ['Success', 'ok', 'completed', '', null, undefined]),
   ...repositoryArbitraries,
 })
 function statusText(h: StatusHistory) {
-  const event: Record<string, Json> = { sha: h.sha, context: h.context, state: h.state }
+  const event: Record<string, Json> = { sha: h.sha, context: h.context, state: h.state, target_url: h.targetUrl }
   if (h.repository !== 'missing') event.repository = repositoryJson(h)
   return asText(h.shape, event)
 }
@@ -585,9 +736,21 @@ function statusModel(h: StatusHistory) {
   if (h.shape !== 'object') return refused('not-an-object')
   const right = isSha(h.sha) && isFilled(h.context) && isText(h.state) && STATUS_STATES.includes(h.state) && repositoryRight(h)
   if (!right) return refused('refused-field')
-  return accepted({ repo: h.repo, repoId: h.repoId, sha: h.sha, context: h.context, state: h.state }, ['accepted'])
+  // LINK_DECISION: the link never refuses; it is kept or null.
+  const url = linkOf(h.targetUrl)
+  return accepted({ repo: h.repo, repoId: h.repoId, sha: h.sha, context: h.context, state: h.state, url }, [
+    'accepted',
+    ...linkStates(h.targetUrl, url),
+  ])
 }
-const RIGHT_STATUS: StatusHistory = { shape: 'object', sha: SHA, context: 'build', state: 'error', ...RIGHT_REPOSITORY }
+const RIGHT_STATUS: StatusHistory = {
+  shape: 'object',
+  sha: SHA,
+  context: 'build',
+  state: 'error',
+  targetUrl: 'https://ci.example.com/build/7',
+  ...RIGHT_REPOSITORY,
+}
 
 const STATUS_LAW = 'statuses'
 oracleProperty({
@@ -595,17 +758,23 @@ oracleProperty({
   owns: ['worker/github.ts#parseStatusEvent'],
   law: {
     statement:
-      'For every body, parseStatusEvent accepts exactly when it is an object whose sha is 40 or 64 lowercase hex digits, context a non-empty string, state pending, success, failure or error, and whose repository has a non-empty full_name and a positive integer id; it returns them as given, refuses the rest with one message, and never throws.',
-    authority: `GitHub docs, status webhook (sha, context, state, repository); ${DECISION}`,
-    limits: 'Bodies are bounded mutations of one payload shape. Duplicate JSON keys are not generated.',
+      'For every body, parseStatusEvent accepts exactly when it is an object whose sha is 40 or 64 lowercase hex digits, context a non-empty string, state pending, success, failure or error, and whose repository has a non-empty full_name and a positive integer id; it returns them as given, plus url, target_url when it is a string starting https:// and else null, which never refuses the body; it refuses the rest with one message, and never throws.',
+    authority: `GitHub docs, status webhook (sha, context, state, target_url, repository); ${DECISION}; ${LINK_DECISION}`,
+    limits:
+      'Bodies are bounded mutations of one payload shape. Duplicate JSON keys are not generated. Links come from a few kept values and near misses, not every string.',
   },
   histories: {
     arbitrary: statusArbitrary,
     runs: 200,
     fixedSeeds: [20261214],
-    states: ['accepted', 'refused-field', 'not-an-object'],
+    states: ['accepted', 'refused-field', 'not-an-object', 'link-kept', 'link-dropped'],
     constructed: [
-      { name: 'an error', enters: ['accepted'], build: (): StatusHistory => RIGHT_STATUS },
+      { name: 'an error', enters: ['accepted', 'link-kept'], build: (): StatusHistory => RIGHT_STATUS },
+      {
+        name: 'a javascript link',
+        enters: ['accepted', 'link-dropped'],
+        build: (): StatusHistory => ({ ...RIGHT_STATUS, targetUrl: 'javascript:alert(1)' }),
+      },
       { name: 'success', enters: ['accepted'], build: (): StatusHistory => ({ ...RIGHT_STATUS, state: 'success', sha: 'd'.repeat(64) }) },
       { name: 'a capital state', enters: ['refused-field'], build: (): StatusHistory => ({ ...RIGHT_STATUS, state: 'Success' }) },
       { name: 'a short sha', enters: ['refused-field'], build: (): StatusHistory => ({ ...RIGHT_STATUS, sha: 'b'.repeat(39) }) },
@@ -625,6 +794,16 @@ oracleProperty({
       history: { constructed: 'a capital state' },
       corrupt: (trace) =>
         withValue(trace, 'result', { ok: true, value: { repo: 'Reuzehagel/Tack', repoId: 7701, sha: SHA, context: 'build', state: 'Success' } }),
+    },
+    {
+      name: 'a javascript link kept',
+      law: STATUS_LAW,
+      history: { constructed: 'a javascript link' },
+      corrupt: (trace) =>
+        withValue(trace, 'result', {
+          ok: true,
+          value: { repo: 'Reuzehagel/Tack', repoId: 7701, sha: SHA, context: 'build', state: 'error', url: 'javascript:alert(1)' },
+        }),
     },
   ],
 })
