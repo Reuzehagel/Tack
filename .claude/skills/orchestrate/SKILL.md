@@ -15,6 +15,8 @@ You are the coordinator: the sessions write the code, you choose what runs toget
 - AGENTS.md and `docs/*.md` hold one paragraph per line, so two sessions editing the same bullet conflict on all of it: one owner per bullet.
 - A refactor that moves a file's code (a split, a rename) runs alone, never beside other work in that file.
 
+`agent-friction` issues are picked by cost, not by age: each says how often the snag hits and the minutes it loses, and each repeat is a comment with its own cost. Take the ones that hit every session or commit, or that several sessions reported; one hit once for a few minutes, or with no cost written, stays in Backlog.
+
 Done when every issue in the batch has its file list and no file or bullet has two owners. The rest wait for the next batch.
 
 ## 2. Start the sessions
@@ -46,4 +48,6 @@ Done when the merge names every PR merged and the deploy ends with `deploy: live
 
 The deploy comments on each shipped issue. Look at what you can on the live site and comment only what's still unverified. Report to Nick in one table: issue, what changed, PR, review document. Then offer to archive the batch's sessions; archive them on his yes.
 
-Done when every issue in the batch is Done or back in Backlog with a comment saying what's left.
+Archiving doesn't always take the worktree with it, and each holds its own `node_modules`. After the archive, `git worktree list` from the main checkout: for each of the batch's merged issues still listed, `git worktree remove <path>`. One that refuses has uncommitted or untracked work: leave it and tell Nick which, never `--force`. A worktree whose PR didn't merge stays.
+
+Done when every issue in the batch is Done or back in Backlog with a comment saying what's left, and no merged issue's worktree is left in `git worktree list`.
