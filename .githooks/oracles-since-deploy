@@ -1,7 +1,7 @@
 #!/bin/sh
 # pnpm run deploy: the full oracle gap check, every mutant of every --source file, before code reaches Cloudflare. A
 # commit only judges the mutants on the lines it changed (pre-commit), so this is where a whole run happens. It takes
-# about 3 minutes, so it runs only when what it measures changed since the last deploy (the `deployed` tag, which a
+# about 5 minutes, so it runs only when what it measures changed since the last deploy (the `deployed` tag, which a
 # deploy moves once it succeeds): the --source files, an oracle test or model (*.oracle.model.ts) or the oracles script.
 # With no tag yet, it runs. `pnpm oracles` judges any gaps again without the evidence store (scripts/oracles.ts), and
 # only the ones that survive fail the deploy.
