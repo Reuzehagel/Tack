@@ -17,5 +17,6 @@ export const eventKinds = [
   'pr-closed',
   'pr-moved',
   'pr-review',
+  'pr-checks',
 ] as const
 export type EventKind = (typeof eventKinds)[number]

@@ -444,7 +444,7 @@ describe('GitHub events', () => {
 
   test('checks on the head commit: a failure, then a rerun that passes, and a failing status', async () => {
     await connect()
-    await newIssue()
+    await newIssue({ assigneeId: 'grace' })
     await deliver('pull_request', pr('opened'))
     const run = (id: number, status: string, conclusion: string | null, sha = SHA) => ({
       action: status === 'completed' ? 'completed' : 'created',
@@ -481,6 +481,19 @@ describe('GitHub events', () => {
         completedAt: '2026-12-19T10:03:05Z',
       },
     ])
+
+    // Each change to failing or passing is recorded once and tells the assignee; running, a redelivery and the other
+    // commit's run record nothing. Moving the PR to a commit whose checks already failed records that.
+    await deliver('status', { sha: SHA, context: 'deploy', state: 'error', target_url: 'https://ci.example.com/42', repository })
+    await deliver('pull_request', pr('synchronize', { head: { ref: 'x', sha: 'c'.repeat(40) } }))
+    const checks = (await activity(1)).filter((event) => event.kind === 'pr-checks')
+    expect(checks.map((event) => event.to)).toEqual([
+      { repo: 'Reuzehagel/Tack', number: 5, title: 'Fix TCK-1', url: 'https://github.com/Reuzehagel/Tack/pull/5', checks: 'failing', sha: SHA },
+      expect.objectContaining({ checks: 'passing', sha: SHA }),
+      expect.objectContaining({ checks: 'failing', sha: SHA }),
+      expect.objectContaining({ checks: 'failing', sha: 'c'.repeat(40) }),
+    ])
+    expect(await notifications(checks[0]!.id)).toEqual([{ who: 'grace', reason: 'activity' }])
   })
 
   test('a push keeps the commits that mention an issue; a tag changes nothing', async () => {

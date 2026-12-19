@@ -11,7 +11,7 @@ import {
   verifySignature,
 } from './github'
 import { getApp } from './github-app'
-import { keyOf, now } from './sql'
+import { checksOf, keyOf, now } from './sql'
 
 const error = (status: number, message: string) => Response.json({ error: message }, { status })
 const done = () => new Response(null, { status: 204 })
@@ -24,6 +24,24 @@ export const projectKeys = async (db: D1Database) =>
 const mentioned = (list = '?1') => `SELECT number FROM issues WHERE ${keyOf('issues')} IN (SELECT value FROM json_each(${list}))
   UNION SELECT issue_number FROM issue_former_keys WHERE key IN (SELECT value FROM json_each(${list}))`
 const open = "status NOT IN ('done', 'canceled')"
+
+// Records pr-checks on the issues each open pull request at this head commit mentions, when its combined checks are
+// failing or passing and the last pr-checks for that PR and commit on the issue said otherwise: once per change, so a
+// redelivery, another check finishing or a rerun that ends the same way records nothing. The notify_event trigger tells
+// the assignee, which also wakes an agent's MCP wait.
+const recordChecks = (db: D1Database, repo: string, sha: string) =>
+  db
+    .prepare(
+      `INSERT INTO issue_events (issue_number, kind, to_value)
+       SELECT link.issue_number, 'pr-checks', json_object('repo', pr.repo, 'number', pr.number, 'title', pr.title, 'url', pr.url, 'checks', pr.checks, 'sha', pr.head_sha)
+       FROM (SELECT repo, number, title, url, head_sha, ${checksOf('pull_requests')} AS checks FROM pull_requests WHERE repo = ?1 AND head_sha = ?2 AND state = 'open') pr
+       JOIN issue_pull_requests link ON link.repo = pr.repo AND link.pr_number = pr.number
+       WHERE pr.checks IN ('failing', 'passing') AND pr.checks IS NOT (
+         SELECT json_extract(to_value, '$.checks') FROM issue_events WHERE issue_number = link.issue_number AND kind = 'pr-checks'
+           AND json_extract(to_value, '$.repo') = pr.repo AND json_extract(to_value, '$.number') = pr.number AND json_extract(to_value, '$.sha') = pr.head_sha
+         ORDER BY id DESC LIMIT 1)`,
+    )
+    .bind(repo, sha)
 
 // The actions that move a pull request between draft, review and closed, after which its issues follow it.
 const stages: string[] = ['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'review_requested']
@@ -134,7 +152,10 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
       const parsed = parsePullRequestEvent(body, await projectKeys(db))
       if (!parsed.ok) return error(400, parsed.error)
       if (!parsed.value) return done()
-      return Response.json(await storePullRequest(db, parsed.value, { record: true, autoStatus }))
+      const stored = await storePullRequest(db, parsed.value, { record: true, autoStatus })
+      // Checks can finish before the delivery that moves the PR to their commit.
+      await recordChecks(db, parsed.value.repo, parsed.value.headSha).run()
+      return Response.json(stored)
     }
 
     // Each reviewer's latest review. An approval or a change request is recorded on the issues the PR mentions, and
@@ -178,14 +199,16 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
       if (!parsed.ok) return error(400, parsed.error)
       if (!parsed.value) return done()
       const { id, repo, headSha, name, status, conclusion, url, startedAt, completedAt } = parsed.value
-      await db
-        .prepare(
-          `INSERT INTO check_runs (id, repo, head_sha, name, status, conclusion, url, started_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET name = excluded.name, status = excluded.status, conclusion = excluded.conclusion, url = excluded.url,
-             started_at = excluded.started_at, completed_at = excluded.completed_at, updated_at = ${now}`,
-        )
-        .bind(id, repo, headSha, name, status, conclusion, url, startedAt, completedAt)
-        .run()
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO check_runs (id, repo, head_sha, name, status, conclusion, url, started_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name, status = excluded.status, conclusion = excluded.conclusion, url = excluded.url,
+               started_at = excluded.started_at, completed_at = excluded.completed_at, updated_at = ${now}`,
+          )
+          .bind(id, repo, headSha, name, status, conclusion, url, startedAt, completedAt),
+        recordChecks(db, repo, headSha),
+      ])
       return done()
     }
 
@@ -193,13 +216,15 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
       const parsed = parseStatusEvent(body)
       if (!parsed.ok) return error(400, parsed.error)
       const { repo, sha, context, state, url } = parsed.value
-      await db
-        .prepare(
-          `INSERT INTO commit_statuses (repo, sha, context, state, url) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (repo, sha, context) DO UPDATE SET state = excluded.state, url = excluded.url, updated_at = ${now}`,
-        )
-        .bind(repo, sha, context, state, url)
-        .run()
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO commit_statuses (repo, sha, context, state, url) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (repo, sha, context) DO UPDATE SET state = excluded.state, url = excluded.url, updated_at = ${now}`,
+          )
+          .bind(repo, sha, context, state, url),
+        recordChecks(db, repo, sha),
+      ])
       return done()
     }
 

@@ -184,5 +184,11 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
           <Value>#{event.to.number}</Value>
         </>
       )
+    case 'pr-checks':
+      return (
+        <>
+          Checks {event.to.checks === 'failing' ? 'failed' : 'passed'} on pull request <Value>#{event.to.number}</Value>
+        </>
+      )
   }
 }

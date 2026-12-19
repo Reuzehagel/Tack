@@ -114,11 +114,11 @@ CREATE TABLE "issue_events" (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   issue_number INTEGER NOT NULL,
   user_id TEXT,
-  kind TEXT NOT NULL CHECK (kind IN ('created', 'comment', 'status', 'priority', 'assignee', 'labels', 'parent', 'relation', 'due-date', 'due', 'project', 'pr-merged', 'pr-linked', 'pr-closed', 'pr-moved', 'pr-review')),
+  kind TEXT NOT NULL CHECK (kind IN ('created', 'comment', 'status', 'priority', 'assignee', 'labels', 'parent', 'relation', 'due-date', 'due', 'project', 'pr-merged', 'pr-linked', 'pr-closed', 'pr-moved', 'pr-review', 'pr-checks')),
   body TEXT CHECK ((kind = 'comment') = (body IS NOT NULL)),
   -- A change's old and new value: a status, a priority, a user id or null, a JSON list of label names, a parent's
   -- issue number or null, a relation as JSON { type, number } or null, a day or null, or (pr-merged's to_value) a
-  -- pull request as JSON { repo, number, title, url }, with a status, or a review's state and reviewer.
+  -- pull request as JSON { repo, number, title, url }, with a status, a review's state and reviewer, or its checks.
   from_value TEXT,
   to_value TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
