@@ -80,3 +80,5 @@ pnpm dev                          # http://localhost:5173
 | [`docs/data.md`](docs/data.md)                                          | A route, a table, the Inbox, uploads or the GitHub webhook            |
 | [`docs/oracles.md`](docs/oracles.md)                                    | The Worker's request parsers, which property-based oracle tests guard |
 | [`.claude/skills/design-system`](.claude/skills/design-system/SKILL.md) | Any UI: the component index, conventions and rules                    |
+
+Scratch line, never merge.
