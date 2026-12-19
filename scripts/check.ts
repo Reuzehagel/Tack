@@ -3,7 +3,7 @@
 // prints its whole output, and fails the check.
 import { spawn } from 'node:child_process'
 
-const steps = [
+export const steps = [
   ['typecheck', 'pnpm --silent typecheck'],
   ['lint', 'oxlint --deny-warnings'],
   ['format', 'oxfmt --check'],
@@ -26,5 +26,7 @@ const run = ([name, command]: (typeof steps)[number]) =>
     })
   })
 
-const passed = await Promise.all(steps.map(run))
-process.exit(passed.every(Boolean) ? 0 : 1)
+if (import.meta.main) {
+  const passed = await Promise.all(steps.map(run))
+  process.exit(passed.every(Boolean) ? 0 : 1)
+}
