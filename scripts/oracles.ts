@@ -6,7 +6,7 @@
 // file after it and its reused reach reports gaps that aren't there (docs/oracles.md). Only the gaps that survive fail
 // it. A full run that passes, by itself or on its rejudge, stamps the tree on disk (scripts/gate-stamp.ts), so the
 // pre-commit hook and `pnpm run deploy` skip the full gap check on it.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 import { diskTree, stamp } from './gate-stamp.ts'
@@ -39,6 +39,14 @@ const run = (args: string[]) =>
     })
     child.on('close', (status) => resolve({ ok: status === 0 && passed(output), output }))
   })
+
+if (import.meta.main && process.argv.includes('--owned')) {
+  // The files the oracles own, which .claude/hooks/oracle-edit.mjs guards: the --source files, the oracle tests and models.
+  const sources = process.argv.slice(2).flatMap((arg, i, all) => (all[i - 1] === '--source' ? arg.split(',') : []))
+  const oracles = execFileSync('git', ['ls-files', '*.oracle.test.ts', '*.oracle.test.tsx', '*.oracle.model.ts'], { encoding: 'utf8' })
+  console.log([...sources, ...oracles.split('\n').filter(Boolean)].join('\n'))
+  process.exit(0)
+}
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
