@@ -14,8 +14,18 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name]
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
+// The hooks keep state per session in the temp folder (oracle-edit's marker, lint-edit's snapshot), so they get one of
+// this run's own: under the gap check Math.random repeats, and a file an earlier run left would answer for this one's
+// "new" session (TCK-153).
+const temp = mkdtempSync(join(tmpdir(), 'claude-hooks-'))
+afterAll(() => rmSync(temp, { recursive: true, force: true }))
 const hook = (name: string, input: object) => {
-  const run = spawnSync(process.execPath, [join(repo, '.claude/hooks', name)], { input: JSON.stringify(input), encoding: 'utf8', windowsHide: true })
+  const run = spawnSync(process.execPath, [join(repo, '.claude/hooks', name)], {
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    windowsHide: true,
+    env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp },
+  })
   return { code: run.status, out: run.stdout, err: run.stderr }
 }
 const session = () => `test${Math.random().toString(36).slice(2)}`
