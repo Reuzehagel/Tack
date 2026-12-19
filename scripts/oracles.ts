@@ -55,9 +55,13 @@ if (import.meta.main) {
     console.log(`oracles: the full run reported ${reported}; ${left} survived judging without the evidence store`)
   }
   // A file edited during the run means it may not have measured the tree read before it.
-  if (ok && tree && diskTree(cwd) === tree) {
-    stamp(cwd, 'oracles', tree)
-    console.log(`oracles: stamped tree ${tree.slice(0, 7)}, which the hook and deploy skip`)
+  if (ok && tree) {
+    if (diskTree(cwd) === tree) {
+      stamp(cwd, 'oracles', tree)
+      console.log(`oracles: stamped tree ${tree.slice(0, 7)}, which the hook and deploy skip`)
+    } else {
+      console.log('oracles: passed but not stamped: files changed during the run, so the hook will run the full check again')
+    }
   }
   process.exit(ok ? 0 : 1)
 }
