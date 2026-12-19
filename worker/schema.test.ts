@@ -66,6 +66,7 @@ test('a due date is a day SQLite writes back the same, or NULL', () => {
 
 // Text columns that never hold Markdown someone writes, so never an uploaded image: names, ids, times, keys, values.
 const holdsNoImages: Record<string, string[]> = {
+  agent_sign_in_codes: ['code_hash', 'expires_at', 'user_id'],
   check_runs: ['conclusion', 'head_sha', 'name', 'repo', 'status', 'updated_at'],
   comment_reactions: ['created_at', 'emoji', 'user_id'],
   commit_statuses: ['context', 'repo', 'sha', 'state', 'updated_at'],

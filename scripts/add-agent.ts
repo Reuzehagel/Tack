@@ -23,7 +23,7 @@ if (!slug) {
 const token = newToken()
 runSql(
   `INSERT INTO users (id, email, name, is_agent, token_hash) VALUES (?, ?, ?, 1, ?)
-   ON CONFLICT (email) DO UPDATE SET name = excluded.name, token_hash = excluded.token_hash`,
+   ON CONFLICT (email) DO UPDATE SET name = excluded.name, token_hash = excluded.token_hash, session_version = users.session_version + 1`,
   [crypto.randomUUID(), `${slug}@agents.invalid`, name, await hashToken(token)],
   { remote },
 )

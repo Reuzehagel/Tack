@@ -2,8 +2,11 @@
 //   pnpm tack upload a.png b.png                          uploads images, prints the Markdown that embeds each one
 //   pnpm tack upload --to api/account/avatar me.png       sends an image to another upload route (here, your picture)
 //   pnpm tack api PATCH api/issues/7 '{"documents":[3]}'  any route; prints the answer (the status goes to stderr)
+//   pnpm tack signin-link [--to /issues/tck-3]            a one-time link (a minute) that signs a browser in as you
+//                                                         for a day, for the Browser pane's navigate
 // On tack.utilo.dev by default; --local uses this checkout's dev server (`pnpm worktree:setup` port, else 5173), where
-// DEV_AUTO_SIGN_IN needs no token. An upload nothing refers to is deleted after two days, so post its Markdown soon.
+// DEV_AUTO_SIGN_IN needs no token. TACK_TOKEN, when set, is the token instead: signin-link --local needs one, from
+// `pnpm add-agent`. An upload nothing refers to is deleted after two days, so post its Markdown soon.
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -17,12 +20,13 @@ const flag = (name: string) => {
 const local = args.includes('--local') && !!args.splice(args.indexOf('--local'), 1)
 const base = local ? devUrl() : 'https://tack.utilo.dev'
 const command = args.shift()
-if ((command !== 'upload' && command !== 'api') || args.length === 0) {
-  console.error('usage: pnpm tack [--local] upload [--to <route>] <image>... | api <METHOD> <route> [json]')
+if (command !== 'signin-link' && ((command !== 'upload' && command !== 'api') || args.length === 0)) {
+  console.error('usage: pnpm tack [--local] upload [--to <route>] <image>... | api <METHOD> <route> [json] | signin-link [--to <path>]')
   process.exit(2)
 }
 
 function auth(): Record<string, string> {
+  if (process.env.TACK_TOKEN) return { authorization: `Bearer ${process.env.TACK_TOKEN}` }
   if (local) return {}
   const configFile = join(homedir(), '.claude.json')
   type Servers = Record<string, { url?: string; headers?: Record<string, string> }> | undefined
@@ -45,6 +49,15 @@ if (command === 'api') {
   console.error(response.status)
   console.log(await response.text())
   process.exit(response.ok ? 0 : 1)
+}
+
+if (command === 'signin-link') {
+  const to = flag('--to')
+  const response = await fetch(`${base}/api/agent-sign-in`, { method: 'POST', headers: auth() })
+  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
+  const { url } = (await response.json()) as { url: string }
+  console.log(to ? `${url}?to=${encodeURIComponent(route(to))}` : url)
+  process.exit(0)
 }
 
 const target = route(flag('--to') ?? 'api/uploads')
