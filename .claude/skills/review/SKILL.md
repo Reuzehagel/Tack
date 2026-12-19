@@ -86,5 +86,5 @@ and the friction issues by key (or "No friction"). The document and the comment 
 
 ## 5. Done when
 
-The PR is open, the document is linked to the issue and every image in it loads (`get_document`, or open it in the
-Browser pane), the comment is posted, and the issue is In Review. Report the PR URL and the document id.
+The PR is open, the document is linked to the issue and every image in it loads (`pnpm tack check-doc <id>`
+says "all load"), the comment is posted, and the issue is In Review. Report the PR URL and the document id.
