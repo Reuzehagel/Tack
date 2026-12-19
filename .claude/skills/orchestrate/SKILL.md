@@ -29,11 +29,11 @@ Done when each session is running and named on its issue's step in your task lis
 
 A session's question for Nick comes to you: ask Nick in this chat, with the session's options and its pick first, then send his answer back to that session (`SendMessage`) and record it on the issue. A question the session already opened with `ask` gets `record_answer` with his words, so it leaves his Inbox and stops holding the merge. One question, one ask: check the issue's `questions` before relaying, so Nick never answers the same thing twice.
 
-Done when every session has reported its PR and review document, and no question in the batch is open.
+Done when every session has reported its PR, and no question in the batch is open.
 
 ## 4. Land it
 
-Check each session's result yourself: its PR diff, its review document (`pnpm tack check-doc <id>`), its "Not checked" list. Then `pnpm merge <PR numbers…> --dry-run` on the whole batch, and give Nick the PRs, the review documents and the dry run's verdict.
+Check each session's result yourself: its PR diff and its hand-over comment on the issue (the screenshots, the "Not checked" list). Then `pnpm merge <PR numbers…> --dry-run` on the whole batch, and give Nick the PRs, the issues whose comments are the reviews, and the dry run's verdict.
 
 On his yes, merge and deploy as two separate commands, each read by its exit code, never through a pipe that hides it (`| tail` exits 0 when the merge failed, and a redeploy of the old main followed once):
 
@@ -46,6 +46,6 @@ Done when the merge names every PR merged and the deploy ends with `deploy: live
 
 ## 5. Close out
 
-The deploy comments on each shipped issue. Look at what you can on the live site and comment only what's still unverified. Report to Nick in one table: issue, what changed, PR, review document. Then offer to archive the batch's sessions; archive them on his yes. Archiving a session gives its worktree back to the desktop app, which reuses the folders under `.claude/worktrees/`: never `git worktree remove` one.
+The deploy comments on each shipped issue. Look at what you can on the live site and comment only what's still unverified. Report to Nick in one table: issue, what changed, PR. Then offer to archive the batch's sessions; archive them on his yes. Archiving a session gives its worktree back to the desktop app, which reuses the folders under `.claude/worktrees/`: never `git worktree remove` one.
 
 Done when every issue in the batch is Done or back in Backlog with a comment saying what's left.

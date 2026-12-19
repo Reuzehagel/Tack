@@ -1,4 +1,4 @@
-// Sharp screenshots (2× pixels) with headless Edge or Chrome over the DevTools protocol, for review documents: the
+// Sharp screenshots (2× pixels) with headless Edge or Chrome over the DevTools protocol, for a review's comment: the
 // Browser pane's screenshots are low resolution. A dev server on localhost signs you in as Ada, so no login.
 //
 //   import { open } from 'file:///<repo>/scripts/shots.ts'   (a file:// URL, so it works on Windows)

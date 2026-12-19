@@ -1,6 +1,6 @@
 ---
 name: review
-description: Hands a finished TCK change to Nick for review, as a pull request plus, for a change in the app, a short review document in Tack with sharp screenshots. Use once the change is committed with `pnpm check` passing, before setting the issue In Review.
+description: Hands a finished TCK change to Nick for review, as a pull request plus a comment on the issue that is the review, with sharp screenshots for a change in the app. Use once the change is committed with `pnpm check` passing, before setting the issue In Review.
 ---
 
 # Review package
@@ -38,8 +38,8 @@ for (const [width, theme] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [
 
 Open each PNG and reshoot any that is cut
 off, mid-animation or wrong. A change with nothing to see in the app (a script, a hook, a doc, an API, MCP tools)
-still runs for real, on the dev server or tack.utilo.dev, and skips steps 1 and 4: the PR body says how it ran, and
-the issue comment is the handover.
+still runs for real, on the dev server or tack.utilo.dev, and skips this step: the PR body says how it ran, and
+the comment has no screenshots.
 
 ## 2. Pull request
 
@@ -51,8 +51,6 @@ the issue comment is the handover.
   `gh pr create` run `node scripts/worker-links.ts <file> --branch <branch>`: it prints the keys the body and branch
   link. Reword any you only meant as history (an issue number in prose, not a key).
 - What it does and why in a few lines; what changed by area; how you checked it and what's unverified; follow-ups.
-- Screenshots: a link to the review document, when there is one.
-
 No reviewers, no auto-merge, never merge: Nick decides, and the merge goes through `pnpm merge <number>…`.
 
 ## 3. Friction
@@ -62,38 +60,28 @@ What got in your way: a tool, a doc, setup, a flaky test? Each real snag gets a 
 way, say what it cost you: how often it hits (once, on every commit, in every session) and the minutes lost each time.
 The next batch picks friction by those costs, so one with none stays in Backlog.
 
-## 4. Review document in Tack
+## 4. The comment on the issue
 
-Only for a change someone sees or uses in the app; otherwise go to the comment at the end of this step.
-
-Upload the screenshots: `pnpm tack upload shots/*.png` prints one `![name](/api/uploads/…)` line each. Only those
-images show in Tack, and an upload nothing refers to is deleted after two days.
-
-Write the document (`create_document` on the `tack` MCP server), titled `Review: TCK-N <title>`, with the plain page
-icon (no `icon` or `color`), like every other review. Text fits on one screen
-(under 2 000 characters, images aside), in plain words as told to a teammate. No code, diffs, file lists or transcripts.
+The comment on TCK-N is the review: Nick reads it and nothing else, and no document is made, for any change. It fits
+on one screen (under 2 000 characters, images aside), in plain words as told to a teammate (Writing for Nick in
+`AGENTS.md`). No code, diffs, file lists or transcripts: the PR body carries the rest.
 
 1. **What's different**: 3–6 bullets, each something a person or agent notices: what they can do now, what looks or
    works differently, what got better. Biggest first.
-2. **Screenshots**: the 2–5 that show it, at 1280 light, each with a one-line caption of what to look at. Then a
-   section `More sizes and themes` with the rest, no text between them, in viewing order.
-3. **Questions**, only if the issue has any: each from `questions` with the issue's key and `includeClosed`, one line
-   apiece, open ones first: the question, then "waiting on Nick" (open) or the answer. A decision still open isn't
-   written here as prose: before handing over, ask Nick in your chat session when he's there and comment his answer
-   on the issue, or, working unattended, ask it on the issue with `ask` (your pick first). A question you opened with
-   `ask` that he then answered in chat, you close with `record_answer`. A blocking one holds the PR out of Ready to
-   merge in Tack until it's answered.
-4. **Not checked**: a short list.
-5. One line: the PR link and the branch.
+2. **Screenshots**, for a change in the app: the two to four that show it, at 1280 light, each with a one-line caption
+   of what to look at. `pnpm tack upload shots/<file>.png…` prints one `![name](/api/uploads/…)` line each; only those
+   images show in Tack, and an upload nothing refers to is deleted after two days. The other sizes and themes stay on
+   your disk, shot and opened in step 1: upload one only when it shows a problem worth Nick's eye, with a line saying
+   which.
+3. **Not checked**: a short list.
+4. The PR link, and the friction issues by key (or "No friction").
 
-Link it to the issue (`update_issue` with `documents`, keeping the ones already there), then comment on TCK-N: what's
-ready, the PR link, the document link (`https://tack.utilo.dev/documents/<id>`) the two to four key screenshots,
-and the friction issues by key (or "No friction"). With no document, the comment is the whole handover: what's ready
-and what it lets someone do in two or three lines, the PR link, what's unverified, and the friction. The document and
-the comment are briefs (Writing for Nick in `AGENTS.md`); the PR body carries the rest.
+A decision still open isn't written into the comment as prose: before handing over, ask Nick in your chat session when
+he's there and comment his answer on the issue, or, working unattended, ask it on the issue with `ask` (your pick
+first). A question you opened with `ask` that he then answered in chat, you close with `record_answer`. A blocking one
+holds the PR out of Ready to merge in Tack until it's answered.
 
 ## 5. Done when
 
-The PR is open, the comment is posted and the issue is In Review; for a change in the app, the document is linked to
-the issue and every image in it loads (`pnpm tack check-doc <id>` says "all load"). Report the PR URL and the
-document id if there is one.
+The PR is open, the comment is posted, every image in it shows on the issue's page, and the issue is In Review. Report
+the PR URL.
