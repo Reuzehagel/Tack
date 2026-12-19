@@ -17,7 +17,7 @@ A simple issue tracker. Vite + React 19 + TypeScript SPA with TanStack Router, s
 
 ## Writing for Nick
 
-Nick reads issue comments, review documents, the issues you file and your questions. Write them as a brief: only what he must decide, act on or know, such as what's ready, the link, what's unverified or a decision. Setup notes, how you probed something, retries and dead ends belong in the PR body or the commit message.
+Nick reads issue comments, the issues you file and your questions. Write them as a brief: only what he must decide, act on or know, such as what's ready, the link, what's unverified or a decision. Setup notes, how you probed something, retries and dead ends belong in the PR body or the commit message.
 
 ## App
 

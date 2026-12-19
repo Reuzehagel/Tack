@@ -4,8 +4,6 @@
 //   pnpm tack api PATCH api/issues/7 '{"documents":[3]}'  any route; prints the answer (the status goes to stderr)
 //   pnpm tack signin-link [--to /issues/tck-3]            a one-time link (a minute) that signs a browser in as you
 //                                                         for a day, for the Browser pane's navigate
-//   pnpm tack check-doc 74                                fetches every uploaded image in document 74, names any
-//                                                         that fail and exits 1 then
 //   pnpm tack mcp get_issue '{"key":"TCK-3"}'             calls an MCP tool (every toolset) and prints its answer;
 //                                                         `mcp` alone lists the tools
 // On tack.utilo.dev by default; --local uses this checkout's dev server (`pnpm worktree:setup` port, else 5173), where
@@ -26,9 +24,9 @@ const flag = (name: string) => {
 const local = args.includes('--local') && !!args.splice(args.indexOf('--local'), 1)
 const base = local ? devUrl() : 'https://tack.utilo.dev'
 const command = args.shift()
-if (command !== 'signin-link' && command !== 'mcp' && ((command !== 'upload' && command !== 'api' && command !== 'check-doc') || args.length === 0)) {
+if (command !== 'signin-link' && command !== 'mcp' && ((command !== 'upload' && command !== 'api') || args.length === 0)) {
   console.error(
-    'usage: pnpm tack [--local] upload [--to <route>] <image>... | api <METHOD> <route> [json] | signin-link [--to <path>] | check-doc <id> | mcp [<tool> [json]]',
+    'usage: pnpm tack [--local] upload [--to <route>] <image>... | api <METHOD> <route> [json] | signin-link [--to <path>] | mcp [<tool> [json]]',
   )
   process.exit(2)
 }
@@ -77,26 +75,6 @@ if (command === 'mcp') {
   }
   await client.close()
   process.exit()
-}
-
-if (command === 'check-doc') {
-  const response = await fetch(`${base}/api/documents/${args[0]}`, { headers: auth() })
-  if (!response.ok) throw new Error(`document ${args[0]}: ${response.status} ${await response.text()}`)
-  const { content } = (await response.json()) as { content: string }
-  const urls = [...new Set(content.match(/\/api\/uploads\/[\w-]+/g))]
-  const failed: string[] = []
-  for (const url of urls) {
-    const image = await fetch(base + url, { headers: auth() })
-    if (!image.ok || !image.headers.get('content-type')?.startsWith('image/'))
-      failed.push(`${url}: ${image.status} ${image.headers.get('content-type')}`)
-    await image.body?.cancel()
-  }
-  console.log(
-    failed.length === 0
-      ? `${urls.length} image${urls.length === 1 ? '' : 's'}, all load`
-      : `${failed.length} of ${urls.length} images fail:\n${failed.join('\n')}`,
-  )
-  process.exit(failed.length === 0 ? 0 : 1)
 }
 
 if (command === 'signin-link') {
