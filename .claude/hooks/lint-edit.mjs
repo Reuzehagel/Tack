@@ -1,5 +1,6 @@
 // PostToolUse hook: formats the files Claude just changed (oxfmt, which skips what .oxfmtrc.json ignores), then lints
-// them as `pnpm lint` does and hands any errors back so they get fixed in the same turn. After Edit or Write that's
+// them as `pnpm lint` does and hands any finding back so it gets fixed in the same turn (an unused name only as a note).
+// scripts/claude-hooks.test.ts runs it on sample input. After Edit or Write that's
 // the one file; after Bash (sed -i, a script) it's every changed or new file in git written since the command began,
 // a time this same hook notes as PreToolUse on Bash.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -66,13 +67,27 @@ spawnSync(process.execPath, [oxfmt, ...rels], { cwd: root, encoding: 'utf8' })
 const lintable = rels.filter((rel) => /\.(tsx?|jsx?|mjs)$/.test(rel))
 if (lintable.length === 0) process.exit(0)
 
-const result = spawnSync(process.execPath, [oxlint, '--deny-warnings', ...lintable], { cwd: root, encoding: 'utf8' })
+const result = spawnSync(process.execPath, [oxlint, '--format', 'json', ...lintable], { cwd: root, encoding: 'utf8' })
 const output = `${result.stdout}${result.stderr}`
 if (/Cannot find module|MODULE_NOT_FOUND/.test(output)) {
   console.log('lint-edit: oxlint is not fully installed yet, so this edit was not linted')
   process.exit(0)
 }
-if (result.status !== 0) {
-  process.stderr.write(`oxlint found problems in ${lintable.join(', ')}. Fix them before moving on:\n${output}`)
+let diagnostics
+try {
+  diagnostics = JSON.parse(result.stdout).diagnostics
+} catch {
+  if (result.status === 0) process.exit(0)
+  process.stderr.write(`oxlint failed on ${lintable.join(', ')}:\n${output}`)
   process.exit(2)
 }
+const line = (d) => `${d.filename}:${d.labels?.[0]?.span.line ?? 0}:${d.labels?.[0]?.span.column ?? 0}: ${d.severity} ${d.code}: ${d.message}`
+// An unused name is often the first of two edits (the import, then the code using it), so it's a note here; pnpm
+// check still fails on one that's left. Every other finding, warnings too, blocks as `pnpm lint` would.
+const passing = (d) => d.severity === 'warning' && d.code === 'eslint(no-unused-vars)'
+const blocking = diagnostics.filter((d) => !passing(d))
+if (blocking.length > 0) {
+  process.stderr.write(`oxlint found problems in ${lintable.join(', ')}. Fix them before moving on:\n${diagnostics.map(line).join('\n')}\n`)
+  process.exit(2)
+}
+if (diagnostics.length > 0) console.log(`lint-edit: unused so far (fine if your next edit uses it; pnpm check fails on it otherwise):\n${diagnostics.map(line).join('\n')}`)
