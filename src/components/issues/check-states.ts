@@ -1,6 +1,6 @@
 import { CheckCircleIcon, ClockIcon, XCircleIcon } from '@heroicons/react/16/solid'
 
-// A check's state as a word, an icon and its color, for a pull request's signal, its checks bar and each check's row.
+// A check's state as a word, an icon and its color, for a pull request's signal, its checks summary and each check's row.
 export const checkStates = {
   failing: { label: 'Failing', Icon: XCircleIcon, color: 'text-fg-danger' },
   passing: { label: 'Passing', Icon: CheckCircleIcon, color: 'text-fg-success' },
