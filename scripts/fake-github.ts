@@ -54,9 +54,23 @@ function secret() {
   fail('Added GITHUB_WEBHOOK_SECRET to .dev.vars. Restart the dev server (pnpm dev), then run this again.')
 }
 
+// A dev server just started (preview_start, pnpm dev) refuses connections for a while: retry those for a minute.
+async function post(path: string, init: RequestInit) {
+  const until = Date.now() + 60_000
+  for (let waited = false; ; waited = true) {
+    try {
+      return await fetch(`${url}${path}`, init)
+    } catch {
+      if (Date.now() > until) fail(`Nothing answered at ${url} for a minute. Start the dev server (pnpm dev), or set TACK_URL to its address.`)
+      if (!waited) console.log(`waiting for the dev server at ${url}…`)
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+  }
+}
+
 async function deliver(event: string, payload: unknown) {
   const body = JSON.stringify(payload)
-  const response = await fetch(`${url}/api/github/webhook`, {
+  const response = await post('/api/github/webhook', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -64,7 +78,7 @@ async function deliver(event: string, payload: unknown) {
       'x-hub-signature-256': `sha256=${createHmac('sha256', secret()).update(body).digest('hex')}`,
     },
     body,
-  }).catch(() => fail(`Nothing answered at ${url}. Start the dev server (pnpm dev), or set TACK_URL to its address.`))
+  })
   if (response.status === 401) fail('The dev server refused the signature. Restart it so it reads GITHUB_WEBHOOK_SECRET from .dev.vars.')
   if (!response.ok) fail(`The dev server answered ${response.status}: ${await response.text()}`)
 }
