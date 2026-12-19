@@ -1,5 +1,6 @@
-# pnpm check and the full oracle gap check, on every pull request and every push to main. Pull requests from forks run
-# it too, so it uses no secrets and its token can only read.
+# pnpm check and the oracle gap check, on every pull request and every push to main. The oracles job always runs and
+# reports (main requires it), and skips the gap check itself when nothing it measures changed. Pull requests from forks
+# run it too, so it uses no secrets and its token can only read.
 name: CI
 on:
   pull_request:
@@ -18,11 +19,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [check, oracles]
+        include:
+          - run: check
+            command: pnpm check
+          # Since the pull request's base (its merge commit's first parent), or main before the push.
+          - run: oracles
+            command: sh .githooks/oracles-since-deploy "$BASE"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # The whole history: the oracles job diffs against its base commit.
+          fetch-depth: 0
       # The Node and pnpm versions of the Dockerfile.
       - uses: pnpm/action-setup@v6
         with:
@@ -32,4 +40,6 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm ${{ matrix.run }}
+      - run: ${{ matrix.command }}
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}

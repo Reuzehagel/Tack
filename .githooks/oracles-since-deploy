@@ -3,16 +3,17 @@
 # commit only judges the mutants on the lines it changed (pre-commit), so this is where a whole run happens. It takes
 # about 5 minutes, so it runs only when what it measures changed since the last deploy (the `deployed` tag, which a
 # deploy moves once it succeeds): the --source files, an oracle test or model (*.oracle.model.ts) or the oracles script.
-# With no tag yet, it runs. `pnpm oracles` judges any gaps again without the evidence store (scripts/oracles.ts), and
+# With no tag yet, it runs. CI calls it with another base as its argument (.github/workflows/ci.yml): a pull request's
+# base commit, or main before the push; a base git doesn't have runs the check. `pnpm oracles` judges any gaps again without the evidence store (scripts/oracles.ts), and
 # only the ones that survive fail the deploy.
 sources=$(node -e "for (const m of require('./package.json').scripts.oracles.matchAll(/--source (\S+)/g)) console.log(m[1].split(',').join('\n'))")
 [ -n "$sources" ] || { echo "oracles-since-deploy: no --source files found in the oracles script"; exit 1; }
-if base=$(git rev-parse -q --verify deployed); then
+if base=$(git rev-parse -q --verify "${1:-deployed}^{commit}"); then
   # shellcheck disable=SC2086
   if git diff --quiet "$base" -- $sources &&
     ! git diff --name-only "$base" | grep -qE '\.oracle\.(test|model)\.tsx?$' &&
     ! git diff "$base" -U0 -- package.json | grep -q '^[-+] *"oracles"'; then
-    echo "oracles: nothing they measure changed since the last deploy"
+    echo "oracles: skipped, nothing they measure changed since ${1:-the last deploy}"
     exit 0
   fi
 fi
