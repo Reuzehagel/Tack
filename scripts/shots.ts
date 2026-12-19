@@ -10,7 +10,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { devUrl } from './dev-port.ts'
@@ -26,8 +26,8 @@ const browsers = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ]
 
-// A CSS selector, or a control (button, link, menu item…) by its text: exact first, else containing it, the nth one
-// (0 first), optionally inside the `within` selector.
+// A CSS selector, or a control (button, link, menu item…) by its text or, for an icon-only one, its aria-label or
+// title: exact first, else containing it, the nth one (0 first), optionally inside the `within` selector.
 export type Target = string | { text: string; within?: string; nth?: number }
 
 type Options = { width?: number; height?: number; theme?: 'light' | 'dark'; scale?: number }
@@ -105,8 +105,9 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       'button,a,input,textarea,label,summary,[role=button],[role=combobox],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=switch],[contenteditable=true]'
     return `(() => { const root = ${root}; if (!root) return null;
       const all = [...root.querySelectorAll('*')].filter((e) => e.getClientRects().length), text = ${JSON.stringify(target.text)};
+      const names = (e) => [e.textContent.trim(), e.getAttribute('aria-label'), e.getAttribute('title')].filter(Boolean);
       const pick = (l) => [...new Set(l.filter((e) => !l.some((o) => o !== e && e.contains(o))).map((e) => e.closest(${JSON.stringify(controls)}) ?? e))][${target.nth ?? 0}];
-      return pick(all.filter((e) => e.textContent.trim() === text)) ?? pick(all.filter((e) => e.textContent.includes(text))) })()`
+      return pick(all.filter((e) => names(e).includes(text))) ?? pick(all.filter((e) => names(e).some((n) => n.includes(text)))) })()`
   }
   const center = async (target: Target) => {
     await waitFor(find(target))
@@ -157,6 +158,7 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
     // A PNG of the viewport, or of the whole document with fullPage.
     async shot(path: string, { fullPage = false } = {}) {
       const { data } = await send<{ data: string }>('Page.captureScreenshot', { format: 'png', captureBeyondViewport: fullPage })
+      mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, Buffer.from(data, 'base64'))
       return path
     },
@@ -178,7 +180,7 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
 }
 
 // pnpm shots <path> [--click <text>]… [--port <n>]: the page at 390 and 1280 wide, light and dark, on this checkout's
-// dev server, clicking each control by its text in order before each shot.
+// dev server, clicking each control by its text (or aria-label) in order before each shot.
 if (import.meta.main) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -196,7 +198,6 @@ if (import.meta.main) {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'home'
-  mkdirSync('shots', { recursive: true })
   for (const width of [390, 1280]) {
     for (const theme of ['light', 'dark'] as const) {
       const page = await open({ width, theme })

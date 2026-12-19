@@ -45,6 +45,13 @@ function readTerminalLine(hidden: boolean) {
   })
 }
 
+// The words of the command line that aren't flags, joined: `pnpm add-agent Link Bot --remote` gives "Link Bot".
+export const argText = (argv: string[]) =>
+  argv
+    .filter((arg) => !arg.startsWith('--'))
+    .join(' ')
+    .trim()
+
 export async function ask(question: string, { hidden = false } = {}) {
   stdout.write(question)
   if (stdin.isTTY) return readTerminalLine(hidden)

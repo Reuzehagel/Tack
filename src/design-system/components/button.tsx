@@ -13,8 +13,7 @@ const variants = {
   tag: 'bg-sunken text-fg hover:bg-selected aria-expanded:bg-selected aria-pressed:bg-accent-subtle aria-pressed:text-fg-accent',
 }
 
-// An aria-label means the button holds only an icon, so it turns square. Icons stay 16px at every size: Heroicons are
-// drawn on a 16px grid and blur when scaled to 12 or 14.
+// An aria-label means the button holds only an icon, so it turns square.
 const sizes = {
   // Badge's height, corners and icon, for a tag that sits among labels in a row.
   xs: 'h-5 gap-1 rounded-md px-1.5 text-sm [&_svg]:size-4 [&[aria-label]]:w-5 [&[aria-label]]:px-0',

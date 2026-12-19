@@ -267,7 +267,6 @@ Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary l
 - Not scrolling or padding on a primitive through `className` (DialogContent, TabsPanel), put an inner `div` that scrolls; lint rejects `overflow-*` and padding there.
 - Not a hand-styled link or tab in a side nav, use `NavItem` (a page) or `TabsTab` (a panel); a new primitive with that look uses `navRow` from `styles.ts`.
 - Not a hand-styled `<p>` for an empty, no-match or load-error message, use `EmptyState`.
-- Not a Heroicon below 16px (`size-3`, `size-3.5`), render it at `size-4` in every size of control: Heroicons are drawn on a 16px grid, so at 12 or 14 their edges fall between pixels and blur at 100% zoom. Their built-in padding keeps the visible mark about 10–12px. A smaller mark is an inline SVG drawn on its own whole-pixel grid, like AvatarButton's 10px +.
 - Not a drag-only action, give it a menu or keyboard route too, and let Escape cancel the drag.
 - Not an array inside `cn()`, it joins it with commas; pass each class string as its own argument. Not `to-transparent` next to a stop like `to-60%`, tailwind-merge drops one of them; a gradient already ends transparent.
 - Not a hard-coded `⌘` or `Ctrl` in a key hint, use `useShortcutHint('mod+k')` and render its `text` in `Kbd`, so Windows shows Ctrl. MenuItem's and Tooltip's `shortcut` props already do this.
