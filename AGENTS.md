@@ -39,4 +39,4 @@ Nick reads issue comments, review documents, the issues you file and your questi
 
 ## Oracle tests
 
-A Claude hook (`.claude/hooks/oracle-edit.mjs`) stops your first edit of an oracle-owned file in a session and sends you to `docs/oracles.md`: read it in full first. The `@tanstack/oracles` setup block lives there too.
+A Claude hook (`.claude/hooks/oracle-edit.mjs`) stops your first change of an oracle-owned file in a session (`pnpm oracles --owned` lists them), by Edit, Write or a Bash write, and sends you to `docs/oracles.md`: read it in full first, and the hook lets you through. The `@tanstack/oracles` setup block lives there too.
