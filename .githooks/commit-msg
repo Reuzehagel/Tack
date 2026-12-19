@@ -1,0 +1,5 @@
+#!/bin/sh
+# Prints which Tack issues this commit's message links ("links: TCK-4"), so a key named in passing shows before the push
+# comments on that issue. Never refuses a commit.
+[ -f scripts/worker-links.ts ] && node scripts/worker-links.ts "$1"
+exit 0

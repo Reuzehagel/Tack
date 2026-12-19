@@ -45,7 +45,9 @@ the document says what it did in words.
 
 - `Fixes TCK-N` for your issue: a key in the title, the branch, or after close/fix/resolve/complete on the same line
   moves with the PR (In Review, then Done on merge). Any other key only links the PR to that issue, so follow-ups and
-  related issues can be named plainly.
+  related issues can be named plainly. Each linked issue shows the PR, and the deploy comments on it, so before
+  `gh pr create` run `node scripts/worker-links.ts <file> --branch <branch>`: it prints the keys the body and branch
+  link. Reword any you only meant as history (an issue number in prose, not a key).
 - What it does and why in a few lines; what changed by area; how you checked it and what's unverified; follow-ups.
 - Screenshots: a link to the review document.
 
