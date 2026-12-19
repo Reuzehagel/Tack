@@ -141,6 +141,20 @@ export async function questionRoutes(request: Request, db: D1Database, path: str
   return null
 }
 
+// The questions this user asked that someone else withdrew at or after since (on one issue, given one), oldest first:
+// what MCP wait reports besides the Inbox, since a withdrawal records no event.
+// shortcut: at or after, so a withdrawal in the very millisecond the cursor was read comes twice rather than never.
+export const withdrawnSince = async (db: D1Database, userId: string, since: string, issue: number | null) => {
+  const { results } = await db
+    .prepare(
+      `${selectQuestions} WHERE q.asked_by = ? AND q.withdrawn_by IS NOT q.asked_by AND q.withdrawn_at >= ? ${issue === null ? '' : 'AND q.issue_number = ?'}
+       ORDER BY q.withdrawn_at`,
+    )
+    .bind(...[userId, since, issue].filter((value) => value !== null))
+    .all<{ question: string }>()
+  return results.map((row) => JSON.parse(row.question) as unknown)
+}
+
 // Deleting an account withdraws the open questions asked of it, by whoever deleted it.
 export const withdrawAskedOf = (db: D1Database, id: string, by: string) =>
   db
