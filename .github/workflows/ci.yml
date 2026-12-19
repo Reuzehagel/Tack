@@ -1,5 +1,7 @@
-# pnpm check and the full oracle gap check, on every pull request and every push to main. Pull requests from forks run
-# it too, so it uses no secrets and its token can only read.
+# pnpm check and the oracle gap check, on every pull request and every push to main. The oracles job always runs and
+# reports (main requires it); how much of the gap check it runs is .githooks/oracles-since's rule: none when nothing
+# it measures changed, the changed lines' mutants for a pull request that changes only code, else the full run. Pull
+# requests from forks run it too, so it uses no secrets and its token can only read.
 name: CI
 on:
   pull_request:
@@ -8,8 +10,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One run per pull request, the newest; every push to main keeps its own, since each is measured from the one before.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   ci:
     name: ${{ matrix.run }}
@@ -18,11 +21,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [check, oracles]
+        include:
+          - run: check
+            command: pnpm check
+          # Since the pull request's base (its merge commit's first parent), or main before the push.
+          - run: oracles
+            command: sh .githooks/oracles-since $SINCE
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # The whole history: the oracles job diffs against its base commit.
+          fetch-depth: 0
       # The Node and pnpm versions of the Dockerfile.
       - uses: pnpm/action-setup@v6
         with:
@@ -32,4 +42,6 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm ${{ matrix.run }}
+      - run: ${{ matrix.command }}
+        env:
+          SINCE: ${{ github.event_name == 'pull_request' && 'HEAD^1 lines' || github.event.before }}
