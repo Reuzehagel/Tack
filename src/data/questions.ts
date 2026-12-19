@@ -25,19 +25,22 @@ export type Question = QuestionState & { id: number; issueNumber: number; key: s
 
 export type Answer = { option: number } | { body: string }
 
-// The open questions asked of you, newest first: the Inbox's pinned group and part of the sidebar's count.
+// Every open question, newest first: the "Waiting on" markers, the merge gate and the Questions page. mine is the ones
+// asked of you: the Inbox's pinned group and part of the sidebar's count.
+let open: Question[] | undefined
 let mine: Question[] | undefined
 const listeners = new Set<() => void>()
 const set = (next: Question[]) => {
-  mine = next
+  open = next
+  mine = next.filter((question) => question.askedOf === getMe().id)
   listeners.forEach((listener) => listener())
 }
 
 async function load() {
   try {
-    set(await api<Question[]>('/api/questions?askedOf=me'))
+    set(await api<Question[]>('/api/questions'))
   } catch (error) {
-    toast('Couldn’t load your questions', { description: (error as Error).message })
+    toast('Couldn’t load the questions', { description: (error as Error).message })
   }
 }
 
@@ -59,12 +62,17 @@ const subscribe = (listener: () => void) => {
 }
 
 // undefined until the first load finishes.
+export const useOpenQuestions = () => useSyncExternalStore(subscribe, () => open)
 export const useMyQuestions = () => useSyncExternalStore(subscribe, () => mine)
+
+// What an issue waits on: its open blocking questions, oldest first.
+export const waitingOn = (questions: Question[] | undefined, issue: number) =>
+  (questions ?? []).filter((question) => question.blocking && question.issueNumber === issue).reverse()
 
 // Answers with an option or your own words, then reloads the issue's feed, your questions and your Inbox (answering
 // archives the issue there). Resolves to whether the server saved it.
 export async function answerQuestion(issue: number, id: number, answer: Answer) {
-  if (mine) set(mine.filter((question) => question.id !== id))
+  if (open) set(open.filter((question) => question.id !== id))
   try {
     await api(`/api/issues/${issue}/questions/${id}/answer`, { method: 'POST', body: JSON.stringify(answer) })
     return true
@@ -87,3 +95,7 @@ export async function withdrawQuestion(issue: number, id: number) {
 
 // May you answer it: you're the person asked and it wasn't withdrawn. Answering again replaces the answer.
 export const canAnswer = (question: QuestionState) => question.askedOf === getMe().id && !question.withdrawnAt
+
+// A question's text for a one-line preview, without the "@Name" of the person asked that it usually opens with.
+export const withoutAddress = (text: string, name: string) =>
+  text.startsWith(`@${name}`) ? text.slice(name.length + 1).replace(/^[,:]?\s*/, '') : text
