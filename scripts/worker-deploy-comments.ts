@@ -1,8 +1,9 @@
 // The step of `pnpm run deploy` after the health check: one comment, through `pnpm tack` as whoever deploys, on each
-// issue a shipped commit's message names (the commits since the previous `deployed` tag, which `git tag
-// --create-reflog` keeps as deployed@{1}), with those commits' titles. A failure warns and exits 0: the deploy is live.
+// issue a shipped commit's message names (the commits from the `commented` ref, where the last run left off, to the
+// `deployed` tag: empty when the same commit is deployed again), with those commits' titles. A failure warns and exits
+// 0: the deploy is live. Until `commented` exists, the range starts at the tag's previous position, deployed@{1}.
 //   node scripts/worker-deploy-comments.ts [--dry-run] [<from>..<to>]   --dry-run prints each comment instead of posting it
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { keysIn } from '../worker/github.ts'
 
 export type Commit = { message: string }
@@ -31,7 +32,9 @@ export function deployComments(commits: Commit[], issues: Issue[], projects: Pro
 if (import.meta.main) {
   const args = process.argv.slice(2)
   const dryRun = args.includes('--dry-run')
-  const range = args.find((arg) => arg !== '--dry-run') ?? 'deployed@{1}..deployed'
+  const given = args.find((arg) => arg !== '--dry-run')
+  const hasCommented = spawnSync('git', ['rev-parse', '-q', '--verify', 'commented']).status === 0
+  const range = given ?? `${hasCommented ? 'commented' : 'deployed@{1}'}..deployed`
   console.log() // ends the health check's JSON, which has no newline
   const run = (command: string, rest: string[]) => execFileSync(command, rest, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   const tack = (...rest: string[]) => run(process.execPath, ['scripts/tack.ts', 'api', ...rest])
@@ -56,6 +59,7 @@ if (import.meta.main) {
         console.warn(`deploy-comments: no comment on ${issue.key}: ${(error as Error).message}`)
       }
     }
+    if (!dryRun && !given) run('git', ['update-ref', 'refs/commented', 'deployed'])
   } catch (error) {
     console.warn(`deploy-comments: no comments on what shipped (${range}): ${(error as Error).message}`)
   }
