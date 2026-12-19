@@ -2,6 +2,7 @@
   "name": "tack",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "pnpm db:migrate && cf dev",
