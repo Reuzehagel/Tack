@@ -250,6 +250,7 @@ A menu with a search at its top (the Filter menu in `src/components/issues/view-
 
 Lint (`.oxlintrc.json`) already rejects palette classes, raw colors, arbitrary lengths, restyling a primitive through `className`, raw `<button>` and `<input>` outside the design system, and `dark:`, and each message names the fix. These rules are the ones it can't see:
 
+- A layout or polish fix keeps every element and changes how they sit; taking one out (a bar, a badge, a control) is a question for Nick first, with your pick, even when he called the screen bad. TCK-118 dropped the checks bar he wanted kept.
 - Not `role="menu"`, `"dialog"`, `"listbox"` or `"tooltip"` by hand, use the ui-sdk part. Missing one, follow the `ui-sdk` skill and build it as a new primitive.
 - Not `aria-label` on a Button with visible text, use it only on icon-only buttons.
 - A new color is a raw token plus a semantic variable in `tokens.css`, never a one-off value.
