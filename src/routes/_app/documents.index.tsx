@@ -1,8 +1,11 @@
 import { PlusIcon } from '@heroicons/react/16/solid'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import DocumentControls, { DocumentSearch } from '@/components/documents/document-controls'
 import DocumentList from '@/components/documents/document-list'
+import { shown, useDocumentView } from '@/components/documents/document-view'
 import PageHeader from '@/components/issues/page-header'
 import { createDocument, useDocuments, useDocumentsStatus } from '@/data/documents'
+import { useIssues } from '@/data/issues'
 import Button from '@/design-system/components/button'
 import { toast } from '@/design-system/components/toast'
 import EmptyState from '@/design-system/components/empty-state'
@@ -25,15 +28,21 @@ function Documents() {
   const documents = useDocuments()
   const status = useDocumentsStatus()
   const newDocument = useNewDocument()
+  const view = useDocumentView()
+  const issues = useIssues()
+  const linkedIds = new Set(issues.flatMap((issue) => issue.documents))
+  const rows = shown(documents, view, linkedIds)
 
   return (
     <>
       <PageHeader title="Documents">
+        <DocumentControls documents={documents} linkedIds={linkedIds} />
         <Button size="sm" variant="ghost" onClick={newDocument}>
           <PlusIcon aria-hidden="true" />
-          <span>New document</span>
+          <span className="max-sm:sr-only">New document</span>
         </Button>
       </PageHeader>
+      {documents.length > 0 && <DocumentSearch />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {status === 'error' && <EmptyState>Couldn’t load documents. Reload to try again.</EmptyState>}
         {status === 'ready' && documents.length === 0 && (
@@ -45,7 +54,8 @@ function Documents() {
             </Button>
           </div>
         )}
-        {documents.length > 0 && <DocumentList documents={documents} />}
+        {documents.length > 0 && rows.length === 0 && <EmptyState>No documents match.</EmptyState>}
+        {rows.length > 0 && <DocumentList rows={rows} date={view.ordering === 'created' ? 'created' : 'updated'} />}
       </div>
     </>
   )
