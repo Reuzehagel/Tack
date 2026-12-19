@@ -2,7 +2,7 @@
 // stamps that tree when the command passes; with no command, exits 0 only when the tree already passed. One change
 // meets the same gate up to three times (the pre-commit hook, `pnpm merge` on it squashed onto main, `pnpm run deploy`
 // on main), often on the very same tree. Stamps are git tree hashes, one file per gate in the git common dir, which
-// every worktree shares and no commit carries. `pnpm oracles` stamps the `oracles` gate itself (scripts/oracles.ts).
+// every worktree shares and no commit carries. `pnpm check` and `pnpm oracles` stamp their gates themselves.
 // The tree on disk is every file but the ignored ones, staged or not: a run checks what's on disk, so one before
 // `git add -A` counts for the commit after it. Ignored files (node_modules, .dev.vars) and the toolchain aren't part of
 // it: a stamp says the tree passed with whatever was installed then, which is enough for a local gate whose lockfile
