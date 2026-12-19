@@ -18,5 +18,6 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "scripts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "scripts"],
+  "exclude": ["scripts/deploy-comments*.ts"]
 }
