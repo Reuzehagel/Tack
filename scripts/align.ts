@@ -21,7 +21,8 @@ export function oddOnes(rows: Row[]) {
   return { common, odd: rows.filter((row) => fields.some((field) => Math.abs(row[field] - common[field]) > 0.5)) }
 }
 
-// Per visible row: its first visible svg or img, and the first non-blank text node with a box.
+// Per visible row: its first visible svg or img, and the first non-blank text node with a box that isn't screen-reader
+// only.
 const measure = (selector: string) => `(() => [...document.querySelectorAll(${JSON.stringify(selector)})]
   .filter((row) => row.getClientRects().length)
   .map((row) => {
@@ -30,6 +31,9 @@ const measure = (selector: string) => `(() => [...document.querySelectorAll(${JS
     let text
     for (let node; !text && (node = words.nextNode()); ) {
       if (!node.data.trim()) continue
+      // Screen-reader text (sr-only: a 1px clipped box) isn't where a row's text starts on screen.
+      const host = node.parentElement.getBoundingClientRect()
+      if (host.width <= 1 && host.height <= 1) continue
       const range = document.createRange()
       range.selectNodeContents(node)
       const box = range.getBoundingClientRect()
