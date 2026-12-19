@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest'
 import { oddOnes } from './align.ts'
-import { routeOf } from './shots.ts'
+import { describe, routeOf } from './shots.ts'
+
+test('a match is described by tag, collapsed and shortened text, size and position', () => {
+  const box = { x: 120.4, y: 300.6, width: 64, height: 23.5 }
+  expect(describe({ tag: 'button', text: ' High\n ', ...box })).toBe('<button> "High" 64×24 at 120,301')
+  expect(describe({ tag: 'span', text: 'x'.repeat(50), ...box })).toBe(`<span> "${'x'.repeat(40)}…" 64×24 at 120,301`)
+})
 
 test('a route keeps its leading slash, gains it when missing, and survives Git Bash rewriting it', () => {
   expect(routeOf('/issues/tck-1')).toBe('/issues/tck-1')
