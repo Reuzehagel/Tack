@@ -179,6 +179,14 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
   }
 }
 
+// The route in a command-line path. Git Bash turns /issues/tck-1 into C:/Program Files/Git/issues/tck-1 before node
+// sees it: undo that, and accept a path without its leading slash.
+export function routeOf(arg: string) {
+  const route = arg.replace(/^[a-z]:[\\/](?:.*?[\\/])?Git[\\/]/i, '').replaceAll('\\', '/')
+  if (/^[a-z]:/i.test(route)) throw new Error(`${arg} is a file path, not a route like /issues/tck-1`)
+  return route.startsWith('/') ? route : `/${route}`
+}
+
 // pnpm shots <path> [--click <text>]… [--port <n>]: the page at 390 and 1280 wide, light and dark, on this checkout's
 // dev server, clicking each control by its text (or aria-label) in order before each shot.
 if (import.meta.main) {
@@ -188,9 +196,7 @@ if (import.meta.main) {
   })
   const [arg] = positionals
   if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--port <n>]')
-  // Git Bash turns /issues/tck-1 into C:/Program Files/Git/issues/tck-1.
-  if (/^[a-z]:[\\/]/i.test(arg)) throw new Error(`${arg} is a file path: from Git Bash, leave out the leading slash`)
-  const path = arg.startsWith('/') ? arg : `/${arg}`
+  const path = routeOf(arg)
   const base = values.port ? `http://localhost:${values.port}` : devUrl()
   const slug =
     [path, ...values.click]
