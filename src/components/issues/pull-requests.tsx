@@ -61,8 +61,8 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
 // A line under a pull request: its icon where the PR's #number starts, its text 24px on, smaller than the PR's own row.
 const detailRow = cn(row, 'h-6 text-sm')
 
-// An open pull request's checks: the worst state's icon and the counts in words, which open the list of each check,
-// failing first, with its duration and a link to its run on GitHub.
+// An open pull request's checks: the worst state's icon, the counts in words over a bar split by them (as in GitHub's
+// merge box), which open the list of each check, failing first, with its duration and a link to its run on GitHub.
 function Checks({ checks }: { checks: Check[] }) {
   if (!checks.length) return null
   const counts = (['failing', 'passing', 'running'] as const)
@@ -79,6 +79,12 @@ function Checks({ checks }: { checks: Check[] }) {
           {counts.map(({ state, count }) => `${count} ${state}`).join(' · ')}
         </span>
       </CollapsibleTrigger>
+      {/* From the text column to the trailing edge, below the chevron's row rather than beside it. */}
+      <div aria-hidden="true" className="mb-1.5 ml-6 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+        {counts.map(({ state, count }) => (
+          <span key={state} style={{ flexGrow: count }} className={cn('bg-current', checkStates[state].color)} />
+        ))}
+      </div>
       <CollapsiblePanel>
         <ul className="-mx-2 flex flex-col">
           {checks.map((check) => {
