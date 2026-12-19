@@ -8,6 +8,7 @@ import Button from '@/design-system/components/button'
 import { type Issue, type Status, isCompleted, updateIssue, usePeople, useProjects } from '@/data/issues'
 import { type DisplayProperty, useView } from '@/data/view'
 import BlockingChips from './blocking-chips'
+import { WaitingOnChip } from './waiting-on'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
@@ -38,8 +39,9 @@ function CardBody({ issue, properties, title }: { issue: Issue; properties: Disp
         )}
       </div>
       {title}
-      {/* Hidden while it holds nothing: no blockers and no labels shown. */}
+      {/* Hidden while it holds nothing: no open question, no blockers and no labels shown. */}
       <div className="flex flex-wrap gap-1.5 empty:hidden">
+        <WaitingOnChip issue={issue.number} />
         <BlockingChips issue={issue} />
         {show('labels') && issue.labels.map((label) => <IssueLabel key={label} name={label} />)}
       </div>

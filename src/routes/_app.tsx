@@ -102,6 +102,7 @@ function AppLayout() {
     'g i': () => navigate({ to: '/issues' }),
     'g m': () => navigate({ to: '/my-issues' }),
     'g r': () => navigate({ to: '/reviews' }),
+    'g q': () => navigate({ to: '/questions' }),
     'g o': () => navigate({ to: '/documents' }),
     'g d': () => navigate({ to: '/settings/design-system' }),
     'g s': () => navigate({ to: '/settings' }),

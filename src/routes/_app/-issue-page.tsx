@@ -11,6 +11,7 @@ import IssueStepper, { type StepWithin } from '@/components/issues/issue-stepper
 import PageHeader from '@/components/issues/page-header'
 import PullRequests from '@/components/issues/pull-requests'
 import SubIssues from '@/components/issues/sub-issues'
+import { WaitingOnLine } from '@/components/issues/waiting-on'
 import { markRead, useInbox } from '@/data/inbox'
 import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
 import { uploadImage } from '@/data/uploads'
@@ -118,6 +119,7 @@ export default function IssuePage({
               onSave={(title) => updateIssue(issue.number, { title })}
               className="w-full"
             />
+            <WaitingOnLine issue={issue.number} />
             <RichTextEditor
               key={issue.number}
               label="Description"
