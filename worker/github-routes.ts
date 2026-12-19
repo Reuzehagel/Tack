@@ -148,7 +148,7 @@ async function backfill(db: D1Database, app: GitHubApp, repo: { id: number; full
   return count
 }
 
-// The routes behind a session. Agents get a 403 on them, as on invites and agents (index.ts).
+// The routes behind a session. Agents get a 403 on them, as on invites and agents (route in index.ts).
 export async function githubRoutes(request: Request, env: Env, path: string, user: User): Promise<Response | null> {
   const db = env.DB
 

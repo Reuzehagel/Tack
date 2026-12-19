@@ -1,0 +1,380 @@
+// Issues: the list the app loads, creating and changing one (with its activity), how issues relate, and an issue's
+// activity feed. Comments are comments.ts, its pull requests and commits pull-requests.ts.
+import { editProblem, editSql } from '../edit'
+import type { EventKind } from '../events'
+import { type IssueInput, parseIssuePatch, parseNewIssue } from '../issue-input'
+import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from '../relations'
+import { keyOf, now } from '../sql'
+import { type EventRow, eventColumns, toEvent } from './activity'
+import { type ProjectRow, selectProjects, toProject } from './projects'
+import { type Context, type Route, error, readJson } from './table'
+
+type IssueRow = {
+  number: number
+  title: string
+  description: string
+  status: string
+  priority: string
+  assigneeId: string | null
+  parentNumber: number | null
+  dueDate: string | null
+  projectId: number
+  sortOrder: number
+  key: string
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+  labels: string
+  documents: string
+  formerKeys: string
+}
+
+const selectIssues = `
+  SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
+    project_id AS projectId, sort_order AS sortOrder, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt,
+    (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
+    (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents,
+    (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys
+  FROM issues`
+
+// Only these columns can be written, so building SET from a parsed patch is safe.
+const columns: Record<keyof IssueInput | 'sortOrder', string> = {
+  title: 'title',
+  description: 'description',
+  status: 'status',
+  priority: 'priority',
+  assigneeId: 'assignee_id',
+  parentNumber: 'parent_number',
+  dueDate: 'due_date',
+  sortOrder: 'sort_order',
+}
+
+// The changes an issue's activity records, by field, with the event kind each becomes.
+const trackedFields: Partial<Record<keyof typeof columns, EventKind>> = {
+  status: 'status',
+  priority: 'priority',
+  assigneeId: 'assignee',
+  parentNumber: 'parent',
+  dueDate: 'due-date',
+}
+
+const selectRelations = 'SELECT issue_number AS issueNumber, related_number AS relatedNumber, kind FROM issue_relations'
+
+// relations: the rows that name this issue, and maybe others.
+const toIssue = (row: IssueRow, relations: RelationRow[]) => ({
+  ...row,
+  labels: JSON.parse(row.labels) as string[],
+  documents: JSON.parse(row.documents) as number[],
+  formerKeys: JSON.parse(row.formerKeys) as string[],
+  relations: relationsOf(relations, row.number),
+})
+
+async function getIssue(db: D1Database, number: number) {
+  const [issue, relations] = await db.batch<unknown>([
+    db.prepare(`${selectIssues} WHERE number = ?`).bind(number),
+    db.prepare(`${selectRelations} WHERE ? IN (issue_number, related_number)`).bind(number),
+  ])
+  const row = issue!.results[0] as IssueRow | undefined
+  return row && toIssue(row, relations!.results as RelationRow[])
+}
+
+async function labelsExist(db: D1Database, names: string[]) {
+  if (names.length === 0) return true
+  const found = await db
+    .prepare(`SELECT count(*) AS n FROM labels WHERE name IN (${names.map(() => '?').join(', ')})`)
+    .bind(...names)
+    .first<{ n: number }>()
+  return found?.n === names.length
+}
+
+async function documentsExist(db: D1Database, ids: number[]) {
+  if (ids.length === 0) return true
+  const found = await db
+    .prepare(`SELECT count(*) AS n FROM documents WHERE id IN (${ids.map(() => '?').join(', ')})`)
+    .bind(...ids)
+    .first<{ n: number }>()
+  return found?.n === ids.length
+}
+
+// Why `parent` can't be the parent of issue `child` (absent for a new issue), or null when it can: it must be an
+// issue, and neither the child nor one of the child's sub-issues, so following parents never loops.
+async function parentProblem(db: D1Database, parent: number | null | undefined, child?: number) {
+  if (parent === null || parent === undefined) return null
+  const { results } = await db
+    .prepare(
+      `WITH RECURSIVE up (number) AS (SELECT number FROM issues WHERE number = ?
+         UNION SELECT parent_number FROM issues JOIN up USING (number) WHERE parent_number IS NOT NULL)
+       SELECT number FROM up`,
+    )
+    .bind(parent)
+    .all<{ number: number }>()
+  if (results.length === 0) return 'parentNumber is not an issue'
+  return results.some((row) => row.number === child) ? "parentNumber can't be the issue itself or one of its sub-issues" : null
+}
+
+const userExists = async (db: D1Database, id: string | null | undefined) =>
+  !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
+
+const projectExists = async (db: D1Database, id: number | undefined) =>
+  id === undefined || (await db.prepare('SELECT 1 FROM projects WHERE id = ?').bind(id).first()) !== null
+
+async function patchIssue({ request, db, user, params }: Context) {
+  const parsed = parseIssuePatch(await readJson(request))
+  if (!parsed.ok) return error(400, parsed.error)
+  const { labels, documents, projectId, edit, addLabels, removeLabels, ...patch } = parsed.value
+  if (!(await userExists(db, patch.assigneeId))) return error(400, 'assigneeId is not a user')
+  if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
+  if (labels && !(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
+  if (addLabels && !(await labelsExist(db, addLabels))) return error(400, 'addLabels must name existing labels')
+  if (documents && !(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
+  const number = Number(params[0])
+  const parentError = await parentProblem(db, patch.parentNumber, number)
+  if (parentError) return error(400, parentError)
+  // The edit goes first, on its own: one that can't apply (old not there once, or too long) changes nothing else.
+  if (edit) {
+    const sql = editSql('description', edit, 10_000)
+    const edited = await db
+      .prepare(`UPDATE issues SET description = ${sql.text}, updated_at = ${now} WHERE number = ?3 AND ${sql.applies} RETURNING number`)
+      .bind(edit.old ?? null, edit.new, number)
+      .first()
+    if (!edited) {
+      const problem = await editProblem(db, 'issues WHERE number', 'description', number, edit, 10_000)
+      return problem ? error(400, problem) : error(404, 'No such issue')
+    }
+    if (Object.keys(parsed.value).length === 1) return Response.json(await getIssue(db, number))
+  }
+  const fields = Object.entries(patch) as [keyof typeof columns, unknown][]
+  const set = fields.map(([field]) => `${columns[field]} = ?`)
+  // A move in Manual ordering isn't an edit: a patch of sortOrder alone leaves updated_at, so renumbering a group
+  // doesn't reshuffle the list ordered by last updated.
+  if (Object.keys(parsed.value).some((field) => field !== 'sortOrder')) set.push(`updated_at = ${now}`)
+  // Each change is recorded before the UPDATE runs, so it reads the old value; a field set to what it was records nothing.
+  const events = [
+    ...fields.flatMap(([field, value]) => {
+      const kind = trackedFields[field]
+      if (!kind) return []
+      const column = columns[field]
+      return [
+        db
+          .prepare(
+            `INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value)
+             SELECT number, ?, ?, ${column}, ? FROM issues WHERE number = ? AND ${column} IS NOT ?`,
+          )
+          .bind(user.id, kind, value, number, value),
+      ]
+    }),
+    // The new set: the one sent, or the current one with addLabels added and then removeLabels taken off.
+    ...(labels || addLabels || removeLabels
+      ? [
+          db
+            .prepare(
+              `INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value)
+               SELECT * FROM (
+                 SELECT number, ?, 'labels',
+                   (SELECT json_group_array(label_name) FROM (SELECT label_name FROM issue_labels WHERE issue_number = issues.number ORDER BY label_name)) AS old_labels,
+                   ${
+                     labels
+                       ? '?'
+                       : `(SELECT json_group_array(name) FROM (SELECT label_name AS name FROM issue_labels WHERE issue_number = issues.number
+                            UNION SELECT value FROM json_each(?) EXCEPT SELECT value FROM json_each(?) ORDER BY name))`
+                   } AS new_labels
+                 FROM issues WHERE number = ?
+               ) WHERE old_labels IS NOT new_labels`,
+            )
+            .bind(
+              user.id,
+              ...(labels ? [JSON.stringify([...labels].sort())] : [JSON.stringify(addLabels ?? []), JSON.stringify(removeLabels ?? [])]),
+              number,
+            ),
+        ]
+      : []),
+  ]
+  // A move, recorded first so the event reads the old project. Migration 0013's trigger keeps the old key and numbers
+  // the issue in its new project; key_number is cleared in the same UPDATE so the old number can't clash with an
+  // issue already in that project.
+  const move =
+    projectId === undefined
+      ? []
+      : [
+          db
+            .prepare(
+              `INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value)
+               SELECT number, ?, 'project', project_id, ? FROM issues WHERE number = ? AND project_id IS NOT ?`,
+            )
+            .bind(user.id, projectId, number, projectId),
+          db
+            .prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?')
+            .bind(projectId, number, projectId),
+        ]
+  // One batch runs as one transaction, so the label set never ends up half replaced.
+  const [updated] = (
+    await db.batch([
+      ...move,
+      ...events,
+      db.prepare(`UPDATE issues SET ${set.join(', ')} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
+      ...(labels
+        ? [
+            db.prepare('DELETE FROM issue_labels WHERE issue_number = ?').bind(number),
+            ...labels.map((name) =>
+              db.prepare('INSERT INTO issue_labels (issue_number, label_name) SELECT number, ? FROM issues WHERE number = ?').bind(name, number),
+            ),
+          ]
+        : []),
+      ...(addLabels ?? []).map((name) =>
+        db.prepare('INSERT OR IGNORE INTO issue_labels (issue_number, label_name) SELECT number, ? FROM issues WHERE number = ?').bind(name, number),
+      ),
+      ...(removeLabels
+        ? [
+            db
+              .prepare('DELETE FROM issue_labels WHERE issue_number = ? AND label_name IN (SELECT value FROM json_each(?))')
+              .bind(number, JSON.stringify(removeLabels)),
+          ]
+        : []),
+      ...(documents
+        ? [
+            db.prepare('DELETE FROM issue_documents WHERE issue_number = ?').bind(number),
+            ...documents.map((id) =>
+              db.prepare('INSERT INTO issue_documents (issue_number, document_id) SELECT number, ? FROM issues WHERE number = ?').bind(id, number),
+            ),
+          ]
+        : []),
+    ])
+  ).slice(move.length + events.length)
+  if (updated!.results.length === 0) return error(404, 'No such issue')
+  return Response.json(await getIssue(db, number))
+}
+
+// Sets how two issues relate (PUT, with the type as it reads from the first), or takes the relation away (DELETE).
+// A pair has at most one relation, so setting one replaces any other. Both issues record the change, and the
+// answer is both issues.
+async function relateIssues({ request, db, user, params }: Context) {
+  const [number, other] = [Number(params[0]), Number(params[1])]
+  let type: RelationType | null = null
+  if (request.method === 'PUT') {
+    const parsed = parseRelation(await readJson(request))
+    if (!parsed.ok) return error(400, parsed.error)
+    type = parsed.value
+  }
+  if (number === other) return error(400, "An issue can't be related to itself")
+  const found = await db.prepare('SELECT count(*) AS n FROM issues WHERE number IN (?, ?)').bind(number, other).first<{ n: number }>()
+  if (found?.n !== 2) return error(404, 'No such issue')
+  const pair = 'min(issue_number, related_number) = min(?1, ?2) AND max(issue_number, related_number) = max(?1, ?2)'
+  const old = await db.prepare(`${selectRelations} WHERE ${pair}`).bind(number, other).first<RelationRow>()
+  const before = old ? relationsOf([old], number)[0]!.type : null
+  if (before !== type) {
+    const json = (to: number, value: RelationType | null) => value && JSON.stringify({ type: value, number: to })
+    const record = (issue: number, to: number, from: RelationType | null, next: RelationType | null) =>
+      db
+        .prepare("INSERT INTO issue_events (issue_number, user_id, kind, from_value, to_value) VALUES (?, ?, 'relation', ?, ?)")
+        .bind(issue, user.id, json(to, from), json(to, next))
+    const row = type && relationRow(number, type, other)
+    await db.batch([
+      record(number, other, before, type),
+      record(other, number, before && inverse[before], type && inverse[type]),
+      db.prepare(`DELETE FROM issue_relations WHERE ${pair}`).bind(number, other),
+      ...(row
+        ? [
+            db
+              .prepare('INSERT INTO issue_relations (issue_number, related_number, kind) VALUES (?, ?, ?)')
+              .bind(row.issueNumber, row.relatedNumber, row.kind),
+          ]
+        : []),
+      db.prepare(`UPDATE issues SET updated_at = ${now} WHERE number IN (?, ?)`).bind(number, other),
+    ])
+  }
+  return Response.json([await getIssue(db, number), await getIssue(db, other)])
+}
+
+const issuePath = /^\/api\/issues\/(\d+)$/
+const relationPath = /^\/api\/issues\/(\d+)\/relations\/(\d+)$/
+
+export const issueRoutes: Route[] = [
+  [
+    'GET',
+    '/api/issues',
+    async ({ db }) => {
+      const [issues, labels, users, relations, projects] = await db.batch<unknown>([
+        db.prepare(`${selectIssues} ORDER BY number`),
+        db.prepare('SELECT name, color FROM labels ORDER BY name'),
+        db.prepare('SELECT id, name, avatar_url AS avatarUrl, is_agent AS agent FROM users ORDER BY name'),
+        db.prepare(selectRelations),
+        db.prepare(`${selectProjects} ORDER BY id`),
+      ])
+      const rows = relations!.results as RelationRow[]
+      return Response.json({
+        issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)),
+        labels: labels!.results,
+        users: (users!.results as { agent: number }[]).map((user) => ({ ...user, agent: user.agent === 1 })),
+        projects: (projects!.results as ProjectRow[]).map(toProject),
+      })
+    },
+  ],
+
+  [
+    'POST',
+    '/api/issues',
+    async ({ request, db, user }) => {
+      const parsed = parseNewIssue(await readJson(request))
+      if (!parsed.ok) return error(400, parsed.error)
+      const {
+        title,
+        description,
+        status,
+        priority,
+        assigneeId,
+        parentNumber,
+        dueDate,
+        projectId,
+        sortOrder,
+        labels = [],
+        documents = [],
+      } = parsed.value
+      if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
+      if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
+      const parentError = await parentProblem(db, parentNumber)
+      if (parentError) return error(400, parentError)
+      if (!(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
+      if (!(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
+      // One batch is one transaction, so the newest issue is the one it just inserted.
+      const newest = '(SELECT max(number) FROM issues)'
+      // Without a project, the first open one. Its number in the project comes from migration 0013's trigger, and without a
+      // place, migration 0021's trigger puts it above every other issue.
+      const [created] = await db.batch<{ number: number }>([
+        db
+          .prepare(
+            `INSERT INTO issues (title, description, status, priority, assignee_id, parent_number, due_date, sort_order, project_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM projects WHERE archived = 0))) RETURNING number`,
+          )
+          .bind(title, description, status, priority, assigneeId, parentNumber, dueDate, sortOrder ?? null, projectId ?? null),
+        db.prepare(`INSERT INTO issue_events (issue_number, user_id, kind) VALUES (${newest}, ?, 'created')`).bind(user.id),
+        ...labels.map((name) => db.prepare(`INSERT INTO issue_labels (issue_number, label_name) VALUES (${newest}, ?)`).bind(name)),
+        ...documents.map((id) => db.prepare(`INSERT INTO issue_documents (issue_number, document_id) VALUES (${newest}, ?)`).bind(id)),
+      ])
+      return Response.json(await getIssue(db, created!.results[0]!.number), { status: 201 })
+    },
+  ],
+
+  [
+    'GET',
+    issuePath,
+    async ({ db, params }) => {
+      const issue = await getIssue(db, Number(params[0]))
+      return issue ? Response.json(issue) : error(404, 'No such issue')
+    },
+  ],
+  ['PATCH', issuePath, patchIssue],
+  ['PUT', relationPath, relateIssues],
+  ['DELETE', relationPath, relateIssues],
+
+  [
+    'GET',
+    /^\/api\/issues\/(\d+)\/activity$/,
+    async ({ db, params }) => {
+      const { results } = await db
+        .prepare(`SELECT ${eventColumns} FROM issue_events WHERE issue_number = ? ORDER BY id`)
+        .bind(Number(params[0]))
+        .all<EventRow>()
+      return Response.json(results.map(toEvent))
+    },
+  ],
+]

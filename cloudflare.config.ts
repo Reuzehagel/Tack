@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => ({
       SESSION_SECRET: bindings.secret(),
       // Checks that a GitHub webhook delivery came from GitHub (POST /api/github/webhook). Set up in docs/data.md.
       GITHUB_WEBHOOK_SECRET: bindings.secret(),
-      // `pnpm dev` signs you in as the seeded Ada, skipping the login page (devUser in worker/index.ts).
+      // `pnpm dev` signs you in as the seeded Ada, skipping the login page (devUser in worker/routes/dev.ts).
       // Empty in every build, and the Worker also only honours it on localhost. Set it to '' to test signing in.
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),
       // Pasted images (worker/uploads.ts). `cf dev` keeps a local bucket under .cloudflare/state.
