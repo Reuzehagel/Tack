@@ -3,12 +3,15 @@
 // production: nothing in the Worker imports it.
 
 // At every hyphen, the whole run of letters and digits before it must be a listed key in ASCII letters of any case,
-// and the whole run after it a number with no leading zero.
+// and the whole run after it a number with no leading zero. Outside a branch name, a run right after `/` that isn't in
+// capitals is a path (`/issues/tck-1`), not a key.
 const wordChar = (c: string) => /^[\p{L}\p{N}]$/u.test(c)
-export function keysIn(text: string, projects: string[]) {
+export function keysIn(text: string, projects: string[], branch = false) {
   const chars = [...text]
   const found: string[] = []
   const nearMisses: string[] = []
+  // Reach only: the keys left out as paths.
+  const paths: string[] = []
   chars.forEach((c, i) => {
     if (c !== '-') return
     let start = i
@@ -18,11 +21,14 @@ export function keysIn(text: string, projects: string[]) {
     const before = chars.slice(start, i).join('')
     const after = chars.slice(i + 1, end).join('')
     const ascii = /^[A-Za-z0-9]+$/.test(before)
-    if (ascii && projects.includes(before.toUpperCase()) && /^[1-9][0-9]*$/.test(after)) found.push(`${before.toUpperCase()}-${after}`)
+    if (ascii && projects.includes(before.toUpperCase()) && /^[1-9][0-9]*$/.test(after)) {
+      const path = !branch && chars[start - 1] === '/' && before !== before.toUpperCase()
+      ;(path ? paths : found).push(`${before.toUpperCase()}-${after}`)
+    }
     // Reach only: a hyphen whose run holds a listed key once compatibility forms fold (the Kelvin sign to K).
     else if (projects.some((key) => before.normalize('NFKC').toUpperCase().includes(key))) nearMisses.push(before)
   })
-  return { found, nearMisses }
+  return { found, nearMisses, paths }
 }
 
 // The keys of a body that move: a key after a closing word, an optional colon and one or more spaces or tabs, or a key
