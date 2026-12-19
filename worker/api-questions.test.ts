@@ -68,7 +68,7 @@ describe('answering', () => {
     const { id } = await ask()
     const answered = await answer(id, { option: 1 })
     expect(answered.status).toBe(200)
-    expect(answered.body.answer).toEqual({ eventId: id + 1, option: 1, label: 'Change', body: 'Change', at: expect.any(String) })
+    expect(answered.body.answer).toEqual({ eventId: id + 1, option: 1, label: 'Change', body: 'Change', at: expect.any(String), relayedBy: null })
     expect((await activity(1)).at(-1)).toMatchObject({ id: id + 1, parentId: id, body: 'Change' })
     expect(await notifications(id + 1)).toEqual([{ who: 'ada', reason: 'reply' }])
   })
@@ -107,6 +107,25 @@ describe('answering', () => {
     expect((await call('POST', `/api/issues/1/questions/${id + 7}/answer`, { option: 0 }, { as: 'grace' })).status).toBe(404)
     await call('DELETE', `/api/issues/1/questions/${id}`)
     expect((await answer(id, { option: 0 })).status).toBe(409)
+  })
+
+  test("relaying (TCK-102): only the asker, only while open; its own reply, the person asked's Inbox moves as for a click", async () => {
+    await newIssue()
+    const { id } = await ask()
+    const relay = (body: unknown, as = 'ada') => call('POST', `/api/issues/1/questions/${id}/relay`, body, { as })
+    expect((await relay({ option: 0 }, 'grace')).status).toBe(403)
+    expect((await relay({ option: 0 }, 'alan')).status).toBe(403)
+    expect((await relay({ option: 2 })).status).toBe(400)
+
+    const relayed = await relay({ body: ' Split it ' })
+    expect(relayed.body.answer).toEqual({ eventId: id + 1, option: null, label: null, body: 'Split it', at: expect.any(String), relayedBy: 'ada' })
+    expect((await activity(1)).at(-1)).toMatchObject({ id: id + 1, userId: 'ada', parentId: id, question: null })
+    expect((await call('GET', '/api/questions')).body).toEqual([])
+    expect((await call('GET', '/api/inbox', undefined, { as: 'grace' })).body).toEqual([expect.objectContaining({ archivedAt: expect.any(String) })])
+    expect((await relay({ option: 0 })).body).toEqual({ error: 'This question is answered' })
+
+    // The person asked can still answer in Tack, which replaces the relayed answer.
+    expect((await answer(id, { option: 1 })).body.answer).toMatchObject({ label: 'Change', relayedBy: null })
   })
 
   test('deleting the answer reopens the question; deleting the question deletes it and its answers', async () => {

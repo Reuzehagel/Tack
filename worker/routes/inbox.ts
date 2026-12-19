@@ -2,7 +2,7 @@
 // read or archived.
 import { parseInboxUpdate } from '../inbox'
 import { parseIssuePatch } from '../issue-input'
-import { withdrawnSince } from '../questions'
+import { closedSince } from '../questions'
 import { keyOf, now } from '../sql'
 import { type EventRow, eventColumns, toEvent } from './activity'
 import { type Context, type Route, error, readJson } from './table'
@@ -85,9 +85,10 @@ export const inboxRoutes: Route[] = [
     },
   ],
 
-  // What reached your Inbox after a cursor, oldest first, and the questions you asked that someone else withdrew since:
-  // what the MCP tool wait (TCK-37) waits for. The cursor is "<notification id>~<time>"; without one, everything after
-  // your latest own event, so what came since you last acted. ?issue=<number> narrows both to one issue.
+  // What reached your Inbox after a cursor, oldest first, and the questions you asked that someone else withdrew, or that
+  // got a relayed answer, since: what the MCP tool wait (TCK-37) waits for. The cursor is "<notification id>~<time>";
+  // without one, everything after your latest own event, so what came since you last acted. ?issue=<number> narrows
+  // both to one issue.
   [
     'GET',
     '/api/inbox/new',
@@ -116,9 +117,9 @@ export const inboxRoutes: Route[] = [
         [cursor ? Number(cursor[1]) : (own?.id ?? 0), ...(issue === null ? [] : [issue])],
         'ASC LIMIT 50',
       )
-      const withdrawn = await withdrawnSince(db, user.id, cursor ? cursor[2]! : (own?.at ?? ''), issue)
+      const closed = await closedSince(db, user.id, cursor ? cursor[2]! : (own?.at ?? ''), issue)
       const last = items.at(-1)?.id ?? (cursor ? Number(cursor[1]) : clock.latest)
-      return Response.json({ items, withdrawn, cursor: `${last}~${clock.now}` })
+      return Response.json({ items, closed, cursor: `${last}~${clock.now}` })
     },
   ],
 

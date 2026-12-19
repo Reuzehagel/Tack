@@ -73,6 +73,25 @@ describe('wait', () => {
     expect((await tool('wait', { key: 'TCK-1', cursor: withdrawn.cursor, seconds: 0 })).timedOut).toBe(true)
   })
 
+  test('an answer the agent records from chat with record_answer wakes a wait on the question (TCK-102)', async () => {
+    const tool = await connect()
+    await newIssue()
+    const asked = await tool('ask', { key: 'TCK-1', question: 'Approve?', options, askedOf: 'Grace' })
+    const { cursor } = await tool('wait', { key: 'TCK-1', seconds: 0 })
+    expect(await tool('record_answer', { key: 'TCK-1', question: asked.id })).toEqual({ error: 'Give exactly one of option or words' })
+    expect(await tool('record_answer', { key: 'TCK-1', question: asked.id, option: 'Maybe' })).toEqual({
+      error: 'No option Maybe. Options: Approve, Change',
+    })
+
+    const recorded = await tool('record_answer', { key: 'TCK-1', question: asked.id, option: ' change ' })
+    const answer = { option: 1, label: 'Change', body: 'Change', at: expect.any(String), relayedBy: 'Claude' }
+    expect(recorded).toMatchObject({ id: asked.id, answer })
+    const woken = await tool('wait', { key: 'TCK-1', cursor, seconds: 0 })
+    expect(woken.happened).toEqual([{ key: 'TCK-1', title: 'An issue', reason: 'answered', question: asked.id, answer }])
+    expect((await tool('wait', { key: 'TCK-1', cursor: woken.cursor, seconds: 0 })).timedOut).toBe(true)
+    expect(await tool('record_answer', { key: 'TCK-1', question: asked.id, words: 'Again' })).toEqual({ error: 'This question is answered' })
+  })
+
   test('times out after the seconds given, and a cursor it never made is refused', async () => {
     const tool = await connect()
     const started = Date.now()

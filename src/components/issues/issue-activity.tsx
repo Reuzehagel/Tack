@@ -16,7 +16,7 @@ import {
 import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { type IssueEvent, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
 import { type Issue, issueKey, usePeople } from '@/data/issues'
-import { answerQuestion, withdrawQuestion } from '@/data/questions'
+import { type QuestionState, answerQuestion, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
 import PersonAvatar from './person-avatar'
@@ -234,6 +234,18 @@ function Done({ what, who, at, name }: { what: string; who: string | null; at: s
   )
 }
 
+// Who answered a question and when. One an agent relayed from a chat says so, so it never reads as the person's click.
+function Answered({ question, what, name }: { question: QuestionState; what: string; name: Name }) {
+  const answer = question.answer!
+  if (!answer.relayedBy) return <Done what={what} who={question.askedOf} at={answer.at} name={name} />
+  return (
+    <span>
+      <Value>{name(question.askedOf)}</Value> answered in chat (relayed by <Value>{name(answer.relayedBy)}</Value>)<span aria-hidden="true"> · </span>
+      <Time iso={answer.at} />
+    </span>
+  )
+}
+
 // One comment or reply: who and when, its text (or the edit box), its reactions and its actions. A question also
 // shows who it's for, its options and its answer; onWriteOwn opens the reply box to answer it.
 function CommentEntry({
@@ -394,7 +406,7 @@ function CommentEntry({
             issue={number}
             id={comment.id}
             asker={author}
-            answered={question.answer && <Done what="Answered by" who={question.askedOf} at={question.answer.at} name={name} />}
+            answered={question.answer && <Answered question={question} what="Answered by" name={name} />}
             onWriteOwn={onWriteOwn}
           />
           {(question.withdrawnAt || question.answer?.option === null) && (
@@ -402,7 +414,7 @@ function CommentEntry({
               {question.withdrawnAt ? (
                 <Done what="Withdrawn by" who={question.withdrawnBy} at={question.withdrawnAt} name={name} />
               ) : (
-                <Done what="Answered in their own words by" who={question.askedOf} at={question.answer!.at} name={name} />
+                <Answered question={question} what="Answered in their own words by" name={name} />
               )}
             </p>
           )}
