@@ -36,7 +36,6 @@ import Separator from '@/design-system/components/separator'
 import Switch from '@/design-system/components/switch'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { useShortcut } from '@/design-system/shortcuts'
-import { today } from '@/design-system/day'
 import { type Issue, useLabels, usePeople, useProjects } from '@/data/issues'
 import {
   type Completed,
@@ -55,7 +54,7 @@ import {
   toggleIn,
   useView,
 } from '@/data/view'
-import { countBy, dueState, priorityOrder } from './list-view'
+import { type FilterValue, countBy, priorityOrder } from './list-view'
 import { useNewIssue } from './new-issue'
 import { UNASSIGNED, priorityLabels, statusOptions, useLabelColor } from './options'
 import { cn } from '@/design-system/cn'
@@ -63,17 +62,15 @@ import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
 type FieldKey = FilterField
-type FilterValue = string | number
 // plural: what several picked values are called on a chip ("3 labels").
 type Field = { key: FieldKey; label: string; plural: string; icon: ReactNode; values: { value: FilterValue; label: string; icon: ReactNode }[] }
 
 const pick = (key: FieldKey, value: FilterValue) => setView((current) => toggleFilter(current, key, value as never))
 
-// Each field's values, with what an issue holds in it, for the counts beside them.
-function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issue) => FilterValue[]> } {
+// Each field's values.
+function useFields(): Field[] {
   const people = usePeople()
   const labelColor = useLabelColor()
-  const day = today()
   const fields: Field[] = [
     { key: 'status', label: 'Status', plural: 'statuses', icon: <StatusIcon status="in-progress" />, values: statusOptions },
     {
@@ -126,16 +123,7 @@ function useFields(): { fields: Field[]; valuesOf: Record<FieldKey, (issue: Issu
       ],
     },
   ]
-  const valuesOf: Record<FieldKey, (issue: Issue) => FilterValue[]> = {
-    status: (issue) => [issue.status],
-    priority: (issue) => [issue.priority],
-    assignee: (issue) => [issue.assigneeId ?? UNASSIGNED],
-    labels: (issue) => issue.labels,
-    project: (issue) => [issue.projectId],
-    // As the due filter reads them: overdue is open and past due, today is due today whatever its status.
-    due: (issue) => [...(dueState(issue, day) === 'overdue' ? ['overdue'] : []), ...(issue.dueDate === day ? ['today'] : [])],
-  }
-  return { fields, valuesOf }
+  return fields
 }
 
 // One of a field's values as a checkbox, with how many issues hold it among those the other filters let through.
@@ -179,7 +167,7 @@ function keepTypingInSearch(event: KeyboardEvent, search: HTMLInputElement | nul
 // One item per field, each opening its values with how many issues each would show. The search finds fields and values.
 function FilterMenu({ issues }: { issues: Issue[] }) {
   const view = useView()
-  const { fields, valuesOf } = useFields()
+  const fields = useFields()
   const count = filterCount(view)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -219,7 +207,7 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
   }
 
   const results = fields.map((field) => {
-    const counts = countBy(issues, view, field.key, valuesOf[field.key])
+    const counts = countBy(issues, view, field.key)
     if (!query.trim() || matches(field.label, query)) return sub(field, counts)
     const found = field.values.filter((value) => matches(value.label, query))
     return (
@@ -279,7 +267,7 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
 
 // One chip per field with values picked: the field, "is" or "is not" (a click switches), the values (a click opens them
 // to change), and a button that removes the filter.
-function FilterChip({ field, issues, valuesOf }: { field: Field; issues: Issue[]; valuesOf: (issue: Issue) => FilterValue[] }) {
+function FilterChip({ field, issues }: { field: Field; issues: Issue[] }) {
   const view = useView()
   const picked = field.values.filter(({ value }) => (view.filters[field.key] as FilterValue[]).includes(value))
   const excluded = view.excluded.includes(field.key)
@@ -287,7 +275,7 @@ function FilterChip({ field, issues, valuesOf }: { field: Field; issues: Issue[]
   const operator = excluded ? (several ? 'is none of' : 'is not') : several ? 'is any of' : 'is'
   // A value no longer listed (a deleted person, say) still counts, so the chip names how many there are.
   const count = view.filters[field.key].length
-  const counts = countBy(issues, view, field.key, valuesOf)
+  const counts = countBy(issues, view, field.key)
   return (
     <div role="group" aria-label={`${field.label} filter`} className="flex h-6 items-center rounded-md bg-sunken px-0.5">
       <span className="flex items-center gap-1 px-1.5 text-sm text-fg-muted [&_svg]:size-4">
@@ -329,13 +317,13 @@ function FilterChip({ field, issues, valuesOf }: { field: Field; issues: Issue[]
 // The filters that are on, under the page header; nothing while none are. issues: the ones the page lists, before filters.
 export function FilterBar({ issues }: { issues: Issue[] }) {
   const view = useView()
-  const { fields, valuesOf } = useFields()
+  const fields = useFields()
   const active = fields.filter((field) => view.filters[field.key].length > 0)
   if (active.length === 0) return null
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-edge px-4 py-2">
       {active.map((field) => (
-        <FilterChip key={field.key} field={field} issues={issues} valuesOf={valuesOf[field.key]} />
+        <FilterChip key={field.key} field={field} issues={issues} />
       ))}
       <Button variant="ghost" size="xs" onClick={() => setView(clearFilters)}>
         Clear

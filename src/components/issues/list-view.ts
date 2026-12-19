@@ -16,15 +16,21 @@ const WEEK = 7 * 24 * 60 * 60 * 1000
 
 type Shown = Pick<ViewOptions, 'filters' | 'excluded' | 'completed' | 'showSubIssues'>
 
-// Whether an issue holds any of a field's picked values. Overdue is open and past due; today is due today, whatever its status.
-function holds(issue: Issue, field: FilterField, filters: ViewOptions['filters'], day: string) {
-  if (field === 'status') return filters.status.includes(issue.status)
-  if (field === 'priority') return filters.priority.includes(issue.priority)
-  if (field === 'assignee') return filters.assignee.includes(issue.assigneeId ?? UNASSIGNED)
-  if (field === 'labels') return issue.labels.some((label) => filters.labels.includes(label))
-  if (field === 'project') return filters.project.includes(issue.projectId)
-  return filters.due.some((when) => (when === 'today' ? issue.dueDate === day : dueState(issue, day) === 'overdue'))
+export type FilterValue = ViewOptions['filters'][FilterField][number]
+
+// The values an issue holds in a filter field, which its filter matches and its counts count. Overdue is open and past
+// due; today is due today, whatever its status.
+export function filterValues(issue: Issue, field: FilterField, day = today()): FilterValue[] {
+  if (field === 'status') return [issue.status]
+  if (field === 'priority') return [issue.priority]
+  if (field === 'assignee') return [issue.assigneeId ?? UNASSIGNED]
+  if (field === 'labels') return issue.labels
+  if (field === 'project') return [issue.projectId]
+  return [...(dueState(issue, day) === 'overdue' ? (['overdue'] as const) : []), ...(issue.dueDate === day ? (['today'] as const) : [])]
 }
+
+const holds = (issue: Issue, field: FilterField, filters: ViewOptions['filters'], day: string) =>
+  filterValues(issue, field, day).some((value) => (filters[field] as FilterValue[]).includes(value))
 
 const fields = Object.keys(noFilters) as FilterField[]
 
@@ -45,11 +51,11 @@ export function visible(issues: Issue[], view: Shown, day = today(), now = Date.
 }
 
 // How many issues hold each of a field's values, among those the other fields' filters let through: the counts beside
-// a filter's values. values: an issue's values in that field (its labels, say).
-export function countBy<V>(issues: Issue[], view: Shown, field: FilterField, values: (issue: Issue) => V[]) {
-  const counts = new Map<V, number>()
-  for (const issue of visible(issues, { ...view, filters: { ...view.filters, [field]: [] } })) {
-    for (const value of values(issue)) counts.set(value, (counts.get(value) ?? 0) + 1)
+// a filter's values.
+export function countBy(issues: Issue[], view: Shown, field: FilterField, day = today(), now = Date.now()) {
+  const counts = new Map<FilterValue, number>()
+  for (const issue of visible(issues, { ...view, filters: { ...view.filters, [field]: [] } }, day, now)) {
+    for (const value of filterValues(issue, field, day)) counts.set(value, (counts.get(value) ?? 0) + 1)
   }
   return counts
 }
