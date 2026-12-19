@@ -123,12 +123,12 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
       <div className="min-w-0 py-px text-pretty">
         {event.userId ? (
           <>
-            <Value>{name(event.userId)}</Value> <ChangeText event={event} name={name} />
+            <Value>{name(event.userId)}</Value> <ChangeText event={event} name={name} links />
           </>
         ) : event.kind === 'created' ? (
           'The issue was created'
         ) : (
-          <ChangeText event={event} name={name} />
+          <ChangeText event={event} name={name} links />
         )}
         <span aria-hidden="true"> · </span>
         <Time iso={event.createdAt} />

@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { timeAgo } from '@/design-system/time-ago'
@@ -39,8 +40,21 @@ function ProjectName({ id }: { id: number }) {
 const names = (items: string[]) =>
   list.formatToParts(items).map((part, index) => (part.type === 'element' ? <Value key={index}>{part.value}</Value> : part.value))
 
-// What a change did, said after the name of who did it. null when it changed nothing worth saying.
-export function ChangeText({ event, name }: { event: Change; name: Name }): ReactNode {
+// An emphasized value that's also a link, underlined at rest so it reads as one.
+const linkClass = 'font-medium text-fg underline decoration-fg-subtle underline-offset-2 hover:decoration-fg'
+
+// What a change did, said after the name of who did it. null when it changed nothing worth saying. links: a pull
+// request's number opens it on GitHub and a related issue's key opens it, as in the activity feed; the Inbox leaves
+// them out, since its whole row is already a link.
+export function ChangeText({ event, name, links = false }: { event: Change; name: Name; links?: boolean }): ReactNode {
+  const pr = ({ number, url }: { number: number; url: string }) =>
+    links ? (
+      <a href={url} target="_blank" rel="noreferrer" className={linkClass}>
+        #{number}
+      </a>
+    ) : (
+      <Value>#{number}</Value>
+    )
   switch (event.kind) {
     case 'created':
       return 'created the issue'
@@ -122,9 +136,17 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
     case 'relation': {
       const relation = event.to ?? event.from
       if (!relation) return null
+      const key = issueKey(relation.number)
       return (
         <>
-          {event.to ? 'marked' : 'unmarked'} this as {relationPhrases[relation.type]} <Value>{issueKey(relation.number)}</Value>
+          {event.to ? 'marked' : 'unmarked'} this as {relationPhrases[relation.type]}{' '}
+          {links ? (
+            <Link to="/issues/$key" params={{ key: key.toLowerCase() }} className={linkClass}>
+              {key}
+            </Link>
+          ) : (
+            <Value>{key}</Value>
+          )}
         </>
       )
     }
@@ -154,40 +176,34 @@ export function ChangeText({ event, name }: { event: Change; name: Name }): Reac
     case 'pr-merged':
       return (
         <>
-          GitHub moved this from <Value>{statusLabels[event.from]}</Value> to <Value>Done</Value> when pull request <Value>#{event.to.number}</Value>{' '}
-          merged
+          GitHub moved this from <Value>{statusLabels[event.from]}</Value> to <Value>Done</Value> when pull request {pr(event.to)} merged
         </>
       )
     case 'pr-moved':
       return (
         <>
           GitHub moved this from <Value>{statusLabels[event.from]}</Value> to <Value>{statusLabels[event.to.status]}</Value> for pull request{' '}
-          <Value>#{event.to.number}</Value>
+          {pr(event.to)}
         </>
       )
     case 'pr-linked':
       return (
         <>
-          Pull request <Value>#{event.to.number}</Value> {event.to.title} {event.to.fixes ? 'fixes' : 'mentions'} this
+          Pull request {pr(event.to)} {event.to.title} {event.to.fixes ? 'fixes' : 'mentions'} this
         </>
       )
     case 'pr-closed':
-      return (
-        <>
-          Pull request <Value>#{event.to.number}</Value> was closed without merging
-        </>
-      )
+      return <>Pull request {pr(event.to)} was closed without merging</>
     case 'pr-review':
       return (
         <>
-          <Value>{event.to.reviewer}</Value> {event.to.state === 'approved' ? 'approved' : 'requested changes on'} pull request{' '}
-          <Value>#{event.to.number}</Value>
+          <Value>{event.to.reviewer}</Value> {event.to.state === 'approved' ? 'approved' : 'requested changes on'} pull request {pr(event.to)}
         </>
       )
     case 'pr-checks':
       return (
         <>
-          Checks {event.to.checks === 'failing' ? 'failed' : 'passed'} on pull request <Value>#{event.to.number}</Value>
+          Checks {event.to.checks === 'failing' ? 'failed' : 'passed'} on pull request {pr(event.to)}
         </>
       )
   }
