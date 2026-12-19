@@ -305,6 +305,7 @@ function DesignSystem() {
 
             <Tile title="Avatar, AvatarButton, Kbd and Separator">
               <Avatar name="Ada Lovelace" />
+              <Avatar name="Katherine Johnson" size="xs" />
               <Avatar name="Grace Hopper" size="sm" />
               <Avatar name="Alan Turing" size="lg" />
               <AvatarButton name="Ada Lovelace" label="Change profile picture" onClick={() => toast('Pick a picture')} />
