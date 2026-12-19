@@ -1,4 +1,4 @@
-// Worker tests that run Node itself (the schema test on node:sqlite, the API test on Miniflare), the self-hosted server and scripts that import Worker code. Kept apart so Worker code never sees Node's types.
+// Worker tests that run Node itself (the schema test on node:sqlite, the API test on Miniflare), the self-hosted server and scripts that import Worker code (scripts/worker-*.ts; tsconfig.node.json leaves them out). Kept apart so Worker code never sees Node's types.
 {
   "extends": "./tsconfig.worker.json",
   "compilerOptions": {
@@ -11,7 +11,7 @@
     "worker/inbox-triggers.property.test.ts",
     "worker/api-*.ts",
     "server",
-    "scripts/deploy-comments*.ts",
+    "scripts/worker-*.ts",
     ".cloudflare/types/index.d.ts"
   ],
   "exclude": []

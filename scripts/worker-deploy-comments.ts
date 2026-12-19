@@ -1,7 +1,7 @@
 // The step of `pnpm run deploy` after the health check: one comment, through `pnpm tack` as whoever deploys, on each
 // issue a shipped commit's message names (the commits since the previous `deployed` tag, which `git tag
 // --create-reflog` keeps as deployed@{1}), with those commits' titles. A failure warns and exits 0: the deploy is live.
-//   node scripts/deploy-comments.ts [--dry-run] [<from>..<to>]   --dry-run prints each comment instead of posting it
+//   node scripts/worker-deploy-comments.ts [--dry-run] [<from>..<to>]   --dry-run prints each comment instead of posting it
 import { execFileSync } from 'node:child_process'
 import { keysIn } from '../worker/github.ts'
 
