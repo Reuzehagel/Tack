@@ -1,3 +1,10 @@
+CREATE TABLE agent_sign_in_codes (
+  code_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  session_version INTEGER NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
 CREATE TABLE check_runs (
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,

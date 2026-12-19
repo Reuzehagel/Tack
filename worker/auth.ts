@@ -6,6 +6,8 @@
 // Workers caps PBKDF2 at 100,000 iterations.
 const ITERATIONS = 100_000
 const SESSION_DAYS = 30
+// An agent's browser session, from a sign-in link (worker/agent-sign-in.ts), lasts a day: Nick's call on TCK-41.
+export const AGENT_SESSION_DAYS = 1
 export const SESSION_COOKIE = 'tack_session'
 
 const encoder = new TextEncoder()
@@ -55,8 +57,8 @@ async function sign(secret: string, payload: string) {
 
 // The cookie value is <user id>.<session version>.<expires>.<signature>. User ids never contain a dot.
 // A cookie from before session versions (<user id>.<expires>.<signature>) has a part too few, so it's refused.
-export async function createSession(userId: string, version: number, secret: string, now = Date.now()) {
-  const expires = Math.floor(now / 1000) + SESSION_DAYS * 86_400
+export async function createSession(userId: string, version: number, secret: string, now = Date.now(), days = SESSION_DAYS) {
+  const expires = Math.floor(now / 1000) + days * 86_400
   return `${userId}.${version}.${expires}.${await sign(secret, `${userId}|${version}|${expires}`)}`
 }
 
@@ -86,15 +88,16 @@ export async function verifyState(value: string | null, purpose: string, secret:
 }
 
 // An agent's token: random enough that it needs no slow hash or rate limit, so it's stored as its SHA-256 alone.
-export const newToken = () => `tack_${toBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`
+export const newCode = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
+export const newToken = () => `tack_${newCode()}`
 
 export async function hashToken(token: string) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token)))
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export const sessionCookie = (value: string) =>
-  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86_400}`
+export const sessionCookie = (value: string, days = SESSION_DAYS) =>
+  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${days * 86_400}`
 
 export const clearedSessionCookie = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
 

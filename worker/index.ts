@@ -13,6 +13,7 @@ import {
 import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from './account-input'
 import { parseDocumentPatch, parseNewDocument } from './document-input'
 import type { EventKind } from './events'
+import { makeSignInLink, openSignInLink } from './agent-sign-in'
 import { deliverWebhooks, isLocalHost, newWebhookSecret, parseWebhookUrl } from './agent-webhooks'
 import { publicOrigin } from './github-app'
 import { githubCallbacks, githubRoutes } from './github-routes'
@@ -381,8 +382,12 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (callback) return callback
   const signUp = await signUpRoutes(request, env, path)
   if (signUp) return signUp
+  const signInCode = path.match(/^\/api\/sign-in\/([^/]+)$/)
+  if (signInCode && request.method === 'GET') return openSignInLink(request, env.DB, signInCode[1]!, env.SESSION_SECRET)
   const user = await authenticate(request, env, path)
   if (user instanceof Response) return user
+  // Here, not in route(): the MCP tools call route(), and a link is for an agent's own token, never a tool.
+  if (path === '/api/agent-sign-in' && request.method === 'POST') return makeSignInLink(request, env.DB, user.id, publicOrigin(request))
   if (path === '/api/mcp') {
     // The pull-request tool shows once GitHub has sent Tack a pull request.
     const github = !!(await env.DB.prepare('SELECT 1 FROM pull_requests LIMIT 1').first())
@@ -512,11 +517,12 @@ async function route(request: Request, env: Env, path: string, user: User): Prom
   }
 
   // A new token replaces the agent's old one (POST), or the agent loses its token (DELETE) and stays as a person.
+  // Either bumps its session version, which signs out its browser sessions (worker/agent-sign-in.ts).
   const agentToken = path.match(/^\/api\/agents\/([^/]+)\/token$/)
   if (agentToken && (request.method === 'POST' || request.method === 'DELETE')) {
     const token = request.method === 'POST' ? newToken() : null
     const changed = await db
-      .prepare('UPDATE users SET token_hash = ? WHERE id = ? AND is_agent = 1 RETURNING id')
+      .prepare('UPDATE users SET token_hash = ?, session_version = session_version + 1 WHERE id = ? AND is_agent = 1 RETURNING id')
       .bind(token && (await hashToken(token)), agentToken[1])
       .first()
     if (!changed) return error(404, 'No such agent')
