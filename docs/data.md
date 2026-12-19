@@ -171,6 +171,22 @@ A Cron Trigger (`cloudflare.config.ts`, daily at 03:00 UTC) runs `sweepUploads`.
 
 A schema change is a new numbered file in `migrations/`, never an edit to an applied one. `db/schema.sql` is the schema they leave, every table, index and trigger at its current version: read it there, not in the migrations. `worker/schema.test.ts` fails until `pnpm test -u` rewrites it. The tables have no foreign keys: rebuilding the issues table would cascade into them.
 
+A migration leaves the previous Worker working: `pnpm run deploy` migrates Cloudflare's database before the new Worker ships, and a rollback (below) puts the old Worker back on the new schema. So a migration adds (a table, a column with a default or NULL, a wider CHECK), and what the live Worker still reads or writes (a column, a table, a CHECK value) is dropped, renamed or narrowed one deploy later, once no deployed Worker uses it.
+
 Status, priority, relation, label color, document color and event kind lists live in the Worker (`worker/issue-input.ts`, `worker/document-input.ts`, `worker/relations.ts`, `worker/events.ts`), and the store's types are derived from them. The migrations' CHECKs repeat them: `worker/schema.test.ts` applies every migration to an empty SQLite database and fails when a CHECK refuses a value the Worker uses, or the Inbox triggers stop telling the right people. A new status also needs its label, option and icon in `src/components/issues`.
 
 SQLite can't change a CHECK, so changing one rebuilds the table. Copy `migrations/0003_in_review_status.sql` for `issues` (it keeps the label links and the number counter) or `migrations/0012_sub_issues_and_relations.sql` for `issue_events` (it keeps the ids), and take the table's current columns, indexes and triggers from `db/schema.sql`, since dropping the old table drops its indexes and triggers.
+
+## Rolling back a deploy
+
+When a deploy breaks tack.utilo.dev, put the previous Worker version back first and fix the code after. Untried against production: the first two commands and the third with `--dry-run` ran, the rollback itself never has (TCK-128).
+
+```sh
+pnpm exec cf workers deployments list --worker tack   # newest first: the first is live, the second holds the version to go back to
+pnpm exec cf workers deployments create --worker tack --strategy percentage --versions '[{"version_id":"<that version_id>","percentage":100}]'
+curl -fsS https://tack.utilo.dev/api/health
+```
+
+Where the shell mangles the JSON's quotes (PowerShell), put it in a file: `--versions @versions.json`. Add `--dry-run` to see the request without sending it. Cloudflare refuses a rollback across a changed secret unless `--bypass-deployment-checks` is set, and keeps the 100 newest versions.
+
+It changes the Worker's code and nothing else: migrations the bad deploy applied stay applied (which is why a migration leaves the previous Worker working, under Schema changes), and so do the `deployed` tag and the deploy's issue comments. main still holds the bad commit, so the next `pnpm run deploy` ships it again: tell Nick, then revert or fix it in a PR and deploy that.

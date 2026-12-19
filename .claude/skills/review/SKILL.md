@@ -58,7 +58,9 @@ No reviewers, no auto-merge, never merge: Nick decides, and the merge goes throu
 ## 3. Friction
 
 What got in your way: a tool, a doc, setup, a flaky test? Each real snag gets a Backlog issue labelled
-`agent-friction`: `list_issues` with its words first, and when it's already filed, comment there instead.
+`agent-friction`: `list_issues` with its words first, and when it's already filed, comment there instead. Either
+way, say what it cost you: how often it hits (once, on every commit, in every session) and the minutes lost each time.
+The next batch picks friction by those costs, so one with none stays in Backlog.
 
 ## 4. Review document in Tack
 
