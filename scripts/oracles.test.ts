@@ -14,6 +14,8 @@ test('a run passes on one done line that says completed with 0 gaps', () => {
   expect(passed(`oracle-gaps: baseline all 3 oracle files pass\n${done}\n`)).toBe(true)
   expect(passed(`${done}\r\n${done}\n`)).toBe(true)
   expect(passed('oracle-gaps: done completed, 10 gaps, report out/report.md\n')).toBe(false)
+  expect(passed('oracle-gaps: done completed, 0 gaps (provisional), report out/report.md\n')).toBe(false)
+  expect(passed('oracle-gaps: done completed, 0 gaps (provisional)\n')).toBe(false)
   expect(passed(`${done}\noracle-gaps: done refused\n`)).toBe(false)
   expect(passed('oracle-gaps: done refused\n')).toBe(false)
   expect(passed('')).toBe(false)

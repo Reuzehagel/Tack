@@ -1,5 +1,6 @@
 // pnpm oracles: oracle-gaps with the arguments given. oracle-gaps exits 0 whatever its gaps; this exits 0 only when
-// its run ends with one `oracle-gaps: done completed, 0 gaps` line. A full run (exactly the `oracles` script's
+// its run ends with one `oracle-gaps: done completed, 0 gaps` line, not `0 gaps (provisional)` (an oracle file failed
+// unmutated). A full run (exactly the `oracles` script's
 // arguments, nothing narrowing it) that ends with gaps judges them again with `--gaps-of` its output folder and
 // `--no-store`: the evidence store files reach by mutant number, so mutants added to one file shift the numbers of every
 // file after it and its reused reach reports gaps that aren't there (docs/oracles.md). Only the gaps that survive fail
@@ -12,7 +13,7 @@ import { diskTree, stamp } from './gate-stamp.ts'
 
 export const passed = (output: string) => {
   const [done, ...others] = new Set(output.match(/^oracle-gaps: done.*$/gm)?.map((line) => line.trim()))
-  return others.length === 0 && /^oracle-gaps: done completed, 0 gaps\b/.test(done ?? '')
+  return others.length === 0 && /^oracle-gaps: done completed, 0 gaps(,|$)/.test(done ?? '')
 }
 
 export const isFullRun = (script: string, args: string[]) => script.split(/\s+/).slice(2).join(' ') === args.join(' ')
