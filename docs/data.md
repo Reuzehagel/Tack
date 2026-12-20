@@ -73,6 +73,13 @@ A new route goes in its area's list:
   You become the person in the file with your email, keeping your password or token, and a cookie keeps you signed in; done issues keep their `completedAt`, and the notifications the Inbox triggers made for old events are deleted.
   Agents can call both (`pnpm backup` runs on a token).
   New tables that hold work go in `tables` in that file.
+- `POST /api/import/linear` `{ project, csv }` and `POST /api/import/github` `{ project, repo, token? }` (`worker/routes/import-issues.ts`): another tracker's issues into one open project, named by id or key, on any Tack, beside what's there.
+  Each source becomes a list of issues that `importIssues` adds in one batch, oldest first, with numbers it gives so parents and comments can point at them: fresh keys in the project, labels merged by name (any case), and the source's created, completed and comment dates.
+  People match accounts by GitHub login, email or name; anyone else is named in the text, and their issue or comment is the importer's.
+  Each description ends with where it came from (Linear's ID, or a link to the GitHub issue), and the notifications and agent webhooks the triggers queued for the imported events are deleted.
+  Linear: its CSV export's columns by name (ID and Title required), a team's status names mapped, and others by their Completed, Canceled and Started dates; a parent in the same file.
+  GitHub: every page of the repository's issues and comments, without its pull requests; closed is Done, or Canceled when closed as not planned.
+  It reads with the token given, else the GitHub App's when the repository is linked, else none (public repositories, 60 requests an hour); the token is not kept.
 - `PATCH /api/account`: your own `name` (1–80 characters, something visible) and `avatarUrl` (`users.avatar_url`, an https URL up to 2000 characters, or null for initials).
   It answers with you, as `GET /api/session` does.
   The picture is a URL, not an upload: one column and no storage; an uploaded one could later set the same column to an R2 address.

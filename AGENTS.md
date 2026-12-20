@@ -26,6 +26,7 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
 - `pnpm add-user` / `pnpm add-agent "<name>"` `[--remote]`: add a person (the same email again sets a new password, the one way to reset someone else's) or an agent (the name is an argument; with no terminal and no name it fails with a usage line instead of waiting), a user with a token for the MCP server at `/api/mcp` (it prints the `claude mcp add` command).
   In the app, a fresh install makes its first account on the login page, and Settings → Members invites people.
 - `pnpm backup export [file]` / `pnpm backup import <file>`: the whole Tack to one JSON file (the same as Settings → Export and import), or that file into an empty Tack; on this checkout's dev server, or `--url <address>` with `TACK_TOKEN` (from `pnpm add-agent`) for a deployed or self-hosted one.
+  `pnpm backup linear <file.csv> <project key>` / `pnpm backup github <owner/name> <project key>` (`GITHUB_TOKEN` for a private repository): Linear's CSV export or a repository's issues into one project, beside what's there.
 - `pnpm build` / `pnpm run deploy`: build, or pass the gate and ship to Cloudflare (bare `pnpm deploy` is pnpm's own workspace command); each deploy step: `docs/tooling.md`.
   A deploy that broke the live site: Rolling back a deploy in `docs/data.md`.
 - Self-hosted instead of Cloudflare: `pnpm build`, then `pnpm start` (`server/node.ts`: the same Worker on Node, SQLite and uploads in `DATA_DIR`, migrations applied on start), or the `Dockerfile`.
