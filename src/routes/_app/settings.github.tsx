@@ -10,12 +10,12 @@ import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import Switch from '@/design-system/components/switch'
 import { toast } from '@/design-system/components/toast'
-import { Row, Section, SettingsBody, useSubmit } from './-settings-parts'
+import { Row, Section, SettingsBody, forAdmins, useSubmit } from './-settings-parts'
 
 // GitHub sends the browser back here after making or installing the app, with `error` when something went wrong.
 export const Route = createFileRoute('/_app/settings/github')({
   validateSearch: (search: Record<string, unknown>): { error?: string } => (typeof search.error === 'string' ? { error: search.error } : {}),
-  component: GitHub,
+  component: forAdmins('GitHub', 'change the GitHub link', GitHub),
 })
 
 function GitHub() {

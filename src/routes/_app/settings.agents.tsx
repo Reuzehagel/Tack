@@ -12,9 +12,9 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/desig
 import { toast } from '@/design-system/components/toast'
 import AgentWebhookDialog from './-agent-webhook-dialog'
 import DeleteMemberDialog from './-delete-member'
-import { Row, Section, SettingsBody, pickImage, useSubmit } from './-settings-parts'
+import { Row, Section, SettingsBody, forAdmins, pickImage, useSubmit } from './-settings-parts'
 
-export const Route = createFileRoute('/_app/settings/agents')({ component: Agents })
+export const Route = createFileRoute('/_app/settings/agents')({ component: forAdmins('Agents', 'manage agents', Agents) })
 
 type Confirming = { agent: Agent; action: 'replace' | 'revoke' } | null
 

@@ -8,6 +8,7 @@ export type Member = {
   email: string | null
   avatarUrl: string | null
   agent: boolean
+  admin: boolean
   canSignIn: boolean
   createdAt: string
 }
@@ -19,3 +20,6 @@ export async function deleteMember(id: string) {
   await api<null>(`/api/members/${id}`, { method: 'DELETE' })
   await reloadIssues()
 }
+
+// Grants the admin role or takes it away. Rejects with the server's message when it's the last admin's.
+export const setAdmin = (id: string, admin: boolean) => api<null>(`/api/members/${id}`, { method: 'PATCH', body: JSON.stringify({ admin }) })

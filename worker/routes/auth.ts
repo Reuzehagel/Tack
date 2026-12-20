@@ -83,7 +83,8 @@ export async function signUpRoutes(request: Request, env: Env, path: string): Pr
   const account = parseNewAccount(body)
   if (!account.ok) return error(400, account.error)
   const { name, password } = account.value
-  const claim = `ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash
+  const claim = `ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash,
+      is_admin = max(users.is_admin, excluded.is_admin)
     WHERE users.password_hash IS NULL AND users.is_agent = 0
     RETURNING ${userColumns}, session_version AS sessionVersion`
 
@@ -91,9 +92,9 @@ export async function signUpRoutes(request: Request, env: Env, path: string): Pr
   if (path === '/api/setup') {
     const email = parseEmail(body)
     if (!email.ok) return error(400, email.error)
-    // One statement, so two people setting up at once can't both get in.
+    // One statement, so two people setting up at once can't both get in. The first account is an admin.
     created = await db
-      .prepare(`INSERT INTO users (id, email, name, password_hash) SELECT ?, ?, ?, ? WHERE ${nobodyCanSignIn} ${claim}`)
+      .prepare(`INSERT INTO users (id, email, name, password_hash, is_admin) SELECT ?, ?, ?, ?, 1 WHERE ${nobodyCanSignIn} ${claim}`)
       .bind(crypto.randomUUID(), email.value.email, name, await hashPassword(password))
       .first()
     if (!created) return error(409, 'Tack is already set up. Sign in instead.')
@@ -250,23 +251,42 @@ export const authRoutes: Route[] = [
       const { results } = await db
         .prepare(
           `SELECT id, name, CASE WHEN is_agent = 1 THEN NULL ELSE email END AS email, avatar_url AS avatarUrl, is_agent AS agent,
-             coalesce(password_hash, token_hash) IS NOT NULL AS canSignIn, created_at AS createdAt
+             is_admin AS admin, coalesce(password_hash, token_hash) IS NOT NULL AS canSignIn, created_at AS createdAt
            FROM users ORDER BY is_agent, name`,
         )
-        .all<{ agent: number; canSignIn: number }>()
-      return Response.json(results.map((member) => ({ ...member, agent: member.agent === 1, canSignIn: member.canSignIn === 1 })))
+        .all<{ agent: number; admin: number; canSignIn: number }>()
+      return Response.json(
+        results.map((member) => ({ ...member, agent: member.agent === 1, admin: member.admin === 1, canSignIn: member.canSignIn === 1 })),
+      )
+    },
+  ],
+
+  // Grants the admin role ({ admin: true }) or takes it away. Never to an agent, and never from the last admin.
+  [
+    'PATCH',
+    /^\/api\/members\/([^/]+)$/,
+    async ({ request, db, params: [id] }) => {
+      const { admin } = ((await readJson(request)) ?? {}) as { admin?: unknown }
+      if (typeof admin !== 'boolean') return error(400, 'admin must be true or false')
+      const target = await db.prepare('SELECT is_agent AS agent FROM users WHERE id = ?').bind(id).first<{ agent: number }>()
+      if (!target) return error(404, 'No such account')
+      if (target.agent) return error(400, "An agent can't be an admin")
+      // One statement, so two admins taking the role from each other at once can't leave none.
+      const changed = await db
+        .prepare('UPDATE users SET is_admin = ? WHERE id = ? AND (? = 1 OR EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND id != ?)) RETURNING id')
+        .bind(Number(admin), id, Number(admin), id)
+        .first()
+      return changed ? new Response(null, { status: 204 }) : error(409, 'Make someone else an admin first')
     },
   ],
 
   // Deletes an account: it's signed out at once, its issues go unassigned and its Inbox and reactions go with it.
-  // Its comments, activity and documents stay, shown as by "Someone". Not yourself, and never with an agent's token.
+  // Its comments, activity and documents stay, shown as by "Someone". Not yourself: whoever deletes is an admin, so one stays.
   [
     'DELETE',
     /^\/api\/members\/([^/]+)$/,
     async ({ db, user, params }) => {
       const id = params[0]!
-      const isAgent = await db.prepare('SELECT is_agent AS isAgent FROM users WHERE id = ?').bind(user.id).first<{ isAgent: number }>()
-      if (isAgent?.isAgent) return error(403, "Agents can't delete accounts")
       if (id === user.id) return error(400, "You can't delete your own account")
       const results = await db.batch([
         db.prepare('UPDATE issues SET assignee_id = NULL WHERE assignee_id = ?').bind(id),

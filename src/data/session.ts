@@ -1,5 +1,5 @@
 // The session lives in an HttpOnly cookie the Worker sets; the app only asks who it belongs to.
-export type SignedInUser = { id: string; email: string; name: string; avatarUrl: string | null }
+export type SignedInUser = { id: string; email: string; name: string; avatarUrl: string | null; admin: boolean }
 
 let user: SignedInUser | null | undefined
 
@@ -29,8 +29,9 @@ async function startSession(path: string, body: object): Promise<string | undefi
     body: JSON.stringify(body),
   }).catch(() => undefined)
   if (!response) return "Couldn't reach the server. Check your connection and try again."
+  // Signed in: hasSession() then asks /api/session, the one answer that says whether you're an admin.
   if (response.ok) {
-    user = (await response.json()) as SignedInUser
+    user = undefined
     return undefined
   }
   const answer = (await response.json().catch(() => ({}))) as { error?: string }
@@ -63,4 +64,4 @@ export function sessionExpired() {
 }
 
 // After the account page saves a change, so getMe() returns it at once.
-export const setMe = (saved: SignedInUser) => (user = saved)
+export const setMe = (saved: Omit<SignedInUser, 'admin'>) => (user = { ...getMe(), ...saved })
