@@ -36,9 +36,13 @@ const marker = join(tmpdir(), `tack-oracle-hook-${String(input.session_id).repla
 if (existsSync(marker)) process.exit(0)
 writeFileSync(marker, '')
 
-// A whole Read of the doc (no offset or limit) earlier in this session is enough.
+// The whole doc read earlier in this session is enough, from any checkout's copy: a Read with no offset or limit, or a
+// shell command that prints all of it (cat, type or Get-Content, not piped on to head or the like).
 const transcript = input.transcript_path && existsSync(input.transcript_path) ? readFileSync(input.transcript_path, 'utf8') : ''
 if (/"name":"Read","input":\{"file_path":"[^"]*docs(?:\\\\|\/)oracles\.md"\}/.test(transcript)) process.exit(0)
+const commands = [...transcript.matchAll(/"name":"(?:Bash|PowerShell)","input":\{"command":("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1]))
+const printsDoc = /(?:^|[;&|(]\s*)(?:cat|type|Get-Content|gc)\s+['"]?[^\s'"|;&]*docs[\\/]oracles\.md['"]?\s*(?:$|[;&)])/m
+if (commands.some((command) => printsDoc.test(command))) process.exit(0)
 
 process.stderr.write(
   `${rel} is oracle-owned (checked by \`pnpm oracles\`). Read docs/oracles.md in full before changing it: its laws belong to Nick, and the work goes oracle first. This change was stopped once; retry it after reading.\n`,

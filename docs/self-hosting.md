@@ -1,9 +1,14 @@
 # Hosting Tack: Cloudflare or your own machine
 
-Tack runs one Worker (`worker/index.ts`) two ways. Pick one per install; the code, the SQL and `migrations/` are the same.
+Tack runs one Worker (`worker/index.ts`) two ways.
+Pick one per install; the code, the SQL and `migrations/` are the same.
 
-- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup: `cf deploy --secrets-file` with `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` (empty until the GitHub link, set up in `docs/data.md`). Invites go by email through Cloudflare Email Service once `EMAIL_FROM` in `cloudflare.config.ts` holds an address on a domain onboarded to Email Sending (Cloudflare dashboard → Email Service → Email Sending); empty, Settings → Members makes links to pass on. The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
-- **Self-hosted**: the same Worker on Node, with its data in a folder: `pnpm start` or a Docker image. The rest of this page.
+- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`.
+  First-time setup: `cf deploy --secrets-file` with `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` (empty until the GitHub link, set up in `docs/data.md`).
+  Invites go by email through Cloudflare Email Service once `EMAIL_FROM` in `cloudflare.config.ts` holds an address on a domain onboarded to Email Sending (Cloudflare dashboard → Email Service → Email Sending); empty, Settings → Members makes links to pass on.
+  The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
+- **Self-hosted**: the same Worker on Node, with its data in a folder: `pnpm start` or a Docker image.
+  The rest of this page.
 
 ## Self-hosted
 
@@ -15,7 +20,8 @@ pnpm build    # cf build: the Worker bundle and the app, under .cloudflare/outpu
 pnpm start    # applies migrations/, then serves http://127.0.0.1:3000
 ```
 
-Then open it: the first visit makes your account, and Settings → Members invites the rest. `pnpm add-user --self-hosted` adds one or sets a new password from a terminal.
+Then open it: the first visit makes your account, and Settings → Members invites the rest.
+`pnpm add-user --self-hosted` adds one or sets a new password from a terminal.
 
 Or in Docker, with the data in a volume:
 
@@ -24,7 +30,8 @@ docker build -t tack .
 docker run -d --name tack -p 3000:3000 -v tack-data:/app/data --restart unless-stopped tack
 ```
 
-`pnpm add-user --self-hosted`, `pnpm add-agent --self-hosted` and `pnpm db:sql "<SQL>" --self-hosted` work the same way (in Docker: `docker exec -it tack node scripts/add-user.ts --self-hosted`). They open the SQLite file directly, so they work while the server runs.
+`pnpm add-user --self-hosted`, `pnpm add-agent --self-hosted` and `pnpm db:sql "<SQL>" --self-hosted` work the same way (in Docker: `docker exec -it tack node scripts/add-user.ts --self-hosted`).
+They open the SQLite file directly, so they work while the server runs.
 
 Settings, as environment variables:
 
@@ -40,13 +47,17 @@ Settings, as environment variables:
 
 ### Serve it over https
 
-The session cookie is `Secure`, so a browser keeps it only over https or on `localhost`/`127.0.0.1`: on `http://<homelab>:3000` signing in seems to work and then lands back on the login page. Put Tack behind a reverse proxy that terminates TLS (Caddy, Tailscale Serve) and pass the original `Host` header through, with `X-Forwarded-Proto: https` (Caddy sends it), or the GitHub App's addresses start with http. GitHub must reach that address for its webhook, so a GitHub link needs Tack on the internet, not only on a tailnet.
+The session cookie is `Secure`, so a browser keeps it only over https or on `localhost`/`127.0.0.1`: on `http://<homelab>:3000` signing in seems to work and then lands back on the login page.
+Put Tack behind a reverse proxy that terminates TLS (Caddy, Tailscale Serve) and pass the original `Host` header through, with `X-Forwarded-Proto: https` (Caddy sends it), or the GitHub App's addresses start with http.
+GitHub must reach that address for its webhook, so a GitHub link needs Tack on the internet, not only on a tailnet.
 
 Behind a proxy every request comes from the proxy's address, and the sign-in limit (five a minute) is kept per address, so all sign-ins share one limit.
 
 ### Updating and backups
 
-Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses. Settings → Export and import (or `pnpm backup export --url <address>` with `TACK_TOKEN`) writes the whole Tack to one file, which imports into an empty Tack, here or on Cloudflare: the way to move between the two. Or back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup.db"` (or stop the server first; it runs in WAL mode, so `tack.db-wal` holds recent writes) and the `uploads/` folder.
+Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses.
+Settings → Export and import (or `pnpm backup export --url <address>` with `TACK_TOKEN`) writes the whole Tack to one file, which imports into an empty Tack, here or on Cloudflare: the way to move between the two.
+Or back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup.db"` (or stop the server first; it runs in WAL mode, so `tack.db-wal` holds recent writes) and the `uploads/` folder.
 
 ### How it works
 
@@ -64,6 +75,7 @@ Pull, `pnpm build` (or rebuild the image) and restart: the server applies any ne
 | `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                    |
 | Send Email (`EMAIL`)                  | `smtp()`: nodemailer to `SMTP_URL`, only when it is set                                      |
 
-`server/platform.ts` has only what the Worker calls today. When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.
+`server/platform.ts` has only what the Worker calls today.
+When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.
 
 Left out: S3-compatible storage for uploads (files on disk only), running more than one copy (the limiter is per process and SQLite is one file), and a slim image: it is about 1.5 GB, since it keeps the build's dependencies, which `scripts/` also need.

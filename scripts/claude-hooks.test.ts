@@ -30,7 +30,9 @@ const hook = (name: string, input: object) => {
 }
 const session = () => `test${Math.random().toString(36).slice(2)}`
 
-describe('lint-edit', () => {
+// Each test is three node processes (the hook, oxfmt, oxlint); beside `pnpm check`'s 68 files each start takes up to a
+// second, and the first test, loading oxfmt and oxlint cold, took 6 s, so these get the workerd run's 30 s (TCK-157).
+describe('lint-edit', { timeout: 30_000 }, () => {
   let project: string
   let bare: string
   beforeAll(() => {
@@ -117,6 +119,15 @@ describe('oracle-edit', () => {
     }
     writeFileSync(join(transcripts, 'read.jsonl'), `${JSON.stringify(read)}\n`)
     writeFileSync(join(transcripts, 'none.jsonl'), '{}\n')
+    const shell = (name: string, command: string) =>
+      writeFileSync(
+        join(transcripts, `${name}.jsonl`),
+        `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command, description: 'x' } }] } })}\n`,
+      )
+    // The main checkout's copy, from a session now in a worktree, and on Windows paths.
+    shell('cat', 'cat "C:\\Users\\Nick\\Desktop\\Tack\\docs\\oracles.md"')
+    shell('cat-cd', 'cd ../.. && cat docs/oracles.md')
+    shell('head', 'cat docs/oracles.md | head -50')
   })
   afterAll(() => rmSync(transcripts, { recursive: true, force: true }))
   const edit = (path: string, id = session(), transcript = 'none.jsonl') =>
@@ -138,6 +149,12 @@ describe('oracle-edit', () => {
 
   test('a session that read the doc in full goes through', () => {
     expect(edit('worker/github.ts', session(), 'read.jsonl').code).toBe(0)
+  })
+
+  test('so does one that printed it whole with cat, from any checkout, but not only its start', () => {
+    expect(edit('worker/github.ts', session(), 'cat.jsonl').code).toBe(0)
+    expect(edit('worker/github.ts', session(), 'cat-cd.jsonl').code).toBe(0)
+    expect(edit('worker/github.ts', session(), 'head.jsonl').code).toBe(2)
   })
 
   test('files the oracles do not own go through', () => {
