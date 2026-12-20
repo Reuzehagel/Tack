@@ -130,8 +130,12 @@ function Checks({ pr, checks }: { pr: PullRequest; checks: Check[] }) {
       {/* Above the row's stretched link, so hovering it opens only its own tooltip. */}
       <Tooltip type="label">
         <TooltipTrigger render={<span className="relative z-10 flex h-4 w-12 shrink-0 items-center gap-0.5" />}>
-          {checks.map((check) => (
-            <span key={check.name} className={cn('h-1.5 flex-1 rounded-full bg-current', checkStates[check.state].color)} />
+          {/* A segment per check while they fit, else one per state, as wide as its count. */}
+          {(checks.length <= 8
+            ? checks.map(({ name, state }) => ({ key: name, state, count: 1 }))
+            : counts.map((one) => ({ key: one.state, ...one }))
+          ).map(({ key, state, count }) => (
+            <span key={key} style={{ flexGrow: count }} className={cn('h-1.5 basis-0 rounded-full bg-current', checkStates[state].color)} />
           ))}
         </TooltipTrigger>
         <TooltipContent className="gap-3">
