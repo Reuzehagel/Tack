@@ -1,5 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { bindings, defineConfig, triggers } from 'cf/config'
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
+
+// A value .dev.vars sets, for a text binding: cf dev doesn't override one from .dev.vars.
+const devVar = (name: string) =>
+  (existsSync('.dev.vars') ? readFileSync('.dev.vars', 'utf8') : '').match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1] ?? ''
 
 export default defineConfig(({ mode }) => ({
   worker: {
@@ -22,6 +27,9 @@ export default defineConfig(({ mode }) => ({
       SESSION_SECRET: bindings.secret(),
       // Checks that a GitHub webhook delivery came from GitHub (POST /api/github/webhook). Set up in docs/data.md.
       GITHUB_WEBHOOK_SECRET: bindings.secret(),
+      // GitHub's API, for the app's calls; empty is api.github.com. In development, .dev.vars may point it at
+      // `pnpm fake-github serve`, which adds the line.
+      GITHUB_API_URL: bindings.text(mode === 'development' ? devVar('GITHUB_API_URL') : ''),
       // `pnpm dev` signs you in as the seeded Ada, skipping the login page (devUser in worker/routes/dev.ts).
       // Empty in every build, and the Worker also only honours it on localhost. Set it to '' to test signing in.
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),

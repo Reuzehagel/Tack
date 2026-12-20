@@ -292,6 +292,7 @@ describe('GitHub App', () => {
     for (const [method, path] of [
       ['GET', '/api/github'],
       ['POST', '/api/github/repos/11/pull-requests'],
+      ['POST', '/api/github/pull-requests/merge'],
     ] as const) {
       expect((await call(method, path, undefined, { as: 'claude' })).status).toBe(403)
     }
@@ -566,6 +567,72 @@ describe('GitHub events', () => {
     expect(await rows('SELECT account FROM github_installations')).toEqual([{ account: 'Reuzehagel' }])
     await deliver('installation', { action: 'deleted', installation })
     expect(await rows('SELECT (SELECT count(*) FROM github_repos) + (SELECT count(*) FROM github_installations) AS n')).toEqual([{ n: 0 }])
+  })
+
+  describe('merging from the issue page', () => {
+    afterEach(() => vi.restoreAllMocks())
+    const merge = (number = 5) => call('POST', '/api/github/pull-requests/merge', { repo: 'Reuzehagel/Tack', number })
+    // GitHub as the merge sees it: an installation token, then the merge, whose request it records.
+    const fakeGitHub = (answer = () => Response.json({ merged: true })) => {
+      const merges: unknown[] = []
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = String(input instanceof Request ? input.url : input)
+        if (url.endsWith('/app/installations/5/access_tokens')) return Response.json({ token: 'installation-token' })
+        if (url.endsWith('/repos/Reuzehagel/Tack/pulls/5/merge') && init?.method === 'PUT') {
+          merges.push(JSON.parse(String(init.body)))
+          return answer()
+        }
+        return new Response('{}', { status: 404 })
+      })
+      return merges
+    }
+    const ready = async () => {
+      const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      await connect(privateKey.export({ type: 'pkcs1', format: 'pem' }).toString())
+      await env.DB.prepare("INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (11, 5, 'Reuzehagel/Tack', 0)").run()
+      await newIssue()
+      await deliver('pull_request', pr('opened'))
+    }
+
+    test('squash-merges an open pull request at the head commit Tack shows, and leaves the rest to the merged delivery', async () => {
+      await ready()
+      const merges = fakeGitHub()
+      expect((await merge()).status).toBe(204)
+      expect(merges).toEqual([{ merge_method: 'squash', sha: SHA }])
+      expect(await statuses()).toEqual(['in-review'])
+    })
+
+    test('refuses a draft, a closed one, an unknown one, and one an open blocking question holds', async () => {
+      await ready()
+      const merges = fakeGitHub()
+      expect((await merge(6)).status).toBe(404)
+      expect((await call('POST', '/api/github/pull-requests/merge', { repo: 'Reuzehagel/Tack' })).status).toBe(400)
+      await deliver('pull_request', pr('converted_to_draft', { draft: true }))
+      expect((await merge()).status).toBe(409)
+      await deliver('pull_request', pr('ready_for_review'))
+      const asked = await call('POST', '/api/issues/1/questions', {
+        body: 'Ship it?',
+        options: [
+          { label: 'Yes', reason: 'Ready' },
+          { label: 'No', reason: 'Not yet' },
+        ],
+        askedOf: 'grace',
+      })
+      expect(await merge()).toMatchObject({ status: 409, body: { error: 'TCK-1 is waiting on an answer' } })
+      await call('DELETE', `/api/issues/1/questions/${asked.body.id}`)
+      await deliver('pull_request', pr('closed', { state: 'closed' }))
+      expect((await merge()).status).toBe(409)
+      expect(merges).toEqual([])
+    })
+
+    test('says what GitHub refused, and that an app from before asks to read only', async () => {
+      await ready()
+      fakeGitHub(() => Response.json({ message: 'Required status check "test" is failing.' }, { status: 405 }))
+      expect(await merge()).toMatchObject({ status: 502, body: { error: 'Required status check "test" is failing.' } })
+      vi.restoreAllMocks()
+      fakeGitHub(() => Response.json({ message: 'Resource not accessible by integration' }, { status: 403 }))
+      expect((await merge()).body.error).toMatch(/accept its new permissions/)
+    })
   })
 
   describe('bringing in past pull requests', () => {
