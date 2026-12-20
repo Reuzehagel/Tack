@@ -3,7 +3,9 @@ import {
   ClipboardDocumentIcon,
   EllipsisHorizontalIcon,
   EnvelopeIcon,
+  KeyIcon,
   NoSymbolIcon,
+  ShieldCheckIcon,
   TrashIcon,
   UserPlusIcon,
 } from '@heroicons/react/16/solid'
@@ -13,10 +15,11 @@ import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
 import { type Invite, emailEnabled, invite, listInvites, revokeInvite } from '@/data/invites'
 import { isCompleted, useIssues } from '@/data/issues'
-import { type Member, listMembers } from '@/data/members'
+import { type Member, listMembers, makeResetLink, setAdmin } from '@/data/members'
 import { getMe } from '@/data/session'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
+import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
@@ -50,9 +53,13 @@ function Members() {
   // The link just made, shown once: only its hash is kept.
   const [link, setLink] = useState<{ email: string; url: string; emailError?: string } | null>(null)
   const [canEmail, setCanEmail] = useState(false)
+  // A reset link just made, shown once like an invite's.
+  const [resetLink, setResetLink] = useState<{ name: string; url: string } | null>(null)
   const issues = useIssues()
+  // Only admins invite and manage members (worker/routes/table.ts, adminOnly); everyone sees who's here.
+  const { admin } = getMe()
   const load = () =>
-    Promise.all([listMembers(), listInvites(), emailEnabled()]).then(
+    Promise.all([listMembers(), getMe().admin ? listInvites() : [], emailEnabled()]).then(
       ([people, pending, email]) => {
         setMembers(people)
         setInvites(pending)
@@ -86,6 +93,21 @@ function Members() {
     inviteTo(to).catch((failure: Error) =>
       toast(canEmail ? 'Couldn’t send the invite' : 'Couldn’t make an invite link', { description: failure.message }),
     )
+  const toggleAdmin = (member: Member) =>
+    setAdmin(member.id, !member.admin).then(
+      () => {
+        toast(member.admin ? `${member.name} is no longer an admin` : `${member.name} is an admin`)
+        // Your own role changes what this page offers you, so it comes from the server again.
+        if (member.id === getMe().id) window.location.reload()
+        else load()
+      },
+      (failure: Error) => toast('Couldn’t change the admin role', { description: failure.message }),
+    )
+  const resetFor = (member: Member) =>
+    makeResetLink(member.id).then(
+      (url) => setResetLink({ name: member.name, url }),
+      (failure: Error) => toast('Couldn’t make a reset link', { description: failure.message }),
+    )
   const revoke = (pendingInvite: Invite) =>
     revokeInvite(pendingInvite.id).then(
       () => {
@@ -108,10 +130,12 @@ function Members() {
   return (
     <>
       <PageHeader title="Members">
-        <Button variant="primary" size="sm" onClick={() => setInviting(true)}>
-          <UserPlusIcon aria-hidden="true" />
-          <span className="max-sm:sr-only">Invite</span>
-        </Button>
+        {admin && (
+          <Button variant="primary" size="sm" onClick={() => setInviting(true)}>
+            <UserPlusIcon aria-hidden="true" />
+            <span className="max-sm:sr-only">Invite</span>
+          </Button>
+        )}
       </PageHeader>
       {loadError && <EmptyState>Couldn’t load members. Reload to try again.</EmptyState>}
       {members && (
@@ -135,6 +159,24 @@ function Members() {
           )}
         </SettingsTable>
       )}
+      <Dialog open={resetLink !== null} onOpenChange={(open) => !open && setResetLink(null)}>
+        <DialogContent size="sm">
+          {resetLink && (
+            <div className="flex flex-col gap-4">
+              <DialogTitle>Reset link for {resetLink.name}</DialogTitle>
+              <DialogDescription>Send it to them yourself. It sets a new password once, works for a day, and is shown only now.</DialogDescription>
+              <pre className="rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{resetLink.url}</pre>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => copy(resetLink.url, 'link')}>
+                  <ClipboardDocumentIcon aria-hidden="true" />
+                  <span>Copy link</span>
+                </Button>
+                <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       <DeleteMemberDialog member={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
 
       <Dialog open={inviting} onOpenChange={(open) => !open && closeInvite()}>
@@ -202,7 +244,10 @@ function Members() {
           <div className="flex min-w-0 items-center gap-2">
             <Avatar name={member.name} src={member.avatarUrl} agent={member.agent} size="sm" />
             <div className="flex min-w-0 flex-col">
-              <span className="truncate font-medium">{member.name}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-medium">{member.name}</span>
+                {member.admin && <Badge>Admin</Badge>}
+              </span>
               {!member.canSignIn && <span className="truncate text-sm text-fg-muted">{member.agent ? 'No token' : 'Can’t sign in'}</span>}
               {member.canSignIn && member.email && <span className="truncate text-sm text-fg-muted sm:hidden">{member.email}</span>}
             </div>
@@ -213,20 +258,33 @@ function Members() {
         {/* shortcut: the day in UTC, a day off near midnight; read it as a local date if that ever matters. */}
         <td className={cn(tableCell, 'text-fg-muted')}>{dayLabel(member.createdAt.slice(0, 10))}</td>
         <td className={cn(tableCell, 'text-right')}>
-          {member.id !== getMe().id &&
+          {admin &&
+            !member.agent &&
             actions(
               member.name,
               <>
+                <MenuItem onSelect={() => toggleAdmin(member)}>
+                  <ShieldCheckIcon aria-hidden="true" />
+                  {member.admin ? 'Remove admin' : 'Make admin'}
+                </MenuItem>
                 {invitable && (
                   <MenuItem onSelect={() => inviteAgain(member.email!)}>
                     <EnvelopeIcon aria-hidden="true" />
                     {canEmail ? 'Send invite' : 'Make invite link'}
                   </MenuItem>
                 )}
-                <MenuItem onSelect={() => setDeleting(member)}>
-                  <TrashIcon aria-hidden="true" />
-                  Delete…
-                </MenuItem>
+                {member.canSignIn && member.id !== getMe().id && (
+                  <MenuItem onSelect={() => resetFor(member)}>
+                    <KeyIcon aria-hidden="true" />
+                    Make reset link
+                  </MenuItem>
+                )}
+                {member.id !== getMe().id && (
+                  <MenuItem onSelect={() => setDeleting(member)}>
+                    <TrashIcon aria-hidden="true" />
+                    Delete…
+                  </MenuItem>
+                )}
               </>,
             )}
         </td>

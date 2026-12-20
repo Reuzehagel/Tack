@@ -144,7 +144,7 @@ beforeEach(async () => {
     "INSERT INTO projects (id, name, key) VALUES (1, 'Tack', 'TCK');",
   ].join('\n')
   await exec(reset)
-  await env.DB.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?)")
+  await env.DB.prepare("INSERT INTO users (id, email, name, password_hash, is_admin) VALUES ('ada', 'ada@tack.test', 'Ada Lovelace', ?, 1)")
     .bind(await passwordHash)
     .run()
 })

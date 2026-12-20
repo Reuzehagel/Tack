@@ -40,7 +40,14 @@ describe('signing in', () => {
   })
 
   test('GET /api/session is the signed-in user, and nobody once they are deleted', async () => {
-    expect((await call('GET', '/api/session')).body).toEqual({ id: 'ada', email: 'ada@tack.test', name: 'Ada Lovelace', avatarUrl: null })
+    expect((await call('GET', '/api/session')).body).toEqual({
+      id: 'ada',
+      email: 'ada@tack.test',
+      name: 'Ada Lovelace',
+      avatarUrl: null,
+      admin: true,
+    })
+    expect((await call('GET', '/api/session', undefined, { as: 'grace' })).body.admin).toBe(false)
     expect((await call('GET', '/api/session', undefined, { as: null })).status).toBe(401)
     expect((await call('GET', '/api/session', undefined, { cookie: `${SESSION_COOKIE}=ada.9999999999.forged` })).status).toBe(401)
     await rows("DELETE FROM users WHERE id = 'grace'")
@@ -156,7 +163,7 @@ describe('signing up', () => {
 
     const made = await call('POST', '/api/setup', first, { as: null, ip: 'setup-1' })
     expect(made).toMatchObject({ status: 201, body: { email: 'first@tack.test', name: 'New Person' } })
-    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(made) })).body).toMatchObject({ email: 'first@tack.test' })
+    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(made) })).body).toMatchObject({ email: 'first@tack.test', admin: true })
     expect((await call('GET', '/api/setup', undefined, { as: null })).body).toEqual({ needed: false })
     expect((await call('POST', '/api/setup', { ...first, email: 'second@tack.test' }, { as: null, ip: 'setup-1' })).status).toBe(409)
   })
@@ -176,7 +183,10 @@ describe('signing up', () => {
     expect((await join({ token: 'wrong', ...account })).status).toBe(404)
     const joined = await join({ token, ...account })
     expect(joined).toMatchObject({ status: 201, body: { email: 'new@tack.test', name: 'New Person' } })
-    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(joined) })).body).toMatchObject({ email: 'new@tack.test' })
+    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(joined) })).body).toMatchObject({
+      email: 'new@tack.test',
+      admin: false,
+    })
     expect((await join({ token, ...account })).status).toBe(404)
     expect((await call('GET', '/api/invites')).body).toEqual([])
   })
@@ -233,6 +243,108 @@ describe('signing up', () => {
     expect((await call('POST', '/api/invites', { email: 'new@tack.test' }, { as: 'claude' })).status).toBe(403)
     expect((await call('POST', '/api/invites', { email: 'claude@agents.invalid' })).status).toBe(409)
     expect((await call('GET', '/api/invites', undefined, { as: null })).status).toBe(401)
+  })
+})
+
+describe('admins', () => {
+  const asGrace = { as: 'grace' }
+
+  test('only admins invite, manage members and agents, and change the GitHub link; every person reads and merges', async () => {
+    for (const [method, path, body] of [
+      ['GET', '/api/invites'],
+      ['POST', '/api/invites', { email: 'new@tack.test' }],
+      ['GET', '/api/agents'],
+      ['POST', '/api/agents', { name: 'Bot' }],
+      ['DELETE', '/api/members/alan'],
+      ['PATCH', '/api/members/alan', { admin: true }],
+      ['PATCH', '/api/github', { autoStatus: true }],
+      ['DELETE', '/api/github'],
+      ['POST', '/api/github/manifest', {}],
+      ['POST', '/api/github/sync'],
+      ['POST', '/api/github/repos/1/pull-requests'],
+    ] as const) {
+      expect(await call(method, path, body, asGrace), `${method} ${path}`).toMatchObject({
+        status: 403,
+        body: { error: expect.stringMatching(/^Only admins can /) },
+      })
+    }
+    expect((await call('GET', '/api/members', undefined, asGrace)).status).toBe(200)
+    expect((await call('GET', '/api/github', undefined, asGrace)).status).toBe(200)
+    expect((await call('POST', '/api/github/user', undefined, asGrace)).status).not.toBe(403)
+    expect((await call('POST', '/api/github/pull-requests/merge', { repo: 'a/b', number: 1 }, asGrace)).status).not.toBe(403)
+  })
+
+  test('an admin grants the role and takes it away, never to an agent and never from the last admin', async () => {
+    await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
+    expect((await call('PATCH', '/api/members/grace', { admin: 'yes' })).status).toBe(400)
+    expect((await call('PATCH', '/api/members/claude', { admin: true })).status).toBe(400)
+    expect((await call('PATCH', '/api/members/nobody', { admin: true })).status).toBe(404)
+    expect(await call('PATCH', '/api/members/ada', { admin: false })).toMatchObject({
+      status: 409,
+      body: { error: 'Make someone else an admin first' },
+    })
+
+    expect((await call('PATCH', '/api/members/grace', { admin: true })).status).toBe(204)
+    const admins = (await call('GET', '/api/members')).body.filter((member: { admin: boolean }) => member.admin)
+    expect(admins.map((member: { id: string }) => member.id)).toEqual(['ada', 'grace'])
+    expect((await call('GET', '/api/agents', undefined, asGrace)).status).toBe(200)
+
+    expect((await call('PATCH', '/api/members/ada', { admin: false })).status).toBe(204)
+    expect((await call('GET', '/api/agents')).status).toBe(403)
+    expect((await call('PATCH', '/api/members/grace', { admin: false }, asGrace)).status).toBe(409)
+  })
+
+  test("an agent's token gets the agents' 403 on members, whatever its role", async () => {
+    await rows("INSERT INTO users (id, email, name, is_agent, is_admin) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1, 1)")
+    expect(await call('DELETE', '/api/members/grace', undefined, { as: 'claude' })).toMatchObject({
+      status: 403,
+      body: { error: "Agents can't manage members" },
+    })
+  })
+})
+
+describe('password reset links', () => {
+  const link = (id: string, as = 'ada') => call('POST', `/api/members/${id}/reset-link`, undefined, { as })
+  const reset = (body: object) => call('POST', '/api/reset', body, { as: null, ip: 'reset-1' })
+
+  test('an admin makes a link for a person, which sets their password once, signs them in and everywhere else out', async () => {
+    await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
+    expect((await link('grace', 'alan')).status).toBe(403)
+    expect((await link('claude')).status).toBe(400)
+    expect((await link('nobody')).status).toBe(404)
+
+    const before = await signedIn('grace')
+    const { status, body } = await link('grace')
+    expect(status).toBe(201)
+    expect((await call('GET', `/api/reset/${body.code}`, undefined, { as: null })).body).toEqual({ email: 'grace@tack.test' })
+    expect((await call('GET', '/api/reset/grace.0.9999999999.forged', undefined, { as: null })).status).toBe(404)
+    expect((await reset({ code: body.code, password: 'short' })).status).toBe(400)
+    expect((await reset({ code: body.code })).status).toBe(400)
+
+    const done = await reset({ code: body.code, password: 'a brand new passphrase' })
+    expect(done).toMatchObject({ status: 200, body: { id: 'grace', email: 'grace@tack.test' } })
+    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(done) })).body).toMatchObject({ id: 'grace' })
+    expect((await call('GET', '/api/session', undefined, { cookie: before })).status).toBe(401)
+    const login = await call('POST', '/api/login', { email: 'grace@tack.test', password: 'a brand new passphrase' }, { as: null, ip: 'reset-2' })
+    expect(login.status).toBe(200)
+
+    expect((await reset({ code: body.code, password: 'another new passphrase' })).status).toBe(404)
+    expect((await call('GET', `/api/reset/${body.code}`, undefined, { as: null })).status).toBe(404)
+  })
+
+  test('a link stops working after a day, or once its person signs out everywhere', async () => {
+    const { code } = (await link('ada')).body
+    await call('POST', '/api/account/sign-out-others')
+    expect((await reset({ code, password: 'a brand new passphrase' })).status).toBe(404)
+
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
+    try {
+      const fresh = (await link('ada')).body.code
+      vi.setSystemTime(Date.now() + 86_401_000)
+      expect((await call('GET', `/api/reset/${fresh}`, undefined, { as: null })).status).toBe(404)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

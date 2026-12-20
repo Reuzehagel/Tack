@@ -6,7 +6,7 @@ The client keeps a copy in the stores in `src/data/`, which call the Worker thro
 ## Routes
 
 `worker/index.ts` answers the routes that need no session (health, the GitHub webhook, sign-up, sign-in links, `authenticate`) and the MCP server, then hands every other route to `route()`.
-That runs the agent 403 on `/api/agents`, `/api/invites` and `/api/github`, then the GitHub routes (`worker/github-routes.ts`), questions (`worker/questions.ts`) and the route table: each area's routes in `worker/routes/`, a list of `[method, path or pattern, handler]` (`worker/routes/table.ts`; a pattern's groups are the handler's `params`).
+That runs the agent 403 on `/api/agents`, `/api/invites`, `/api/members/:id` and `/api/github`, and the admin 403 ("Only admins can …") on what `adminOnly` in `worker/routes/table.ts` names, then the GitHub routes (`worker/github-routes.ts`), questions (`worker/questions.ts`) and the route table: each area's routes in `worker/routes/`, a list of `[method, path or pattern, handler]` (`worker/routes/table.ts`; a pattern's groups are the handler's `params`).
 No two routes match the same method and path, so their order doesn't matter.
 A new route goes in its area's list:
 
@@ -93,10 +93,16 @@ A new route goes in its area's list:
   `POST /api/setup` (`email`, `name`, `password`) makes that first account in one statement that checks it's still needed, so two at once can't both get in (409 after), and answers like `/api/login`, with a cookie.
   It and `POST /api/join` need no session and share sign-in's 5 tries a minute per IP.
 - Invites (migration 0026, `invites`): `GET /api/invites`, `POST /api/invites` (`email`; answered once with the token and `sent`, whether it was emailed, with `emailError` when the provider refused, in which case the invite stands; which only its SHA-256 is kept of, like an agent's; the same email again replaces it; an email whose account can sign in, or an agent's, is a 409), `DELETE /api/invites/:id`.
-  An agent's token gets a 403 on all three.
+  Admins only; an agent's token gets a 403 on all three.
   `GET /api/join/:token` answers the invite's `{ email }`, or 404 once it's expired (7 days), revoked or used.
   `POST /api/join` (`token`, `name`, `password`) makes the account, or takes over one at that email that can't sign in yet (no password, not an agent), deletes the invite and signs it in.
   `parseEmail` and `parseNewAccount` in `worker/account-input.ts` check these bodies, held by `worker/sign-up-input.oracle.test.ts`: an email is trimmed, one @ with something on each side, every character visible (no U+200B making a lookalike of another address), at most 254 code points; a name and password follow the account rules.
+- Admins (migration 0041, `users.is_admin`): `GET /api/session` and `GET /api/members` answer `admin`.
+  `PATCH /api/members/:id` (`{ admin }`) grants or takes the role: 400 for an agent, 409 when it would leave no admin, checked in the same UPDATE.
+- Reset links: `POST /api/members/:id/reset-link` (admins) answers `{ code }`, 400 for an agent.
+  There is no table: the code is `<user id>.<session version>.<expires>.<signature>`, signed like a session cookie for a day (`createResetCode` in `worker/auth.ts`).
+  `GET /api/reset/:code` answers `{ email }`; `POST /api/reset` (`code`, `password`, sign-in's rate limit) sets the password and bumps the session version in one UPDATE that checks the version, signing the browser in.
+  So a link works once, and signing out everywhere or a new password ends it; either is a 404 after.
 
 ## GitHub link
 
@@ -243,7 +249,7 @@ An agent can have a webhook (migration 0029, `worker/agent-webhooks.ts`): Tack P
   It answers `{ webhookUrl, secret }`, the secret once: every save makes a new one.
   `DELETE` removes both.
   `GET /api/agents` lists `webhookUrl`, never the secret.
-  Like the rest of `/api/agents`, any person can set one and an agent's token gets a 403; Tack has no admin role.
+  Like the rest of `/api/agents`, only an admin can set one, and an agent's token gets a 403.
 - **What sends one.** The Inbox triggers already decide who an event tells and why.
   A notification with reason `mention` or `assigned` for an agent with a webhook queues a row in `webhook_deliveries` (trigger `queue_webhook`): a comment that mentions it (or an edit that adds the mention, even when the agent was already told about that comment as its assignee), the issue assigned to it, or a new issue created assigned to it.
   Never for the agent's own events, which the triggers skip, so an agent can't wake itself.

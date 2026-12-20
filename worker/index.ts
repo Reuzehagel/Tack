@@ -17,7 +17,7 @@ import { issueRoutes } from './routes/issues'
 import { labelRoutes } from './routes/labels'
 import { projectRoutes } from './routes/projects'
 import { pullRequestRoutes } from './routes/pull-requests'
-import { type User, dispatch, error } from './routes/table'
+import { type User, adminOnly, dispatch, error } from './routes/table'
 import { uploadRoutes } from './routes/uploads'
 import { sweepUploads } from './sweep-uploads'
 
@@ -67,16 +67,21 @@ const routes = [
 async function route(request: Request, env: Env, path: string, user: User): Promise<Response> {
   const db = env.DB
 
-  if (path === '/api/session') return Response.json(user)
+  if (path === '/api/session') {
+    const role = await db.prepare('SELECT is_admin AS admin FROM users WHERE id = ?').bind(user.id).first<{ admin: number }>()
+    return Response.json({ ...user, admin: role?.admin === 1 })
+  }
 
-  // Agents (migration 0024), invites (0026) and GitHub (0027), managed from Settings by people only: a token can't make
-  // accounts or tokens, or change the GitHub link.
-  if (/^\/api\/(agents|invites|github)(\/|$)/.test(path)) {
-    const isAgent = await db.prepare('SELECT is_agent AS isAgent FROM users WHERE id = ?').bind(user.id).first<{ isAgent: number }>()
-    if (isAgent?.isAgent) {
-      const what = path.startsWith('/api/agents') ? 'manage agents' : path.startsWith('/api/invites') ? 'invite people' : 'change the GitHub link'
-      return error(403, `Agents can't ${what}`)
-    }
+  // Agents (migration 0024), invites (0026), members and GitHub (0027), managed from Settings by people only: a token
+  // can't make accounts or tokens, or change the GitHub link. Of people, only admins (0041) do what adminOnly names.
+  const admin = adminOnly(request.method, path)
+  if (admin || /^\/api\/github(\/|$)/.test(path)) {
+    const role = await db
+      .prepare('SELECT is_agent AS agent, is_admin AS admin FROM users WHERE id = ?')
+      .bind(user.id)
+      .first<{ agent: number; admin: number }>()
+    if (role?.agent) return error(403, `Agents can't ${admin ?? 'change the GitHub link'}`)
+    if (admin && !role?.admin) return error(403, `Only admins can ${admin}`)
   }
 
   return (

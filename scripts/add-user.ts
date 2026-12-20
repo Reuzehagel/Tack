@@ -1,11 +1,12 @@
 // Adds an account, or sets a new name and password for an existing email, which signs out its sessions:
 // `pnpm add-user` for the local database, `pnpm add-user --remote` for Cloudflare's, `--self-hosted` for a self-hosted
-// server's. Node runs this TypeScript directly (type stripping, Node 22.18+).
+// server's. `--admin` makes it an admin, the way back when no admin can sign in. Node runs this TypeScript directly (type stripping, Node 22.18+).
 import { hashPassword } from '../worker/auth.ts'
 import { runSql, selfHosted } from './d1.ts'
 import { ask } from './prompt.ts'
 
 const remote = process.argv.includes('--remote')
+const admin = process.argv.includes('--admin')
 
 function fail(message: string): never {
   console.error(message)
@@ -23,11 +24,12 @@ if (!name) fail('The name is required.')
 if (password.length < 12) fail('Use a password of at least 12 characters.')
 if (password !== again) fail("The two passwords don't match.")
 
+// An admin with --admin, or when Tack has none yet; never made a non-admin here.
 runSql(
-  `INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)
+  `INSERT INTO users (id, email, name, password_hash, is_admin) VALUES (?, ?, ?, ?, ${admin ? 1 : 0} OR NOT EXISTS (SELECT 1 FROM users WHERE is_admin = 1))
    ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash,
-     session_version = session_version + 1`,
+     is_admin = max(users.is_admin, excluded.is_admin), session_version = session_version + 1`,
   [crypto.randomUUID(), email, name, await hashPassword(password)],
   { remote },
 )
-console.log(`${email} can sign in now.`)
+console.log(`${email} can sign in now${admin ? ', as an admin' : ''}.`)

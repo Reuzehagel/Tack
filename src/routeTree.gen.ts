@@ -17,6 +17,7 @@ import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
 import { Route as AppQuestionsRouteImport } from './routes/_app/questions'
 import { Route as AppReviewsRouteImport } from './routes/_app/reviews'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
+import { Route as ResetCodeRouteImport } from './routes/reset.$code'
 import { Route as AppDocumentsIndexRouteImport } from './routes/_app/documents.index'
 import { Route as AppDocumentsIdRouteImport } from './routes/_app/documents.$id'
 import { Route as AppInboxKeyRouteImport } from './routes/_app/inbox.$key'
@@ -68,6 +69,11 @@ const AppReviewsRoute = AppReviewsRouteImport.update({
 const JoinTokenRoute = JoinTokenRouteImport.update({
   id: '/join/$token',
   path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetCodeRoute = ResetCodeRouteImport.update({
+  id: '/reset/$code',
+  path: '/reset/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppDocumentsIndexRoute = AppDocumentsIndexRouteImport.update({
@@ -144,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/questions': typeof AppQuestionsRoute
   '/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
+  '/reset/$code': typeof ResetCodeRoute
   '/documents/$id': typeof AppDocumentsIdRoute
   '/inbox/$key': typeof AppInboxKeyRoute
   '/issues/$key': typeof AppIssuesKeyRoute
@@ -166,6 +173,7 @@ export interface FileRoutesByTo {
   '/questions': typeof AppQuestionsRoute
   '/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
+  '/reset/$code': typeof ResetCodeRoute
   '/documents/$id': typeof AppDocumentsIdRoute
   '/inbox/$key': typeof AppInboxKeyRoute
   '/issues/$key': typeof AppIssuesKeyRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/_app/questions': typeof AppQuestionsRoute
   '/_app/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
+  '/reset/$code': typeof ResetCodeRoute
   '/_app/documents/$id': typeof AppDocumentsIdRoute
   '/_app/inbox/$key': typeof AppInboxKeyRoute
   '/_app/issues/$key': typeof AppIssuesKeyRoute
@@ -214,6 +223,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/reviews'
     | '/join/$token'
+    | '/reset/$code'
     | '/documents/$id'
     | '/inbox/$key'
     | '/issues/$key'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/reviews'
     | '/join/$token'
+    | '/reset/$code'
     | '/documents/$id'
     | '/inbox/$key'
     | '/issues/$key'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/_app/questions'
     | '/_app/reviews'
     | '/join/$token'
+    | '/reset/$code'
     | '/_app/documents/$id'
     | '/_app/inbox/$key'
     | '/_app/issues/$key'
@@ -279,6 +291,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
   JoinTokenRoute: typeof JoinTokenRoute
+  ResetCodeRoute: typeof ResetCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -337,6 +350,13 @@ declare module '@tanstack/react-router' {
       path: '/join/$token'
       fullPath: '/join/$token'
       preLoaderRoute: typeof JoinTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset/$code': {
+      id: '/reset/$code'
+      path: '/reset/$code'
+      fullPath: '/reset/$code'
+      preLoaderRoute: typeof ResetCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/documents/': {
@@ -490,6 +510,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
   JoinTokenRoute: JoinTokenRoute,
+  ResetCodeRoute: ResetCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,4 +1,7 @@
 import { type FormEvent, Fragment, type ReactNode, useId, useState } from 'react'
+import PageHeader from '@/components/issues/page-header'
+import { getMe } from '@/data/session'
+import EmptyState from '@/design-system/components/empty-state'
 import { cn } from '@/design-system/cn'
 import Card from '@/design-system/components/card'
 import Input from '@/design-system/components/input'
@@ -202,3 +205,14 @@ export function SettingsBody({ children }: { children: ReactNode }) {
     </div>
   )
 }
+
+// A settings page only admins use (worker/routes/table.ts, adminOnly): anyone else sees what an admin does there.
+export const forAdmins = (title: string, what: string, Page: () => ReactNode) => () =>
+  getMe().admin ? (
+    <Page />
+  ) : (
+    <>
+      <PageHeader title={title} />
+      <EmptyState>Only admins {what}.</EmptyState>
+    </>
+  )

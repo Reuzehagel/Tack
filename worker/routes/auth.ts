@@ -1,14 +1,16 @@
-// Signing in and up, your own account, invites and Settings → Members.
+// Signing in and up, your own account, invites, password reset links and Settings → Members.
 import {
   SESSION_COOKIE,
   checkPassword,
   clearedSessionCookie,
+  createResetCode,
   createSession,
   hashPassword,
   hashToken,
   newToken,
   readCookie,
   sessionCookie,
+  verifyResetCode,
   verifySession,
 } from '../auth'
 import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from '../account-input'
@@ -74,6 +76,15 @@ export async function signUpRoutes(request: Request, env: Env, path: string): Pr
       .first()
     return found ? Response.json(found) : error(404, 'This invite has expired or was taken back. Ask for a new one.')
   }
+  const reset = path.match(/^\/api\/reset\/([^/]+)$/)
+  if (reset && request.method === 'GET') {
+    const signed = await verifyResetCode(decodeURIComponent(reset[1]!), env.SESSION_SECRET)
+    const found =
+      signed &&
+      (await db.prepare('SELECT email FROM users WHERE id = ? AND session_version = ? AND is_agent = 0').bind(signed.userId, signed.version).first())
+    return found ? Response.json(found) : error(404, resetGone)
+  }
+  if (path === '/api/reset' && request.method === 'POST') return resetPassword(request, env)
   if (!((path === '/api/setup' || path === '/api/join') && request.method === 'POST')) return null
 
   // Sign-in's limit, per IP: each try costs a password hash.
@@ -83,7 +94,8 @@ export async function signUpRoutes(request: Request, env: Env, path: string): Pr
   const account = parseNewAccount(body)
   if (!account.ok) return error(400, account.error)
   const { name, password } = account.value
-  const claim = `ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash
+  const claim = `ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_hash = excluded.password_hash,
+      is_admin = max(users.is_admin, excluded.is_admin)
     WHERE users.password_hash IS NULL AND users.is_agent = 0
     RETURNING ${userColumns}, session_version AS sessionVersion`
 
@@ -91,9 +103,9 @@ export async function signUpRoutes(request: Request, env: Env, path: string): Pr
   if (path === '/api/setup') {
     const email = parseEmail(body)
     if (!email.ok) return error(400, email.error)
-    // One statement, so two people setting up at once can't both get in.
+    // One statement, so two people setting up at once can't both get in. The first account is an admin.
     created = await db
-      .prepare(`INSERT INTO users (id, email, name, password_hash) SELECT ?, ?, ?, ? WHERE ${nobodyCanSignIn} ${claim}`)
+      .prepare(`INSERT INTO users (id, email, name, password_hash, is_admin) SELECT ?, ?, ?, ?, 1 WHERE ${nobodyCanSignIn} ${claim}`)
       .bind(crypto.randomUUID(), email.value.email, name, await hashPassword(password))
       .first()
     if (!created) return error(409, 'Tack is already set up. Sign in instead.')
@@ -113,6 +125,32 @@ export async function signUpRoutes(request: Request, env: Env, path: string): Pr
   }
   const { sessionVersion, ...signedIn } = created
   return Response.json(signedIn, { status: 201, headers: { 'set-cookie': await sessionCookieFor(env, created.id, sessionVersion) } })
+}
+
+const resetGone = 'This reset link has expired or was used. Ask an admin for a new one.'
+
+// Sets the password a reset link (POST /api/members/:id/reset-link) is for, which signs out every other session, and
+// signs this browser in.
+async function resetPassword(request: Request, env: Env) {
+  // Sign-in's limit, per IP: each try costs a password hash.
+  const ip = request.headers.get('cf-connecting-ip') ?? 'local'
+  if (!(await env.LOGIN_LIMIT.limit({ key: ip })).success) return error(429, 'Too many attempts. Wait a minute and try again.')
+  const { code, password } = ((await readJson(request)) ?? {}) as { code?: unknown; password?: unknown }
+  if (typeof code !== 'string' || typeof password !== 'string') return error(400, 'code and password are required')
+  const parsed = parsePasswordChange({ currentPassword: '', newPassword: password })
+  if (!parsed.ok) return error(400, parsed.error)
+  const signed = await verifyResetCode(code, env.SESSION_SECRET)
+  if (!signed) return error(404, resetGone)
+  // The version in the WHERE makes the link work once.
+  const user = await env.DB.prepare(
+    `UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ? AND session_version = ? AND is_agent = 0
+     RETURNING ${userColumns}, session_version AS sessionVersion`,
+  )
+    .bind(await hashPassword(parsed.value.newPassword), signed.userId, signed.version)
+    .first<User & { sessionVersion: number }>()
+  if (!user) return error(404, resetGone)
+  const { sessionVersion, ...signedIn } = user
+  return Response.json(signedIn, { headers: { 'set-cookie': await sessionCookieFor(env, user.id, sessionVersion) } })
 }
 
 const sessionCookieFor = async (env: Env, userId: string, version: number) => sessionCookie(await createSession(userId, version, env.SESSION_SECRET))
@@ -250,23 +288,58 @@ export const authRoutes: Route[] = [
       const { results } = await db
         .prepare(
           `SELECT id, name, CASE WHEN is_agent = 1 THEN NULL ELSE email END AS email, avatar_url AS avatarUrl, is_agent AS agent,
-             coalesce(password_hash, token_hash) IS NOT NULL AS canSignIn, created_at AS createdAt
+             is_admin AS admin, coalesce(password_hash, token_hash) IS NOT NULL AS canSignIn, created_at AS createdAt
            FROM users ORDER BY is_agent, name`,
         )
-        .all<{ agent: number; canSignIn: number }>()
-      return Response.json(results.map((member) => ({ ...member, agent: member.agent === 1, canSignIn: member.canSignIn === 1 })))
+        .all<{ agent: number; admin: number; canSignIn: number }>()
+      return Response.json(
+        results.map((member) => ({ ...member, agent: member.agent === 1, admin: member.admin === 1, canSignIn: member.canSignIn === 1 })),
+      )
+    },
+  ],
+
+  // Grants the admin role ({ admin: true }) or takes it away. Never to an agent, and never from the last admin.
+  [
+    'PATCH',
+    /^\/api\/members\/([^/]+)$/,
+    async ({ request, db, params: [id] }) => {
+      const { admin } = ((await readJson(request)) ?? {}) as { admin?: unknown }
+      if (typeof admin !== 'boolean') return error(400, 'admin must be true or false')
+      const target = await db.prepare('SELECT is_agent AS agent FROM users WHERE id = ?').bind(id).first<{ agent: number }>()
+      if (!target) return error(404, 'No such account')
+      if (target.agent) return error(400, "An agent can't be an admin")
+      // One statement, so two admins taking the role from each other at once can't leave none.
+      const changed = await db
+        .prepare('UPDATE users SET is_admin = ? WHERE id = ? AND (? = 1 OR EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND id != ?)) RETURNING id')
+        .bind(Number(admin), id, Number(admin), id)
+        .first()
+      return changed ? new Response(null, { status: 204 }) : error(409, 'Make someone else an admin first')
+    },
+  ],
+
+  // A one-time link (/reset/:code) that sets a person's password, good for a day, answered once with its code. Only the
+  // code holds it, so a new link doesn't end an older one; using either ends both.
+  [
+    'POST',
+    /^\/api\/members\/([^/]+)\/reset-link$/,
+    async ({ env, db, params: [id] }) => {
+      const target = await db
+        .prepare('SELECT is_agent AS agent, session_version AS version FROM users WHERE id = ?')
+        .bind(id)
+        .first<{ agent: number; version: number }>()
+      if (!target) return error(404, 'No such account')
+      if (target.agent) return error(400, 'An agent signs in with a token, not a password')
+      return Response.json({ code: await createResetCode(id!, target.version, env.SESSION_SECRET) }, { status: 201 })
     },
   ],
 
   // Deletes an account: it's signed out at once, its issues go unassigned and its Inbox and reactions go with it.
-  // Its comments, activity and documents stay, shown as by "Someone". Not yourself, and never with an agent's token.
+  // Its comments, activity and documents stay, shown as by "Someone". Not yourself: whoever deletes is an admin, so one stays.
   [
     'DELETE',
     /^\/api\/members\/([^/]+)$/,
     async ({ db, user, params }) => {
       const id = params[0]!
-      const isAgent = await db.prepare('SELECT is_agent AS isAgent FROM users WHERE id = ?').bind(user.id).first<{ isAgent: number }>()
-      if (isAgent?.isAgent) return error(403, "Agents can't delete accounts")
       if (id === user.id) return error(400, "You can't delete your own account")
       const results = await db.batch([
         db.prepare('UPDATE issues SET assignee_id = NULL WHERE assignee_id = ?').bind(id),

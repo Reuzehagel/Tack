@@ -16,6 +16,16 @@ export function dispatch(routes: Route[], request: Request, env: Env, path: stri
   return null
 }
 
+// What a person must be an admin to do (migration 0041) at this method and path, or undefined for anyone. Reading
+// GitHub's status, linking your own GitHub account and merging a pull request stay open to every person.
+export function adminOnly(method: string, path: string): string | undefined {
+  if (/^\/api\/agents(\/|$)/.test(path)) return 'manage agents'
+  if (/^\/api\/invites(\/|$)/.test(path)) return 'invite people'
+  if (/^\/api\/members\/[^/]+(\/|$)/.test(path)) return 'manage members'
+  if (method !== 'GET' && /^\/api\/github(\/(manifest|sync|repos\/.+))?$/.test(path)) return 'change the GitHub link'
+  return undefined
+}
+
 export const error = (status: number, message: string) => Response.json({ error: message }, { status })
 
 export async function readJson(request: Request): Promise<unknown> {
