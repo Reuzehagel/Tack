@@ -27,14 +27,23 @@ type IssueRow = {
   labels: string
   documents: string
   formerKeys: string
+  heardAt: string | null
 }
+
+// An in-progress issue's agent was last heard from (TCK-147): the newest of its last MCP call that named the issue, its
+// own last event on it and the last commit pushed for it. Null for any other issue.
+const heardAt = `CASE WHEN issues.status = 'in-progress' AND (SELECT is_agent FROM users WHERE id = issues.assignee_id) = 1 THEN nullif(max(
+    coalesce(issues.agent_call_at, ''),
+    coalesce((SELECT max(created_at) FROM issue_events WHERE issue_number = issues.number AND user_id = issues.assignee_id), ''),
+    coalesce((SELECT max(pushed_at) FROM issue_commits JOIN commits USING (repo, sha) WHERE issue_number = issues.number), '')), '') END`
 
 const selectIssues = `
   SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
     project_id AS projectId, sort_order AS sortOrder, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt,
     (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
     (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents,
-    (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys
+    (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys,
+    ${heardAt} AS heardAt
   FROM issues`
 
 // Only these columns can be written, so building SET from a parsed patch is safe.

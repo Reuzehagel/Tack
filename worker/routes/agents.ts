@@ -65,7 +65,8 @@ export const agentRoutes: Route[] = [
     async ({ db }) => {
       const { results } = await db
         .prepare(
-          `SELECT id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt
+          `SELECT id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt,
+             last_call_at AS lastCallAt
            FROM users WHERE is_agent = 1 ORDER BY name`,
         )
         .all<{ connected: number }>()

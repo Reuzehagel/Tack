@@ -1,7 +1,7 @@
 // Agents: a token instead of a password (migration 0023), and the routes people manage them with.
 import { describe, expect, test } from 'vitest'
-import { call, comment, newIssue, rows } from './api-harness'
-import { fetchAs, token } from './api-mcp-client'
+import { call, comment, env, newIssue, rows } from './api-harness'
+import { connect, fetchAs, token } from './api-mcp-client'
 
 describe('tokens', () => {
   test('a token signs the agent in on every route, a wrong one is refused, and a token is never a password', async () => {
@@ -66,5 +66,53 @@ describe('agent routes', () => {
     expect((await fetchAs(token)('https://tack.test/api/session')).status).toBe(401)
     expect(await rows('SELECT assignee_id FROM issues WHERE number = ?', issue.number)).toEqual([{ assignee_id: null }])
     expect(await rows("SELECT body FROM issue_events WHERE user_id = 'claude' AND kind = 'comment'")).toEqual([{ body: 'From Claude' }])
+  })
+})
+
+describe('last heard from (TCK-147)', () => {
+  const heardAt = async (number: number) =>
+    (await call('GET', '/api/issues')).body.issues.find((issue: { number: number }) => issue.number === number).heardAt as string | null
+  const stamps = async () => (await rows('SELECT agent_call_at AS at FROM issues ORDER BY number')).map((row) => row.at)
+
+  test("an in-progress issue's agent was heard from at the newest of its call naming the issue, its event and a commit", async () => {
+    const mine = await newIssue({ status: 'in-progress', assigneeId: 'claude' })
+    const other = await newIssue({ status: 'in-progress', assigneeId: 'grace' })
+    expect(await heardAt(mine.number)).toBeNull()
+
+    const tool = await connect()
+    await tool('get_issue', { key: mine.key.toLowerCase() })
+    await tool('get_issue', { key: other.key })
+    const [called, untouched] = await stamps()
+    expect([typeof called, untouched]).toEqual(['string', null])
+    expect(await heardAt(mine.number)).toBe(called)
+    expect(await heardAt(other.number)).toBeNull()
+    expect(await rows("SELECT last_call_at IS NOT NULL AS seen FROM users WHERE id IN ('claude', 'ada') ORDER BY id")).toEqual([
+      { seen: 0 },
+      { seen: 1 },
+    ])
+
+    expect((await call('GET', '/api/agents')).body[0].lastCallAt).toEqual(expect.any(String))
+
+    // At most once a minute.
+    await env.DB.prepare("UPDATE issues SET agent_call_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 seconds')").run()
+    const recent = (await stamps())[0]
+    await tool('list_issues', {})
+    await tool('get_issue', { key: mine.key })
+    expect((await stamps())[0]).toBe(recent)
+    await env.DB.prepare("UPDATE issues SET agent_call_at = '2026-01-01T00:00:00.000Z'").run()
+    await tool('get_issue', { key: mine.key })
+    expect((await stamps())[0]! > '2026-01-01T00:00:00.000Z').toBe(true)
+
+    await comment(mine.number, 'Later', { as: 'claude' })
+    await env.DB.prepare("UPDATE issue_events SET created_at = '2099-01-01T00:00:00.000Z' WHERE user_id = 'claude'").run()
+    expect(await heardAt(mine.number)).toBe('2099-01-01T00:00:00.000Z')
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO commits (repo, sha, message, url, pushed_at) VALUES ('o/r', 'abc', 'm', 'u', '2099-02-01T00:00:00.000Z')"),
+      env.DB.prepare("INSERT INTO issue_commits (issue_number, repo, sha) VALUES (?, 'o/r', 'abc')").bind(mine.number),
+    ])
+    expect(await heardAt(mine.number)).toBe('2099-02-01T00:00:00.000Z')
+
+    await call('PATCH', `/api/issues/${mine.number}`, { status: 'in-review' })
+    expect(await heardAt(mine.number)).toBeNull()
   })
 })
