@@ -6,6 +6,7 @@ AGENTS.md lists the commands; this is how they work.
 ## The commit gate
 
 `pnpm check` runs typecheck, lint (warnings fail it), format (`oxfmt --check`; `pnpm format` fixes it, as set in `.oxfmtrc.json`) and tests (Vitest, `*.test.ts(x)` under `src/`, `worker/`, `server/` and `scripts/`), with the API tests again on Miniflare (`pnpm test:workerd`), all at the same time.
+Its typecheck first regenerates the Worker types (`cf workers types`) and the route tree (`scripts/routes.ts`, with the Vite plugin's options), so a new page typechecks without the dev server.
 It takes about 25 s on an idle machine and up to 90 s beside parallel sessions.
 A step that fails prints its output.
 A pass stamps the tree (a stamp in the git dir, `scripts/gate-stamp.ts`), so the commit right after it skips the check.

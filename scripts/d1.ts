@@ -26,8 +26,8 @@ function selfHostedRaw(sql: string, params: string[]): Result[] {
 // Every statement's result, in order.
 function raw(sql: string, params: string[], remote: boolean) {
   if (selfHosted) return selfHostedRaw(sql, params)
-  const args = [cf, 'd1', 'raw', DATABASE_ID, '--sql', sql, ...(remote ? [] : ['--local'])]
-  if (params.length > 0) args.push('--params', ...params)
+  // As one JSON body, so a value or SQL that starts with "-" (a PEM key, a negative number, a comment) isn't read as a flag.
+  const args = [cf, 'd1', 'raw', DATABASE_ID, '--body', JSON.stringify({ sql, params }), ...(remote ? [] : ['--local'])]
   // No shell, so values reach cf as they are, quotes and spaces included.
   const { status, stdout: output, stderr, error } = spawnSync(process.execPath, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   if (error) throw error

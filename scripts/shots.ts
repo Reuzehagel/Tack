@@ -124,11 +124,11 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
     await waitFor(find(target))
     if (typeof target === 'string') {
       return evaluate<{ x: number; y: number }>(
-        `(() => { const e = ${find(target)}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+        `(() => { const e = ${find(target)}; e.scrollIntoViewIfNeeded(); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
       )
     }
     const { used, count, others } = await evaluate<{ used: Match; count: number; others: Match[] }>(
-      `(() => { const list = ${candidates(target)}, e = list[${target.nth ?? 0}]; e.scrollIntoView({ block: 'center' });
+      `(() => { const list = ${candidates(target)}, e = list[${target.nth ?? 0}]; e.scrollIntoViewIfNeeded();
         const box = (e) => { const r = e.getBoundingClientRect(); return { tag: e.tagName.toLowerCase(), text: e.getAttribute('aria-label') ?? e.textContent, x: r.x, y: r.y, width: r.width, height: r.height } };
         return { used: box(e), count: list.length, others: list.slice(0, 5).map(box) } })()`,
     )
@@ -168,7 +168,8 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       await mouse('mouseReleased', point)
       await sleep(settle)
     },
-    async hover(target: Target, settle = 600) {
+    // The settle outlasts a tooltip's 600 ms open delay.
+    async hover(target: Target, settle = 1000) {
       await mouse('mouseMoved', await center(target), 'none')
       await sleep(settle)
     },
@@ -192,21 +193,32 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       await sleep(settle)
     },
     // A PNG of the viewport, of the whole document with fullPage, or of the first element matching the CSS selector
-    // clip, scrolled into view, with 8px around it.
+    // clip with 8px around it, grown to take in any open popup (a menu, tooltip or hover card portaled elsewhere). The
+    // page scrolls only when the clip isn't already in view, so what the pointer hovers keeps its hover.
     async shot(path: string, { fullPage = false, clip }: { fullPage?: boolean; clip?: string } = {}) {
       const box = clip
-        ? await evaluate<{ x: number; y: number; width: number; height: number } | string>(`(() => {
+        ? await evaluate<{ x: number; y: number; width: number; height: number; beyond: boolean } | string>(`(async () => {
+            // A popup still opening measures smaller than it ends.
+            const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+            await Promise.all(finite.map((a) => a.finished.catch(() => {})))
             const element = document.querySelector(${JSON.stringify(clip)})
             if (!element) return 'matched nothing'
-            element.scrollIntoView({ block: 'center' })
+            element.scrollIntoViewIfNeeded()
             const r = element.getBoundingClientRect()
             if (!r.width || !r.height) return 'is hidden at this width'
-            const x = Math.max(0, r.left + scrollX - 8), y = Math.max(0, r.top + scrollY - 8)
-            return { x, y, width: r.right + scrollX + 8 - x, height: r.bottom + scrollY + 8 - y }
+            const popups = [...document.querySelectorAll(':popover-open')].map((p) => p.getBoundingClientRect()).filter((p) => p.width && p.height)
+            const edge = (side, pick) => pick(r[side], ...popups.map((p) => p[side]))
+            const x = Math.max(0, edge('left', Math.min) + scrollX - 8), y = Math.max(0, edge('top', Math.min) + scrollY - 8)
+            const width = edge('right', Math.max) + scrollX + 8 - x, height = edge('bottom', Math.max) + scrollY + 8 - y
+            const beyond = x < scrollX || y < scrollY || x + width > scrollX + innerWidth || y + height > scrollY + innerHeight
+            return { x, y, width, height, beyond }
           })()`)
         : undefined
       if (typeof box === 'string') throw new Error(`--clip ${clip} ${box}`)
-      const area = box ? { clip: { ...box, scale: 1 }, captureBeyondViewport: true } : { captureBeyondViewport: fullPage }
+      // Capturing beyond the viewport resizes it for the shot, which moves or fades an open popup: only when needed.
+      const area = box
+        ? { clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 }, captureBeyondViewport: box.beyond }
+        : { captureBeyondViewport: fullPage }
       const { data } = await send<{ data: string }>('Page.captureScreenshot', { format: 'png', ...area })
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, Buffer.from(data, 'base64'))
@@ -237,16 +249,22 @@ export function routeOf(arg: string) {
   return route.startsWith('/') ? route : `/${route}`
 }
 
-// pnpm shots <path> [--click <text>]… [--clip <selector>] [--port <n>]: the page at 390 and 1280 wide, light and dark,
-// on this checkout's dev server, clicking each control by its text (or aria-label) in order before each shot; with
-// --clip, only the first element matching that CSS selector.
+// pnpm shots <path> [--click <text>]… [--hover <text>] [--clip <selector>] [--port <n>]: the page at 390 and 1280 wide,
+// light and dark, on this checkout's dev server, clicking each control by its text (or aria-label) in order, then
+// pointing at the --hover one, before each shot; with --clip, only the first element matching that CSS selector and
+// any popup open.
 if (import.meta.main) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { click: { type: 'string', multiple: true, default: [] }, clip: { type: 'string' }, port: { type: 'string' } },
+    options: {
+      click: { type: 'string', multiple: true, default: [] },
+      hover: { type: 'string' },
+      clip: { type: 'string' },
+      port: { type: 'string' },
+    },
   })
   const [arg] = positionals
-  if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--clip <selector>] [--port <n>]')
+  if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--hover <text>] [--clip <selector>] [--port <n>]')
   const path = routeOf(arg)
   const base = values.port ? `http://localhost:${values.port}` : devUrl()
   const words = (text: string) =>
@@ -256,7 +274,7 @@ if (import.meta.main) {
       .replace(/^-|-$/g, '')
   // A selector names the clip by its first 24 characters' words, enough to tell two clips apart.
   const slug = [
-    words([path, ...values.click].join('-')) || 'home',
+    words([path, ...values.click, ...(values.hover ? ['hover', values.hover] : [])].join('-')) || 'home',
     ...(values.clip ? [`clip-${words(values.clip).slice(0, 24).replace(/-$/, '')}`] : []),
   ].join('-')
   for (const width of [390, 1280]) {
@@ -269,7 +287,8 @@ if (import.meta.main) {
         }
         // nth 0: the command line has no way to say which, so it keeps the first match (printed) instead of refusing.
         for (const text of values.click) await page.click({ text, nth: 0 })
-        if (values.click.length) await page.unhover()
+        if (values.hover) await page.hover({ text: values.hover, nth: 0 })
+        else if (values.click.length) await page.unhover()
         console.log(await page.shot(`shots/${slug}-${width}-${theme}.png`, { clip: values.clip }))
       } finally {
         await page.close()
