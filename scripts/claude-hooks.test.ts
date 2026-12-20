@@ -30,7 +30,9 @@ const hook = (name: string, input: object) => {
 }
 const session = () => `test${Math.random().toString(36).slice(2)}`
 
-describe('lint-edit', () => {
+// Each test is three node processes (the hook, oxfmt, oxlint); beside `pnpm check`'s 68 files each start takes up to a
+// second, and the first test, loading oxfmt and oxlint cold, took 6 s, so these get the workerd run's 30 s (TCK-157).
+describe('lint-edit', { timeout: 30_000 }, () => {
   let project: string
   let bare: string
   beforeAll(() => {
