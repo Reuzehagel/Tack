@@ -8,8 +8,8 @@ import { cn } from '@/design-system/cn'
 import { usePeople, type Issue } from '@/data/issues'
 import { mergePullRequest, usePullRequests, type Check, type PullRequest, type Reviewer } from '@/data/pull-requests'
 import { useOpenQuestions, waitingOn } from '@/data/questions'
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { checkDuration, checkStates } from './check-states'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/design-system/components/hover-card'
+import { checkDuration, checkStates, useNow } from './check-states'
 import PersonAvatar from './person-avatar'
 import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import { signalText } from './pull-request-signal-text'
@@ -61,61 +61,90 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
   )
 }
 
-// A line under a pull request: its icon where the PR's #number starts, its text 24px on, smaller than the PR's own row.
-const detailRow = cn(row, 'h-6 text-sm')
+const order = ['failing', 'running', 'passing'] as const
 
-// An open pull request's checks: the worst state's icon, the counts in words over a bar split by them (as in GitHub's
-// merge box), which open the list of each check, failing first, with its duration and a link to its run on GitHub.
-function Checks({ checks }: { checks: Check[] }) {
-  if (!checks.length) return null
-  const counts = (['failing', 'passing', 'running'] as const)
-    .map((state) => ({ state, count: checks.filter((check) => check.state === state).length }))
-    .filter(({ count }) => count > 0)
-  const has = (state: Check['state']) => checks.some((check) => check.state === state)
-  const worst = checkStates[has('failing') ? 'failing' : has('running') ? 'running' : 'passing']
+// Each check of an open pull request, in the Checks row's hover card: its state, name and duration (counting up while
+// it runs), linking to its run on GitHub.
+function CheckList({ checks }: { checks: Check[] }) {
+  const now = useNow(checks.some((check) => check.state === 'running' && check.startedAt))
   return (
-    <Collapsible className="mr-2 ml-8">
-      <CollapsibleTrigger chevron="end" className="h-6 w-full">
-        <worst.Icon aria-hidden="true" className={cn('size-4 shrink-0', worst.color)} />
-        <span className="min-w-0 flex-1 truncate text-sm text-fg-muted">
-          <span className="sr-only">Checks: </span>
-          {counts.map(({ state, count }) => `${count} ${state}`).join(' · ')}
-        </span>
-      </CollapsibleTrigger>
-      {/* From the text column to the trailing edge, below the chevron's row rather than beside it. */}
-      <div aria-hidden="true" className="mb-1.5 ml-6 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
-        {counts.map(({ state, count }) => (
-          <span key={state} style={{ flexGrow: count }} className={cn('bg-current', checkStates[state].color)} />
-        ))}
-      </div>
-      <CollapsiblePanel>
-        <ul className="-mx-2 flex flex-col">
-          {checks.map((check) => {
-            const state = checkStates[check.state]
-            const duration = checkDuration(check.startedAt, check.completedAt)
-            const content = (
-              <>
-                <state.Icon aria-hidden="true" className={cn('size-4 shrink-0', state.color)} />
-                <span className="sr-only">{state.label}:</span>
-                <span className="flex-1 truncate">{check.name}</span>
-                {duration && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{duration}</span>}
-              </>
-            )
-            return (
-              <li key={check.name}>
-                {check.url ? (
-                  <a href={check.url} target="_blank" rel="noreferrer" className={detailRow}>
-                    {content}
-                  </a>
-                ) : (
-                  <span className={cn(detailRow, 'hover:bg-transparent')}>{content}</span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      </CollapsiblePanel>
-    </Collapsible>
+    <ul className="-mx-2 flex flex-col">
+      {checks.map((check) => {
+        const state = checkStates[check.state]
+        const duration = checkDuration(check.startedAt, check.completedAt, check.state === 'running' ? now : undefined)
+        const content = (
+          <>
+            <state.Icon aria-hidden="true" className={cn('size-4 shrink-0', state.color)} />
+            <span className="sr-only">{state.label}:</span>
+            <span className="flex-1 truncate">{check.name}</span>
+            {duration && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{duration}</span>}
+          </>
+        )
+        return (
+          <li key={check.name}>
+            {check.url ? (
+              <a href={check.url} target="_blank" rel="noreferrer" className={cn(row, 'h-6 text-sm')}>
+                {content}
+              </a>
+            ) : (
+              <span className={cn(row, 'h-6 text-sm hover:bg-transparent')}>{content}</span>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// An open pull request's checks as one row, as in Linear: the worst state's icon and "Checks", opening the PR's checks
+// on GitHub, with a hover card listing each; a short bar at the end, a segment per check, whose tooltip counts each state.
+function Checks({ pr, checks }: { pr: PullRequest; checks: Check[] }) {
+  const counts = order.map((state) => ({ state, count: checks.filter((check) => check.state === state).length })).filter(({ count }) => count > 0)
+  if (!counts[0]) return null
+  const worst = checkStates[counts[0].state]
+  const heading = `${counts.map(({ state, count }) => `${count} ${checkStates[state].label.toLowerCase()}`).join(', ')} ${checks.length === 1 ? 'check' : 'checks'}`
+  return (
+    <div className={cn(row, 'relative ml-6 h-6 w-auto text-sm')}>
+      <HoverCard>
+        <HoverCardTrigger
+          render={
+            <a
+              href={`${pr.url}/checks`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-w-0 flex-1 items-center gap-2 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+            />
+          }
+        >
+          <worst.Icon aria-hidden="true" className={cn('size-4 shrink-0', worst.color)} />
+          <span aria-hidden="true" className="truncate">
+            Checks
+          </span>
+          <span className="sr-only">Checks: {heading}</span>
+        </HoverCardTrigger>
+        <HoverCardContent align="start" className="flex flex-col gap-1">
+          <span className="text-sm text-fg-muted">{heading}</span>
+          <CheckList checks={checks} />
+        </HoverCardContent>
+      </HoverCard>
+      {/* Above the row's stretched link, so hovering it opens only its own tooltip. */}
+      <Tooltip type="label">
+        <TooltipTrigger render={<span className="relative z-10 flex h-4 w-12 shrink-0 items-center gap-0.5" />}>
+          {checks.map((check) => (
+            <span key={check.name} className={cn('h-1.5 flex-1 rounded-full bg-current', checkStates[check.state].color)} />
+          ))}
+        </TooltipTrigger>
+        <TooltipContent className="gap-3">
+          {counts.map(({ state, count }) => (
+            <span key={state} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={cn('size-2 rounded-xs bg-current', checkStates[state].color)} />
+              {checkStates[state].label}
+              <span className="text-fg-inverted-muted tabular-nums">{count}</span>
+            </span>
+          ))}
+        </TooltipContent>
+      </Tooltip>
+    </div>
   )
 }
 
@@ -199,7 +228,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                     <>
                       {/* The merge gate: Tack holds a PR while its issue waits on an answer. */}
                       <WaitingOnLine issue={issue.number} className="my-1.5 ml-8" />
-                      <Checks checks={pr.checkList} />
+                      <Checks pr={pr} checks={pr.checkList} />
                       <Reviewers reviewers={pr.reviewers} />
                       <Merge issue={issue.number} pr={pr} />
                     </>
