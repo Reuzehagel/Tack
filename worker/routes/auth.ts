@@ -13,6 +13,7 @@ import {
   verifyResetCode,
   verifySession,
 } from '../auth'
+import { emailSettingsOf, parseEmailSettings } from '../notification-email'
 import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from '../account-input'
 import { canEmail, sendEmail } from '../email'
 import { publicOrigin } from '../github-app'
@@ -231,6 +232,29 @@ export const authRoutes: Route[] = [
 
   // Whether Tack can send email, so the app shows email UI only then.
   ['GET', '/api/email', async ({ env }) => Response.json({ enabled: canEmail(env) })],
+
+  // Your three notification emails (worker/notification-email.ts), and whether Tack can send them at all.
+  [
+    'GET',
+    '/api/account/email',
+    async ({ env, db, user }) => {
+      const row = await db.prepare('SELECT email_settings AS settings FROM users WHERE id = ?').bind(user.id).first<{ settings: string | null }>()
+      return Response.json({ enabled: canEmail(env), ...emailSettingsOf(row?.settings ?? null) })
+    },
+  ],
+  [
+    'PUT',
+    '/api/account/email',
+    async ({ request, env, db, user }) => {
+      const parsed = parseEmailSettings(await readJson(request))
+      if (!parsed) return error(400, 'Send question, mention or assigned, each true or false')
+      const row = await db
+        .prepare("UPDATE users SET email_settings = json_patch(coalesce(email_settings, '{}'), ?) WHERE id = ? RETURNING email_settings AS settings")
+        .bind(JSON.stringify(parsed), user.id)
+        .first<{ settings: string }>()
+      return Response.json({ enabled: canEmail(env), ...emailSettingsOf(row!.settings) })
+    },
+  ],
 
   // A link for one email, good for 7 days, answered once with its token, and emailed to them when Tack can send email
   // (sent says whether it went). The same email again gets a new link and the old one stops working. An email whose

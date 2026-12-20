@@ -242,6 +242,7 @@ export async function importIssues(db: D1Database, you: User, projectId: number,
   const imported = `SELECT id FROM issue_events WHERE issue_number > ${last}`
   statements.push(
     db.prepare(`DELETE FROM webhook_deliveries WHERE event_id IN (${imported})`),
+    db.prepare(`DELETE FROM email_deliveries WHERE event_id IN (${imported})`),
     db.prepare(`DELETE FROM notifications WHERE event_id IN (${imported})`),
   )
   // shortcut: one batch for the lot, fine for thousands of issues; far past that, D1's batch time limit means loading in parts.

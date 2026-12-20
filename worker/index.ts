@@ -2,6 +2,7 @@
 // plus the GitHub routes (github-routes.ts, github-webhook.ts), questions (questions.ts) and MCP (mcp.ts).
 import { makeSignInLink, openSignInLink } from './agent-sign-in'
 import { deliverWebhooks } from './agent-webhooks'
+import { deliverEmails } from './notification-email'
 import { publicOrigin } from './github-app'
 import { githubCallbacks, githubRoutes } from './github-routes'
 import { githubWebhook } from './github-webhook'
@@ -100,7 +101,10 @@ export default {
     try {
       const response = await handleApi(request, env, path)
       // After the write committed, without making the person wait; a delivery that fails never fails the change.
-      if (request.method !== 'GET' && request.method !== 'HEAD') ctx?.waitUntil(deliverWebhooks(env, publicOrigin(request)))
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        ctx?.waitUntil(deliverWebhooks(env, publicOrigin(request)))
+        ctx?.waitUntil(deliverEmails(env, publicOrigin(request)))
+      }
       return response
     } catch (cause) {
       // A D1 error or a bug: Workers Logs keeps the details, the app gets the same { error } shape as any other failure.
