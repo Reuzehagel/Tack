@@ -63,6 +63,9 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
 
 const order = ['failing', 'running', 'passing'] as const
 
+// A check state's filled circle at 14px reads as heavy as the PR row's 16px line icon; 1px each side keeps the 16px column.
+const stateIcon = 'mx-px size-3.5 shrink-0'
+
 // Each check of an open pull request, in the Checks row's hover card: its state, name and duration (counting up while
 // it runs), linking to its run on GitHub.
 function CheckList({ checks }: { checks: Check[] }) {
@@ -74,7 +77,7 @@ function CheckList({ checks }: { checks: Check[] }) {
         const duration = checkDuration(check.startedAt, check.completedAt, check.state === 'running' ? now : undefined)
         const content = (
           <>
-            <state.Icon aria-hidden="true" className={cn('size-4 shrink-0', state.color)} />
+            <state.Icon aria-hidden="true" className={cn(stateIcon, state.color)} />
             <span className="sr-only">{state.label}:</span>
             <span className="flex-1 truncate">{check.name}</span>
             {duration && <span className="shrink-0 text-sm text-fg-muted tabular-nums">{duration}</span>}
@@ -116,7 +119,7 @@ function Checks({ pr, checks }: { pr: PullRequest; checks: Check[] }) {
             />
           }
         >
-          <worst.Icon aria-hidden="true" className={cn('size-4 shrink-0', worst.color)} />
+          <worst.Icon aria-hidden="true" className={cn(stateIcon, worst.color)} />
           <span aria-hidden="true" className="truncate">
             Checks
           </span>
