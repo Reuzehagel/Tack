@@ -2,7 +2,7 @@
 
 Tack runs one Worker (`worker/index.ts`) two ways. Pick one per install; the code, the SQL and `migrations/` are the same.
 
-- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup: `cf deploy --secrets-file` with `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` (empty until the GitHub link, set up in `docs/data.md`). The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
+- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`. First-time setup: `cf deploy --secrets-file` with `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` (empty until the GitHub link, set up in `docs/data.md`). Invites go by email through Cloudflare Email Service once `EMAIL_FROM` in `cloudflare.config.ts` holds an address on a domain onboarded to Email Sending (Cloudflare dashboard → Email Service → Email Sending); empty, Settings → Members makes links to pass on. The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
 - **Self-hosted**: the same Worker on Node, with its data in a folder: `pnpm start` or a Docker image. The rest of this page.
 
 ## Self-hosted
@@ -35,6 +35,8 @@ Settings, as environment variables:
 | `DATA_DIR`              | `data` (`/app/data` in Docker)    | Holds `tack.db` (SQLite), `uploads/` (pasted images) and `session-secret`. The scripts' `--self-hosted` reads the same variable. |
 | `SESSION_SECRET`        | made once into `DATA_DIR`         | Signs session cookies. Changing it signs everyone out.                                                                           |
 | `GITHUB_WEBHOOK_SECRET` | none                              | A repository webhook made by hand. Settings → GitHub makes an app with its own secret instead (GitHub link in `docs/data.md`).   |
+| `SMTP_URL`              | none                              | The mail server invites go through, like `smtps://user:password@smtp.example.com` (465) or `smtp://…:587` (STARTTLS).            |
+| `EMAIL_FROM`            | none                              | The address invites come from. With this and `SMTP_URL` set, Settings → Members emails invites; without, it makes a link.        |
 
 ### Serve it over https
 
@@ -60,6 +62,7 @@ Pull, `pnpm build` (or rebuild the image) and restart: the server applies any ne
 | Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` goes to the Worker           |
 | `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                  |
 | `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                    |
+| Send Email (`EMAIL`)                  | `smtp()`: nodemailer to `SMTP_URL`, only when it is set                                      |
 
 `server/platform.ts` has only what the Worker calls today. When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.
 

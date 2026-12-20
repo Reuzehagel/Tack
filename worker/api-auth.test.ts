@@ -202,6 +202,32 @@ describe('signing up', () => {
     expect((await call('DELETE', `/api/invites/${second.invite.id}`)).status).toBe(404)
   })
 
+  test('with a sender address the invite is emailed, and a refused email still answers the link', async () => {
+    expect((await call('GET', '/api/email')).body).toEqual({ enabled: false })
+    expect((await call('POST', '/api/invites', { email: 'new@tack.test' })).body).toMatchObject({ sent: false })
+
+    const send = vi.fn(async (_message: object) => ({ messageId: 'm1' }))
+    Object.assign(env, { EMAIL: { send }, EMAIL_FROM: 'tack@tack.test' })
+    try {
+      expect((await call('GET', '/api/email')).body).toEqual({ enabled: true })
+      const sent = await call('POST', '/api/invites', { email: 'new@tack.test' })
+      expect(sent).toMatchObject({ status: 201, body: { sent: true } })
+      expect(send).toHaveBeenCalledWith({
+        from: { email: 'tack@tack.test', name: 'Tack' },
+        to: 'new@tack.test',
+        subject: 'Ada Lovelace invited you to Tack',
+        text: expect.stringContaining(`https://tack.test/join/${sent.body.token}\n`),
+      })
+
+      send.mockRejectedValueOnce(new Error('E_RECIPIENT_SUPPRESSED'))
+      const refused = await call('POST', '/api/invites', { email: 'new@tack.test' })
+      expect(refused).toMatchObject({ status: 201, body: { sent: false, emailError: 'E_RECIPIENT_SUPPRESSED', token: expect.any(String) } })
+      expect((await call('GET', `/api/join/${refused.body.token}`, undefined, { as: null })).status).toBe(200)
+    } finally {
+      Object.assign(env, { EMAIL: undefined, EMAIL_FROM: '' })
+    }
+  })
+
   test("agents can't invite people, and nobody signed out can list invites", async () => {
     await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
     expect((await call('POST', '/api/invites', { email: 'new@tack.test' }, { as: 'claude' })).status).toBe(403)

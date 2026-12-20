@@ -1,11 +1,12 @@
 import { mkdtempSync, readdirSync } from 'node:fs'
+import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vitest'
 import { hashPassword } from '../worker/auth'
 import worker from '../worker/index'
-import { bucket, d1, limiter, migrate } from './platform'
+import { bucket, d1, limiter, migrate, smtp } from './platform'
 
 const migrations = join(import.meta.dirname, '../migrations')
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
@@ -60,4 +61,44 @@ test('the limiter allows the limit per key per window', async () => {
   expect(await Promise.all(tries)).toEqual([{ success: true }, { success: true }, { success: false }])
   expect(await limit.limit({ key: 'b' }, 0)).toEqual({ success: true })
   expect(await limit.limit({ key: 'a' }, 60_000)).toEqual({ success: true })
+})
+
+test('smtp sends the message through an SMTP server', async () => {
+  // Just enough SMTP to take one message: every command is accepted, and DATA runs to the lone dot.
+  let received = ''
+  const server = createServer((socket) => {
+    let data = false
+    socket.write('220 fake\r\n')
+    socket.on('data', (chunk) => {
+      for (const line of chunk.toString().split('\r\n').filter(Boolean)) {
+        if (data) {
+          if (line === '.') {
+            data = false
+            socket.write('250 queued\r\n')
+          } else received += `${line}\n`
+        } else if (line.startsWith('DATA')) {
+          data = true
+          socket.write('354 go\r\n')
+        } else if (line.startsWith('QUIT')) socket.end('221 bye\r\n')
+        else socket.write('250 ok\r\n')
+      }
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const { port } = server.address() as AddressInfo
+    const sent = await smtp(`smtp://127.0.0.1:${port}`).send({
+      from: { email: 'tack@tack.test', name: 'Tack' },
+      to: 'new@tack.test',
+      subject: 'Ada invited you to Tack',
+      text: 'Pick your name and password here: https://tack.test/join/abc',
+    })
+    expect(sent.messageId).toEqual(expect.any(String))
+    expect(received).toContain('From: Tack <tack@tack.test>')
+    expect(received).toContain('To: new@tack.test')
+    expect(received).toContain('Subject: Ada invited you to Tack')
+    expect(received).toContain('https://tack.test/join/abc')
+  } finally {
+    server.close()
+  }
 })

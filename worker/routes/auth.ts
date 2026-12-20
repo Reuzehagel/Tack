@@ -12,6 +12,8 @@ import {
   verifySession,
 } from '../auth'
 import { parseAccountPatch, parseEmail, parseNewAccount, parsePasswordChange } from '../account-input'
+import { canEmail, sendEmail } from '../email'
+import { publicOrigin } from '../github-app'
 import { withdrawAskedOf } from '../questions'
 import { now } from '../sql'
 import { devUser } from './dev'
@@ -189,12 +191,16 @@ export const authRoutes: Route[] = [
     async ({ db }) => Response.json((await db.prepare(`SELECT ${inviteColumns} FROM invites ORDER BY created_at DESC`).all()).results),
   ],
 
-  // A link for one email, good for 7 days, answered once with its token. The same email again gets a new link and
-  // the old one stops working. An email whose account can already sign in (or an agent's) is a 409.
+  // Whether Tack can send email, so the app shows email UI only then.
+  ['GET', '/api/email', async ({ env }) => Response.json({ enabled: canEmail(env) })],
+
+  // A link for one email, good for 7 days, answered once with its token, and emailed to them when Tack can send email
+  // (sent says whether it went). The same email again gets a new link and the old one stops working. An email whose
+  // account can already sign in (or an agent's) is a 409.
   [
     'POST',
     '/api/invites',
-    async ({ request, db, user }) => {
+    async ({ request, env, db, user }) => {
       const parsed = parseEmail(await readJson(request))
       if (!parsed.ok) return error(400, parsed.error)
       const { email } = parsed.value
@@ -210,7 +216,20 @@ export const authRoutes: Route[] = [
         )
         .bind(crypto.randomUUID(), email, await hashToken(token), user.id)
         .first()
-      return Response.json({ invite, token }, { status: 201 })
+      if (!canEmail(env)) return Response.json({ invite, token, sent: false }, { status: 201 })
+      const url = `${publicOrigin(request)}/join/${token}`
+      try {
+        await sendEmail(env, {
+          to: email,
+          subject: `${user.name} invited you to Tack`,
+          text: `${user.name} invited you to Tack. Pick your name and password here:\n\n${url}\n\nThe link works for 7 days.\n`,
+        })
+        return Response.json({ invite, token, sent: true }, { status: 201 })
+      } catch (cause) {
+        // The invite stands: the inviter gets the link to send themselves.
+        console.error(`Couldn't email the invite to ${email}`, cause)
+        return Response.json({ invite, token, sent: false, emailError: (cause as Error).message }, { status: 201 })
+      }
     },
   ],
 

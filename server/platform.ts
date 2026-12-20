@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import { createTransport } from 'nodemailer'
 
 // D1 on a node:sqlite database: the same SQLite, so the same SQL and migrations. node:sqlite is synchronous, so a
 // batch runs whole before anything else does, as D1's does.
@@ -115,6 +116,18 @@ export function limiter({ limit, period }: { limit: number; period: number }) {
         windows.set(key, window)
       }
       return { success: ++window.count <= limit }
+    },
+  }
+}
+
+// Cloudflare's send_email binding over SMTP. SMTP_URL is a nodemailer connection URL, like
+// smtps://user:password@smtp.example.com (port 465) or smtp://user:password@smtp.example.com:587 (STARTTLS).
+export function smtp(url: string) {
+  const transport = createTransport(url)
+  return {
+    async send({ from, ...message }: { from: { email: string; name: string }; to: string; subject: string; text: string }) {
+      const { messageId } = await transport.sendMail({ from: { address: from.email, name: from.name }, ...message })
+      return { messageId }
     },
   }
 }

@@ -11,7 +11,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
-import { type Invite, invite, listInvites, revokeInvite } from '@/data/invites'
+import { type Invite, emailEnabled, invite, listInvites, revokeInvite } from '@/data/invites'
 import { isCompleted, useIssues } from '@/data/issues'
 import { type Member, listMembers } from '@/data/members'
 import { getMe } from '@/data/session'
@@ -48,13 +48,15 @@ function Members() {
   const [inviting, setInviting] = useState(false)
   const [email, setEmail] = useState('')
   // The link just made, shown once: only its hash is kept.
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null)
+  const [link, setLink] = useState<{ email: string; url: string; emailError?: string } | null>(null)
+  const [canEmail, setCanEmail] = useState(false)
   const issues = useIssues()
   const load = () =>
-    Promise.all([listMembers(), listInvites()]).then(
-      ([people, pending]) => {
+    Promise.all([listMembers(), listInvites(), emailEnabled()]).then(
+      ([people, pending, email]) => {
         setMembers(people)
         setInvites(pending)
+        setCanEmail(email)
       },
       (error: Error) => setLoadError(error.message),
     )
@@ -62,13 +64,28 @@ function Members() {
     load()
   }, [])
 
-  const showLink = async (to: string) => {
-    setLink({ email: to, url: await invite(to) })
-    setInviting(true)
-    load()
+  const closeInvite = () => {
+    setInviting(false)
+    setLink(null)
+    setEmail('')
   }
-  const { error, pending, submit } = useSubmit(() => showLink(email.trim()))
-  const linkFor = (to: string) => showLink(to).catch((failure: Error) => toast('Couldn’t make an invite link', { description: failure.message }))
+  // Emailed when Tack can send email; otherwise, or when the email failed, the link is shown to pass on yourself.
+  const inviteTo = async (to: string) => {
+    const { url, sent, emailError } = await invite(to)
+    load()
+    if (sent) {
+      toast(`Invite sent to ${to}`)
+      closeInvite()
+      return
+    }
+    setLink({ email: to, url, emailError })
+    setInviting(true)
+  }
+  const { error, pending, submit } = useSubmit(() => inviteTo(email.trim()))
+  const inviteAgain = (to: string) =>
+    inviteTo(to).catch((failure: Error) =>
+      toast(canEmail ? 'Couldn’t send the invite' : 'Couldn’t make an invite link', { description: failure.message }),
+    )
   const revoke = (pendingInvite: Invite) =>
     revokeInvite(pendingInvite.id).then(
       () => {
@@ -77,11 +94,6 @@ function Members() {
       },
       (failure: Error) => toast('Couldn’t revoke the invite', { description: failure.message }),
     )
-  const closeInvite = () => {
-    setInviting(false)
-    setLink(null)
-    setEmail('')
-  }
 
   const matches = (...texts: (string | null)[]) => filter.trim() === '' || texts.some((text) => text !== null && holds(text, filter))
   const shown = (members ?? []).filter((member) => matches(member.name, member.email))
@@ -130,7 +142,10 @@ function Members() {
           {link ? (
             <div className="flex flex-col gap-4">
               <DialogTitle>Invite link for {link.email}</DialogTitle>
-              <DialogDescription>Send it to them yourself. It makes one account, works for 7 days, and is shown only now.</DialogDescription>
+              <DialogDescription>
+                {link.emailError && `Couldn’t email it: ${link.emailError}. `}Send it to them yourself. It makes one account, works for 7 days, and is
+                shown only now.
+              </DialogDescription>
               <pre className="rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{link.url}</pre>
               <div className="flex justify-end gap-2">
                 <Button onClick={() => copy(link.url, 'link')}>
@@ -143,7 +158,9 @@ function Members() {
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-4">
               <DialogTitle>Invite someone</DialogTitle>
-              <DialogDescription>You get a link to send them, where they pick their name and password.</DialogDescription>
+              <DialogDescription>
+                {canEmail ? 'They get an email with a link' : 'You get a link to send them'}, where they pick their name and password.
+              </DialogDescription>
               <label htmlFor={`${ids}-email`} className="sr-only">
                 Email
               </label>
@@ -166,7 +183,7 @@ function Members() {
               <div className="flex justify-end gap-2">
                 <DialogClose render={<Button />}>Cancel</DialogClose>
                 <Button type="submit" variant="primary" disabled={pending}>
-                  {pending ? 'Making link…' : 'Make link'}
+                  {canEmail ? (pending ? 'Sending…' : 'Send invite') : pending ? 'Making link…' : 'Make link'}
                 </Button>
               </div>
             </form>
@@ -201,9 +218,9 @@ function Members() {
               member.name,
               <>
                 {invitable && (
-                  <MenuItem onSelect={() => linkFor(member.email!)}>
+                  <MenuItem onSelect={() => inviteAgain(member.email!)}>
                     <EnvelopeIcon aria-hidden="true" />
-                    Make invite link
+                    {canEmail ? 'Send invite' : 'Make invite link'}
                   </MenuItem>
                 )}
                 <MenuItem onSelect={() => setDeleting(member)}>
@@ -241,9 +258,9 @@ function Members() {
           {actions(
             pendingInvite.email,
             <>
-              <MenuItem onSelect={() => linkFor(pendingInvite.email)}>
+              <MenuItem onSelect={() => inviteAgain(pendingInvite.email)}>
                 <ArrowPathIcon aria-hidden="true" />
-                New link
+                {canEmail ? 'Resend invite' : 'New link'}
               </MenuItem>
               <MenuItem onSelect={() => revoke(pendingInvite)}>
                 <NoSymbolIcon aria-hidden="true" />

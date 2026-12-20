@@ -27,6 +27,10 @@ export default defineConfig(({ mode }) => ({
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),
       // Pasted images (worker/uploads.ts). `cf dev` keeps a local bucket under .cloudflare/state.
       UPLOADS: bindings.r2({ name: 'tack-uploads' }),
+      // Invites by email (worker/email.ts), from EMAIL_FROM, whose domain must be onboarded to Email Service. `cf dev` only
+      // logs what it would send. Deployed, an empty EMAIL_FROM means no email: Settings → Members makes a link to copy.
+      EMAIL: bindings.sendEmail(),
+      EMAIL_FROM: bindings.text(mode === 'development' ? 'tack@tack.test' : ''),
       // Five sign-in attempts a minute per IP, and five password changes a minute per user. The namespace is any number unique to this account.
       LOGIN_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 5, period: 60 } }),
     },

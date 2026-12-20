@@ -5,10 +5,15 @@ export type Invite = { id: string; email: string; invitedBy: string | null; crea
 
 export const listInvites = () => api<Invite[]>('/api/invites')
 
-// The same email again gets a new link, and the old one stops working. Resolves to the link.
+// Whether Tack can send email (worker/email.ts): without it, invites are links to pass on yourself.
+export const emailEnabled = () => api<{ enabled: boolean }>('/api/email').then((answer) => answer.enabled)
+
+// The same email again gets a new link, and the old one stops working. Resolves to the link, and whether it was
+// emailed to them (emailError says why not when sending failed).
 export const invite = (email: string) =>
-  api<{ invite: Invite; token: string }>('/api/invites', { method: 'POST', body: JSON.stringify({ email }) }).then(
-    (answer) => `${location.origin}/join/${answer.token}`,
-  )
+  api<{ invite: Invite; token: string; sent: boolean; emailError?: string }>('/api/invites', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  }).then((answer) => ({ url: `${location.origin}/join/${answer.token}`, sent: answer.sent, emailError: answer.emailError }))
 
 export const revokeInvite = (id: string) => api<null>(`/api/invites/${id}`, { method: 'DELETE' })
