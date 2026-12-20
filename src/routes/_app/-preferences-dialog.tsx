@@ -1,7 +1,15 @@
-import { LinkIcon, LockClosedIcon, SwatchIcon, UserIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { BellIcon, LinkIcon, LockClosedIcon, SwatchIcon, UserIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { Fragment, useEffect, useId, useState } from 'react'
 import { getGitHub, linkGitHubAccount, unlinkGitHubAccount } from '@/data/github'
-import { changePassword, signOutOtherDevices, updateAccount, uploadAvatar } from '@/data/account'
+import {
+  type EmailSettings,
+  changePassword,
+  getEmailSettings,
+  saveEmailSettings,
+  signOutOtherDevices,
+  updateAccount,
+  uploadAvatar,
+} from '@/data/account'
 import { getMe } from '@/data/session'
 import { cn } from '@/design-system/cn'
 import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
@@ -10,6 +18,7 @@ import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import Select from '@/design-system/components/select'
+import Switch from '@/design-system/components/switch'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/design-system/components/tabs'
 import { toast } from '@/design-system/components/toast'
 import { Row, Section, pickImage, useSubmit } from './-settings-parts'
@@ -243,6 +252,38 @@ function Appearance() {
   )
 }
 
+const emails = [
+  { kind: 'question', label: 'A question asked of you' },
+  { kind: 'mention', label: 'A mention' },
+  { kind: 'assigned', label: 'An issue assigned to you' },
+] as const
+
+// Each switch saves at once.
+function Notifications({ settings, onChange }: { settings: EmailSettings; onChange: (settings: EmailSettings) => void }) {
+  const ids = useId()
+  const save = async (kind: (typeof emails)[number]['kind'], on: boolean) => {
+    onChange({ ...settings, [kind]: on })
+    try {
+      onChange(await saveEmailSettings({ [kind]: on }))
+    } catch (failure) {
+      onChange(settings)
+      toast('Couldn’t save the setting', { description: (failure as Error).message })
+    }
+  }
+
+  return (
+    <Section
+      title="Email"
+      onSubmit={(event) => event.preventDefault()}
+      rows={emails.map(({ kind, label }) => (
+        <Row key={kind} label={label} field={`${ids}-${kind}`} wide={false}>
+          <Switch id={`${ids}-${kind}`} checked={settings[kind]} onCheckedChange={(on) => save(kind, on)} />
+        </Row>
+      ))}
+    />
+  )
+}
+
 // The nav's groups, as Linear's: your account, then how Tack looks to you.
 const groups = [
   {
@@ -272,6 +313,27 @@ const groups = [
 // Your own settings, over whatever page you're on, with their nav beside them; the workspace's are the full-screen /settings.
 // `page` is the tab it opens on.
 export default function PreferencesDialog({ open, page, onOpenChange }: { open: boolean; page: string; onOpenChange: (open: boolean) => void }) {
+  // Notifications shows only when Tack can send email.
+  const [email, setEmail] = useState<EmailSettings>()
+  useEffect(() => {
+    if (open) getEmailSettings().then(setEmail, () => setEmail(undefined))
+  }, [open])
+  const shown = groups.map((group) =>
+    group.label === 'Preferences' && email?.enabled
+      ? {
+          ...group,
+          pages: [
+            ...group.pages,
+            {
+              value: 'notifications',
+              label: 'Notifications',
+              icon: <BellIcon aria-hidden="true" />,
+              content: <Notifications settings={email} onChange={setEmail} />,
+            },
+          ],
+        }
+      : group,
+  )
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="split" className="mx-4 w-auto sm:mx-auto sm:w-full">
@@ -279,7 +341,7 @@ export default function PreferencesDialog({ open, page, onOpenChange }: { open: 
         <Tabs defaultValue={page} orientation="vertical" className="flex min-h-0 flex-1 flex-col sm:flex-row">
           <div className="shrink-0 border-b border-edge p-3 sm:w-56 sm:border-r sm:border-b-0 sm:pt-5">
             <TabsList aria-label="Preferences" className="gap-0.5">
-              {groups.map((group, index) => (
+              {shown.map((group, index) => (
                 <Fragment key={group.label}>
                   {/* A visual label only: each tab's own name says what it is. */}
                   <span aria-hidden="true" className={cn('px-2 pb-1 text-sm text-fg-muted', index > 0 && 'pt-4')}>
@@ -295,7 +357,7 @@ export default function PreferencesDialog({ open, page, onOpenChange }: { open: 
               ))}
             </TabsList>
           </div>
-          {groups.flatMap((group) =>
+          {shown.flatMap((group) =>
             group.pages.map((page) => (
               <TabsPanel key={page.value} value={page.value} className="flex min-h-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto p-4 sm:px-10 sm:py-8">

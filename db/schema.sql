@@ -53,6 +53,13 @@ CREATE TABLE documents (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 , icon TEXT, color TEXT CHECK (color IN ('blue', 'purple', 'green', 'orange', 'red')), last_edited_by TEXT);
 
+CREATE TABLE email_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  event_id INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('mention', 'assigned'))
+);
+
 CREATE TABLE github_app (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   app_id INTEGER NOT NULL,
@@ -264,6 +271,12 @@ BEGIN
   SELECT RAISE(IGNORE);
 END;
 
+CREATE TRIGGER queue_email AFTER INSERT ON notifications
+WHEN NEW.reason IN ('mention', 'assigned') AND EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id AND is_agent = 0)
+BEGIN
+  INSERT INTO email_deliveries (user_id, event_id, reason) VALUES (NEW.user_id, NEW.event_id, NEW.reason);
+END;
+
 CREATE TRIGGER queue_webhook AFTER INSERT ON notifications
 WHEN NEW.reason IN ('mention', 'assigned') AND EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id AND webhook_url IS NOT NULL)
 BEGIN
@@ -350,7 +363,7 @@ CREATE TABLE users (
   -- NULL means the account can't sign in, like the sample people in db/seed.
   password_hash TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-, avatar_url TEXT, session_version INTEGER NOT NULL DEFAULT 0, token_hash TEXT, is_agent INTEGER NOT NULL DEFAULT 0 CHECK (is_agent IN (0, 1)), github_id INTEGER, github_login TEXT, webhook_url TEXT, webhook_secret TEXT, last_call_at TEXT, is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)));
+, avatar_url TEXT, session_version INTEGER NOT NULL DEFAULT 0, token_hash TEXT, is_agent INTEGER NOT NULL DEFAULT 0 CHECK (is_agent IN (0, 1)), github_id INTEGER, github_login TEXT, webhook_url TEXT, webhook_secret TEXT, last_call_at TEXT, is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)), email_settings TEXT);
 
 CREATE UNIQUE INDEX users_by_github_id ON users (github_id);
 

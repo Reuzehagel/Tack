@@ -91,7 +91,20 @@ const holdsNoImages: Record<string, string[]> = {
   questions: ['answered_at', 'asked_by', 'asked_of', 'options', 'relayed_by', 'withdrawn_at', 'withdrawn_by'],
   pull_requests: ['author', 'head_sha', 'repo', 'state', 'title', 'updated_at', 'url'],
   uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
-  users: ['created_at', 'email', 'github_login', 'id', 'last_call_at', 'name', 'password_hash', 'token_hash', 'webhook_secret', 'webhook_url'],
+  email_deliveries: ['reason', 'user_id'],
+  users: [
+    'created_at',
+    'email',
+    'email_settings',
+    'github_login',
+    'id',
+    'last_call_at',
+    'name',
+    'password_hash',
+    'token_hash',
+    'webhook_secret',
+    'webhook_url',
+  ],
   webhook_deliveries: ['reason', 'user_id'],
 }
 

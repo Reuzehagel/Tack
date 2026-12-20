@@ -157,6 +157,7 @@ async function importAll({ request, db, env, user }: Context) {
     // The Inbox triggers fire for every imported event; old history tells nobody anything new.
     db.prepare('DELETE FROM notifications'),
     db.prepare('DELETE FROM webhook_deliveries'),
+    db.prepare('DELETE FROM email_deliveries'),
   ]
   try {
     await db.batch(statements)

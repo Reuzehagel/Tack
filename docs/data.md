@@ -88,6 +88,7 @@ A new route goes in its area's list:
   It shares sign-in's limit of 5 tries a minute, keyed by account.
   A change bumps `users.session_version` (migration 0017), which signs out every session the account has, and answers with a new cookie at the new version, so the browser that changed it stays signed in.
 - `POST /api/account/sign-out-others`: the same bump and new cookie without a password change.
+- `GET /api/account/email` answers your notification emails, `{ enabled, question, mention, assigned }` (`enabled`: whether Tack can send email at all), and `PUT` takes any of the three as booleans and answers the same (Email below).
   A cookie from before session versions has no version part and is refused.
 - `GET /api/setup` answers `{ needed }`, true while no user has a password.
   `POST /api/setup` (`email`, `name`, `password`) makes that first account in one statement that checks it's still needed, so two at once can't both get in (409 after), and answers like `/api/login`, with a cookie.
@@ -359,6 +360,11 @@ An edit that mentions you in a comment you were told about another way (as the a
 An issue reaching its due date has no trigger to fire on, so the Inbox route records it as a `due` event with no user when your Inbox loads on or after that day (the trigger then tells the assignee).
 Not a Cron Trigger: Tack stores no time zone, and only the browser knows which day it is for you; the Inbox already reloads every minute.
 Every way an event gets recorded tells the same people.
+
+**Email** (TCK-146, migration 0042, `worker/notification-email.ts`) starts from the same notifications: one with reason `mention` or `assigned` for a person (never an agent) queues a row in `email_deliveries` (trigger `queue_email`), and after the request the Worker sends them as it does agent webhooks (`deliverEmails` beside `deliverWebhooks`: deleted as they're read, a refused email logged and never retried).
+A mention in a question's comment, asked of that person, is the question email, with the options listed; the rest are a mention or an assignment, each with the comment or the issue's link.
+Each kind is on once Tack can send email (`canEmail` in `worker/email.ts`) and switched off in Preferences → Notifications, which shows only then; `users.email_settings` holds what a person switched off, as JSON, NULL for none.
+With no provider the queue is emptied and nothing sends.
 `src/data/inbox.ts` reloads it every minute and on window focus, and opening an issue marks it read.
 Archiving takes an issue out of the Inbox into Archived (`?archived=true`) until anything new happens on it: the new notification arrives unarchived, so the issue shows in the Inbox again.
 Above the notifications, a pinned "Needs your answer" group lists the open questions asked of you (from `GET /api/questions`, every open question, which `src/data/questions.ts` also hands the "Waiting on" markers, the Reviews merge gate and the Questions page), built from the questions rather than the notifications, so archiving or newer activity never hides one; the sidebar's Inbox count adds them to the unread issues.

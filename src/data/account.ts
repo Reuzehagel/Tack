@@ -21,3 +21,11 @@ export async function uploadAvatar(file: File) {
   setMe(await api<SignedInUser>('/api/account/avatar', { method: 'POST', body: await shrinkImage(file) }))
   await reloadIssues()
 }
+
+// Your notification emails (worker/notification-email.ts); `enabled` is whether Tack can send email at all.
+export type EmailSettings = { enabled: boolean; question: boolean; mention: boolean; assigned: boolean }
+
+export const getEmailSettings = () => api<EmailSettings>('/api/account/email')
+
+export const saveEmailSettings = (patch: Partial<Omit<EmailSettings, 'enabled'>>) =>
+  api<EmailSettings>('/api/account/email', { method: 'PUT', body: JSON.stringify(patch) })
