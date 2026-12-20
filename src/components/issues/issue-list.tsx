@@ -127,7 +127,6 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     }
     anchor.current = number
   }
-  // X picks the row with focus, or else the one under the pointer.
   useShortcut('x', () => {
     const row = document.activeElement?.closest('[data-issue]') ?? document.querySelector('[data-issue]:hover')
     if (row instanceof HTMLElement) select(Number(row.dataset.issue), false)
@@ -188,7 +187,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     )
   }
 
-  // A group's band and rows. A subgroup's band sits inside its group's, plain and indented; label names it in full.
+  // A group's band and rows. A subgroup's band sits inside its group's, plain and indented; sub is its full name, "Group, Sub".
   const section = (group: Group, body: ReactNode, sub?: string) => {
     const Heading = sub ? 'h3' : 'h2'
     return (

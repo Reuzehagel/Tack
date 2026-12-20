@@ -44,7 +44,6 @@ export default function ImageDialog({ images, index = 0, children, open, onOpenC
     for (const near of [images[shown - 1], images[shown + 1]]) if (near) new Image().src = near.src
   }, [isOpen, images, shown])
 
-  // The ends stop: no wrapping round.
   const step = (by: number) => setShown((current) => Math.min(Math.max(current + by, 0), images.length - 1))
   const setOpen = (next: boolean) => {
     setOwnOpen(next)

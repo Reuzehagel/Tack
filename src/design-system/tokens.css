@@ -142,7 +142,6 @@
   --color-doc-orange: var(--orange-9);
   --color-doc-red: var(--red-9);
 
-  /* Text and icons */
   /* A code block's tokens, by role. Comments, punctuation and parameters use text-fg-muted: Pierre's grays sat under 3:1
      on the sunken block. */
   --color-code-keyword: var(--syntax-pink);
@@ -157,6 +156,7 @@
   --color-code-meta: var(--syntax-blue);
   --color-code-builtin: var(--syntax-amber);
 
+  /* Text and icons */
   --color-fg: var(--gray-12);
   --color-fg-muted: var(--gray-11);
   --color-fg-subtle: var(--gray-9);

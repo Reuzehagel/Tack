@@ -75,7 +75,7 @@ async function workspaceWith(github: boolean) {
 }
 
 // What a tool call could change, to show that a refused call changed nothing.
-// One batch, so it's one round trip to workerd: this test takes it twice for each of 25 tools.
+// One batch, so it's one round trip to workerd: this test takes it twice for each of 27 tools.
 const snapshot = async () =>
   (
     await env.DB.batch(

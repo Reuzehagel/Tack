@@ -144,7 +144,6 @@ export async function listInstallations(app: GitHubApp): Promise<Installation[]>
   }
 }
 
-// The repositories one installation can see.
 export async function listRepos(app: GitHubApp, installationId: number): Promise<Repo[]> {
   const token = await installationToken(app, installationId)
   const found: Repo[] = []
@@ -161,8 +160,8 @@ export async function listRepos(app: GitHubApp, installationId: number): Promise
   }
 }
 
-// Replaces the stored installations and repositories with GitHub's lists. A repository keeps its project link while
-// the app can still see it; one it can't see any more goes, with its link.
+// Replaces the stored installations and repositories with GitHub's lists; a repository the app can no longer see is
+// deleted.
 export async function syncInstallations(db: D1Database, app: GitHubApp) {
   const installations = await listInstallations(app)
   const repos = await Promise.all(installations.map(async (one) => ({ installation: one, repos: await listRepos(app, one.id) })))

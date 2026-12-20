@@ -154,7 +154,6 @@ function DesignSystem() {
   const scheme = useColorScheme()
   const searchHint = useShortcutHint('mod+k')
 
-  // A settings page: the settings sidebar beside it, the theme switch in its header, the tiles scrolling under it.
   return (
     <>
       <PageHeader title="Design system">

@@ -10,7 +10,6 @@ import { type Route, error, readJson } from './table'
 const askedOf = async (db: D1Database, id: number) =>
   (await db.prepare('SELECT asked_of AS id FROM questions WHERE comment_id = ?').bind(id).all<{ id: string }>()).results.map((row) => row.id)
 
-// Only your own comments can be edited or deleted.
 const commentPath = /^\/api\/issues\/(\d+)\/comments\/(\d+)$/
 
 export const commentRoutes: Route[] = [
@@ -57,6 +56,7 @@ export const commentRoutes: Route[] = [
     },
   ],
 
+  // Only your own comments can be edited or deleted.
   [
     'PATCH',
     commentPath,

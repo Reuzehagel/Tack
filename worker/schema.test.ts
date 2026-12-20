@@ -143,7 +143,7 @@ test("a question goes with its comment, reopens when its answer goes (relayed or
   db.exec('DELETE FROM issue_events WHERE id = 2')
   expect(db.prepare('SELECT comment_id AS id FROM questions').all()).toEqual([{ id: 1 }])
 
-  // queue_webhook survives the table's rebuild.
+  // queue_webhook survives 0032's rebuild of webhook_deliveries.
   db.exec("INSERT INTO issue_events (id, issue_number, user_id, kind, body, mentions) VALUES (6, 1, 'nick', 'comment', '@Claude', '[\"claude\"]')")
   expect(deliveries().at(-1)).toEqual({ who: 'claude', event: 6, reason: 'mention' })
 })
