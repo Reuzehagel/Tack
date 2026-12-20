@@ -12,7 +12,7 @@ You are the coordinator: the sessions write the code, you choose what runs toget
 `list_issues` for open TCK issues, read each candidate (`get_issue`) and the code it names, and write down the files each will touch. A batch is issues whose file lists don't overlap:
 
 - One owner per hot file: a route module in `worker/routes/`, `worker/mcp.ts`, `src/data/issues.ts`, a migration (two migrations in one batch collide on their number; `pnpm db:next` only sees what's pushed).
-- AGENTS.md and `docs/*.md` hold one paragraph per line, so two sessions editing the same bullet conflict on all of it: one owner per bullet.
+- AGENTS.md and `docs/*.md` hold one sentence per line, so two sessions conflict only on a sentence they both change; a doc rewrite or reflow runs alone.
 - A refactor that moves a file's code (a split, a rename) runs alone, never beside other work in that file.
 
 `agent-friction` issues are picked by cost, not by age: each says how often the snag hits and the minutes it loses, and each repeat is a comment with its own cost. Take the ones that hit every session or commit, or that several sessions reported; one hit once for a few minutes, or with no cost written, stays in Backlog.
