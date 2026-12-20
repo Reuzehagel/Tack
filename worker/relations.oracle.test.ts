@@ -36,7 +36,7 @@ order. The sources are `worker/relations.ts` ("'blocked-by' and 'duplicated-by'
 are those rows read from the other end"), `migrations/0012` ("stored once:
 issue_number blocks related_number ('blocks'), is a duplicate of it
 ('duplicate')", "'related', which reads the same both ways"),
-`worker/relations.test.ts`, `worker/routes/issues.ts` (the PUT reads the type "as it
+`worker/routes/issues.ts` (the PUT reads the type "as it
 reads from the first"; the activity records the other end on the other issue),
 and a decision by Nick (GitHub Reuzehagel), 2026-12-11: extra fields in a
 relation body are ignored.
@@ -128,7 +128,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseRelation accepts exactly a plain object whose type is one of the five relation types, spelled exactly, returns it, ignores other fields, refuses the rest with "type must be one of …", and never throws.',
     authority:
-      "worker/relations.test.ts 'a relation body names one of the types'; worker/index.ts (PUT a relation 'with the type as it reads from the first'); worker/relations.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: extra fields in a relation body are ignored",
+      "worker/index.ts (PUT a relation 'with the type as it reads from the first'); worker/relations.ts; Decision by Nick (GitHub Reuzehagel), 2026-12-11: extra fields in a relation body are ignored",
     limits: 'Duplicate keys are not generated.',
   },
   histories: {
@@ -202,7 +202,7 @@ oracleProperty({
     statement:
       "For every two different issues a and b and every type t, relationRow(a, t, b) read through relationsOf reads as t to b from a, as t's other end to a from b, and as nothing from any other issue; inverse[t] is t's other end.",
     authority:
-      "worker/relations.test.ts 'every relation reads back the same from its issue, and inverted from the other one'; worker/relations.ts (blocked-by and duplicated-by are rows read from the other end); migrations/0012 ('related', which reads the same both ways); worker/index.ts (the other issue's activity records inverse[t])",
+      "worker/relations.ts (blocked-by and duplicated-by are rows read from the other end); migrations/0012 ('related', which reads the same both ways); worker/index.ts (the other issue's activity records inverse[t])",
     limits: 'Self-relations are not generated: the Worker refuses them first.',
   },
   histories: {
@@ -281,7 +281,7 @@ oracleProperty({
     statement:
       'For every two different issues a and b and every type t, relationRow(a, t, b) is the row over the pair {a, b} in which issue_number blocks, is a duplicate of, or (either way round) relates to related_number, as t says.',
     authority:
-      'migrations/0012 (\'stored once: issue_number blocks related_number ("blocks"), is a duplicate of it ("duplicate")\' and its CHECKs); worker/relations.test.ts \'a blocked-by relation is stored as the other issue blocking this one\'; worker/relations.ts',
+      'migrations/0012 (\'stored once: issue_number blocks related_number ("blocks"), is a duplicate of it ("duplicate")\' and its CHECKs); worker/relations.ts',
     limits: 'Self-relations are not generated.',
   },
   histories: {

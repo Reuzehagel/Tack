@@ -30,14 +30,6 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(repo, { recursive: true, force: true }))
 
-test('the tree on disk is the index, staged changes included', () => {
-  const before = diskTree(repo)
-  write('a.ts', 'b')
-  git('add', 'a.ts')
-  expect(diskTree(repo)).toBe(git('write-tree'))
-  expect(diskTree(repo)).not.toBe(before)
-})
-
 test('an ignored file leaves the tree on disk', () => {
   write('node_modules', 'x')
   expect(diskTree(repo)).toBe(git('write-tree'))

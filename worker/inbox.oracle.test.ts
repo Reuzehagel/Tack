@@ -33,7 +33,7 @@ the users the at, the fit and the pick mention, each once, in the order of
 their first mention, users who share a name in the order of the list, and it
 never throws. The source is the comment on `mentionedIds` ("@" and their full
 name, in any case, standing as its own word ... longer names are tried
-first), `worker/inbox.test.ts`, docs/data.md (a comment mentions someone with "@"
+first), docs/data.md (a comment mentions someone with "@"
 and their full name), and five decisions by Claude for Nick (GitHub
 Reuzehagel), who delegated them, 2026-12-11: a name in any case always gives
 its user's id; "in any case" is Unicode simple case folding, letter for letter;
@@ -254,7 +254,7 @@ oracleProperty({
     statement:
       'For every comment text and list of users, mentionedIds returns, each once and in the order of first mention, the ids of every user whose full name follows an "@" that is not inside a word, letter for letter in any case (simple case folding), and ends a word; of the names that fit one "@" the longest counts, every user with it is mentioned, and the text it covers is not read again. It never throws.',
     authority:
-      "worker/inbox.ts comment on mentionedIds ('in any case, standing as its own word', 'Longer names are tried first'); worker/inbox.test.ts; docs/data.md (a comment mentions someone with '@' and their full name); Decision by Claude for Nick (GitHub Reuzehagel), delegated, 2026-12-11: a name in any case always gives its user's id; any case is simple case folding, letter for letter; marks are part of a word on both sides; everyone with the mentioned name is told; a name that does not end a word gives way to a shorter one that does.",
+      "worker/inbox.ts comment on mentionedIds ('in any case, standing as its own word', 'Longer names are tried first'); docs/data.md (a comment mentions someone with '@' and their full name); Decision by Claude for Nick (GitHub Reuzehagel), delegated, 2026-12-11: a name in any case always gives its user's id; any case is simple case folding, letter for letter; marks are part of a word on both sides; everyone with the mentioned name is told; a name that does not end a word gives way to a shorter one that does.",
     limits:
       'Texts with lone surrogates are not generated. User names are non-blank, as the users table CHECK keeps them. Same-name users come in list order, and ids are opaque, so histories number them.',
   },
@@ -406,7 +406,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseInboxUpdate accepts exactly a plain object whose issues is a list of 1 to 500 whole numbers from 1 and whose read is true or false; it returns the issues once each, in order of first appearance, and read, ignores other fields, refuses the rest with the message of one invalid field, and never throws.',
     authority:
-      "worker/inbox.ts comment on parseInboxUpdate ('marks everything you were told about these issues read, or unread') and its error messages; worker/inbox.test.ts; src/data/inbox.ts (sends { issues, read }); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the 500 cap counts the list as sent, repeats included",
+      "worker/inbox.ts comment on parseInboxUpdate ('marks everything you were told about these issues read, or unread') and its error messages; src/data/inbox.ts (sends { issues, read }); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the 500 cap counts the list as sent, repeats included",
     limits:
       'Which invalid field a refusal names is open. Whether the issues exist is not checked: the update touches only rows that do. Numbers above 2^53 are accepted.',
   },

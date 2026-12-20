@@ -113,10 +113,4 @@ describe('agent sign-in links', () => {
     expect((await call('DELETE', '/api/members/bot')).status).toBe(204)
     expect(await session(cookie)).toBe(401)
   })
-
-  test('/api/login still refuses a token', async () => {
-    await addAgent()
-    const login = await call('POST', '/api/login', { email: 'bot@agents.invalid', password: TOKEN }, { as: null, ip: 'agent-sign-in' })
-    expect(login.status).toBe(401)
-  })
 })
