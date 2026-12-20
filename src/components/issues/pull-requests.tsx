@@ -30,7 +30,7 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
   ].map(
     ({ label, rows }) =>
       rows.length > 0 && (
-        <div key={label} className="flex flex-col pl-8">
+        <div key={label} className="flex flex-col px-2 pt-1">
           <h3 className="flex h-6 items-center text-sm text-balance text-fg-muted">{label}</h3>
           <ul className="flex flex-col">
             {rows.map((reviewer) => {
@@ -40,7 +40,7 @@ function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
               return (
                 <li key={reviewer.login}>
                   <Tooltip type="label">
-                    <TooltipTrigger render={<span className="flex h-6 items-center gap-2 pr-2 text-sm text-fg" />}>
+                    <TooltipTrigger render={<span className="flex h-7 items-center gap-2 text-base text-fg" />}>
                       <Avatar name={name} src={person?.avatarUrl} size="xs" />
                       <span className="flex-1 truncate">{name}</span>
                       <span className={cn('flex shrink-0', review.color)}>
@@ -104,7 +104,7 @@ function Checks({ pr, checks }: { pr: PullRequest; checks: Check[] }) {
   const worst = checkStates[counts[0].state]
   const heading = `${counts.map(({ state, count }) => `${count} ${checkStates[state].label.toLowerCase()}`).join(', ')} ${checks.length === 1 ? 'check' : 'checks'}`
   return (
-    <div className={cn(row, 'relative ml-6 h-6 w-auto text-sm')}>
+    <div className={cn(row, 'relative')}>
       <HoverCard>
         <HoverCardTrigger
           render={
@@ -138,7 +138,7 @@ function Checks({ pr, checks }: { pr: PullRequest; checks: Check[] }) {
             <span key={key} style={{ flexGrow: count }} className={cn('h-1.5 basis-0 rounded-full bg-current', checkStates[state].color)} />
           ))}
         </TooltipTrigger>
-        <TooltipContent className="gap-3">
+        <TooltipContent side="bottom" className="gap-3">
           {counts.map(({ state, count }) => (
             <span key={state} className="flex items-center gap-1.5">
               <span aria-hidden="true" className={cn('size-2 rounded-xs bg-current', checkStates[state].color)} />
@@ -169,11 +169,18 @@ function Merge({ issue, pr }: { issue: number; pr: PullRequest }) {
       <Tooltip type="label">
         <TooltipTrigger
           render={
-            <Button size="sm" className="mt-1 ml-8 self-start" disabled={held || merging} focusableWhenDisabled onClick={() => setConfirming(true)} />
+            <Button
+              variant="ghost"
+              size="row"
+              className="self-start"
+              disabled={held || merging}
+              focusableWhenDisabled
+              onClick={() => setConfirming(true)}
+            />
           }
         >
           <PullRequestIcon state="merged" />
-          <span>{merging ? 'Merging…' : 'Squash and merge'}</span>
+          <span className="text-fg-muted">{merging ? 'Merging…' : 'Squash and merge'}</span>
         </TooltipTrigger>
         <TooltipContent>{held ? 'Waiting on an answer' : `Merge ${pr.repo}#${pr.number} on GitHub`}</TooltipContent>
       </Tooltip>
@@ -208,11 +215,11 @@ export default function PullRequests({ issue }: { issue: Issue }) {
           <h2 id={pullsHeading} className="text-sm text-fg-muted">
             Pull requests
           </h2>
-          <ul className="-mx-2 flex flex-col gap-2">
+          <ul className="-mx-2 flex flex-col gap-4">
             {pullRequests.map((pr) => {
               const signals = signalText(pr)
               return (
-                <li key={`${pr.repo}#${pr.number}`} className="flex flex-col">
+                <li key={`${pr.repo}#${pr.number}`} className="flex flex-col gap-0.5">
                   <Tooltip>
                     <TooltipTrigger render={<a href={pr.url} target="_blank" rel="noreferrer" className={row} />}>
                       <PullRequestIcon state={pr.state} />
@@ -231,7 +238,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                   {pr.state === 'open' && (
                     <>
                       {/* The merge gate: Tack holds a PR while its issue waits on an answer. */}
-                      <WaitingOnLine issue={issue.number} className="my-1.5 ml-8" />
+                      <WaitingOnLine issue={issue.number} className="h-7 px-2" />
                       <Checks pr={pr} checks={pr.checkList} />
                       <Reviewers reviewers={pr.reviewers} />
                       <Merge issue={issue.number} pr={pr} />
