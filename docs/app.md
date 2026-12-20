@@ -96,8 +96,14 @@ Shared by every project, created from an issue's Labels picker or Settings → L
   When Tack can send email (`worker/email.ts`: `EMAIL_FROM` set, plus SMTP when self-hosted; `GET /api/email` says), Invite emails the link instead and the page says "Send invite"; with none, or when the email fails, the dialog shows the link for the inviter to pass on, and the page shows no email wording.
   The same email again makes a new link and the old one stops working; a pending invite's row makes a new link (resends it, with email) or revokes it, and a person who can't sign in yet gets "Make invite link" ("Send invite") on their row, which takes over that account (its issues stay theirs).
   The signed-out pages share `src/routes/-auth-card.tsx`.
-  A forgotten password is still `pnpm add-user`: with no roles, letting anyone reset another's password would let anyone take over their account.
-- Settings → Members deletes an account (`DELETE /api/members/:id`, never your own, never with an agent's token): it's signed out at once, its issues go unassigned and its Inbox and reactions go too.
+- **Admins** (`users.is_admin`, migration 0041; `getMe().admin`, from `GET /api/session`).
+  The first account is one, and every person who could sign in before 0041 became one; an agent never is.
+  Only admins invite, manage members (the role, reset links, deleting) and agents, and change the GitHub link; anyone else sees Members without Invite or row menus, and Agents and GitHub as "Only admins …" (`forAdmins` in `-settings-parts.tsx`).
+  A member's row menu has Make admin / Remove admin; the last admin can't lose it ("Make someone else an admin first").
+- **Reset links.** A forgotten password: an admin picks Make reset link on that person's row, and the dialog shows `/reset/<code>` once, good for a day, to send on (`src/routes/reset.$code.tsx`).
+  The person picks a new password there and is signed in, and signed out everywhere else; the link then stops working.
+  `pnpm add-user` still sets a password from a terminal, and `--admin` makes an admin when none can sign in.
+- Settings → Members deletes an account (`DELETE /api/members/:id`, admins only, never your own): it's signed out at once, its issues go unassigned and its Inbox and reactions go too.
   Its comments, activity and documents stay and show as by "Someone", which is how the app already names an id that isn't in the people list.
 - `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id and their session version (`users.session_version`), valid for 30 days.
   The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (in Preferences or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets.
