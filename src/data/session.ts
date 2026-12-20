@@ -21,6 +21,8 @@ export const signIn = (email: string, password: string) => startSession('/api/lo
 // The first account, while nobody can sign in yet.
 export const setUp = (email: string, name: string, password: string) => startSession('/api/setup', { email, name, password })
 export const join = (token: string, name: string, password: string) => startSession('/api/join', { token, name, password })
+// A reset link's new password (Settings → Members makes the link).
+export const resetPassword = (code: string, password: string) => startSession('/api/reset', { code, password })
 
 async function startSession(path: string, body: object): Promise<string | undefined> {
   const response = await fetch(path, {
@@ -65,3 +67,10 @@ export function sessionExpired() {
 
 // After the account page saves a change, so getMe() returns it at once.
 export const setMe = (saved: Omit<SignedInUser, 'admin'>) => (user = { ...getMe(), ...saved })
+
+// The email a reset link is for, or null when it has expired or was used.
+export const resetEmail = (code: string) =>
+  fetch(`/api/reset/${encodeURIComponent(code)}`)
+    .then((response) => (response.ok ? (response.json() as Promise<{ email: string }>) : null))
+    .then((answer) => answer?.email ?? null)
+    .catch(() => null)

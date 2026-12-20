@@ -303,6 +303,51 @@ describe('admins', () => {
   })
 })
 
+describe('password reset links', () => {
+  const link = (id: string, as = 'ada') => call('POST', `/api/members/${id}/reset-link`, undefined, { as })
+  const reset = (body: object) => call('POST', '/api/reset', body, { as: null, ip: 'reset-1' })
+
+  test('an admin makes a link for a person, which sets their password once, signs them in and everywhere else out', async () => {
+    await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
+    expect((await link('grace', 'alan')).status).toBe(403)
+    expect((await link('claude')).status).toBe(400)
+    expect((await link('nobody')).status).toBe(404)
+
+    const before = await signedIn('grace')
+    const { status, body } = await link('grace')
+    expect(status).toBe(201)
+    expect((await call('GET', `/api/reset/${body.code}`, undefined, { as: null })).body).toEqual({ email: 'grace@tack.test' })
+    expect((await call('GET', '/api/reset/grace.0.9999999999.forged', undefined, { as: null })).status).toBe(404)
+    expect((await reset({ code: body.code, password: 'short' })).status).toBe(400)
+    expect((await reset({ code: body.code })).status).toBe(400)
+
+    const done = await reset({ code: body.code, password: 'a brand new passphrase' })
+    expect(done).toMatchObject({ status: 200, body: { id: 'grace', email: 'grace@tack.test' } })
+    expect((await call('GET', '/api/session', undefined, { cookie: cookieFrom(done) })).body).toMatchObject({ id: 'grace' })
+    expect((await call('GET', '/api/session', undefined, { cookie: before })).status).toBe(401)
+    const login = await call('POST', '/api/login', { email: 'grace@tack.test', password: 'a brand new passphrase' }, { as: null, ip: 'reset-2' })
+    expect(login.status).toBe(200)
+
+    expect((await reset({ code: body.code, password: 'another new passphrase' })).status).toBe(404)
+    expect((await call('GET', `/api/reset/${body.code}`, undefined, { as: null })).status).toBe(404)
+  })
+
+  test('a link stops working after a day, or once its person signs out everywhere', async () => {
+    const { code } = (await link('ada')).body
+    await call('POST', '/api/account/sign-out-others')
+    expect((await reset({ code, password: 'a brand new passphrase' })).status).toBe(404)
+
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
+    try {
+      const fresh = (await link('ada')).body.code
+      vi.setSystemTime(Date.now() + 86_401_000)
+      expect((await call('GET', `/api/reset/${fresh}`, undefined, { as: null })).status).toBe(404)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('failures', () => {
   test('an unknown route is a JSON 404, and every /api route but health and login needs a session', async () => {
     expect(await call('GET', '/api/nope')).toMatchObject({ status: 404, body: { error: 'Not found' } })

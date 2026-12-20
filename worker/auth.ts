@@ -64,10 +64,21 @@ export async function createSession(userId: string, version: number, secret: str
 
 // Returns the cookie's user id and the session version it was made at, or undefined for a missing, expired or forged
 // cookie. The caller compares the version with the user's current one.
-export async function verifySession(value: string | undefined, secret: string, now = Date.now()) {
+export const verifySession = (value: string | undefined, secret: string, now = Date.now()) => verifyVersioned(value, '', secret, now)
+
+// A password reset link's code, made by an admin (TCK-149): a session's shape, signed apart and good for a day. Setting
+// the password bumps the session version, so the link works once; signing out everywhere, or a new password, ends it too.
+export async function createResetCode(userId: string, version: number, secret: string, now = Date.now()) {
+  const expires = Math.floor(now / 1000) + 86_400
+  return `${userId}.${version}.${expires}.${await sign(secret, `reset|${userId}|${version}|${expires}`)}`
+}
+
+export const verifyResetCode = (value: string, secret: string, now = Date.now()) => verifyVersioned(value, 'reset|', secret, now)
+
+async function verifyVersioned(value: string | undefined, purpose: string, secret: string, now: number) {
   const [userId, version, expires, signature, extra] = (value ?? '').split('.')
   if (!userId || !version || !expires || !signature || extra !== undefined || Number(expires) * 1000 < now) return undefined
-  const expected = await sign(secret, `${userId}|${version}|${expires}`)
+  const expected = await sign(secret, `${purpose}${userId}|${version}|${expires}`)
   return sameBytes(encoder.encode(signature), encoder.encode(expected)) ? { userId, version: Number(version) } : undefined
 }
 

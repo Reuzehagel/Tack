@@ -23,3 +23,7 @@ export async function deleteMember(id: string) {
 
 // Grants the admin role or takes it away. Rejects with the server's message when it's the last admin's.
 export const setAdmin = (id: string, admin: boolean) => api<null>(`/api/members/${id}`, { method: 'PATCH', body: JSON.stringify({ admin }) })
+
+// A one-time link that sets this person's password, good for a day. Only its maker sees it, once.
+export const makeResetLink = (id: string) =>
+  api<{ code: string }>(`/api/members/${id}/reset-link`, { method: 'POST' }).then((answer) => `${location.origin}/reset/${answer.code}`)

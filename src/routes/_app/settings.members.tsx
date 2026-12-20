@@ -3,6 +3,7 @@ import {
   ClipboardDocumentIcon,
   EllipsisHorizontalIcon,
   EnvelopeIcon,
+  KeyIcon,
   NoSymbolIcon,
   ShieldCheckIcon,
   TrashIcon,
@@ -14,7 +15,7 @@ import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
 import { type Invite, emailEnabled, invite, listInvites, revokeInvite } from '@/data/invites'
 import { isCompleted, useIssues } from '@/data/issues'
-import { type Member, listMembers, setAdmin } from '@/data/members'
+import { type Member, listMembers, makeResetLink, setAdmin } from '@/data/members'
 import { getMe } from '@/data/session'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
@@ -52,6 +53,8 @@ function Members() {
   // The link just made, shown once: only its hash is kept.
   const [link, setLink] = useState<{ email: string; url: string; emailError?: string } | null>(null)
   const [canEmail, setCanEmail] = useState(false)
+  // A reset link just made, shown once like an invite's.
+  const [resetLink, setResetLink] = useState<{ name: string; url: string } | null>(null)
   const issues = useIssues()
   // Only admins invite and manage members (worker/routes/table.ts, adminOnly); everyone sees who's here.
   const { admin } = getMe()
@@ -99,6 +102,11 @@ function Members() {
         else load()
       },
       (failure: Error) => toast('Couldn’t change the admin role', { description: failure.message }),
+    )
+  const resetFor = (member: Member) =>
+    makeResetLink(member.id).then(
+      (url) => setResetLink({ name: member.name, url }),
+      (failure: Error) => toast('Couldn’t make a reset link', { description: failure.message }),
     )
   const revoke = (pendingInvite: Invite) =>
     revokeInvite(pendingInvite.id).then(
@@ -151,6 +159,24 @@ function Members() {
           )}
         </SettingsTable>
       )}
+      <Dialog open={resetLink !== null} onOpenChange={(open) => !open && setResetLink(null)}>
+        <DialogContent size="sm">
+          {resetLink && (
+            <div className="flex flex-col gap-4">
+              <DialogTitle>Reset link for {resetLink.name}</DialogTitle>
+              <DialogDescription>Send it to them yourself. It sets a new password once, works for a day, and is shown only now.</DialogDescription>
+              <pre className="rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{resetLink.url}</pre>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => copy(resetLink.url, 'link')}>
+                  <ClipboardDocumentIcon aria-hidden="true" />
+                  <span>Copy link</span>
+                </Button>
+                <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       <DeleteMemberDialog member={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
 
       <Dialog open={inviting} onOpenChange={(open) => !open && closeInvite()}>
@@ -245,6 +271,12 @@ function Members() {
                   <MenuItem onSelect={() => inviteAgain(member.email!)}>
                     <EnvelopeIcon aria-hidden="true" />
                     {canEmail ? 'Send invite' : 'Make invite link'}
+                  </MenuItem>
+                )}
+                {member.canSignIn && member.id !== getMe().id && (
+                  <MenuItem onSelect={() => resetFor(member)}>
+                    <KeyIcon aria-hidden="true" />
+                    Make reset link
                   </MenuItem>
                 )}
                 {member.id !== getMe().id && (
