@@ -1,0 +1,71 @@
+// Export and import (worker/routes/backup.ts): a Tack exported and imported into an empty one comes back the same.
+import { describe, expect, test } from 'vitest'
+import { call, comment, cookieFrom, env, newIssue, notifications, rows, signedIn } from './api-harness'
+import worker from './index'
+
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+
+async function upload() {
+  const request = new Request('https://tack.test/api/uploads', { method: 'POST', headers: { cookie: await signedIn('ada') }, body: png })
+  return ((await (await worker.fetch(request as never, env)).json()) as { url: string }).url
+}
+
+// What a fresh install holds beside the person importing: migration 0013's first project.
+async function emptyTack() {
+  for (const table of ['issues', 'issue_events', 'issue_labels', 'labels', 'documents', 'issue_documents', 'uploads', 'projects', 'notifications']) {
+    await rows(`DELETE FROM ${table}`)
+  }
+  await rows('DELETE FROM users WHERE id <> ?', 'ada')
+  await rows("INSERT INTO projects (id, name, key) VALUES (1, 'Tack', 'TCK')")
+}
+
+describe('export and import', () => {
+  test('an export imported into an empty Tack gives the same export back, and you stay signed in', async () => {
+    const image = await upload()
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await call('POST', '/api/labels', { name: 'Bug' })
+    const first = await newIssue({ description: `See ![shot](${image})`, labels: ['Bug'], assigneeId: 'grace' })
+    const second = await newIssue({ projectId: 2, status: 'done' })
+    await call('PUT', `/api/issues/${first.number}/relations/${second.number}`, { type: 'blocks' })
+    await comment(first.number, 'Over to @Grace Hopper')
+    await call('POST', '/api/documents', { title: 'Plan', content: 'Steps' })
+    await rows("UPDATE issues SET completed_at = '2026-01-02T03:04:05.000Z' WHERE number = ?", second.number)
+
+    const exported = await call('GET', '/api/export')
+    expect(exported.status).toBe(200)
+    expect(exported.headers.get('content-disposition')).toMatch(/^attachment; filename="tack-\d{4}-\d{2}-\d{2}\.json"$/)
+    expect(exported.body.tables.users.find((user: { id: string }) => user.id === 'ada')).not.toHaveProperty('password_hash')
+    expect(exported.body.uploads).toHaveLength(1)
+
+    await emptyTack()
+    await env.UPLOADS.delete(image.split('/').pop()!)
+    const imported = await call('POST', '/api/import', exported.body)
+    expect(imported).toMatchObject({ status: 200, body: { imported: { issues: 2, documents: 1, people: 3, images: 1 } } })
+    expect(await notifications()).toEqual([])
+
+    const again = await call('GET', '/api/export', undefined, { cookie: cookieFrom(imported) })
+    expect({ ...again.body, exportedAt: '' }).toEqual({ ...exported.body, exportedAt: '' })
+    const served = await worker.fetch(new Request(`https://tack.test${image}`, { headers: { cookie: await signedIn('ada') } }) as never, env)
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(png)
+    // Numbering carries on where the export left off.
+    expect((await newIssue()).key).toBe('TCK-2')
+  })
+
+  test('import refuses a Tack that has issues, and a file that is not a Tack export', async () => {
+    const exported = (await call('GET', '/api/export')).body
+    await newIssue()
+    expect((await call('POST', '/api/import', exported)).status).toBe(409)
+    await emptyTack()
+    expect((await call('POST', '/api/import', { tables: {} })).status).toBe(400)
+    expect(await call('POST', '/api/import', { tack: 1, tables: { secrets: [] } })).toMatchObject({ status: 400 })
+    expect(
+      await call('POST', '/api/import', { tack: 1, tables: { users: [{ id: 'x', email: 'x@y', name: 'X', password_hash: 'h' }] } }),
+    ).toMatchObject({
+      status: 400,
+      body: { error: "users has a column this Tack doesn't: password_hash. Update Tack and import again." },
+    })
+    const traversal = { tack: 1, tables: { uploads: [{ id: '../x', uploaded_by: 'ada' }] }, uploads: [{ id: '../x', data: 'AA==' }] }
+    expect(await call('POST', '/api/import', traversal)).toMatchObject({ status: 400, body: { error: 'An image in the file is damaged' } })
+    expect(await rows('SELECT key FROM projects')).toEqual([{ key: 'TCK' }])
+  })
+})
