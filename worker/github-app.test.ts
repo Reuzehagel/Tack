@@ -26,7 +26,7 @@ describe('GitHub App sign-in', () => {
     expect(Buffer.from(pkcs8(pem)).equals(privateKey.export({ type: 'pkcs8', format: 'der' }))).toBe(true)
   })
 
-  test("the manifest points GitHub back at this Tack's address and asks only to read", () => {
+  test("the manifest points GitHub back at this Tack's address and writes only what merging takes", () => {
     const made = manifest('https://tack.example.com')
     expect(made).toMatchObject({
       url: 'https://tack.example.com',
@@ -36,7 +36,7 @@ describe('GitHub App sign-in', () => {
       callback_urls: ['https://tack.example.com/api/github/user/callback'],
       public: false,
     })
-    expect(Object.values(made.default_permissions).every((level) => level === 'read')).toBe(true)
+    expect(made.default_permissions).toEqual({ metadata: 'read', contents: 'write', pull_requests: 'write', checks: 'read', statuses: 'read' })
     expect(made.name.length).toBeLessThanOrEqual(34)
   })
 })

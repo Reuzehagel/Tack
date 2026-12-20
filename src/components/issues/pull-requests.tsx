@@ -1,10 +1,13 @@
 import { CodeBracketIcon } from '@heroicons/react/16/solid'
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import Button from '@/design-system/components/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import Avatar from '@/design-system/components/avatar'
 import { cn } from '@/design-system/cn'
 import { usePeople, type Issue } from '@/data/issues'
-import { usePullRequests, type Check, type Reviewer } from '@/data/pull-requests'
+import { mergePullRequest, usePullRequests, type Check, type PullRequest, type Reviewer } from '@/data/pull-requests'
+import { useOpenQuestions, waitingOn } from '@/data/questions'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import { checkDuration, checkStates } from './check-states'
 import PersonAvatar from './person-avatar'
@@ -116,6 +119,47 @@ function Checks({ checks }: { checks: Check[] }) {
   )
 }
 
+// Squash-merges an open pull request as Tack's GitHub App, after a confirmation: not a draft, and not while the issue
+// waits on an answer (the merge gate, which the server holds too).
+function Merge({ issue, pr }: { issue: number; pr: PullRequest }) {
+  const held = waitingOn(useOpenQuestions(), issue).length > 0
+  const [confirming, setConfirming] = useState(false)
+  const [merging, setMerging] = useState(false)
+  if (pr.draft) return null
+  const merge = async () => {
+    setMerging(true)
+    await mergePullRequest(issue, pr)
+    setMerging(false)
+  }
+  return (
+    <>
+      <Tooltip type="label">
+        <TooltipTrigger
+          render={
+            <Button size="sm" className="mt-1 ml-8 self-start" disabled={held || merging} focusableWhenDisabled onClick={() => setConfirming(true)} />
+          }
+        >
+          <PullRequestIcon state="merged" />
+          <span>{merging ? 'Merging…' : 'Squash and merge'}</span>
+        </TooltipTrigger>
+        <TooltipContent>{held ? 'Waiting on an answer' : `Merge ${pr.repo}#${pr.number} on GitHub`}</TooltipContent>
+      </Tooltip>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent size="sm" className="flex flex-col gap-4">
+          <DialogTitle>Squash and merge #{pr.number}?</DialogTitle>
+          <DialogDescription>
+            “{pr.title}” is squashed into one commit on its base branch in {pr.repo}, as Tack’s GitHub App. GitHub’s branch protection still applies.
+          </DialogDescription>
+          <div className="flex justify-end gap-2">
+            <DialogClose render={<Button />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="primary" onClick={merge} />}>Squash and merge</DialogClose>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
 // The pull requests and commits on GitHub that mention the issue's key, each opening on GitHub. Shows nothing until
 // there's one: they come from GitHub, not from Tack. A PR that only mentions the issue, and never moves it, says so.
 export default function PullRequests({ issue }: { issue: Issue }) {
@@ -135,7 +179,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
             {pullRequests.map((pr) => {
               const signals = signalText(pr)
               return (
-                <li key={`${pr.repo}#${pr.number}`}>
+                <li key={`${pr.repo}#${pr.number}`} className="flex flex-col">
                   <Tooltip>
                     <TooltipTrigger render={<a href={pr.url} target="_blank" rel="noreferrer" className={row} />}>
                       <PullRequestIcon state={pr.state} />
@@ -157,6 +201,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                       <WaitingOnLine issue={issue.number} className="my-1.5 ml-8" />
                       <Checks checks={pr.checkList} />
                       <Reviewers reviewers={pr.reviewers} />
+                      <Merge issue={issue.number} pr={pr} />
                     </>
                   )}
                 </li>

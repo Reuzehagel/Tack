@@ -15,14 +15,18 @@
 //   pnpm fake-github push TCK-1 "Fix the redirect" [--branch]
 //                                                to main with the key in the message, or --branch: to tck-1-fix-the-redirect without it
 //   pnpm fake-github app [--remove]              a fake GitHub App, installed on 17 repositories
+//   pnpm fake-github serve [--port 5299]         GitHub's API for the app's writes: Squash and merge on the issue page
 //
 // The keys after open go in its title, so it moves those issues; --mention puts more in its description with no closing
 // word, so it only mentions them, and their status stays. --mine opens it as you (the dev user, Ada): it links Ada to a fake GitHub account first, so it shows under Reviews →
 // Created. `app` fills Settings → GitHub without making a real app; it only writes the local database, so it works
-// without the dev server. The dev server's address is this checkout's (`pnpm worktree:setup` port, else 5173) unless
+// without the dev server. `serve` answers the API calls the fake app makes (an installation token, a merge) and sends
+// the merged delivery as GitHub would; it refuses a merge while a check on the head commit fails, as branch protection
+// would. It needs `app` and GITHUB_API_URL in .dev.vars, which it adds. The dev server's address is this checkout's (`pnpm worktree:setup` port, else 5173) unless
 // TACK_URL says otherwise.
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHmac, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { createServer, type ServerResponse } from 'node:http'
 import { querySql, runSql } from './d1.ts'
 import { devUrl } from './dev-port.ts'
 
@@ -32,7 +36,7 @@ const url = devUrl()
 // The words that aren't flags, nor the value after --title, --as, --mention or --name.
 const [command, ...rest] = process.argv
   .slice(2)
-  .filter((arg, index, args) => !arg.startsWith('--') && !['--title', '--as', '--mention', '--name'].includes(args[index - 1]!))
+  .filter((arg, index, args) => !arg.startsWith('--') && !['--title', '--as', '--mention', '--name', '--port'].includes(args[index - 1]!))
 const flag = (name: string) => process.argv.includes(`--${name}`)
 const option = (name: string) => {
   const at = process.argv.indexOf(`--${name}`)
@@ -101,18 +105,21 @@ const one = (sql: string) => {
 }
 const quote = (text: string) => `'${text.replaceAll("'", "''")}'`
 
-function stored(numberText: string | undefined): Row {
-  const number = Number(numberText)
-  if (!Number.isInteger(number) || number < 1) fail('Name the pull request by its number, like: pnpm fake-github ready 3')
-  const row = one(
+const find = (number: number) =>
+  one(
     `SELECT number, title, state, draft, head_sha, author, author_id,
        (SELECT group_concat((SELECT key FROM projects WHERE id = issues.project_id) || '-' || issues.key_number, ', ')
         FROM issue_pull_requests AS link JOIN issues ON issues.number = link.issue_number
         WHERE link.repo = pull_requests.repo AND link.pr_number = pull_requests.number AND link.moves = 0) AS mentions
      FROM pull_requests WHERE repo = ${quote(REPO)} AND number = ${number}`,
-  )
+  ) as Row | undefined
+
+function stored(numberText: string | undefined): Row {
+  const number = Number(numberText)
+  if (!Number.isInteger(number) || number < 1) fail('Name the pull request by its number, like: pnpm fake-github ready 3')
+  const row = find(number)
   if (!row) fail(`No fake pull request #${number}. Open one with: pnpm fake-github open TCK-1`)
-  return row as unknown as Row
+  return row
 }
 
 // The pull request as a delivery describes it, from what's stored plus the change.
@@ -261,9 +268,12 @@ switch (command) {
       console.log('Removed the fake GitHub App and its repositories.')
       break
     }
+    // A real key, so the Worker can sign the JWT `serve` takes for an installation token. In the SQL, since cf reads a
+    // parameter starting with "-" as a flag.
+    const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
     runSql(
       `INSERT INTO github_app (id, app_id, slug, html_url, owner, client_id, client_secret, webhook_secret, private_key)
-       VALUES (1, 1, ?, 'https://github.com/apps/tack-dev-fake', 'tack-dev', 'fake', 'fake', 'fake', 'fake')`,
+       VALUES (1, 1, ?, 'https://github.com/apps/tack-dev-fake', 'tack-dev', 'fake', 'fake', 'fake', ${quote(key)})`,
       [FAKE],
     )
     runSql("INSERT INTO github_installations (id, account, account_type) VALUES (9000, 'tack-dev', 'Organization')", [])
@@ -280,6 +290,43 @@ switch (command) {
       ]),
     )
     console.log(`Made the fake GitHub App ${FAKE}, installed on ${names.length} repositories. Undo it with --remove.`)
+    break
+  }
+  case 'serve': {
+    const port = Number(option('port') ?? 5299)
+    const api = `http://localhost:${port}`
+    const vars = existsSync('.dev.vars') ? readFileSync('.dev.vars', 'utf8') : ''
+    const set = vars.match(/^GITHUB_API_URL=(.*)$/m)?.[1]
+    if (set && set !== api) fail(`.dev.vars sets GITHUB_API_URL to ${set}: make it ${api}, or pass --port.`)
+    if (!set) {
+      appendFileSync('.dev.vars', `${vars && !vars.endsWith('\n') ? '\n' : ''}GITHUB_API_URL=${api}\n`)
+      console.log('Added GITHUB_API_URL to .dev.vars: restart the dev server so the Worker calls here.')
+    }
+    const answer = (response: ServerResponse, status: number, body: unknown) =>
+      response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+    createServer(async (request, response) => {
+      let text = ''
+      for await (const chunk of request) text += chunk
+      const path = request.url ?? ''
+      console.log(request.method, path)
+      if (request.method === 'POST' && /^\/app\/installations\/\d+\/access_tokens$/.test(path)) return answer(response, 201, { token: 'fake' })
+      const merging = path.match(/^\/repos\/tack-dev\/fake\/pulls\/(\d+)\/merge$/)
+      if (request.method !== 'PUT' || !merging) return answer(response, 404, { message: 'Not Found' })
+      const row = find(Number(merging[1]))
+      if (!row) return answer(response, 404, { message: 'Not Found' })
+      if (row.state !== 'open' || row.draft) return answer(response, 405, { message: 'Pull Request is not mergeable' })
+      if ((JSON.parse(text || '{}') as { sha?: string }).sha !== row.head_sha) {
+        return answer(response, 409, { message: 'Head branch was modified. Review and try the merge again.' })
+      }
+      const failing = one(
+        `SELECT name FROM check_runs WHERE id IN (SELECT max(id) FROM check_runs WHERE repo = ${quote(REPO)} AND head_sha = ${quote(row.head_sha)} GROUP BY name)
+         AND conclusion IN ('failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure')`,
+      )
+      if (failing) return answer(response, 405, { message: `Required status check "${String(failing.name)}" is failing.` })
+      await deliver('pull_request', { action: 'closed', pull_request: pullRequest(row, { state: 'closed', merged: true }), repository })
+      console.log(`#${row.number} squash-merged.`)
+      answer(response, 200, { sha: sha(), merged: true, message: 'Pull Request successfully merged' })
+    }).listen(port, () => console.log(`Fake GitHub API at ${api}. Stop it with Ctrl+C.`))
     break
   }
   default:

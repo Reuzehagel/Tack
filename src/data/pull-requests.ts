@@ -72,3 +72,23 @@ export function usePullRequests(number: number, version: string) {
   }, [number, version])
   return useSyncExternalStore(subscribe, () => lists.get(number))
 }
+
+// Squash-merges a pull request as Tack's GitHub App (TCK-63) and shows it merged at once; GitHub's merged delivery
+// then moves the issues, which loads the list again. Resolves false, with a toast saying why, when it didn't merge.
+export async function mergePullRequest(issue: number, pr: Pick<PullRequest, 'repo' | 'number'>) {
+  try {
+    await api('/api/github/pull-requests/merge', { method: 'POST', body: JSON.stringify({ repo: pr.repo, number: pr.number }) })
+  } catch (error) {
+    toast(`Couldn’t merge #${pr.number}`, { description: (error as Error).message })
+    return false
+  }
+  const links = lists.get(issue)
+  if (links) {
+    lists.set(issue, {
+      ...links,
+      pullRequests: links.pullRequests.map((one) => (one.repo === pr.repo && one.number === pr.number ? { ...one, state: 'merged' } : one)),
+    })
+    listeners.forEach((listener) => listener())
+  }
+  return true
+}

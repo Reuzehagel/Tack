@@ -1,6 +1,7 @@
 // The pull requests and commits GitHub sent Tack (github-webhook.ts): on an issue, and the Reviews page.
-import { checksOf } from '../sql'
-import { type Route } from './table'
+import { GitHubError, getApp, mergePullRequest } from '../github-app'
+import { checksOf, keyOf } from '../sql'
+import { type Route, error, readJson } from './table'
 
 // A pull request's draft flag, its reviews (changes requested wins over approved, as on GitHub), each reviewer whose
 // review stands (oldest first, as JSON, with the Tack person whose linked GitHub account it is) and the checks on its
@@ -93,6 +94,41 @@ export const pullRequestRoutes: Route[] = [
           issues: JSON.parse(pr.issues) as number[],
         })),
       )
+    },
+  ],
+
+  // Squash-merges an open pull request as Tack's GitHub App (TCK-63), from the issue page. Under /api/github, so an
+  // agent's token gets the 403 (index.ts): agents merge with `pnpm merge`. Held, as `pnpm merge` holds it, while any
+  // issue it mentions has an open blocking question. A 204 once GitHub merged; the merged delivery then moves the issues.
+  [
+    'POST',
+    '/api/github/pull-requests/merge',
+    async ({ db, env, request }) => {
+      const input = (await readJson(request)) as { repo?: unknown; number?: unknown } | undefined
+      if (typeof input?.repo !== 'string' || !Number.isSafeInteger(input.number)) return error(400, 'Name the pull request by repo and number')
+      const pr = await db
+        .prepare(
+          `SELECT state, draft, head_sha AS sha, (SELECT installation_id FROM github_repos WHERE full_name = pr.repo) AS installationId,
+             (SELECT ${keyOf('i')} FROM issue_pull_requests AS link JOIN questions AS q ON q.issue_number = link.issue_number
+                JOIN issues AS i ON i.number = q.issue_number
+              WHERE link.repo = pr.repo AND link.pr_number = pr.number AND q.blocking = 1 AND q.answer_event_id IS NULL AND q.withdrawn_at IS NULL) AS heldBy
+           FROM pull_requests AS pr WHERE repo = ? AND number = ?`,
+        )
+        .bind(input.repo, input.number)
+        .first<{ state: string; draft: number; sha: string | null; installationId: number | null; heldBy: string | null }>()
+      if (!pr) return error(404, 'No such pull request')
+      if (pr.state !== 'open') return error(409, `It's already ${pr.state}`)
+      if (pr.draft) return error(409, 'A draft can’t be merged: mark it ready for review first')
+      if (pr.heldBy) return error(409, `${pr.heldBy} is waiting on an answer`)
+      const app = await getApp(db)
+      if (!app || !pr.installationId || !pr.sha) return error(409, `Tack's GitHub App can't reach ${input.repo}`)
+      try {
+        await mergePullRequest(app, pr.installationId, input.repo, input.number as number, pr.sha, env.GITHUB_API_URL || undefined)
+      } catch (cause) {
+        if (cause instanceof GitHubError) return error(502, cause.message)
+        throw cause
+      }
+      return new Response(null, { status: 204 })
     },
   ],
 ]

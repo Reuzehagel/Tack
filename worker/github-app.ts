@@ -19,8 +19,9 @@ export const appColumns =
 
 export const getApp = (db: D1Database) => db.prepare(`SELECT ${appColumns} FROM github_app WHERE id = 1`).first<GitHubApp>()
 
-// Read only: Tack shows pull requests, their reviews and checks, and commits; it never writes to a repository.
-const permissions = { metadata: 'read', contents: 'read', pull_requests: 'read', checks: 'read', statuses: 'read' }
+// Tack shows pull requests, their reviews and checks, and commits; it writes only to squash-merge a pull request from
+// the issue page (TCK-63), which needs pull requests and contents.
+const permissions = { metadata: 'read', contents: 'write', pull_requests: 'write', checks: 'read', statuses: 'read' }
 const events = ['pull_request', 'pull_request_review', 'check_run', 'status', 'push']
 
 // GitHub's app manifest (docs.github.com, "Registering a GitHub App from a manifest"). The name must be unique on
@@ -86,9 +87,13 @@ export async function appJwt(app: Pick<GitHubApp, 'clientId' | 'privateKey'>, no
 // A failure GitHub explained, in words fit to show the person.
 export class GitHubError extends Error {}
 
-// One call to GitHub's REST API. GitHub refuses requests without a User-Agent.
-export async function github<T>(path: string, { token, method = 'GET', body }: { token?: string; method?: string; body?: unknown } = {}) {
-  const response = await fetch(`https://api.github.com${path}`, {
+// One call to GitHub's REST API, or `api` in its place (`pnpm fake-github serve` locally). GitHub refuses requests
+// without a User-Agent.
+export async function github<T>(
+  path: string,
+  { token, method = 'GET', body, api = 'https://api.github.com' }: { token?: string; method?: string; body?: unknown; api?: string } = {},
+) {
+  const response = await fetch(`${api}${path}`, {
     method,
     headers: {
       accept: 'application/vnd.github+json',
@@ -106,8 +111,23 @@ export async function github<T>(path: string, { token, method = 'GET', body }: {
 
 // shortcut: a new installation token for every operation (they last an hour); cache one per installation if syncs
 // or backfills start hitting GitHub's limit of 5,000 requests an hour.
-export const installationToken = async (app: GitHubApp, installationId: number) =>
-  (await github<{ token: string }>(`/app/installations/${installationId}/access_tokens`, { token: await appJwt(app), method: 'POST' })).token
+export const installationToken = async (app: GitHubApp, installationId: number, api?: string) =>
+  (await github<{ token: string }>(`/app/installations/${installationId}/access_tokens`, { token: await appJwt(app), method: 'POST', api })).token
+
+// Squash-merges a pull request as the app, only if its head is still `sha`, the commit Tack showed, so a push since
+// is never merged unseen. GitHub's branch protection still applies; its merged delivery then closes the issues.
+export async function mergePullRequest(app: GitHubApp, installationId: number, repo: string, number: number, sha: string, api?: string) {
+  const token = await installationToken(app, installationId, api)
+  try {
+    await github(`/repos/${repo}/pulls/${number}/merge`, { token, method: 'PUT', body: { merge_method: 'squash', sha }, api })
+  } catch (error) {
+    // An app made before TCK-63 asked only to read, until its owner accepts the new permissions on GitHub.
+    if (error instanceof GitHubError && error.message === 'Resource not accessible by integration') {
+      throw new GitHubError(`Tack's GitHub App may not merge in ${repo} yet: accept its new permissions on GitHub`)
+    }
+    throw error
+  }
+}
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0

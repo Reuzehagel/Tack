@@ -56,7 +56,7 @@ function GitHub() {
           <>
             <Section
               title="App"
-              description="Tack’s own GitHub App, which reads pull requests, their reviews and checks, and commits. It never writes to a repository."
+              description="Tack’s own GitHub App, which reads pull requests, their reviews and checks, and commits. It writes only to squash-merge a pull request from its issue."
               onSubmit={(event) => event.preventDefault()}
               rows={[
                 <Row
@@ -136,7 +136,7 @@ function Connect() {
   return (
     <Section
       title="Connect GitHub"
-      description="Tack makes its own GitHub App on GitHub, which you then install on the accounts and repositories to link. It only reads: pull requests, their reviews and checks, and commits."
+      description="Tack makes its own GitHub App on GitHub, which you then install on the accounts and repositories to link. It reads pull requests, their reviews and checks, and commits, and squash-merges a pull request from its issue."
       onSubmit={submit}
       error={error}
       action={
