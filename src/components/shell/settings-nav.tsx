@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, CodeBracketIcon, CpuChipIcon, SwatchIcon, TagIcon, UsersIcon } from '@heroicons/react/16/solid'
+import { ArrowsUpDownIcon, ChevronLeftIcon, CodeBracketIcon, CpuChipIcon, SwatchIcon, TagIcon, UsersIcon } from '@heroicons/react/16/solid'
 import type { LinkProps } from '@tanstack/react-router'
 import { useId } from 'react'
 import { cn } from '@/design-system/cn'
@@ -21,6 +21,7 @@ export default function SettingsNav({ back, className }: { back: string; classNa
         <NavItem to="/settings/labels" icon={<TagIcon aria-hidden="true" />} label="Labels" />
         <NavItem to="/settings/agents" icon={<CpuChipIcon aria-hidden="true" />} label="Agents" />
         <NavItem to="/settings/github" icon={<CodeBracketIcon aria-hidden="true" />} label="GitHub" />
+        <NavItem to="/settings/export" icon={<ArrowsUpDownIcon aria-hidden="true" />} label="Export and import" />
       </nav>
       <nav aria-labelledby={developer} className="flex flex-col gap-0.5">
         <h2 id={developer} className="pl-2 text-sm text-fg-muted">

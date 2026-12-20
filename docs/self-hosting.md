@@ -44,7 +44,7 @@ Behind a proxy every request comes from the proxy's address, and the sign-in lim
 
 ### Updating and backups
 
-Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses. Back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup.db"` (or stop the server first; it runs in WAL mode, so `tack.db-wal` holds recent writes) and the `uploads/` folder.
+Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses. Settings → Export and import (or `pnpm backup export --url <address>` with `TACK_TOKEN`) writes the whole Tack to one file, which imports into an empty Tack, here or on Cloudflare: the way to move between the two. Or back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup.db"` (or stop the server first; it runs in WAL mode, so `tack.db-wal` holds recent writes) and the `uploads/` folder.
 
 ### How it works
 

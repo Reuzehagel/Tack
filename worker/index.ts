@@ -9,6 +9,7 @@ import { handleMcp } from './mcp'
 import { questionRoutes } from './questions'
 import { agentRoutes } from './routes/agents'
 import { authRoutes, authenticate, signUpRoutes } from './routes/auth'
+import { backupRoutes } from './routes/backup'
 import { commentRoutes } from './routes/comments'
 import { documentRoutes } from './routes/documents'
 import { inboxRoutes } from './routes/inbox'
@@ -58,6 +59,7 @@ const routes = [
   ...projectRoutes,
   ...uploadRoutes,
   ...documentRoutes,
+  ...backupRoutes,
 ]
 
 // Every route that needs someone signed in, answered as that user. The MCP tools call it too, so they go through the

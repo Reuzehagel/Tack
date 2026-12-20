@@ -26,6 +26,7 @@ import { Route as AppProjectsKeyRouteImport } from './routes/_app/projects.$key'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAgentsRouteImport } from './routes/_app/settings.agents'
 import { Route as AppSettingsDesignSystemRouteImport } from './routes/_app/settings.design-system'
+import { Route as AppSettingsExportRouteImport } from './routes/_app/settings.export'
 import { Route as AppSettingsGithubRouteImport } from './routes/_app/settings.github'
 import { Route as AppSettingsLabelsRouteImport } from './routes/_app/settings.labels'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
@@ -114,6 +115,11 @@ const AppSettingsDesignSystemRoute = AppSettingsDesignSystemRouteImport.update({
   path: '/settings/design-system',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsExportRoute = AppSettingsExportRouteImport.update({
+  id: '/settings/export',
+  path: '/settings/export',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsGithubRoute = AppSettingsGithubRouteImport.update({
   id: '/settings/github',
   path: '/settings/github',
@@ -144,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/projects/$key': typeof AppProjectsKeyRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/design-system': typeof AppSettingsDesignSystemRoute
+  '/settings/export': typeof AppSettingsExportRoute
   '/settings/github': typeof AppSettingsGithubRoute
   '/settings/labels': typeof AppSettingsLabelsRoute
   '/settings/members': typeof AppSettingsMembersRoute
@@ -165,6 +172,7 @@ export interface FileRoutesByTo {
   '/projects/$key': typeof AppProjectsKeyRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/design-system': typeof AppSettingsDesignSystemRoute
+  '/settings/export': typeof AppSettingsExportRoute
   '/settings/github': typeof AppSettingsGithubRoute
   '/settings/labels': typeof AppSettingsLabelsRoute
   '/settings/members': typeof AppSettingsMembersRoute
@@ -188,6 +196,7 @@ export interface FileRoutesById {
   '/_app/projects/$key': typeof AppProjectsKeyRoute
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/settings/design-system': typeof AppSettingsDesignSystemRoute
+  '/_app/settings/export': typeof AppSettingsExportRoute
   '/_app/settings/github': typeof AppSettingsGithubRoute
   '/_app/settings/labels': typeof AppSettingsLabelsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/projects/$key'
     | '/settings/agents'
     | '/settings/design-system'
+    | '/settings/export'
     | '/settings/github'
     | '/settings/labels'
     | '/settings/members'
@@ -232,6 +242,7 @@ export interface FileRouteTypes {
     | '/projects/$key'
     | '/settings/agents'
     | '/settings/design-system'
+    | '/settings/export'
     | '/settings/github'
     | '/settings/labels'
     | '/settings/members'
@@ -254,6 +265,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$key'
     | '/_app/settings/agents'
     | '/_app/settings/design-system'
+    | '/_app/settings/export'
     | '/_app/settings/github'
     | '/_app/settings/labels'
     | '/_app/settings/members'
@@ -390,6 +402,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsDesignSystemRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/export': {
+      id: '/_app/settings/export'
+      path: '/settings/export'
+      fullPath: '/settings/export'
+      preLoaderRoute: typeof AppSettingsExportRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings/github': {
       id: '/_app/settings/github'
       path: '/settings/github'
@@ -436,6 +455,7 @@ interface AppRouteChildren {
   AppProjectsKeyRoute: typeof AppProjectsKeyRoute
   AppSettingsAgentsRoute: typeof AppSettingsAgentsRoute
   AppSettingsDesignSystemRoute: typeof AppSettingsDesignSystemRoute
+  AppSettingsExportRoute: typeof AppSettingsExportRoute
   AppSettingsGithubRoute: typeof AppSettingsGithubRoute
   AppSettingsLabelsRoute: typeof AppSettingsLabelsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
@@ -454,6 +474,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProjectsKeyRoute: AppProjectsKeyRoute,
   AppSettingsAgentsRoute: AppSettingsAgentsRoute,
   AppSettingsDesignSystemRoute: AppSettingsDesignSystemRoute,
+  AppSettingsExportRoute: AppSettingsExportRoute,
   AppSettingsGithubRoute: AppSettingsGithubRoute,
   AppSettingsLabelsRoute: AppSettingsLabelsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,

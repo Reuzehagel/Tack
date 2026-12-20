@@ -33,6 +33,7 @@
     "align": "node scripts/align.ts",
     "shots": "node scripts/shots.ts",
     "tack": "node scripts/tack.ts",
+    "backup": "node scripts/backup.ts",
     "worktree:setup": "node scripts/worktree-setup.ts"
   },
   "dependencies": {
