@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
-import { bucket, d1, limiter, migrate } from './platform.ts'
+import { bucket, d1, limiter, migrate, smtp } from './platform.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const build = join(root, '.cloudflare/output/v1/workers/default')
@@ -43,6 +43,9 @@ const env = {
   SESSION_SECRET: sessionSecret(),
   GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET ?? '',
   DEV_AUTO_SIGN_IN: '',
+  // Email (worker/email.ts) only with both set: the server to send through and the address it sends from.
+  EMAIL: process.env.SMTP_URL ? smtp(process.env.SMTP_URL) : undefined,
+  EMAIL_FROM: process.env.EMAIL_FROM ?? '',
 } as unknown as Env
 
 // The Cron Trigger's job: on start, then every 24 hours.
