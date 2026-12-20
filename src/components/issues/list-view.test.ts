@@ -147,13 +147,13 @@ test('a value counts the issues its filter would show alongside the other fields
     issue(3, { priority: 'low', labels: ['UI'] }),
   ]
   const view = { ...all, filters: { ...noFilters, priority: ['high' as const], labels: ['UI'] } }
-  expect(countBy(issues, view, 'labels', (one) => one.labels)).toEqual(
+  expect(countBy(issues, view, 'labels')).toEqual(
     new Map([
       ['Bug', 2],
       ['UI', 1],
     ]),
   )
-  expect(countBy(issues, view, 'priority', (one) => [one.priority])).toEqual(
+  expect(countBy(issues, view, 'priority')).toEqual(
     new Map([
       ['high', 1],
       ['low', 1],

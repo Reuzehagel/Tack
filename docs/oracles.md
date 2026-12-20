@@ -1,6 +1,6 @@
 # Oracles
 
-The oracle files hold the Worker's request-body parsers and its upload check (`worker/uploads.ts`) to laws Nick approved. The block below is written by `@tanstack/oracles`' setup: on an upgrade, replace everything between its markers here, not in AGENTS.md.
+The oracle files hold the Worker's request-body parsers, its upload check (`worker/uploads.ts`), the issue store and the issue list to laws Nick approved. The block below is written by `@tanstack/oracles`' setup: on an upgrade, replace everything between its markers here, not in AGENTS.md.
 
 In Claude Code, start the gap check with `run_in_background` and read its log when it finishes: the app refuses `sleep` loops, so "read the new lines every few seconds" means checking the log whenever you are already waiting on something else.
 
@@ -81,6 +81,6 @@ optimization project.
 - Lint: not available here (typescript-eslint, which the oracle lint needs, does not support TypeScript 7 yet).
 - Typecheck each oracle file after you edit it (Vitest strips types without
   checking them).
-- Oracle files: `worker/*.oracle.test.ts` for the Worker's request-body parsers (issues, comments, questions and answers, in `question-input.oracle.test.ts`, the Inbox, documents, relations, the account, signing up, in `sign-up-input.oracle.test.ts`, and the GitHub webhook, in `github.oracle.test.ts` for pull requests and signatures and `github-events.oracle.test.ts` for reviews, check runs, statuses, pushes and installations, sharing the key model in `github-keys.oracle.model.ts`) and its upload check (`uploads.oracle.test.ts`), and `src/components/documents/document-icon.oracle.test.tsx` for the icon a document shows, and `src/data/issues.oracle.test.ts` for the issue store's update queue and reload. Gap check: `pnpm oracles`, one run over every source listed in `package.json`.
+- Oracle files: `worker/*.oracle.test.ts` for the Worker's request-body parsers (issues, comments, questions and answers, in `question-input.oracle.test.ts`, the Inbox, documents, relations, the account, signing up, in `sign-up-input.oracle.test.ts`, and the GitHub webhook, in `github.oracle.test.ts` for pull requests and signatures and `github-events.oracle.test.ts` for reviews, check runs, statuses, pushes and installations, sharing the key model in `github-keys.oracle.model.ts`) and its upload check (`uploads.oracle.test.ts`), and `src/components/documents/document-icon.oracle.test.tsx` for the icon a document shows, `src/data/issues.oracle.test.ts` for the issue store's update queue and reload, and `src/components/issues/list-view.oracle.test.ts` for what the issue list shows (filters, "is not", Completed, the counts beside filter values, due states) and its orderings. Gap check: `pnpm oracles`, one run over every source listed in `package.json`.
 
 <!-- END @tanstack/oracles -->

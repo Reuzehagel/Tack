@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:workerd": "vitest run --mode workerd worker/api-",
     "check": "node scripts/check.ts",
-    "oracles": "node scripts/oracles.ts --package . --source worker/issue-input.ts,worker/inbox.ts,worker/document-input.ts,worker/relations.ts,worker/uploads.ts,worker/account-input.ts,worker/github.ts,src/components/documents/document-icon.tsx,src/components/documents/document-icons.ts,src/data/issues.ts --audit-reuse 0.1",
+    "oracles": "node scripts/oracles.ts --package . --source worker/issue-input.ts,worker/inbox.ts,worker/document-input.ts,worker/relations.ts,worker/uploads.ts,worker/account-input.ts,worker/github.ts,src/components/documents/document-icon.tsx,src/components/documents/document-icons.ts,src/data/issues.ts,src/components/issues/list-view.ts --audit-reuse 0.1",
     "preview": "vite preview",
     "start": "node server/node.ts",
     "deploy": "sh .githooks/clean-tree && node scripts/gate-stamp.ts check pnpm check && sh .githooks/oracles-since-deploy && pnpm db:migrate:remote && cf deploy && git tag -f --create-reflog deployed && git push -fq origin deployed && curl -fsS https://tack.utilo.dev/api/health && node scripts/worker-deploy-comments.ts && sh .githooks/live",
