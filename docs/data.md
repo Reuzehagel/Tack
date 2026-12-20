@@ -363,7 +363,7 @@ Every way an event gets recorded tells the same people.
 
 **Email** (TCK-146, migration 0042, `worker/notification-email.ts`) starts from the same notifications: one with reason `mention` or `assigned` for a person (never an agent) queues a row in `email_deliveries` (trigger `queue_email`), and after the request the Worker sends them as it does agent webhooks (`deliverEmails` beside `deliverWebhooks`: deleted as they're read, a refused email logged and never retried).
 A mention in a question's comment, asked of that person, is the question email, with the options listed; the rest are a mention or an assignment, each with the comment or the issue's link.
-Each kind is on once Tack can send email (`canEmail` in `worker/email.ts`) and switched off in Preferences → Notifications, which shows only then; `users.email_settings` holds what a person switched off, as JSON, NULL for none.
+Each kind is off until the person turns it on in Preferences → Notifications, which shows only once Tack can send email (`canEmail` in `worker/email.ts`); `users.email_settings` holds what they set, as JSON, NULL for all off (Nick, 2026-12-20).
 With no provider the queue is emptied and nothing sends.
 `src/data/inbox.ts` reloads it every minute and on window focus, and opening an issue marks it read.
 Archiving takes an issue out of the Inbox into Archived (`?archived=true`) until anything new happens on it: the new notification arrives unarchived, so the issue shows in the Inbox again.

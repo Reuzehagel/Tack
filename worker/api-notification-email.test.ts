@@ -13,6 +13,7 @@ beforeEach(async () => {
   send.mockClear()
   Object.assign(env, { EMAIL: { send }, EMAIL_FROM: 'tack@tack.test' })
   await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
+  await rows(`UPDATE users SET email_settings = '{"question":true,"mention":true,"assigned":true}' WHERE id IN ('grace', 'alan', 'claude')`)
 })
 afterEach(() => {
   Object.assign(env, { EMAIL: undefined, EMAIL_FROM: '' })
@@ -61,13 +62,16 @@ describe('sending', () => {
 })
 
 describe('Preferences', () => {
+  test('all are off until a person turns them on', async () => {
+    expect((await call('GET', '/api/account/email')).body).toEqual({ enabled: true, question: false, mention: false, assigned: false })
+    await comment((await newIssue({ assigneeId: 'grace' }, 'grace')).number, '@Ada Lovelace', { as: 'grace' })
+    expect(await sent()).toEqual([])
+    expect((await call('PUT', '/api/account/email', { mention: true })).body).toMatchObject({ question: false, mention: true })
+    await comment(1, '@Ada Lovelace again', { as: 'grace' })
+    expect((await sent()).map(({ to }) => to)).toEqual(['ada@tack.test'])
+  })
+
   test('each kind switches off on its own, and only for that person', async () => {
-    expect((await call('GET', '/api/account/email', undefined, { as: 'grace' })).body).toEqual({
-      enabled: true,
-      question: true,
-      mention: true,
-      assigned: true,
-    })
     expect((await call('PUT', '/api/account/email', { mention: false }, { as: 'grace' })).body).toMatchObject({ mention: false, assigned: true })
     expect((await call('PUT', '/api/account/email', { assigned: false }, { as: 'grace' })).body).toMatchObject({ mention: false, assigned: false })
     expect((await call('PUT', '/api/account/email', { mention: 'no' })).status).toBe(400)

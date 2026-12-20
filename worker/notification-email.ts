@@ -7,11 +7,11 @@ export const emailKinds = ['question', 'mention', 'assigned'] as const
 export type EmailKind = (typeof emailKinds)[number]
 export type EmailSettings = Record<EmailKind, boolean>
 
-// Each is on once Tack can send email, until the person switches it off.
+// Each is off until the person turns it on, and sends only while Tack can send email.
 export const emailSettingsOf = (json: string | null): EmailSettings => ({
-  question: true,
-  mention: true,
-  assigned: true,
+  question: false,
+  mention: false,
+  assigned: false,
   ...(json ? (JSON.parse(json) as Partial<EmailSettings>) : {}),
 })
 
