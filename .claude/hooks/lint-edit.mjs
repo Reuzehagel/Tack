@@ -1,8 +1,8 @@
 // PostToolUse hook: formats the files Claude just changed (oxfmt, which skips what .oxfmtrc.json ignores), then lints
 // them as `pnpm lint` does and hands any finding back so it gets fixed in the same turn (an unused name only as a note).
-// scripts/claude-hooks.test.ts runs it on sample input. After Edit or Write that's
-// the one file; after Bash (sed -i, a script) it's every file in git the command added or changed: as PreToolUse on
-// Bash this same hook notes each changed file's modification time, and afterwards takes the files new or different.
+// After Edit or Write that's the one file; after Bash (sed -i, a script) it's every file in git the command added or
+// changed: as PreToolUse on Bash this same hook notes each changed file's modification time, and afterwards takes the
+// files new or different. scripts/claude-hooks.test.ts runs it on sample input.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -60,6 +60,7 @@ if (input.tool_name === 'Bash') {
 const rels = files
   .filter((path) => existsSync(path))
   .map((path) => relative(root, path))
+  // .oxlintrc.json ignores .claude/**, so oxlint would answer "No files found to lint" there.
   .filter((rel) => !/^(\.\.|node_modules|\.claude)[\\/]/.test(rel))
 if (rels.length === 0) process.exit(0)
 
@@ -75,7 +76,7 @@ if (!existsSync(oxfmt) || !existsSync(oxlint)) {
 // linter's to report, so its failure is ignored here.
 spawnSync(process.execPath, [oxfmt, ...rels], { cwd: root, encoding: 'utf8' })
 
-// .oxlintrc.json ignores .claude/**, so oxlint would answer "No files found to lint" there.
+// oxlint lints only JS and TS; any other file it answers with "No files found to lint".
 const lintable = rels.filter((rel) => /\.(tsx?|jsx?|mjs)$/.test(rel))
 if (lintable.length === 0) process.exit(0)
 

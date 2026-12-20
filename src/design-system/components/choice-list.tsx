@@ -29,8 +29,8 @@ export type ChoiceListProps = {
   suggested?: string
   suggestedNote?: string
   // Replaces the chosen one's description, like who chose it and when.
-  // Picks a choice in one click. Without it the choices read as text.
   chosenNote?: ReactNode
+  // Picks a choice in one click. Without it the choices read as text.
   onChoose?: (value: string) => void
   className?: string
 }

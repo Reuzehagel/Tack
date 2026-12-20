@@ -20,7 +20,6 @@ const commit = (file: string, text: string) => {
   git('add', file)
   git('commit', '--quiet', '--no-verify', '-m', file)
 }
-// The hook's exit code and what it printed.
 const hook = (...args: string[]) => {
   try {
     return { code: 0, out: execFileSync('node', [script, ...args], { cwd: work, encoding: 'utf8', stdio: 'pipe' }) }

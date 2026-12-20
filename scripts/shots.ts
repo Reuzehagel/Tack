@@ -82,7 +82,6 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       pending.set(id, { resolve: resolve as (value: unknown) => void, reject })
       socket.send(JSON.stringify({ id, method, params }))
     })
-  // Runs a JavaScript expression in the page (promises awaited) and returns its value.
   const evaluate = async <T = unknown>(expression: string) => {
     const { result, exceptionDetails } = await send<{
       result: { value: T }

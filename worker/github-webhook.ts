@@ -248,7 +248,7 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
       return done()
     }
 
-    // Where the app is installed, and which repositories it sees. A repository that goes loses its project link.
+    // Where the app is installed, and which repositories it sees.
     case 'installation':
     case 'installation_repositories': {
       const parsed = parseInstallationEvent(event, body)

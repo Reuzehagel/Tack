@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { diskTree, isStamped, stamp } from './gate-stamp.ts'
 
-// With two other checks running, one git spawn takes up to 3 s and a test here makes up to 14; still finite, so a hang fails.
+// With two other checks running, one git spawn takes up to 3 s and a test here makes about 24; still finite, so a hang fails.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 // Run inside the pre-commit hook, git's GIT_INDEX_FILE and GIT_DIR would point these repositories at Tack's own.

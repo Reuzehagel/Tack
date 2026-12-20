@@ -223,7 +223,7 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
   return { ok: true, value }
 }
 
-// A new issue keeps the labels, documents and project its body names, as a patch does.
+// A new issue keeps the labels, documents, project and place (sortOrder) its body names, as a patch does.
 export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents' | 'projectId' | 'sortOrder'>
 
 export function parseNewIssue(body: unknown): Parsed<NewIssue> {

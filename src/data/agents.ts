@@ -25,7 +25,6 @@ export const setAgentWebhook = (id: string, url: string) =>
 
 export const removeAgentWebhook = (id: string) => api<null>(`/api/agents/${id}/webhook`, { method: 'DELETE' })
 
-// The command that connects Claude Code to this Tack with the token.
 export const connectCommand = (token: string) =>
   `claude mcp add --transport http tack ${location.origin}/api/mcp --header "Authorization: Bearer ${token}"`
 

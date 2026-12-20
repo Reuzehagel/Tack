@@ -14,7 +14,8 @@ const doc = (id: number, title: string, day: number, by: string | null = null, c
   updatedAt: `2026-12-${String(day).padStart(2, '0')}T00:00:00.000Z`,
 })
 
-// Updated 3, 1, 2 (so created 1, 3, 2 newest first); b was last saved by Grace; a and c are linked.
+// Updated on days 3, 1, 2 and created in reverse (2, 3, 1 newest first); document 2 was last saved by Grace; 1 and 3
+// are linked.
 const documents = [doc(1, 'beta', 3), doc(2, 'Alpha', 1, 'grace', 'the beta plan'), doc(3, 'gamma', 2)]
 const linked = new Set([1, 3])
 const all: DocumentView = { query: '', ordering: 'updated', editors: [], linked: [] }

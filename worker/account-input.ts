@@ -27,8 +27,8 @@ export function parseAccountPatch(body: unknown): Parsed<Partial<AccountInput>> 
   return { ok: true, value }
 }
 
-// An email as `pnpm add-user` takes it, trimmed, then something@something, at most 254 characters (the most SMTP
-// carries). Every character must be visible, or `ada<U+200B>@x` would be an account that passes for ada@x.
+// An email, trimmed, then something@something, at most 254 characters (the most SMTP carries): stricter than
+// `pnpm add-user`. Every character must be visible, or `ada<U+200B>@x` would be an account that passes for ada@x.
 export function parseEmail(body: unknown): Parsed<{ email: string }> {
   const { email } = (body ?? {}) as Record<string, unknown>
   const trimmed = typeof email === 'string' ? email.trim() : ''

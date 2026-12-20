@@ -1,7 +1,7 @@
 import { common, createLowlight } from 'lowlight'
 import type { ReactNode } from 'react'
 
-// highlight.js's common languages (about 35: TypeScript, JavaScript, Python, Go, Rust, CSS, HTML, JSON, SQL, Bash and
+// highlight.js's common languages (37: TypeScript, JavaScript, Python, Go, Rust, CSS, HTML, JSON, SQL, Bash and
 // more), shared by RichTextEditor and Markdown so a block is colored the same while edited and when read.
 export const lowlight = createLowlight(common)
 

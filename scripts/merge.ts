@@ -1,8 +1,8 @@
 // pnpm merge <pr>… [--dry-run]: squash-merges pull requests only if the tree main would get passes the commit gate.
-// Nothing on GitHub checks a merge here (no Actions, and the Free plan can't require checks on a private repository),
-// and a branch's own hook judged it on the main it started from. This squashes the PRs, in the order given, onto the
-// latest origin/main in a temporary worktree, runs .githooks/pre-commit once on the result (migrations, pnpm check, the
-// oracle gaps of the changed lines), then merges each on GitHub in order. When the stack fails, it checks them one at a
+// CI (.github/workflows/ci.yml) checks each PR against the main it last ran on, not the batch squashed onto today's
+// main, and a branch's own hook judged it on the main it started from. This squashes the PRs, in the order given, onto
+// the latest origin/main in a temporary worktree, runs .githooks/pre-commit once on the result (migrations, pnpm check,
+// the gap check sized as the hook sizes it, .githooks/oracles-since), then merges each on GitHub in order. When the stack fails, it checks them one at a
 // time, each on main plus the ones that passed before it, merges those that pass and names the rest.
 // Each merge needs the PR's head unchanged (--match-head-commit) and main where this run left it: at the start, main
 // as checked; after each merge, exactly the commit that merge made. GitHub squashes each PR onto the main of the moment,
