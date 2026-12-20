@@ -44,6 +44,8 @@ export type Issue = {
   updatedAt: string
   // When it was moved to done or canceled (issues.completed_at), null while open.
   completedAt: string | null
+  // When its agent was last heard from (TCK-147), only while it's in progress and assigned to an agent.
+  heardAt?: string | null
 }
 
 export type IssueFields = Pick<Issue, 'title' | 'description' | 'status' | 'priority' | 'assigneeId' | 'parentNumber' | 'projectId' | 'dueDate'>

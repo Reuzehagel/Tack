@@ -8,6 +8,7 @@ import { documentColors } from './document-input'
 import { publicOrigin } from './github-app'
 import { labelColors, priorities, statuses } from './issue-input'
 import { relationTypes } from './relations'
+import { keyOf as issueKeySql, now } from './sql'
 import { checkUpload } from './uploads'
 
 type Issue = {
@@ -97,7 +98,13 @@ type Effect = 'read' | 'write' | 'destructive'
 // An empty list or null says nothing an absent field doesn't.
 const some = <T>(list: T[]) => (list.length ? list : undefined)
 
-export async function handleMcp(request: Request, me: { id: string; name: string }, route: (request: Request) => Promise<Response>, github: boolean) {
+export async function handleMcp(
+  request: Request,
+  me: { id: string; name: string },
+  db: D1Database,
+  route: (request: Request) => Promise<Response>,
+  github: boolean,
+) {
   const params = new URL(request.url).searchParams
   const readOnly = params.get('read_only') === 'true'
   const asked = params
@@ -119,6 +126,24 @@ export async function handleMcp(request: Request, me: { id: string; name: string
     if (!response.ok) fail((data as { error?: string } | null)?.error ?? `${method} ${path} answered ${response.status}`)
     return data as T
   }
+
+  // When the agent was last heard from (TCK-147, migration 0040): its last call, and its last that named an issue
+  // assigned to it, by a current or former key. Each is written at most once a minute.
+  const stale = (column: string) => `(${column} IS NULL OR ${column} < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 minute'))`
+  const heard = (key: unknown) =>
+    db.batch([
+      db.prepare(`UPDATE users SET last_call_at = ${now} WHERE id = ? AND is_agent = 1 AND ${stale('last_call_at')}`).bind(me.id),
+      ...(typeof key === 'string'
+        ? [
+            db
+              .prepare(
+                `UPDATE issues SET agent_call_at = ${now} WHERE assignee_id = ?1 AND ${stale('agent_call_at')}
+                 AND (${issueKeySql('issues')} = ?2 OR number IN (SELECT issue_number FROM issue_former_keys WHERE key = ?2))`,
+              )
+              .bind(me.id, key.trim().toUpperCase()),
+          ]
+        : []),
+    ])
 
   const workspace = () => api<Workspace>('GET', '/api/issues')
   const issueIn = (ws: Workspace, key: string) => {
@@ -213,6 +238,7 @@ export async function handleMcp(request: Request, me: { id: string; name: string
         server.registerTool(name, { description, inputSchema, annotations }, (async (args: z.infer<z.ZodObject<Shape>>) => {
           try {
             if (escapedNewlines(args)) fail('A text holds "\\n" typed as two characters and no line breaks: send real line breaks instead.')
+            await heard((args as { key?: unknown }).key)
             const text = JSON.stringify(await run(args)) ?? 'null'
             return {
               content: [

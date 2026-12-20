@@ -82,7 +82,7 @@ const holdsNoImages: Record<string, string[]> = {
   issue_labels: ['label_name'],
   issue_pull_requests: ['repo'],
   issue_relations: ['kind'],
-  issues: ['assignee_id', 'completed_at', 'created_at', 'due_date', 'priority', 'status', 'title', 'updated_at'],
+  issues: ['agent_call_at', 'assignee_id', 'completed_at', 'created_at', 'due_date', 'priority', 'status', 'title', 'updated_at'],
   labels: ['color', 'name'],
   notifications: ['archived_at', 'created_at', 'read_at', 'reason', 'user_id'],
   project_former_keys: ['key'],
@@ -91,7 +91,7 @@ const holdsNoImages: Record<string, string[]> = {
   questions: ['answered_at', 'asked_by', 'asked_of', 'options', 'relayed_by', 'withdrawn_at', 'withdrawn_by'],
   pull_requests: ['author', 'head_sha', 'repo', 'state', 'title', 'updated_at', 'url'],
   uploads: ['id', 'last_seen', 'uploaded_at', 'uploaded_by'],
-  users: ['created_at', 'email', 'github_login', 'id', 'name', 'password_hash', 'token_hash', 'webhook_secret', 'webhook_url'],
+  users: ['created_at', 'email', 'github_login', 'id', 'last_call_at', 'name', 'password_hash', 'token_hash', 'webhook_secret', 'webhook_url'],
   webhook_deliveries: ['reason', 'user_id'],
 }
 

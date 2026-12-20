@@ -11,6 +11,7 @@ import { type Issue, type Priority, type Status, createLabel, updateIssue, useIs
 import { clearFilters, noFilters, setView } from '@/data/view'
 import { DueDatePicker } from './due-date'
 import { dueState } from './list-view'
+import { AgentHeard } from './agent-heard'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useIssueOptions, useLabelColor, useLabelOptions } from './options'
 
 const NO_PARENT = 'none'
@@ -105,6 +106,7 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
             value={issue.assigneeId ?? UNASSIGNED}
             onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
           />
+          <AgentHeard issue={issue} className="pb-1 pl-8" />
           <Combobox
             variant="ghost"
             label="Parent issue"

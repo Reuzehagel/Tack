@@ -5,6 +5,7 @@ import Checkbox from '@/design-system/components/checkbox'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import BlockingChips from './blocking-chips'
+import { AgentHeard } from './agent-heard'
 import { WaitingOnChip } from './waiting-on'
 import IssueMenu from './issue-menu'
 import type { RowDrag } from './list-drag'
@@ -91,6 +92,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       >
         {issue.title}
       </Link>
+      <AgentHeard issue={issue} className="relative z-10 hidden md:block" />
       <WaitingOnChip issue={issue.number} />
       <BlockingChips issue={issue} />
       {show('labels') && (

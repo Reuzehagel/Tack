@@ -203,7 +203,7 @@ CREATE TABLE "issues" (
   assignee_id TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-, parent_number INTEGER, project_id INTEGER NOT NULL DEFAULT 1, key_number INTEGER, due_date TEXT CHECK (due_date IS date(due_date)), sort_order REAL, completed_at TEXT);
+, parent_number INTEGER, project_id INTEGER NOT NULL DEFAULT 1, key_number INTEGER, due_date TEXT CHECK (due_date IS date(due_date)), sort_order REAL, completed_at TEXT, agent_call_at TEXT);
 
 CREATE UNIQUE INDEX issues_by_key ON issues (project_id, key_number);
 
@@ -350,7 +350,7 @@ CREATE TABLE users (
   -- NULL means the account can't sign in, like the sample people in db/seed.
   password_hash TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-, avatar_url TEXT, session_version INTEGER NOT NULL DEFAULT 0, token_hash TEXT, is_agent INTEGER NOT NULL DEFAULT 0 CHECK (is_agent IN (0, 1)), github_id INTEGER, github_login TEXT, webhook_url TEXT, webhook_secret TEXT);
+, avatar_url TEXT, session_version INTEGER NOT NULL DEFAULT 0, token_hash TEXT, is_agent INTEGER NOT NULL DEFAULT 0 CHECK (is_agent IN (0, 1)), github_id INTEGER, github_login TEXT, webhook_url TEXT, webhook_secret TEXT, last_call_at TEXT);
 
 CREATE UNIQUE INDEX users_by_github_id ON users (github_id);
 
