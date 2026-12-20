@@ -5,9 +5,12 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+// scripts/routes.ts regenerates the route tree with these too, for pnpm typecheck.
+export const routerOptions = { target: 'react', autoCodeSplitting: true } as const
+
 export default defineConfig({
   // The router plugin has to run before react().
-  plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), tailwindcss(), cloudflare()],
+  plugins: [tanstackRouter(routerOptions), react(), tailwindcss(), cloudflare()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

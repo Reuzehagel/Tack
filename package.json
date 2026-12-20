@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "pnpm db:migrate && cf dev",
     "build": "cf build && tsc -b",
-    "typecheck": "cf workers types && tsc -b",
+    "typecheck": "node scripts/routes.ts && cf workers types && tsc -b",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "test": "vitest run",
@@ -64,6 +64,7 @@
     "@cloudflare/vite-plugin": "^2.1.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/oracles": "^0.0.7",
+    "@tanstack/router-generator": "^1.169.1",
     "@tanstack/router-plugin": "^1.170.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
