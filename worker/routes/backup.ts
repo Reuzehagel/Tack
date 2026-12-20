@@ -1,8 +1,9 @@
 // Export and import: the whole Tack as one JSON file (people without passwords or tokens, plus the uploaded images),
 // and that file loaded into an empty Tack, on Cloudflare or self-hosted alike. Settings → Export and import and
-// `pnpm backup` call these routes.
+// `pnpm backup` call these routes, beside import-issues.ts's from Linear and GitHub.
 import { createSession, sessionCookie } from '../auth'
 import { checkUpload } from '../uploads'
+import { importRoute } from './import-issues'
 import { type Context, type Route, error, readJson } from './table'
 
 // Every table a Tack's work lives in, in the order import fills them (labels and issues before issue_labels, whose
@@ -176,7 +177,4 @@ async function importAll({ request, db, env, user }: Context) {
   )
 }
 
-export const backupRoutes: Route[] = [
-  ['GET', '/api/export', exportAll],
-  ['POST', '/api/import', importAll],
-]
+export const backupRoutes: Route[] = [['GET', '/api/export', exportAll], ['POST', '/api/import', importAll], importRoute]
