@@ -1306,7 +1306,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseNewLabel accepts exactly a plain object whose name is a string with something to see and at most 40 code points once trimmed, and whose color is absent or one of red, orange, green, blue, purple, gray; it returns the trimmed name and the color as sent, ignores other fields, refuses the rest with the message of one invalid part, and never throws.',
     authority:
-      "worker/issue-input.test.ts 'a new label needs a name; its color is optional but must be known'; worker/issue-input.ts error messages; the labels.color CHECK in migrations/0001_issues.sql; docs/data.md ('a new label takes the least-used color unless one is given', 'limits count characters as people do'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the name is trimmed with JavaScript's trim, so invisible characters at its ends stay; a null color is refused, not read as absent",
+      "worker/issue-input.ts error messages; the labels.color CHECK in migrations/0001_issues.sql; docs/data.md ('a new label takes the least-used color unless one is given', 'limits count characters as people do'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the name is trimmed with JavaScript's trim, so invisible characters at its ends stay; a null color is refused, not read as absent",
     limits:
       'Which invalid part a refusal names is open. Whether a name is already taken (COLLATE NOCASE) is checked by the Worker. Lone surrogates count as visible and as one character. color: undefined is compared as a value, not as a missing key.',
   },

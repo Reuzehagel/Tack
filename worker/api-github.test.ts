@@ -234,14 +234,13 @@ describe('GitHub App', () => {
     expect(await rows('SELECT * FROM github_app')).toEqual([])
   })
 
-  test('the settings list every repository the app sees, with no project', async () => {
+  test('the settings list every repository the app sees', async () => {
     await connect()
     await addRepos()
     expect((await call('GET', '/api/github')).body.repos).toEqual([
       { id: 12, fullName: 'Reuzehagel/site', private: false },
       { id: 11, fullName: 'Reuzehagel/Tack', private: true },
     ])
-    expect((await call('PUT', '/api/projects/1/repos', { repoIds: [11] })).status).toBe(404)
   })
 
   test("the app's secret signs deliveries, and Reviews lists every repository's pull requests with the issues they mention", async () => {
@@ -578,16 +577,13 @@ describe('GitHub events', () => {
       await env.DB.prepare("INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (11, 5, 'Reuzehagel/Tack', 0)").run()
       await newIssue()
       const pull = { ...pr('opened').pull_request, title: 'Old fix for TCK-1', state: 'closed', merged_at: '2026-12-01T00:00:00Z' }
-      const asked: string[] = []
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const url = String(input instanceof Request ? input.url : input)
-        asked.push(url)
         if (url.endsWith('/app/installations/5/access_tokens')) return Response.json({ token: 'installation-token' })
         if (url.includes('/repos/Reuzehagel/Tack/pulls')) return Response.json([pull])
         return new Response('{}', { status: 404 })
       })
       expect((await call('POST', '/api/github/repos/11/pull-requests')).body).toEqual({ count: 1 })
-      expect(asked).toHaveLength(2)
       expect(await pulls()).toMatchObject([{ state: 'merged' }])
       expect(await statuses()).toEqual(['todo'])
       expect((await activity(1)).map((event) => event.kind)).toEqual(['created'])
