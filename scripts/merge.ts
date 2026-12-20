@@ -178,7 +178,8 @@ if (import.meta.main) {
     mainSha,
     log: console.log,
     merge: (pr) => {
-      run('gh', ['pr', 'merge', pr.number, '--squash', '--match-head-commit', pr.headRefOid])
+      // The PR's title, not GitHub's default, which takes a lone commit's title (a WIP one, TCK-163).
+      run('gh', ['pr', 'merge', pr.number, '--squash', '--subject', `${pr.title} (#${pr.number})`, '--match-head-commit', pr.headRefOid])
       const { mergeCommit } = JSON.parse(run('gh', ['pr', 'view', pr.number, '--json', 'mergeCommit'])) as { mergeCommit: { oid: string } }
       run('git', ['fetch', '--quiet', 'origin', 'main'])
       const sha = mergeCommit.oid
