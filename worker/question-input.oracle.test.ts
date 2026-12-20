@@ -351,7 +351,6 @@ function answerDriver(history: AnswerHistory, observe: (checkpoint: string, valu
   }
 }
 
-// The check: the observed result is one of the allowed outcomes.
 function check(law: string) {
   return (_history: unknown, observations: ReadonlyArray<Observation>, expected: Expected): Verdict => {
     const result = observations.find((observation) => observation.checkpoint === 'result')?.value

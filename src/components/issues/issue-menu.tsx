@@ -83,7 +83,6 @@ export function AssigneeItems({ issues }: { issues: Issue[] }) {
   )
 }
 
-// A label is checked when every issue has it; checking it adds it to all, unchecking removes it from all.
 export function LabelItems({ issues }: { issues: Issue[] }) {
   return useLabelOptions().map((option) => (
     <MenuCheckboxItem

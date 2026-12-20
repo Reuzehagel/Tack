@@ -59,7 +59,6 @@ export function useLabelColor() {
   return (name: string) => labelDots[labels.find((label) => label.name === name)?.color ?? 'gray']
 }
 
-// The colors a label can take, as picker options with their dot.
 export const labelColorOptions = (Object.keys(labelDots) as LabelColor[]).map((color) => ({
   value: color,
   label: color[0]!.toUpperCase() + color.slice(1),
@@ -86,7 +85,6 @@ export const relationLabels: Record<RelationType, string> = {
   'duplicated-by': 'Duplicated by',
 }
 
-// Every issue but the ones left out, as picker options: its key and title, with its status icon.
 export function useIssueOptions(leaveOut: Set<number>) {
   return useIssues()
     .filter((issue) => !leaveOut.has(issue.number))

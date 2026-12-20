@@ -160,7 +160,7 @@ function Connect() {
   )
 }
 
-// Bring in past pull requests: pick a repository the app can read, and its 100 latest pull requests reach the issues
+// Bring in past pull requests: pick a repository the app can read, and its 100 most recently updated pull requests reach the issues
 // they mention, as they would have had the app been there all along, without moving any issue.
 function Repositories({ status }: { status: GitHubStatus }) {
   const [repoId, setRepoId] = useState<string>()

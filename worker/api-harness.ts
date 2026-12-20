@@ -2,7 +2,7 @@
 // Worker's fetch runs here in Node with the bindings, and every test starts from the same three people. By default the
 // bindings are the self-hosted server's (server/platform.ts: node:sqlite, a folder, an in-memory limit), in this process,
 // so a file runs in about a quarter of the time. TACK_HARNESS=workerd puts them on Miniflare, the engine `cf dev` runs,
-// as on Cloudflare: `pnpm test:workerd`, which `pnpm run deploy` runs first. Each test file gets its own bindings, so
+// as on Cloudflare: `pnpm test:workerd`, which `pnpm check` runs (and so the deploy, unless the gate stamp covers the tree). Each test file gets its own bindings, so
 // the files run in parallel.
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

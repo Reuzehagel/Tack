@@ -1,5 +1,5 @@
-// The Inbox lives in SQL triggers (notify_event, notify_new_mentions, forget_event, queue_webhook,
-// queue_answered_webhook, forget_question), which the oracle gap check can't mutate. This test runs random sequences of
+// The Inbox lives in SQL triggers (notify_event, notify_new_mentions, notify_only_users, forget_event,
+// queue_webhook, queue_answered_webhook, forget_question), which the oracle gap check can't mutate. This test runs random sequences of
 // what three people and an agent with a webhook do, and the events nobody makes (an issue reaching its due date when
 // someone's Inbox loads, and the GitHub webhook's), through the statements the Worker's routes run, on a migrated
 // node:sqlite database, and after every step holds notifications and webhook_deliveries to a model of the rules in

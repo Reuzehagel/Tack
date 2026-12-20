@@ -54,7 +54,6 @@ export function markdownText(markdown: string): string {
   return words(parseMarkdown(markdown)).replace(/\s+/g, ' ').trim()
 }
 
-// The image files in a paste or a drop.
 export const imageFiles = (data: DataTransfer | null) => [...(data?.files ?? [])].filter((file) => file.type.startsWith('image/'))
 
 // A file's name without its extension, as an image's alt text, minus the brackets that would end `![…]` early.

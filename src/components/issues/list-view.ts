@@ -92,5 +92,5 @@ function byKey(a: Issue, b: Issue, ordering: ViewOptions['ordering']) {
 export const ordered = (issues: Issue[], ordering: ViewOptions['ordering']) =>
   [...issues].sort((a, b) => byKey(a, b, ordering) || b.number - a.number)
 
-// The board's columns run in workflow order, left to right; the list's groups put what's nearest done first.
+// The board's columns run in workflow order, left to right.
 export const byColumn = (issues: Issue[]) => statusOptions.flatMap(({ value }) => issues.filter((issue) => issue.status === value))

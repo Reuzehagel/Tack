@@ -1,4 +1,4 @@
-// pnpm db:sql "SELECT …" [--remote]: runs SQL on Tack's local D1 database (or Cloudflare's) and prints what it
+// pnpm db:sql "SELECT …" [--remote]: runs SQL on Tack's local D1 database (or Cloudflare's, or a self-hosted server's) and prints what it
 // returns, its columns then a row per line, as JSON. Run one statement per call: given several, the local database
 // answers with the last one's rows only.
 import { querySql } from './d1.ts'

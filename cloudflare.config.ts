@@ -1,10 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs'
 import { bindings, defineConfig, triggers } from 'cf/config'
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 
-// A value .dev.vars sets, for a text binding: cf dev doesn't override one from .dev.vars.
-const devVar = (name: string) =>
-  (existsSync('.dev.vars') ? readFileSync('.dev.vars', 'utf8') : '').match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1] ?? ''
+// A value .dev.vars sets, for a text binding in development: cf dev doesn't override one from .dev.vars. fs through
+// process.getBuiltinModule, since the Worker's types, which have no Node, check this file too.
+type Fs = { existsSync(path: string): boolean; readFileSync(path: string, encoding: 'utf8'): string }
+function devVar(name: string) {
+  const fs = (globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): Fs } }).process.getBuiltinModule('node:fs')
+  return (fs.existsSync('.dev.vars') ? fs.readFileSync('.dev.vars', 'utf8') : '').match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1]?.trim() ?? ''
+}
 
 export default defineConfig(({ mode }) => ({
   worker: {

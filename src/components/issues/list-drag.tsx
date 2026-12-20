@@ -53,8 +53,8 @@ export function moveActions(group: Issue[], moving: Issue[], ordering: Ordering)
 // onto another issue to become its sub-issue. A dragged selected row moves the whole selection, in its order. In Manual
 // ordering a drop lands in the gap the pointer is nearest, in its own group or another; in the other orderings the
 // ordering decides where a row lands, so a drop in its own group changes nothing. A hint by the pointer says what the
-// drop will do. The row's menu holds every change a drop makes: Status, Priority, Assignee, Parent issue and, in Manual
-// ordering, Move up and Move down.
+// drop will do. The row's menu holds every change a drop makes but Project: Status, Priority, Assignee, Parent issue
+// and, in Manual ordering, Move up and Move down.
 export function useListDrag(groups: DropGroup[], ordering: Ordering) {
   const all = useIssues()
   const { drag, handlers, follow } = usePointerDrag<Dragged, Over>((under, alt, y) => {

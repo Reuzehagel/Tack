@@ -258,7 +258,6 @@ function driver<H extends PatchHistory | PasswordHistory>(parse: (body: unknown)
   }
 }
 
-// The check: the observed result is one of the allowed outcomes.
 function check<H>(law: string) {
   return (_history: H, observations: ReadonlyArray<Observation>, expected: Expected): Verdict => {
     const result = observations.find((observation) => observation.checkpoint === 'result')?.value

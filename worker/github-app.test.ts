@@ -5,7 +5,7 @@ import { appJwt, manifest, pkcs8 } from './github-app'
 const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString()) as Record<string, unknown>
 
 describe('GitHub App sign-in', () => {
-  // GitHub hands out PKCS#1 keys; 2048 and 4096 bits put the DER lengths past one and two bytes.
+  // GitHub hands out PKCS#1 keys; at 2048 and 4096 bits the key's DER length takes two length bytes (0x82).
   test.each([2048, 4096])('a %i-bit PKCS#1 key signs a JWT its public key verifies', async (bits) => {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: bits })
     const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
@@ -26,7 +26,7 @@ describe('GitHub App sign-in', () => {
     expect(Buffer.from(pkcs8(pem)).equals(privateKey.export({ type: 'pkcs8', format: 'der' }))).toBe(true)
   })
 
-  test("the manifest points GitHub back at this Tack's address and asks only to read", () => {
+  test("the manifest points GitHub back at this Tack's address and writes only what merging takes", () => {
     const made = manifest('https://tack.example.com')
     expect(made).toMatchObject({
       url: 'https://tack.example.com',
@@ -36,7 +36,7 @@ describe('GitHub App sign-in', () => {
       callback_urls: ['https://tack.example.com/api/github/user/callback'],
       public: false,
     })
-    expect(Object.values(made.default_permissions).every((level) => level === 'read')).toBe(true)
+    expect(made.default_permissions).toEqual({ metadata: 'read', contents: 'write', pull_requests: 'write', checks: 'read', statuses: 'read' })
     expect(made.name.length).toBeLessThanOrEqual(34)
   })
 })
