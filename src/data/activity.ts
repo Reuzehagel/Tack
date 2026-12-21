@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
+import { useLiveIssue } from './live'
 import { preloadPullRequests } from './pull-requests'
 import type { EventKind } from '../../worker/events'
 import type { Priority, Relation, Status } from './issues'
@@ -79,12 +80,14 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-// Loads again whenever `version` changes: pass the issue's updatedAt, so a saved change shows up in the feed.
+// Loads again whenever `version` changes: pass the issue's updatedAt, so a saved change shows up in the feed. A comment
+// leaves updatedAt alone, so the server's push loads it too.
 // undefined until the first load finishes.
 export function useActivity(number: number, version: string) {
   useEffect(() => {
     load(number)
   }, [number, version])
+  useLiveIssue(number, load)
   return useSyncExternalStore(subscribe, () => feeds.get(number))
 }
 

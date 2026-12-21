@@ -1,6 +1,7 @@
 import { Bars3Icon } from '@heroicons/react/16/solid'
 import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useIssues, useProjects } from '@/data/issues'
+import { useLiveIssues } from '@/data/live'
 import { hasSession } from '@/data/session'
 import { useEffect, useState } from 'react'
 import Button from '@/design-system/components/button'
@@ -72,6 +73,7 @@ function AppLayout() {
     setNavOpen(false)
     setPreferences({ open: true, page: 'profile' })
   }
+  useLiveIssues()
   const issues = useIssues()
   const documents = useDocuments()
   const comments = useCommentMatches()

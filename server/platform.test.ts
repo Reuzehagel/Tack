@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vitest'
 import { hashPassword } from '../worker/auth'
 import worker from '../worker/index'
-import { bucket, d1, limiter, migrate, smtp } from './platform'
+import { bucket, changes, d1, limiter, migrate, smtp } from './platform'
 
 const migrations = join(import.meta.dirname, '../migrations')
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
@@ -98,6 +99,51 @@ test('smtp sends the message through an SMTP server', async () => {
     expect(received).toContain('To: new@tack.test')
     expect(received).toContain('Subject: Ada invited you to Tack')
     expect(received).toContain('https://tack.test/join/abc')
+  } finally {
+    server.close()
+  }
+})
+
+test('the push channel tells an open WebSocket each write, once the Worker signed it in', async () => {
+  const db = new DatabaseSync(':memory:')
+  migrate(db, migrations)
+  const env = { DB: d1(db), LOGIN_LIMIT: limiter({ limit: 5, period: 60 }), SESSION_SECRET: 'secret' } as unknown as Env
+  db.prepare("INSERT INTO users (id, email, name, password_hash) VALUES ('ada', 'ada@tack.test', 'Ada', ?)").run(
+    await hashPassword('a long password'),
+  )
+  const push = changes()
+  const background: Promise<unknown>[] = []
+  const ctx = { waitUntil: (promise: Promise<unknown>) => background.push(promise), exports: push.exports } as unknown as ExecutionContext
+  const call = (path: string, init?: RequestInit) => worker.fetch(new Request(`http://localhost${path}`, init) as never, env, ctx)
+  const login = await call('/api/login', { method: 'POST', body: JSON.stringify({ email: 'ada@tack.test', password: 'a long password' }) })
+  const cookie = login.headers.get('set-cookie')!.split(';')[0]!
+
+  // As server/node.ts does: the Worker answers the upgrade, and only its 204 opens the socket.
+  const server = createHttpServer().on('upgrade', async (req, socket) => {
+    const answer = await call('/api/changes', { headers: { upgrade: 'websocket', cookie: req.headers.cookie ?? '' } })
+    if (answer.status === 204) push.accept(socket, req.headers['sec-websocket-key']!)
+    else socket.end(`HTTP/1.1 ${answer.status} Refused\r\n\r\n`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/api/changes`
+    const signedOut = new WebSocket(url)
+    expect(await new Promise((resolve) => (signedOut.onerror = () => resolve('refused')))).toBe('refused')
+
+    const socket = new WebSocket(url, { headers: { cookie } } as never)
+    const next = () => new Promise<string>((resolve) => (socket.onmessage = ({ data }) => resolve(String(data))))
+    await new Promise((resolve) => (socket.onopen = resolve))
+    socket.send('ping')
+    expect(await next()).toBe('pong')
+    const told = next()
+    await call('/api/issues', {
+      method: 'POST',
+      headers: { cookie, 'x-tack-tab': 'tab-1' },
+      body: JSON.stringify({ title: 'Pushed', status: 'todo', priority: 'none' }),
+    })
+    await Promise.all(background)
+    expect(JSON.parse(await told)).toEqual({ tab: 'tab-1', topics: ['issues'] })
+    socket.close()
   } finally {
     server.close()
   }

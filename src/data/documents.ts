@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { documentColors } from '../../worker/document-input'
 import { api } from './api'
+import { onChange } from './live'
 
 export type DocumentColor = (typeof documentColors)[number]
 
@@ -54,9 +55,10 @@ function load() {
   return loading
 }
 
-// Nothing pushes other people's edits, so while anything shows the documents they load again every 15 seconds while
-// the tab is visible and whenever the window comes back into focus, like the issues.
+// Like the issues: while anything shows the documents, they load again on the server's push, and as its fallback
+// every 15 seconds while the tab is visible and whenever the window comes back into focus.
 let timer: number | undefined
+let stopLive: (() => void) | undefined
 const tick = () => document.visibilityState === 'visible' && load()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -64,12 +66,14 @@ const subscribe = (listener: () => void) => {
     load()
     window.addEventListener('focus', load)
     timer = window.setInterval(tick, 15_000)
+    stopLive = onChange((topics) => topics.includes('documents') && load())
   }
   return () => {
     listeners.delete(listener)
     if (listeners.size > 0) return
     window.removeEventListener('focus', load)
     window.clearInterval(timer)
+    stopLive?.()
   }
 }
 

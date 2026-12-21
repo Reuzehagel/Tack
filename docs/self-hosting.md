@@ -51,6 +51,8 @@ The session cookie is `Secure`, so a browser keeps it only over https or on `loc
 Put Tack behind a reverse proxy that terminates TLS (Caddy, Tailscale Serve) and pass the original `Host` header through, with `X-Forwarded-Proto: https` (Caddy sends it), or the GitHub App's addresses start with http.
 GitHub must reach that address for its webhook, so a GitHub link needs Tack on the internet, not only on a tailnet.
 
+The proxy must pass WebSocket upgrades on `/api/changes` (Caddy and Tailscale Serve do), or tabs fall back to polling: changes by others then show within 15 seconds instead of at once.
+
 Behind a proxy every request comes from the proxy's address, and the sign-in limit (five a minute) is kept per address, so all sign-ins share one limit.
 
 ### Updating and backups
@@ -63,17 +65,18 @@ Or back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup
 
 `server/node.ts` imports the Worker as `cf build` bundles it (the same file Cloudflare runs; Node can't load `worker/*.ts` directly, whose imports have no extensions), builds the `Env` the Worker expects from `server/platform.ts`, and serves it with `node:http`:
 
-| Cloudflare                            | Self-hosted                                                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| D1 (`DB`)                             | `d1()`: `node:sqlite` in D1's shape (prepare, bind, first, all, run, batch in a transaction) |
-| `cf d1 migrations apply`              | `migrate()` on start: each file once, in its own transaction                                 |
-| R2 (`UPLOADS`)                        | `bucket()`: a file per upload in `DATA_DIR/uploads`, its content type in a `.json` beside it |
-| Rate Limiting (`LOGIN_LIMIT`)         | `limiter()`: a fixed window per key, in memory                                               |
-| Cron Trigger (the daily upload sweep) | The Worker's `scheduled` on start and every 24 hours                                         |
-| Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` goes to the Worker           |
-| `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                  |
-| `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                    |
-| Send Email (`EMAIL`)                  | `smtp()`: nodemailer to `SMTP_URL`, only when it is set                                      |
+| Cloudflare                            | Self-hosted                                                                                   |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| D1 (`DB`)                             | `d1()`: `node:sqlite` in D1's shape (prepare, bind, first, all, run, batch in a transaction)  |
+| `cf d1 migrations apply`              | `migrate()` on start: each file once, in its own transaction                                  |
+| R2 (`UPLOADS`)                        | `bucket()`: a file per upload in `DATA_DIR/uploads`, its content type in a `.json` beside it  |
+| Rate Limiting (`LOGIN_LIMIT`)         | `limiter()`: a fixed window per key, in memory                                                |
+| Cron Trigger (the daily upload sweep) | The Worker's `scheduled` on start and every 24 hours                                          |
+| Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` goes to the Worker            |
+| `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                   |
+| `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                     |
+| Send Email (`EMAIL`)                  | `smtp()`: nodemailer to `SMTP_URL`, only when it is set                                       |
+| Durable Object `Changes` (push)       | `changes()`: `ctx.exports.Changes`, and a WebSocket server on the `upgrade` of `/api/changes` |
 
 `server/platform.ts` has only what the Worker calls today.
 When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.

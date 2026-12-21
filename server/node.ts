@@ -3,13 +3,13 @@
 // applied on start, the built app served with the single-page fallback, and the upload sweep once a day.
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { type IncomingMessage, createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Readable } from 'node:stream'
+import { type Duplex, Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
-import { bucket, d1, limiter, migrate, smtp } from './platform.ts'
+import { bucket, changes, d1, limiter, migrate, smtp } from './platform.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const build = join(root, '.cloudflare/output/v1/workers/default')
@@ -88,25 +88,33 @@ function asset(pathname: string) {
 }
 
 // Work the Worker hands ctx.waitUntil (agent webhooks) runs on after the answer, as on Workers; Node keeps the process.
+// ctx.exports holds the push channel's object (changes() in server/platform.ts).
+const push = changes()
 const context = {
   waitUntil: (promise: Promise<unknown>) => void promise.catch((cause) => console.error('Background work failed', cause)),
   passThroughOnException() {},
+  exports: push.exports,
 } as unknown as ExecutionContext
+
+function toRequest(req: IncomingMessage) {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+  const headers = new Headers()
+  for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, [value].flat().join(', '))
+  // What Cloudflare sets and the Worker keys the sign-in limit on; never what the client sent.
+  headers.set('cf-connecting-ip', req.socket.remoteAddress ?? 'local')
+  const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
+  return new Request(url, {
+    method: req.method,
+    headers,
+    body: hasBody ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
+    duplex: 'half',
+  } as RequestInit)
+}
 
 const server = createServer(async (req, res) => {
   try {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
-    const headers = new Headers()
-    for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, [value].flat().join(', '))
-    // What Cloudflare sets and the Worker keys the sign-in limit on; never what the client sent.
-    headers.set('cf-connecting-ip', req.socket.remoteAddress ?? 'local')
-    const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
-    const request = new Request(url, {
-      method: req.method,
-      headers,
-      body: hasBody ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
-      duplex: 'half',
-    } as RequestInit)
+    const request = toRequest(req)
+    const url = new URL(request.url)
     const response = url.pathname.startsWith('/api/') ? await worker.fetch!(request as never, env, context) : asset(url.pathname)
     res.statusCode = response.status
     for (const [name, value] of response.headers) if (name !== 'set-cookie') res.setHeader(name, value)
@@ -117,6 +125,21 @@ const server = createServer(async (req, res) => {
     console.error(`${req.method} ${req.url} failed`, cause)
     if (!res.headersSent) res.writeHead(500).end()
     else res.destroy()
+  }
+})
+
+// The push channel's WebSocket: the Worker signs the request in, and only its yes (the 204) opens the socket.
+server.on('upgrade', async (req: IncomingMessage, socket: Duplex) => {
+  socket.on('error', () => socket.destroy())
+  try {
+    const request = toRequest(req)
+    const key = req.headers['sec-websocket-key']
+    const response = new URL(request.url).pathname === '/api/changes' ? await worker.fetch!(request as never, env, context) : undefined
+    if (response?.status === 204 && key) push.accept(socket, key)
+    else socket.end(`HTTP/1.1 ${response?.status ?? 404} Refused\r\nConnection: close\r\n\r\n`)
+  } catch (cause) {
+    console.error(`Upgrade of ${req.url} failed`, cause)
+    socket.destroy()
   }
 })
 
