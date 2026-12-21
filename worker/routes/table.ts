@@ -3,27 +3,46 @@
 export type User = { id: string; email: string; name: string; avatarUrl: string | null }
 export const userColumns = 'id, email, name, avatar_url AS avatarUrl'
 
-export type Context = { request: Request; env: Env; db: D1Database; user: User; params: string[] }
-export type Route = [method: string, path: string | RegExp, handler: (context: Context) => Promise<Response>]
+// A route that needs no session: signing in and up, and GitHub's way back.
+type OpenContext = { request: Request; env: Env; db: D1Database; params: string[] }
+export type Context = OpenContext & { user: User }
+type RouteOf<C> = [method: string, path: string | RegExp, handler: (context: C) => Promise<Response>]
+export type OpenRoute = RouteOf<OpenContext>
+export type Route = RouteOf<Context>
 
-// The first route whose method and path match answers, or null when none does.
-export function dispatch(routes: Route[], request: Request, env: Env, path: string, user: User): Promise<Response> | null {
+export function dispatch<C extends OpenContext>(routes: RouteOf<C>[], context: Omit<C, 'params' | 'db'>, path: string): Promise<Response> | null {
   for (const [method, pattern, handler] of routes) {
-    if (request.method !== method) continue
+    if (context.request.method !== method) continue
     const params = typeof pattern === 'string' ? (pattern === path ? [] : undefined) : pattern.exec(path)?.slice(1)
-    if (params) return handler({ request, env, db: env.DB, user, params })
+    if (params) return handler({ ...context, db: context.env.DB, params } as C)
   }
   return null
 }
 
-// What a person must be an admin to do (migration 0041) at this method and path, or undefined for anyone. Reading
-// GitHub's status, linking your own GitHub account and merging a pull request stay open to every person.
-export function adminOnly(method: string, path: string): string | undefined {
-  if (/^\/api\/agents(\/|$)/.test(path)) return 'manage agents'
-  if (/^\/api\/invites(\/|$)/.test(path)) return 'invite people'
-  if (/^\/api\/members\/[^/]+(\/|$)/.test(path)) return 'manage members'
-  if (method !== 'GET' && /^\/api\/github(\/(manifest|sync|repos\/.+))?$/.test(path)) return 'change the GitHub link'
+// What agents may never do at this method and path, since a token can't make accounts or tokens or change the GitHub
+// link, and whether of people only an admin may (migration 0041). By prefix, so a new route under one starts closed.
+function restricted(method: string, path: string): { action: string; adminOnly: boolean } | undefined {
+  if (/^\/api\/agents(\/|$)/.test(path)) return { action: 'manage agents', adminOnly: true }
+  if (/^\/api\/invites(\/|$)/.test(path)) return { action: 'invite people', adminOnly: true }
+  if (/^\/api\/members\/[^/]+(\/|$)/.test(path)) return { action: 'manage members', adminOnly: true }
+  if (/^\/api\/github(\/|$)/.test(path)) {
+    // Every person may read GitHub's status, link their own GitHub account and merge a pull request.
+    const everyone = method === 'GET' || /^\/api\/github\/(user|pull-requests\/merge)$/.test(path)
+    return { action: 'change the GitHub link', adminOnly: !everyone }
+  }
   return undefined
+}
+
+// The 403 to answer instead of the route when this user may not call it, or null.
+export async function refusal(db: D1Database, user: User, method: string, path: string) {
+  const rule = restricted(method, path)
+  if (!rule) return null
+  const role = await db
+    .prepare('SELECT is_agent AS agent, is_admin AS admin FROM users WHERE id = ?')
+    .bind(user.id)
+    .first<{ agent: number; admin: number }>()
+  if (role?.agent) return error(403, `Agents can't ${rule.action}`)
+  return rule.adminOnly && !role?.admin ? error(403, `Only admins can ${rule.action}`) : null
 }
 
 export const error = (status: number, message: string) => Response.json({ error: message }, { status })

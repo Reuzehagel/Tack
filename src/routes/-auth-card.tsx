@@ -1,9 +1,28 @@
-import { type ReactNode, useEffect, useId } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
+import EmptyState from '@/design-system/components/empty-state'
 import Input, { type InputProps } from '@/design-system/components/input'
 
-// The card the signed-out pages share: signing in, setting up the first account, and joining from an invite.
+// What the signed-out pages share: signing in, setting up the first account, joining from an invite and resetting a password.
+
+// Runs a signed-out page's form, then opens the app. `send` resolves to an error message, or undefined once signed in;
+// the last error stays in view while a retry is on its way.
+export function useSignedOutForm(send: () => Promise<string | undefined>) {
+  const navigate = useNavigate()
+  const [error, setError] = useState<string>()
+  const [pending, setPending] = useState(false)
+  const onSubmit = async () => {
+    setPending(true)
+    const failure = await send()
+    setPending(false)
+    if (failure) setError(failure)
+    else navigate({ to: '/issues' })
+  }
+  return { error, pending, onSubmit }
+}
+
 export function AuthCard({
   title,
   description,
@@ -12,13 +31,10 @@ export function AuthCard({
   submit,
   onSubmit,
   children,
-}: {
+}: ReturnType<typeof useSignedOutForm> & {
   title: string
   description?: ReactNode
-  error?: string
-  pending: boolean
   submit: { label: string; pending: string }
-  onSubmit: () => void
   children: ReactNode
 }) {
   useEffect(() => {
@@ -48,6 +64,18 @@ export function AuthCard({
             {pending ? submit.pending : submit.label}
           </Button>
         </form>
+      </Card>
+    </main>
+  )
+}
+
+// In the form's place when an invite or reset link no longer works.
+export function DeadLink({ children }: { children: ReactNode }) {
+  return (
+    <main className="flex min-h-dvh items-center justify-center p-4">
+      <Card padding="lg" className="flex w-full max-w-sm flex-col items-center gap-2">
+        <EmptyState>{children}</EmptyState>
+        <Button render={<Link to="/login" />}>Sign in</Button>
       </Card>
     </main>
   )

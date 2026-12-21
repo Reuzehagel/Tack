@@ -7,17 +7,9 @@ import { useProjects } from '@/data/issues'
 import Button from '@/design-system/components/button'
 import Input from '@/design-system/components/input'
 import Select from '@/design-system/components/select'
-import { Row, Section, SettingsBody } from './-settings-parts'
+import { Row, Section, SettingsBody, pickFile } from './-settings-parts'
 
 export const Route = createFileRoute('/_app/settings/export')({ component: ExportImport })
-
-function pickFile(accept: string, onPick: (file: File) => void) {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = accept
-  input.addEventListener('change', () => input.files?.[0] && onPick(input.files[0]))
-  input.click()
-}
 
 function ExportImport() {
   const ids = useId()
@@ -60,7 +52,6 @@ function ExportImport() {
       <PageHeader title="Export and import" />
       <SettingsBody>
         <Section
-          onSubmit={(event) => event.preventDefault()}
           error={error}
           rows={[
             <Row

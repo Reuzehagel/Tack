@@ -1,4 +1,5 @@
 import { bindings, defineConfig, exports, triggers } from 'cf/config'
+import { LOCAL_DB } from './scripts/local-db.ts'
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 
 // A value .dev.vars sets, for a text binding in development: cf dev doesn't override one from .dev.vars. fs through
@@ -13,8 +14,6 @@ function devVar(name: string) {
 // custom domains it already serves. Deploy through it, not a bare `cf deploy`, which would drop the domains.
 const deployEnv = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env
 const workerName = deployEnv.TACK_WORKER || 'tack'
-// The local copy's key under .cloudflare/state, which `pnpm db:migrate` and `pnpm db:seed` name too: any fixed value.
-const LOCAL_DB = '16321210-59cf-438e-8e48-14ad343ca3ef'
 
 export default defineConfig(({ mode }) => ({
   worker: {

@@ -36,6 +36,11 @@ async function agentWebhook({ request, env, db, params }: Context) {
   return url ? Response.json({ webhookUrl: url, secret }) : new Response(null, { status: 204 })
 }
 
+const agentColumns = `id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt,
+  last_call_at AS lastCallAt`
+type AgentRow = { connected: number }
+const toAgent = (row: AgentRow) => ({ ...row, connected: row.connected === 1 })
+
 // An agent's picture, set by a person as the raw request body and stored as your own picture is (POST), or taken
 // away (DELETE). The answer is the agent, as GET /api/agents lists it. An agent sets its own with /api/account/avatar.
 async function agentAvatar({ request, env, db, user, params }: Context) {
@@ -47,11 +52,11 @@ async function agentAvatar({ request, env, db, user, params }: Context) {
   const agent = await db
     .prepare(
       `UPDATE users SET avatar_url = ? WHERE id = ? AND is_agent = 1
-       RETURNING id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt`,
+       RETURNING ${agentColumns}`,
     )
     .bind(stored, id)
-    .first<{ connected: number }>()
-  return Response.json({ ...agent, connected: agent?.connected === 1 })
+    .first<AgentRow>()
+  return Response.json(toAgent(agent!))
 }
 
 const tokenPath = /^\/api\/agents\/([^/]+)\/token$/
@@ -63,14 +68,8 @@ export const agentRoutes: Route[] = [
     'GET',
     '/api/agents',
     async ({ db }) => {
-      const { results } = await db
-        .prepare(
-          `SELECT id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt,
-             last_call_at AS lastCallAt
-           FROM users WHERE is_agent = 1 ORDER BY name`,
-        )
-        .all<{ connected: number }>()
-      return Response.json(results.map((agent) => ({ ...agent, connected: agent.connected === 1 })))
+      const { results } = await db.prepare(`SELECT ${agentColumns} FROM users WHERE is_agent = 1 ORDER BY name`).all<AgentRow>()
+      return Response.json(results.map(toAgent))
     },
   ],
 
@@ -87,11 +86,11 @@ export const agentRoutes: Route[] = [
       const agent = await db
         .prepare(
           `INSERT INTO users (id, email, name, is_agent, token_hash) VALUES (?, ?, ?, 1, ?)
-           RETURNING id, name, avatar_url AS avatarUrl, created_at AS createdAt`,
+           RETURNING ${agentColumns}`,
         )
         .bind(id, `${id}@agents.invalid`, parsed.value.name, await hashToken(token))
-        .first()
-      return Response.json({ agent: { ...agent, connected: true }, token }, { status: 201 })
+        .first<AgentRow>()
+      return Response.json({ agent: toAgent(agent!), token }, { status: 201 })
     },
   ],
 

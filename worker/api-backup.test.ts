@@ -44,11 +44,28 @@ describe('export and import', () => {
     expect(await notifications()).toEqual([])
 
     const again = await call('GET', '/api/export', undefined, { cookie: cookieFrom(imported) })
-    expect({ ...again.body, exportedAt: '' }).toEqual({ ...exported.body, exportedAt: '' })
+    // Your row was here before the rest, so people come in another order.
+    const byId = (file: { tables: { users: { id: string }[] } }) => ({
+      ...file,
+      exportedAt: '',
+      tables: { ...file.tables, users: file.tables.users.toSorted((a, b) => a.id.localeCompare(b.id)) },
+    })
+    expect(byId(again.body)).toEqual(byId(exported.body))
     const served = await worker.fetch(new Request(`https://tack.test${image}`, { headers: { cookie: await signedIn('ada') } }) as never, env)
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(png)
     // Numbering carries on where the export left off.
     expect((await newIssue()).key).toBe('TCK-2')
+  })
+
+  test('importing keeps what the file leaves out about you: your admin role, password and email choices', async () => {
+    await rows("UPDATE users SET is_admin = 1, email_settings = '{}' WHERE id = 'ada'")
+    const local = () => rows("SELECT is_admin, email_settings, password_hash, session_version FROM users WHERE email = 'ada@tack.test'")
+    const before = await local()
+    expect(before).toHaveLength(1)
+    const file = (await call('GET', '/api/export')).body
+    await emptyTack()
+    expect((await call('POST', '/api/import', file)).status).toBe(200)
+    expect(await local()).toEqual(before)
   })
 
   test('import refuses a Tack that has issues, and a file that is not a Tack export', async () => {

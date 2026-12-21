@@ -2,6 +2,7 @@ import { AdjustmentsHorizontalIcon, FunnelIcon, LinkIcon, UserCircleIcon } from 
 import type { ReactNode } from 'react'
 import type { Document } from '@/data/documents'
 import { usePeople } from '@/data/issues'
+import { toggleIn } from '@/data/view'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
@@ -106,9 +107,7 @@ export default function DocumentControls({ documents, linkedIds }: { documents: 
                       label={label}
                       closeOnSelect={false}
                       checked={picked.includes(value)}
-                      onCheckedChange={() =>
-                        setDocumentView({ [field.key]: picked.includes(value) ? picked.filter((one) => one !== value) : [...picked, value] })
-                      }
+                      onCheckedChange={() => setDocumentView({ [field.key]: toggleIn(picked, value) })}
                     >
                       {icon}
                       <span className="min-w-0 flex-1 truncate">{label}</span>

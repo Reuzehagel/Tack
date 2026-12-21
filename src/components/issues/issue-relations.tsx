@@ -114,11 +114,13 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
         </MenuTrigger>
         <MenuContent>
           {issue.parentNumber === null && <MenuItem onSelect={() => setAdding('parent')}>{PARENT_LABEL}…</MenuItem>}
-          {order.slice(0, 4).map((type) => (
-            <MenuItem key={type} onSelect={() => setAdding(type)}>
-              {relationLabels[type]}…
-            </MenuItem>
-          ))}
+          {order
+            .filter((type) => type !== 'duplicated-by')
+            .map((type) => (
+              <MenuItem key={type} onSelect={() => setAdding(type)}>
+                {relationLabels[type]}…
+              </MenuItem>
+            ))}
         </MenuContent>
       </Menu>
     </section>

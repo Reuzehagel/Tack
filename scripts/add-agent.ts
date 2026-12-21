@@ -4,18 +4,18 @@
 // one stops working. The name is an argument (`pnpm add-agent "Link Bot"`); without one it's asked for in a terminal,
 // and a run with no terminal fails instead of waiting on input.
 import { hashToken, newToken } from '../worker/auth.ts'
-import { runSql, selfHosted } from './d1.ts'
+import { runSql, targetFlag, targetNames } from './d1.ts'
 import { devUrl } from './dev-port.ts'
 import { argText, ask } from './prompt.ts'
 
-const remote = process.argv.includes('--remote')
+const target = targetFlag()
 const given = argText(process.argv.slice(2))
 if (!given && !process.stdin.isTTY) {
   console.error('Usage: pnpm add-agent <name> [--remote | --self-hosted]')
   process.exit(1)
 }
 
-console.log(`Adding an agent to the ${selfHosted ? 'self-hosted' : remote ? 'Cloudflare' : 'local'} database.`)
+console.log(`Adding an agent to the ${targetNames[target]} database.`)
 const name = given || (await ask('Name (as people see it, like Claude): ')).trim()
 const slug = name
   .toLowerCase()
@@ -32,9 +32,9 @@ runSql(
   `INSERT INTO users (id, email, name, is_agent, token_hash) VALUES (?, ?, ?, 1, ?)
    ON CONFLICT (email) DO UPDATE SET name = excluded.name, token_hash = excluded.token_hash, session_version = users.session_version + 1`,
   [crypto.randomUUID(), `${slug}@agents.invalid`, name, await hashToken(token)],
-  { remote },
+  target,
 )
 
-const address = remote || selfHosted ? "https://<Tack's address>" : devUrl()
+const address = target === 'local' ? devUrl() : "https://<Tack's address>"
 console.log(`\n${name} can use Tack now. The token is shown only this once. Connect Claude Code with:\n`)
 console.log(`claude mcp add --transport http tack ${address}/api/mcp --header "Authorization: Bearer ${token}"\n`)

@@ -6,29 +6,23 @@ import { cn } from '../cn'
 
 export { Collapsible } from '@ui-sdk/react/collapsible'
 
-// chevron: start, before the label like a group band's; end, after it, for a summary whose own icon leads its row.
 export function CollapsibleTrigger({
   className,
   children,
-  chevron = 'start',
   ...props
-}: Omit<Placed<typeof CollapsibleTriggerBase>, 'children'> & { children: ReactNode; chevron?: 'start' | 'end' }) {
-  const mark = (
-    <span
-      data-slot="collapsible-chevron"
-      className="-m-1 flex size-5.5 shrink-0 items-center justify-center text-fg-subtle transition-colors duration-100 ease-out hover:text-fg"
-    >
-      <ChevronRightIcon aria-hidden="true" className="size-3.5 duration-150 ease-out group-data-open:rotate-90 motion-safe:transition-transform" />
-    </span>
-  )
+}: Omit<Placed<typeof CollapsibleTriggerBase>, 'children'> & { children: ReactNode }) {
   return (
     <CollapsibleTriggerBase
       {...props}
       className={cn('group flex min-w-0 cursor-default items-center gap-2 rounded-sm text-left select-none', className)}
     >
-      {chevron === 'start' && mark}
+      <span
+        data-slot="collapsible-chevron"
+        className="-m-1 flex size-5.5 shrink-0 items-center justify-center text-fg-subtle transition-colors duration-100 ease-out hover:text-fg"
+      >
+        <ChevronRightIcon aria-hidden="true" className="size-3.5 duration-150 ease-out group-data-open:rotate-90 motion-safe:transition-transform" />
+      </span>
       {children}
-      {chevron === 'end' && mark}
     </CollapsibleTriggerBase>
   )
 }

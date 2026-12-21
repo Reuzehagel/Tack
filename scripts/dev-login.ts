@@ -1,6 +1,7 @@
 // Sets up local sign-in: writes .dev.vars with a SESSION_SECRET and the GITHUB_WEBHOOK_SECRET `pnpm fake-github` signs
-// with, and gives the sample user Ada a generated password, written on the file's first line (it's gitignored). `pnpm dev` signs in as Ada anyway; the password is for
-// testing the login page. Run `pnpm db:seed` first, then `pnpm dev-login`.
+// with, and gives the sample user Ada a generated password, written on the file's first line (it's gitignored).
+// `pnpm dev` signs in as Ada anyway; the password is for testing the login page. Run `pnpm db:seed` first, then `pnpm dev-login`.
+import { randomBytes } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { hashPassword } from '../worker/auth.ts'
 import { runSql } from './d1.ts'
@@ -10,7 +11,7 @@ if (existsSync('.dev.vars') && !process.argv.includes('--force')) {
   process.exit(1)
 }
 
-const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url')
+const random = (bytes: number) => randomBytes(bytes).toString('base64url')
 const email = 'ada@tack.test'
 const password = random(12)
 

@@ -194,7 +194,6 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
         // Reads as plain text: the caret alone shows focus, with no ring or hover background.
         class: 'rich-text -mx-2 w-full rounded-md px-2 py-1 outline-none',
       },
-      // A click on an uploaded image opens it large.
       handleClickOn: (view, _pos, node, nodePos) => {
         if (node.type.name === 'image' && trustedImage(node.attrs.src)) setViewing(viewImages(view.state.doc, nodePos))
         return false

@@ -1,8 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import IssueList from '@/components/issues/issue-list'
-import PageHeader from '@/components/issues/page-header'
-import ViewControls, { FilterBar } from '@/components/issues/view-controls'
 import { useIssues, useProjects } from '@/data/issues'
+import IssueListPage from './-issue-list-page'
 
 export const Route = createFileRoute('/_app/issues/')({ component: Issues })
 
@@ -11,15 +9,5 @@ export const Route = createFileRoute('/_app/issues/')({ component: Issues })
 function Issues() {
   const archived = new Set(useProjects().flatMap((project) => (project.archived ? [project.id] : [])))
   const issues = useIssues().filter((issue) => !archived.has(issue.projectId))
-  return (
-    <>
-      <PageHeader title="All issues">
-        <ViewControls issues={issues} />
-      </PageHeader>
-      <FilterBar issues={issues} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <IssueList issues={issues} emptyText="No issues yet. Press C to create one." />
-      </div>
-    </>
-  )
+  return <IssueListPage title="All issues" issues={issues} emptyText="No issues yet. Press C to create one." />
 }

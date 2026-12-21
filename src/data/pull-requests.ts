@@ -1,7 +1,6 @@
-import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
-import { useLiveIssue } from './live'
+import { issueFeed } from './issue-feed'
 
 // A GitHub pull request that mentions an issue's key, as its latest webhook delivery described it. authorId: the Tack
 // person whose linked GitHub account opened it (Preferences → Connections), or null. review: changes requested wins
@@ -42,41 +41,18 @@ export type Check = {
 // otherwise it only mentions it, and never changes its status. checkList: each check, failing first, then running.
 export type GitHubLinks = { pullRequests: (PullRequest & { fixes: boolean; checkList: Check[] })[]; commits: Commit[] }
 
-// Each issue's pull requests and commits once its page has shown them.
-const lists = new Map<number, GitHubLinks>()
-const listeners = new Set<() => void>()
+const links = issueFeed(async (number): Promise<GitHubLinks> => {
+  const [pullRequests, commits] = await Promise.all([
+    api<GitHubLinks['pullRequests']>(`/api/issues/${number}/pull-requests`),
+    api<Commit[]>(`/api/issues/${number}/commits`),
+  ])
+  return { pullRequests, commits }
+}, 'Couldn’t load the pull requests')
 
-async function load(number: number) {
-  try {
-    const [pullRequests, commits] = await Promise.all([
-      api<GitHubLinks['pullRequests']>(`/api/issues/${number}/pull-requests`),
-      api<Commit[]>(`/api/issues/${number}/commits`),
-    ])
-    lists.set(number, { pullRequests, commits })
-    listeners.forEach((listener) => listener())
-  } catch (error) {
-    toast('Couldn’t load the pull requests', { description: (error as Error).message })
-  }
-}
+export const usePullRequests = links.useFeed
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-// Loads an issue's links not yet shown, for preloadIssue in ./activity.
-export const preloadPullRequests = (number: number) => lists.has(number) || load(number)
-
-// Loads again whenever `version` changes: pass the issue's updatedAt, which a pull request moving it changes. A review
-// or a check leaves it alone, so the server's push after each GitHub delivery loads it too.
-// undefined until the first load finishes.
-export function usePullRequests(number: number, version: string) {
-  useEffect(() => {
-    load(number)
-  }, [number, version])
-  useLiveIssue(number, load)
-  return useSyncExternalStore(subscribe, () => lists.get(number))
-}
+// For preloadIssue in ./activity.
+export const preloadPullRequests = links.preload
 
 // Squash-merges a pull request as Tack's GitHub App (TCK-63) and shows it merged at once; GitHub's merged delivery
 // then moves the issues, which loads the list again. Resolves false, with a toast saying why, when it didn't merge.
@@ -87,13 +63,12 @@ export async function mergePullRequest(issue: number, pr: Pick<PullRequest, 'rep
     toast(`Couldn’t merge #${pr.number}`, { description: (error as Error).message })
     return false
   }
-  const links = lists.get(issue)
-  if (links) {
-    lists.set(issue, {
-      ...links,
-      pullRequests: links.pullRequests.map((one) => (one.repo === pr.repo && one.number === pr.number ? { ...one, state: 'merged' } : one)),
+  const shown = links.get(issue)
+  if (shown) {
+    links.set(issue, {
+      ...shown,
+      pullRequests: shown.pullRequests.map((one) => (one.repo === pr.repo && one.number === pr.number ? { ...one, state: 'merged' } : one)),
     })
-    listeners.forEach((listener) => listener())
   }
   return true
 }

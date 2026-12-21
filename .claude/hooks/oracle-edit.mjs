@@ -1,7 +1,7 @@
-// PreToolUse hook: the first change of an oracle-owned file in a session (a `--source` file of `pnpm oracles`, or an
-// `*.oracle.test.ts(x)` or `*.oracle.model.ts` file; `pnpm oracles --owned` lists them), by Edit or Write or by a Bash
-// command that writes it (sed -i, a redirect, tee, mv, cp), is refused once with a pointer to docs/oracles.md, unless
-// the session's transcript shows the whole doc read already.
+// PreToolUse hook: the first change of an oracle-owned file in a session (one of `sources` or a match of
+// `laws` in scripts/oracles.json; `pnpm oracles --owned` lists them), by Edit or Write or by a Bash command that writes
+// it (sed -i, a redirect, tee, mv, cp), is refused once with a pointer to docs/oracles.md, unless the session's
+// transcript shows the whole doc read already.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -11,12 +11,13 @@ const file = input.tool_input?.file_path
 const command = input.tool_name === 'Bash' ? String(input.tool_input?.command ?? '') : ''
 if (!file && !command) process.exit(0)
 
-// The checkout that holds the file: a worktree under .claude/worktrees has its own package.json.
+// The checkout that holds the file: a worktree under .claude/worktrees has its own scripts/oracles.json.
 let root = file ? dirname(resolve(file)) : resolve(input.cwd ?? '.')
 while (!existsSync(join(root, 'package.json')) && dirname(root) !== root) root = dirname(root)
-const script = existsSync(join(root, 'package.json')) ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.oracles : undefined
-const sources = [...(script ?? '').matchAll(/--source\s+(\S+)/g)].flatMap((m) => m[1].split(','))
-const owned = (rel) => sources.includes(rel) || /\.oracle\.(test|model)\.tsx?$/.test(rel)
+const config = join(root, 'scripts/oracles.json')
+if (!existsSync(config)) process.exit(0)
+const { sources, laws } = JSON.parse(readFileSync(config, 'utf8'))
+const owned = (rel) => sources.includes(rel) || new RegExp(laws).test(rel)
 
 let rel
 if (file) {

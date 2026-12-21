@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Document } from '@/data/documents'
+import { createListeners } from '@/data/store'
 import { searchDocuments } from './search-documents'
 
 export type Ordering = 'updated' | 'created' | 'title'
@@ -9,6 +10,12 @@ export type FilterField = 'editors' | 'linked'
 export type DocumentView = { query: string; ordering: Ordering; editors: string[]; linked: Linked[] }
 
 export const editorOf = (document: Document) => document.lastEditedBy ?? document.authorId
+
+const valueOf: Record<FilterField, (document: Document, linkedIds: ReadonlySet<number>) => string> = {
+  editors: editorOf,
+  linked: (document, linkedIds) => (linkedIds.has(document.id) ? 'linked' : 'unlinked'),
+}
+const filterFields = Object.keys(valueOf) as FilterField[]
 
 export const filterCount = (view: DocumentView) => view.editors.length + view.linked.length
 
@@ -25,10 +32,11 @@ const ordered = (documents: Document[], ordering: Ordering) =>
 // Filters are OR within a field and AND across them, as on the issue list. A search lists titles holding the text
 // first, then texts, as ⌘K does. linkedIds: the documents some issue links.
 export function shown(documents: Document[], view: DocumentView, linkedIds: ReadonlySet<number>) {
-  const passing = documents.filter(
-    (document) =>
-      (view.editors.length === 0 || view.editors.includes(editorOf(document))) &&
-      (view.linked.length === 0 || view.linked.includes(linkedIds.has(document.id) ? 'linked' : 'unlinked')),
+  const passing = documents.filter((document) =>
+    filterFields.every((field) => {
+      const picked: string[] = view[field]
+      return picked.length === 0 || picked.includes(valueOf[field](document, linkedIds))
+    }),
   )
   const list = ordered(passing, view.ordering)
   return view.query.trim() ? searchDocuments(list, view.query, Infinity) : list.map((document) => ({ document }))
@@ -39,7 +47,7 @@ export function shown(documents: Document[], view: DocumentView, linkedIds: Read
 export function countBy(documents: Document[], view: DocumentView, linkedIds: ReadonlySet<number>, field: FilterField) {
   const counts = new Map<string, number>()
   for (const { document } of shown(documents, { ...view, [field]: [] }, linkedIds)) {
-    const value = field === 'editors' ? editorOf(document) : linkedIds.has(document.id) ? 'linked' : 'unlinked'
+    const value = valueOf[field](document, linkedIds)
     counts.set(value, (counts.get(value) ?? 0) + 1)
   }
   return counts
@@ -48,15 +56,11 @@ export function countBy(documents: Document[], view: DocumentView, linkedIds: Re
 // shortcut: kept in memory, so the view survives opening a document and coming back but not a reload; store it like
 // src/data/view.ts once someone wants their ordering remembered.
 let view: DocumentView = { query: '', ordering: 'updated', editors: [], linked: [] }
-const listeners = new Set<() => void>()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const { notify, subscribe } = createListeners()
 
 export const useDocumentView = () => useSyncExternalStore(subscribe, () => view)
 
 export function setDocumentView(patch: Partial<DocumentView>) {
   view = { ...view, ...patch }
-  listeners.forEach((listener) => listener())
+  notify()
 }

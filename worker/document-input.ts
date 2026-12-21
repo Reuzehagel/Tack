@@ -1,4 +1,5 @@
-import { parseEdit, type Edit, type Parsed } from './issue-input'
+import { type Edit, type Parsed, isObject, parseEdit } from './issue-input'
+import { maxContent, maxTitle } from './limits'
 import { length, visible } from './text'
 
 // The source of the client's DocumentColor; schema.test.ts checks it against the CHECK.
@@ -14,20 +15,19 @@ export type DocumentInput = {
 }
 
 // Checks a request body field by field. Unknown fields are ignored; a field that is present must be valid.
-export function parseDocumentFields(body: unknown): Parsed<Partial<DocumentInput>> {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, error: 'Body must be a JSON object' }
-  const input = body as Record<string, unknown>
+function parseDocumentFields(input: unknown): Parsed<Partial<DocumentInput>> {
+  if (!isObject(input)) return { ok: false, error: 'Body must be a JSON object' }
   const value: Partial<DocumentInput> = {}
 
   if ('title' in input) {
     const title = typeof input.title === 'string' ? input.title.trim() : ''
     if (!visible(title)) return { ok: false, error: 'title must be a non-empty string' }
-    if (length(title) > 200) return { ok: false, error: 'title must be at most 200 characters' }
+    if (length(title) > maxTitle) return { ok: false, error: `title must be at most ${maxTitle} characters` }
     value.title = title
   }
   if ('content' in input) {
     if (typeof input.content !== 'string') return { ok: false, error: 'content must be a string' }
-    if (length(input.content) > 100_000) return { ok: false, error: 'content must be at most 100000 characters' }
+    if (length(input.content) > maxContent) return { ok: false, error: `content must be at most ${maxContent} characters` }
     value.content = input.content
   }
   if ('icon' in input) {
@@ -60,7 +60,7 @@ export function parseDocumentPatch(body: unknown): Parsed<Partial<DocumentInput>
   if (!parsed.ok) return parsed
   const value: Partial<DocumentInput> & { edit?: Edit } = parsed.value
   if ('edit' in (body as object)) {
-    const edit = parseEdit((body as { edit: unknown }).edit, 100_000)
+    const edit = parseEdit((body as { edit: unknown }).edit, maxContent)
     if (!edit.ok) return edit
     if ('content' in value) return { ok: false, error: 'Give content or edit, not both' }
     value.edit = edit.value

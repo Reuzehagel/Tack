@@ -1,7 +1,7 @@
 import { QuestionMarkCircleIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
-import { usePeople } from '@/data/issues'
+import { usePersonName } from '@/data/issues'
 import { type Question, withoutAddress } from '@/data/questions'
 import Badge from '@/design-system/components/badge'
 import { markdownText } from '@/design-system/markdown'
@@ -66,8 +66,7 @@ export default function QuestionList({
   everyone?: boolean
 }) {
   const heading = useId()
-  const people = usePeople()
-  const name = (id: string) => people.find((person) => person.id === id)?.name ?? 'Someone'
+  const name = usePersonName()
   return (
     <section aria-labelledby={heading} className="flex flex-col p-2 pb-0">
       <h2 id={heading} className="px-4 py-1 text-sm font-medium text-fg-muted">

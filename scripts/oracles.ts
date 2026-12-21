@@ -1,15 +1,15 @@
-// pnpm oracles: oracle-gaps with the arguments given. oracle-gaps exits 0 whatever its gaps; this exits 0 only when
-// its run ends with one `oracle-gaps: done completed, 0 gaps` line, not `0 gaps (provisional)` (an oracle file failed
-// unmutated), and no test file failed at baseline. A full run (exactly the `oracles` script's
-// arguments, nothing narrowing it) that ends with gaps judges them again with `--gaps-of` its output folder and
+// pnpm oracles: oracle-gaps with the options in scripts/oracles.json and the arguments given. oracle-gaps exits 0
+// whatever its gaps; this exits 0 only when its run ends with one `oracle-gaps: done completed, 0 gaps` line, not
+// `0 gaps (provisional)` (an oracle file failed unmutated), and no test file failed at baseline. A full run (no
+// arguments, so nothing narrows it) that ends with gaps judges them again with `--gaps-of` its output folder and
 // `--no-store`: the evidence store files reach by mutant number, so mutants added to one file shift the numbers of every
 // file after it and its reused reach reports gaps that aren't there (docs/oracles.md). Only the gaps that survive fail
 // it. A full run that passes, by itself or on its rejudge, stamps the tree on disk (scripts/gate-stamp.ts), so the
 // pre-commit hook and `pnpm run deploy` skip the full gap check on it.
 import { execFileSync, spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 import { diskTree, stamp } from './gate-stamp.ts'
+import config from './oracles.json' with { type: 'json' }
 
 export const passed = (output: string) => {
   const [done, ...others] = new Set(output.match(/^oracle-gaps: done.*$/gm)?.map((line) => line.trim()))
@@ -17,8 +17,6 @@ export const passed = (output: string) => {
   const red = /^oracle-gaps: baseline fail /m.test(output)
   return others.length === 0 && !red && /^oracle-gaps: done completed, 0 gaps(,|$)/.test(done ?? '')
 }
-
-export const isFullRun = (script: string, args: string[]) => script.split(/\s+/).slice(2).join(' ') === args.join(' ')
 
 // The gap count and output folder of a run that completed with gaps; null for one that passed, didn't complete, or
 // is provisional (an oracle file failed unmutated, which a rejudge can't clear).
@@ -30,7 +28,8 @@ export const gapsOf = (output: string) => {
 const run = (args: string[]) =>
   new Promise<{ ok: boolean; output: string }>((resolve) => {
     let output = ''
-    const child = spawn(['oracle-gaps', ...args].join(' '), { shell: true, stdio: ['inherit', 'pipe', 'pipe'] })
+    const options = ['--package', config.package, '--source', config.sources.join(','), '--audit-reuse', config.auditReuse]
+    const child = spawn(['oracle-gaps', ...options, ...args].join(' '), { shell: true, stdio: ['inherit', 'pipe', 'pipe'] })
     child.stdout.on('data', (chunk: Buffer) => {
       process.stdout.write(chunk)
       output += chunk
@@ -43,17 +42,17 @@ const run = (args: string[]) =>
   })
 
 if (import.meta.main && process.argv.includes('--owned')) {
-  // The files the oracles own, which .claude/hooks/oracle-edit.mjs guards: the --source files, the oracle tests and models.
-  const sources = process.argv.slice(2).flatMap((arg, i, all) => (all[i - 1] === '--source' ? arg.split(',') : []))
-  const oracles = execFileSync('git', ['ls-files', '*.oracle.test.ts', '*.oracle.test.tsx', '*.oracle.model.ts'], { encoding: 'utf8' })
-  console.log([...sources, ...oracles.split('\n').filter(Boolean)].join('\n'))
+  // The files the oracles own, which .claude/hooks/oracle-edit.mjs guards: the sources, the oracle tests and models.
+  const laws = new RegExp(config.laws)
+  const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n')
+  console.log([...config.sources, ...tracked.filter((file) => laws.test(file))].join('\n'))
   process.exit(0)
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
   const cwd = process.cwd()
-  const full = isFullRun(JSON.parse(readFileSync('package.json', 'utf8')).scripts.oracles, args)
+  const full = args.length === 0
   const tree = full ? diskTree(cwd) : null
   let { ok, output } = await run(args)
   const gaps = full && !ok ? gapsOf(output) : null

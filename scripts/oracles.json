@@ -1,0 +1,20 @@
+{
+  "package": ".",
+  "sources": [
+    "worker/issue-input.ts",
+    "worker/inbox.ts",
+    "worker/document-input.ts",
+    "worker/relations.ts",
+    "worker/uploads.ts",
+    "worker/account-input.ts",
+    "worker/github.ts",
+    "src/components/documents/document-icon.tsx",
+    "src/components/documents/document-icons.ts",
+    "src/data/issues.ts",
+    "src/data/store.ts",
+    "src/components/issues/list-view.ts",
+    "worker/limits.ts"
+  ],
+  "auditReuse": 0.1,
+  "laws": "\\.oracle\\.(test|model)\\.tsx?$"
+}

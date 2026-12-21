@@ -1,7 +1,8 @@
 // Accounts live in the users table (added with `pnpm add-user`). Sessions are signed cookies holding the user's id and
 // session version, so there is no sessions table: bumping users.session_version signs out every cookie made before
 // it, and changing the SESSION_SECRET secret signs everyone out. Agents use a token instead (`pnpm add-agent`).
-// No imports: scripts/add-user.ts and scripts/dev-login.ts run this file directly in Node.
+// Scripts run this file directly in Node (scripts/add-user.ts), so it imports with extensions.
+import { fromBase64, toBase64, toBase64Url, toHex } from './bytes.ts'
 
 // Workers caps PBKDF2 at 100,000 iterations.
 const ITERATIONS = 100_000
@@ -11,10 +12,6 @@ export const AGENT_SESSION_DAYS = 1
 export const SESSION_COOKIE = 'tack_session'
 
 const encoder = new TextEncoder()
-
-const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
-const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
-const toBase64Url = (bytes: Uint8Array) => toBase64(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 
 function sameBytes(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length) return false
@@ -103,8 +100,7 @@ export const newCode = () => toBase64Url(crypto.getRandomValues(new Uint8Array(3
 export const newToken = () => `tack_${newCode()}`
 
 export async function hashToken(token: string) {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token)))
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return toHex(await crypto.subtle.digest('SHA-256', encoder.encode(token)))
 }
 
 export const sessionCookie = (value: string, days = SESSION_DAYS) =>

@@ -41,7 +41,14 @@ function Labels() {
       {status === 'error' && <EmptyState>Couldn’t load labels. Reload to try again.</EmptyState>}
       {status === 'ready' && labels.length === 0 && <EmptyState>No labels yet. Labels sort issues across projects, like Bug or Design.</EmptyState>}
       {labels.length > 0 && (
-        <SettingsTable caption="Labels" columns={columns} filter={filter} onFilterChange={setFilter} filterLabel="Filter by name">
+        <SettingsTable
+          caption="Labels"
+          columns={columns}
+          filter={filter}
+          onFilterChange={setFilter}
+          filterLabel="Filter by name"
+          noMatch={shown.length === 0 && `No label matches “${filter}”.`}
+        >
           {shown.map((label) => {
             const uses = tagged(label.name)
             return (
@@ -62,13 +69,6 @@ function Labels() {
               </tr>
             )
           })}
-          {shown.length === 0 && (
-            <tr>
-              <td colSpan={columns.length} className="px-3 py-12 text-center text-fg-muted">
-                No label matches “{filter}”.
-              </td>
-            </tr>
-          )}
         </SettingsTable>
       )}
       <LabelDialog open={creating} onOpenChange={setCreating} />

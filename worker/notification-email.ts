@@ -1,6 +1,8 @@
 // Email for a question asked of you, a mention and an issue assigned to you (migration 0042). The Inbox triggers queue
 // them in email_deliveries; the Worker sends them after the request that recorded them, without making it wait.
 import { canEmail, sendEmail } from './email'
+import type { QuestionOption } from './issue-input'
+import { issueUrl } from './links'
 import { keyOf } from './sql'
 
 export const emailKinds = ['question', 'mention', 'assigned'] as const
@@ -75,8 +77,8 @@ export async function deliverEmails(env: Env, origin: string) {
 function message(delivery: Delivery, kind: EmailKind, origin: string) {
   const issue = `${delivery.key} ${delivery.title}`
   const by = delivery.byName ?? 'Someone'
-  const link = `${origin}/issues/${delivery.key.toLowerCase()}${delivery.kind === 'comment' ? `#comment-${delivery.eventId}` : ''}`
-  const options = delivery.options ? (JSON.parse(delivery.options) as { label: string; reason: string }[]) : []
+  const link = issueUrl(origin, delivery.key, delivery.kind === 'comment' ? delivery.eventId : undefined)
+  const options = delivery.options ? (JSON.parse(delivery.options) as QuestionOption[]) : []
   const [subject, lead, action] = {
     question: [`${by} asked you a question on ${delivery.key}`, `${by} asked you a question on ${issue}:`, 'Answer it in Tack'],
     mention: [`${by} mentioned you on ${delivery.key}`, `${by} mentioned you on ${issue}:`, 'Reply in Tack'],

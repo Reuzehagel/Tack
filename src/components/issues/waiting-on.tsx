@@ -33,7 +33,7 @@ const icon = <QuestionMarkCircleIcon aria-hidden="true" className="text-fg-warni
 
 // A list row's or board card's marker: the icon and who it waits on, opening the oldest question; the hover card lists
 // each question. Nothing while the issue waits on no one. words also shows "Waiting on", from sm (the Reviews page).
-export function WaitingOnChip({ issue, words = false, className }: { issue: number; words?: boolean; className?: string }) {
+export function WaitingOnChip({ issue, words = false }: { issue: number; words?: boolean }) {
   const questions = useWaitingOn(issue)
   const names = useWaitingNames(questions)
   const preview = usePreview()
@@ -47,7 +47,7 @@ export function WaitingOnChip({ issue, words = false, className }: { issue: numb
           <Button
             variant="tag"
             size="xs"
-            className={cn('relative z-10', className)}
+            className="relative z-10"
             render={<Link to="/issues/$key" params={{ key: first.key }} hash={`comment-${first.id}`} />}
           />
         }

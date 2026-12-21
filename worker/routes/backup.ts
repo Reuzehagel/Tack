@@ -1,15 +1,16 @@
 // Export and import: the whole Tack as one JSON file (people without passwords or tokens, plus the uploaded images),
 // and that file loaded into an empty Tack, on Cloudflare or self-hosted alike. Settings → Export and import and
 // `pnpm backup` call these routes, beside import-issues.ts's from Linear and GitHub.
-import { createSession, sessionCookie } from '../auth'
-import { checkUpload } from '../uploads'
-import { importRoute } from './import-issues'
+import { fromBase64, toBase64 } from '../bytes'
+import { checkUpload, uploadId } from '../uploads'
+import { importRoute, outboxes } from './import-issues'
+import { sessionCookieFor } from './sign-in'
 import { type Context, type Route, error, readJson } from './table'
 
 // Every table a Tack's work lives in, in the order import fills them (labels and issues before issue_labels, whose
 // foreign keys D1 enforces). Left out: sign-in state (sessions, codes, invites), each person's Inbox, the GitHub
 // link's secrets and installations (made again on the new Tack), and checks, which age out in a month anyway.
-const tables = [
+export const tables = [
   'users',
   'projects',
   'project_former_keys',
@@ -35,15 +36,7 @@ const tables = [
 const userColumns = ['id', 'email', 'name', 'avatar_url', 'created_at', 'is_agent', 'github_id', 'github_login']
 
 type Row = Record<string, string | number | null>
-export type Backup = { tack: 1; exportedAt: string; tables: Record<string, Row[]>; uploads: { id: string; data: string }[] }
-
-const uploadId = /^[0-9a-f-]{36}$/
-
-function toBase64(bytes: Uint8Array) {
-  let text = ''
-  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-  return btoa(text)
-}
+type Backup = { tack: 1; exportedAt: string; tables: Record<string, Row[]>; uploads: { id: string; data: string }[] }
 
 async function exportAll({ db, env }: Context) {
   const backup: Backup = { tack: 1, exportedAt: new Date().toISOString(), tables: {}, uploads: [] }
@@ -95,10 +88,11 @@ async function parseBackup(db: D1Database, body: unknown) {
   for (const upload of Array.isArray(file.uploads) ? (file.uploads as unknown[]) : []) {
     const { id, data } = (upload ?? {}) as { id?: unknown; data?: unknown }
     // The id names a file on a self-hosted server, so nothing but a UUID's characters.
-    if (typeof id !== 'string' || !uploadId.test(id) || !listed.has(id) || typeof data !== 'string') return 'An image in the file is damaged'
+    if (typeof id !== 'string' || !new RegExp(`^${uploadId}$`).test(id) || !listed.has(id) || typeof data !== 'string')
+      return 'An image in the file is damaged'
     let bytes: Uint8Array
     try {
-      bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
+      bytes = fromBase64(data)
     } catch {
       return 'An image in the file is damaged'
     }
@@ -125,12 +119,9 @@ async function importAll({ request, db, env, user }: Context) {
     .first<{ email: string }>()
   if (taken) return error(409, `${taken.email} already has an account on this Tack`)
 
-  // You become the person in the file with your email, keeping your password or token and staying signed in.
+  // You become the person in the file with your email: its row goes over yours, so what the file leaves out (your
+  // password or token, session, admin role) stays.
   const you = people.find((person) => String(person.email).toLowerCase() === user.email.toLowerCase())
-  const yours = await db
-    .prepare('SELECT password_hash AS passwordHash, token_hash AS tokenHash, session_version AS version FROM users WHERE id = ?')
-    .bind(user.id)
-    .first<{ passwordHash: string | null; tokenHash: string | null; version: number }>()
 
   const insert = (table: string, row: Row) => {
     const columns = Object.keys(row)
@@ -141,23 +132,23 @@ async function importAll({ request, db, env, user }: Context) {
   const statements = [
     // A new Tack's own first project, and anything else left from before, makes way for the file's.
     ...tables.filter((table) => table !== 'users').map((table) => db.prepare(`DELETE FROM ${table}`)),
-    ...(you ? [db.prepare('DELETE FROM users WHERE id = ?').bind(user.id)] : []),
-    ...rows.flatMap(([table, list]) => list.map((row) => insert(table, row))),
-    ...(you && yours
+    ...(you
       ? [
           db
-            .prepare('UPDATE users SET password_hash = ?, token_hash = ?, session_version = ? WHERE id = ?')
-            .bind(yours.passwordHash, yours.tokenHash, yours.version, you.id),
+            .prepare(
+              `UPDATE users SET ${Object.keys(you)
+                .map((column) => `${column} = ?`)
+                .join(', ')} WHERE id = ?`,
+            )
+            .bind(...Object.values(you), user.id),
         ]
       : []),
+    ...rows.flatMap(([table, list]) => list.filter((row) => row !== you).map((row) => insert(table, row))),
     // A trigger stamps a done issue as completed now; the file knows when.
     ...(rows.find(([table]) => table === 'issues')?.[1] ?? [])
       .filter((issue) => issue.completed_at)
       .map((issue) => db.prepare('UPDATE issues SET completed_at = ? WHERE number = ?').bind(issue.completed_at, issue.number)),
-    // The Inbox triggers fire for every imported event; old history tells nobody anything new.
-    db.prepare('DELETE FROM notifications'),
-    db.prepare('DELETE FROM webhook_deliveries'),
-    db.prepare('DELETE FROM email_deliveries'),
+    ...outboxes.map((table) => db.prepare(`DELETE FROM ${table}`)),
   ]
   try {
     await db.batch(statements)
@@ -169,13 +160,10 @@ async function importAll({ request, db, env, user }: Context) {
 
   const count = (table: string) => rows.find(([name]) => name === table)?.[1].length ?? 0
   const imported = { issues: count('issues'), documents: count('documents'), people: count('users'), images: images.length }
-  const bearer = request.headers.has('authorization')
-  return Response.json(
-    { imported },
-    you && yours && !bearer
-      ? { headers: { 'set-cookie': sessionCookie(await createSession(String(you.id), yours.version, env.SESSION_SECRET)) } }
-      : {},
-  )
+  // Your id is the file's now, so the browser needs a cookie that names it.
+  if (!you || request.headers.has('authorization')) return Response.json({ imported })
+  const { version } = (await db.prepare('SELECT session_version AS version FROM users WHERE id = ?').bind(you.id).first<{ version: number }>())!
+  return Response.json({ imported }, { headers: { 'set-cookie': await sessionCookieFor(env, String(you.id), version) } })
 }
 
 export const backupRoutes: Route[] = [['GET', '/api/export', exportAll], ['POST', '/api/import', importAll], importRoute]

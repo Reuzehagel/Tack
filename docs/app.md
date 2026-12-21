@@ -10,6 +10,7 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 - The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette and the Projects section.
   Its top row is you, by picture and name, opening a menu of Preferences, Settings and Sign out.
   Below `md` it hides and a menu button opens it in a dialog.
+- The pages the sidebar and the settings sidebar list are one table, `src/components/shell/destinations.tsx`, which ⌘K's "Go to …" and the `G`-then-key shortcuts read too.
 - Each page names its browser tab through `PageHeader`'s `pageTitle`.
 - ⌘K searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
   Comments stay on the server: the palette hands its text to `searchComments` (`src/data/comment-search.ts`), which fetches matches for `searchIssues` to rank after descriptions.
@@ -27,12 +28,13 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 - The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
 - A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
 - The stepper to the issue above or below, with `J` and `K`.
+- Status, priority, assignee, label and project names and icons come from `options.tsx`, for the pickers, the filters and the list's groups.
 - Status and priority icons, labels with a colored dot, properties, sub-issues under the description, and in the sidebar relations (the parent issue first, set from Add relation) and the GitHub pull requests and commits that mention the issue, a pull request that only mentions it marked Mentions (`pull-requests.tsx`).
   Under an open one, its checks as one Checks row, as in Linear: the worst state's icon, linking to the PR's checks on GitHub, and a short bar at its end, a segment per check in its color, whose tooltip counts each state; hovering the row opens a card with each check's row: icon, name, duration (counting up while it runs) and a link to its run on GitHub, failing first (`check-states.ts` holds the icons, the duration and its clock).
 - The blocked-by and blocking chips on rows and board cards (`blocking-chips.tsx`): an icon and a count.
 - "Waiting on" (TCK-36, `waiting-on.tsx`): an issue with an open blocking question shows a chip on its row and board card (the question icon and the first names of everyone asked; its hover card lists the questions and it opens the oldest), and a line under its title on the issue page and under each open pull request ("Waiting on Ada" and the question's first line, jumping to it in the feed).
 - `IssueLink`: one issue as a status, key and title link, for short lists of issues.
-- The activity feed with comments (its sentences in `describe-event.tsx`, shared with the Inbox list), the Inbox list, the title edited in place, and the new-issue dialog.
+- The activity feed with comments (its sentences and icons in `describe-event.tsx`, shared with the Inbox list), the Inbox list, the title edited in place, and the new-issue dialog.
 - A question's card in the feed (Questions in `docs/data.md`): "Question for <name>", a Blocking badge while it blocks, and its options as lettered rows with their reasons, the asker's pick marked (`question-options.tsx` on `ChoiceList`).
   For the person asked one click on a row answers, and a last row, "Write your own…", turns the thread's reply box into an answer with an Answer button; everyone else reads the options as text.
   Once answered, the chosen row shows a check and "Answered by <name>", or "<name> answered in chat (relayed by <agent>)" for an answer the asker recorded with `record_answer`, and the others fade; the comment's menu withdraws an open one, for the asker or the person asked.
@@ -62,7 +64,7 @@ Two kinds, as in Linear:
 - **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings.
   Workspace: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; GitHub link in `docs/data.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; Export and import in `docs/data.md`); Developer: the design system (`/settings/design-system`, `G` then `D`).
   Each page keeps its own `PageHeader`.
-  `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, and `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages.
+  `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages, and `ShownOnce` for a token, secret or link a dialog shows only once.
 - **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Connections (linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices), Appearance (theme) and, only when Tack can send email, Notifications (a switch for each email: a question asked of you, a mention, an issue assigned to you; Email in the Inbox section of `docs/data.md`).
   GitHub's sign-in returns to `/issues?preferences=connections`, which `_app.tsx` opens on that page before dropping the parameters, with their nav beside them in `Tabs`.
 
@@ -74,7 +76,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 
 ## Projects (`src/components/shell`)
 
-- The sidebar lists them with their open counts, and its "+" opens the new-project dialog.
+- The sidebar lists them with their open counts, and its "+" opens the new-project dialog (`project-dialog.tsx`, which also edits one).
 - Moving an issue from its Project picker gives it the next number there.
 - The project page's "…" menu, its sidebar row's right-click menu and ⌘K (on its page or one of its issues) edit its name and key, archive or unarchive it, and delete it while it has no issues (`project-actions.tsx`).
 - Reviews (`/reviews`, `G` then `R`, in the sidebar) lists pull requests from every repository Tack's GitHub App sees, as in Linear: Created (yours, once your GitHub account is linked) or All (`?all`), grouped Ready to merge (approved, checks passing, not a draft, and no issue it names waiting on a blocking question), Open, then Merged and Closed folded (`pull-request-list.tsx` in issues).

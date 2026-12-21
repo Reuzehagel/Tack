@@ -14,7 +14,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { devUrl } from './dev-port.ts'
+import { devUrl, routeOf, TRACKER_HOST } from './dev-port.ts'
 
 const args = process.argv.slice(2)
 const flag = (name: string) => {
@@ -22,7 +22,7 @@ const flag = (name: string) => {
   return at === -1 ? undefined : args.splice(at, 2)[1]
 }
 const local = args.includes('--local') && !!args.splice(args.indexOf('--local'), 1)
-const base = local ? devUrl() : 'https://tack.utilo.dev'
+const base = local ? devUrl() : `https://${TRACKER_HOST}`
 const command = args.shift()
 if (command !== 'signin-link' && command !== 'mcp' && ((command !== 'upload' && command !== 'api') || args.length === 0)) {
   console.error(
@@ -48,12 +48,9 @@ function auth(): Record<string, string> {
   return { authorization }
 }
 
-// "api/x" or "/api/x"; Git Bash rewrites a leading "/api/x" into "C:/Program Files/Git/api/x", so that is undone too.
-const route = (path: string) => path.replace(/^[A-Za-z]:\/Program Files\/Git(?=\/)/, '').replace(/^\/*/, '/')
-
 if (command === 'api') {
   const [method, path, body] = args
-  const response = await fetch(base + route(path!), { method, headers: { 'content-type': 'application/json', ...auth() }, body })
+  const response = await fetch(base + routeOf(path!), { method, headers: { 'content-type': 'application/json', ...auth() }, body })
   // The answer alone on stdout, so it pipes into a JSON reader; the status beside it on stderr.
   console.error(response.status)
   console.log(await response.text())
@@ -85,11 +82,11 @@ if (command === 'signin-link') {
   const response = await fetch(`${base}/api/agent-sign-in`, { method: 'POST', headers: auth() })
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
   const { url } = (await response.json()) as { url: string }
-  console.log(to ? `${url}?to=${encodeURIComponent(route(to))}` : url)
+  console.log(to ? `${url}?to=${encodeURIComponent(routeOf(to))}` : url)
   process.exit(0)
 }
 
-const target = route(flag('--to') ?? 'api/uploads')
+const target = routeOf(flag('--to') ?? 'api/uploads')
 const types: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
 for (const file of args) {
   const type = types[file.split('.').pop()!.toLowerCase()]

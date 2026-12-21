@@ -9,7 +9,7 @@ const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric'
 
 // The documents in the order given, each row opening its document: who saved it last and when, or when it was made
 // under `date="created"` (the page's Created ordering). detail: the words a search matched in its text.
-export default function DocumentList({ rows, date = 'updated' }: { rows: { document: Document; detail?: string }[]; date?: 'updated' | 'created' }) {
+export default function DocumentList({ rows, date }: { rows: { document: Document; detail?: string }[]; date: 'updated' | 'created' }) {
   const people = usePeople()
 
   return (

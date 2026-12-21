@@ -1,6 +1,7 @@
 // Documents: listing, creating, editing (a passage at a time with edit) and deleting them.
 import { parseDocumentPatch, parseNewDocument } from '../document-input'
 import { editProblem, editSql } from '../edit'
+import { maxContent } from '../limits'
 import { now } from '../sql'
 import { type Route, error, readJson } from './table'
 
@@ -53,7 +54,7 @@ export const documentRoutes: Route[] = [
       // Only the parsed fields, whose names are DocumentInput's own, end up in SET. ?1 and ?2 are the edit's.
       const { edit, ...change } = parsed.value
       const fields = Object.entries(change)
-      const sql = edit && editSql('content', edit, 100_000)
+      const sql = edit && editSql('content', edit, maxContent)
       const set = [...fields.map(([field], i) => `${field} = ?${i + 3}`), ...(sql ? [`content = ${sql.text}`] : [])]
       const id = Number(params[0])
       const updated = await db
@@ -64,7 +65,7 @@ export const documentRoutes: Route[] = [
         .bind(edit?.old ?? null, edit?.new ?? null, ...fields.map(([, value]) => value), user.id, id)
         .first()
       if (updated) return Response.json(updated)
-      const problem = edit && (await editProblem(db, 'documents WHERE id', 'content', id, edit, 100_000))
+      const problem = edit && (await editProblem(db, 'documents WHERE id', 'content', id, edit, maxContent))
       return problem ? error(400, problem) : error(404, 'No such document')
     },
   ],

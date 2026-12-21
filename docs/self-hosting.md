@@ -81,6 +81,6 @@ Or back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup
 | Durable Object `Changes` (push)       | `changes()`: `ctx.exports.Changes`, and a WebSocket server on the `upgrade` of `/api/changes` |
 
 `server/platform.ts` has only what the Worker calls today.
-When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; `server/platform.test.ts` runs the real Worker on these bindings.
+When the Worker starts using another binding method (D1's `exec` or `raw`, R2's `list`), add it there too; every `worker/api-*.test.ts` runs the real Worker on these bindings.
 
 Left out: S3-compatible storage for uploads (files on disk only), running more than one copy (the limiter is per process and SQLite is one file), and a slim image: it is about 1.5 GB, since it keeps the build's dependencies, which `scripts/` also need.

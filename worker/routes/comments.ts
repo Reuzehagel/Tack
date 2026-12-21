@@ -105,7 +105,6 @@ export const commentRoutes: Route[] = [
         .bind(id, Number(params[0]))
         .first()
       if (!exists) return error(404, 'No such comment')
-      // Removes your reaction if it is there, and adds it if the removal changed nothing.
       await db.batch([
         db.prepare('DELETE FROM comment_reactions WHERE event_id = ? AND user_id = ? AND emoji = ? RETURNING emoji').bind(id, user.id, parsed.value),
         db.prepare('INSERT INTO comment_reactions (event_id, user_id, emoji) SELECT ?, ?, ? WHERE changes() = 0').bind(id, user.id, parsed.value),

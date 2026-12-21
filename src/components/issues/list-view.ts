@@ -88,7 +88,6 @@ function byKey(a: Issue, b: Issue, ordering: ViewOptions['ordering']) {
   return b.updatedAt.localeCompare(a.updatedAt)
 }
 
-// Every ordering puts the newest issue first on a tie.
 export const ordered = (issues: Issue[], ordering: ViewOptions['ordering']) =>
   [...issues].sort((a, b) => byKey(a, b, ordering) || b.number - a.number)
 

@@ -49,7 +49,7 @@ function GitHub() {
       <PageHeader title="GitHub" />
       <SettingsBody>
         {!status ? (
-          loadError && <Section onSubmit={(event) => event.preventDefault()} error={loadError} rows={[]} />
+          loadError && <Section error={loadError} rows={[]} />
         ) : !status.app ? (
           <Connect />
         ) : (
@@ -57,7 +57,6 @@ function GitHub() {
             <Section
               title="App"
               description="Tack’s own GitHub App, which reads pull requests, their reviews and checks, and commits. It writes only to squash-merge a pull request from its issue."
-              onSubmit={(event) => event.preventDefault()}
               rows={[
                 <Row
                   key="app"

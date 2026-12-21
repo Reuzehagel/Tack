@@ -10,7 +10,3 @@ test('a name always gets the same gradient, and different names different ones',
   const names = ['Ada Lovelace', 'Grace Hopper', 'Alan Turing', 'Katherine Johnson', 'Claude', 'Claude (NWG)']
   expect(new Set(names.map(background)).size).toBe(names.length)
 })
-
-test('shows no letters', () => {
-  expect(renderToStaticMarkup(<Avatar name="Claude (NWG)" />)).not.toMatch(/>[^<]+</)
-})

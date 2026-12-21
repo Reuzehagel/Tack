@@ -2,7 +2,8 @@
 // activity feed. Comments are comments.ts, its pull requests and commits pull-requests.ts.
 import { editProblem, editSql } from '../edit'
 import type { EventKind } from '../events'
-import { type IssueInput, parseIssuePatch, parseNewIssue } from '../issue-input'
+import { type IssueInput, type IssuePatch, parseIssuePatch, parseNewIssue } from '../issue-input'
+import { maxDescription } from '../limits'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from '../relations'
 import { keyOf, now } from '../sql'
 import { type EventRow, eventColumns, toEvent } from './activity'
@@ -58,7 +59,6 @@ const columns: Record<keyof IssueInput | 'sortOrder', string> = {
   sortOrder: 'sort_order',
 }
 
-// The changes an issue's activity records, by field, with the event kind each becomes.
 const trackedFields: Partial<Record<keyof typeof columns, EventKind>> = {
   status: 'status',
   priority: 'priority',
@@ -87,22 +87,13 @@ async function getIssue(db: D1Database, number: number) {
   return row && toIssue(row, relations!.results as RelationRow[])
 }
 
-async function labelsExist(db: D1Database, names: string[]) {
-  if (names.length === 0) return true
+async function allExist(db: D1Database, column: 'labels.name' | 'documents.id', values: unknown[] = []) {
+  if (values.length === 0) return true
   const found = await db
-    .prepare(`SELECT count(*) AS n FROM labels WHERE name IN (${names.map(() => '?').join(', ')})`)
-    .bind(...names)
+    .prepare(`SELECT count(*) AS n FROM ${column.split('.')[0]} WHERE ${column} IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(values))
     .first<{ n: number }>()
-  return found?.n === names.length
-}
-
-async function documentsExist(db: D1Database, ids: number[]) {
-  if (ids.length === 0) return true
-  const found = await db
-    .prepare(`SELECT count(*) AS n FROM documents WHERE id IN (${ids.map(() => '?').join(', ')})`)
-    .bind(...ids)
-    .first<{ n: number }>()
-  return found?.n === ids.length
+  return found?.n === values.length
 }
 
 // Why `parent` can't be the parent of issue `child` (absent for a new issue), or null when it can: it must be an
@@ -121,33 +112,34 @@ async function parentProblem(db: D1Database, parent: number | null | undefined, 
   return results.some((row) => row.number === child) ? "parentNumber can't be the issue itself or one of its sub-issues" : null
 }
 
-const userExists = async (db: D1Database, id: string | null | undefined) =>
-  !id || (await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()) !== null
-
-const projectExists = async (db: D1Database, id: number | undefined) =>
-  id === undefined || (await db.prepare('SELECT 1 FROM projects WHERE id = ?').bind(id).first()) !== null
+// What a new or changed issue points at that isn't there, or null. child: the issue changed, absent for a new one.
+async function referenceProblem(db: D1Database, { assigneeId, projectId, labels, addLabels, documents, parentNumber }: IssuePatch, child?: number) {
+  if (assigneeId && !(await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(assigneeId).first())) return 'assigneeId is not a user'
+  if (projectId !== undefined && !(await db.prepare('SELECT 1 FROM projects WHERE id = ?').bind(projectId).first())) {
+    return 'projectId is not a project'
+  }
+  if (!(await allExist(db, 'labels.name', labels))) return 'labels must name existing labels'
+  if (!(await allExist(db, 'labels.name', addLabels))) return 'addLabels must name existing labels'
+  if (!(await allExist(db, 'documents.id', documents))) return 'documents must name existing documents'
+  return parentProblem(db, parentNumber, child)
+}
 
 async function patchIssue({ request, db, user, params }: Context) {
   const parsed = parseIssuePatch(await readJson(request))
   if (!parsed.ok) return error(400, parsed.error)
   const { labels, documents, projectId, edit, addLabels, removeLabels, ...patch } = parsed.value
-  if (!(await userExists(db, patch.assigneeId))) return error(400, 'assigneeId is not a user')
-  if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
-  if (labels && !(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
-  if (addLabels && !(await labelsExist(db, addLabels))) return error(400, 'addLabels must name existing labels')
-  if (documents && !(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
   const number = Number(params[0])
-  const parentError = await parentProblem(db, patch.parentNumber, number)
-  if (parentError) return error(400, parentError)
+  const missing = await referenceProblem(db, parsed.value, number)
+  if (missing) return error(400, missing)
   // The edit goes first, on its own: one that can't apply (old not there once, or too long) changes nothing else.
   if (edit) {
-    const sql = editSql('description', edit, 10_000)
+    const sql = editSql('description', edit, maxDescription)
     const edited = await db
       .prepare(`UPDATE issues SET description = ${sql.text}, updated_at = ${now} WHERE number = ?3 AND ${sql.applies} RETURNING number`)
       .bind(edit.old ?? null, edit.new, number)
       .first()
     if (!edited) {
-      const problem = await editProblem(db, 'issues WHERE number', 'description', number, edit, 10_000)
+      const problem = await editProblem(db, 'issues WHERE number', 'description', number, edit, maxDescription)
       return problem ? error(400, problem) : error(404, 'No such issue')
     }
     if (Object.keys(parsed.value).length === 1) return Response.json(await getIssue(db, number))
@@ -338,12 +330,8 @@ export const issueRoutes: Route[] = [
         labels = [],
         documents = [],
       } = parsed.value
-      if (!(await userExists(db, assigneeId))) return error(400, 'assigneeId is not a user')
-      if (!(await projectExists(db, projectId))) return error(400, 'projectId is not a project')
-      const parentError = await parentProblem(db, parentNumber)
-      if (parentError) return error(400, parentError)
-      if (!(await labelsExist(db, labels))) return error(400, 'labels must name existing labels')
-      if (!(await documentsExist(db, documents))) return error(400, 'documents must name existing documents')
+      const missing = await referenceProblem(db, parsed.value)
+      if (missing) return error(400, missing)
       // One batch is one transaction, so the newest issue is the one it just inserted.
       const newest = '(SELECT max(number) FROM issues)'
       // Without a project, the first open one. Its number in the project comes from migration 0013's trigger, and without a

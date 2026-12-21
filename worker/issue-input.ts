@@ -1,3 +1,4 @@
+import { maxDescription, maxLabel, maxTitle, projectKey as projectKeyPattern } from './limits'
 import { length, visible } from './text'
 
 // The source of the client's Status and Priority types; schema.test.ts checks them against the CHECKs.
@@ -10,7 +11,6 @@ export type IssueInput = {
   status: (typeof statuses)[number]
   priority: (typeof priorities)[number]
   assigneeId: string | null
-  // The issue this one is a sub-issue of.
   parentNumber: number | null
   // A day written YYYY-MM-DD, with no time or time zone, or null for none.
   dueDate: string | null
@@ -37,15 +37,13 @@ export const labelColors = ['red', 'orange', 'green', 'blue', 'purple', 'gray'] 
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
-const isLabelName = (name: unknown): name is string => typeof name === 'string' && visible(name) && length(name.trim()) <= 40
+const isLabelName = (name: unknown): name is string => typeof name === 'string' && visible(name) && length(name.trim()) <= maxLabel
 
-const isObject = (body: unknown): body is Record<string, unknown> => typeof body === 'object' && body !== null && !Array.isArray(body)
+export const isObject = (body: unknown): body is Record<string, unknown> => typeof body === 'object' && body !== null && !Array.isArray(body)
 
-// Up to 20 label names, stored trimmed, each once; undefined when the list breaks that.
 const labelList = (labels: unknown) =>
   Array.isArray(labels) && labels.length <= 20 && labels.every(isLabelName) ? [...new Set(labels.map((name) => name.trim()))] : undefined
 
-// An edit of a text whose limit is max code points: new within it, old left out or with something in it, both as sent.
 export function parseEdit(edit: unknown, max: number): Parsed<Edit> {
   const { old, new: text } = isObject(edit) ? edit : {}
   if (typeof text !== 'string' || !(old === undefined || (typeof old === 'string' && old))) {
@@ -58,17 +56,16 @@ export function parseEdit(edit: unknown, max: number): Parsed<Edit> {
 export function parseNewLabel(body: unknown): Parsed<{ name: string; color?: (typeof labelColors)[number] }> {
   if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
   const { name, color } = body
-  if (!isLabelName(name)) return { ok: false, error: 'name must be 1 to 40 characters' }
+  if (!isLabelName(name)) return { ok: false, error: `name must be 1 to ${maxLabel} characters` }
   if (color !== undefined && !isOneOf(labelColors, color)) return { ok: false, error: `color must be one of ${labelColors.join(', ')}` }
   return { ok: true, value: { name: name.trim(), color } }
 }
 
-// A change to a label: a new name by the new label's rule, a color, or both. Only the fields present come back.
 export function parseLabelPatch(body: unknown): Parsed<{ name?: string; color?: (typeof labelColors)[number] }> {
   if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
   const value: { name?: string; color?: (typeof labelColors)[number] } = {}
   if ('name' in body) {
-    if (!isLabelName(body.name)) return { ok: false, error: 'name must be 1 to 40 characters' }
+    if (!isLabelName(body.name)) return { ok: false, error: `name must be 1 to ${maxLabel} characters` }
     value.name = body.name.trim()
   }
   if ('color' in body) {
@@ -79,7 +76,6 @@ export function parseLabelPatch(body: unknown): Parsed<{ name?: string; color?: 
   return { ok: true, value }
 }
 
-// A comment on an issue: text with something to see, stored trimmed.
 export function parseComment(body: unknown): Parsed<string> {
   const text = typeof body === 'object' && body !== null && 'body' in body && typeof body.body === 'string' ? body.body.trim() : ''
   if (!visible(text)) return { ok: false, error: 'body must be a non-empty string' }
@@ -100,8 +96,8 @@ export function parseNewComment(body: unknown): Parsed<{ body: string; parentId:
 
 // A question is a comment with 2 to 4 options, the asker's pick first, for one person to answer (TCK-28).
 export type QuestionOption = { label: string; reason: string }
-export type NewQuestion = { body: string; options: QuestionOption[]; askedOf: string; blocking: boolean }
-export type Answer = { option: number } | { body: string }
+type NewQuestion = { body: string; options: QuestionOption[]; askedOf: string; blocking: boolean }
+type Answer = { option: number } | { body: string }
 
 const isText = (raw: unknown, max: number): raw is string => typeof raw === 'string' && visible(raw.trim()) && length(raw.trim()) <= max
 
@@ -155,6 +151,13 @@ const isNumber = (id: unknown): id is number => Number.isInteger(id) && (id as n
 
 const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T => list.includes(value as T)
 
+// A day written YYYY-MM-DD that exists, from year 0001: Date writes only those back unchanged, rolling a day that
+// doesn't exist into the next month (2026-02-30 is March 2) and anything else into null.
+export function isDay(day: unknown): day is string {
+  const written = new Date(`${day}T00:00:00Z`).toJSON()
+  return written !== null && written.slice(0, 10) === day && !written.startsWith('0000')
+}
+
 // Checks a request body field by field. Unknown fields are ignored; a field that is present must be valid.
 function parseFields(input: unknown): Parsed<IssuePatch> {
   if (!isObject(input)) return { ok: false, error: 'Body must be a JSON object' }
@@ -163,12 +166,12 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
   if ('title' in input) {
     const title = typeof input.title === 'string' ? input.title.trim() : ''
     if (!visible(title)) return { ok: false, error: 'title must be a non-empty string' }
-    if (length(title) > 200) return { ok: false, error: 'title must be at most 200 characters' }
+    if (length(title) > maxTitle) return { ok: false, error: `title must be at most ${maxTitle} characters` }
     value.title = title
   }
   if ('description' in input) {
     if (typeof input.description !== 'string') return { ok: false, error: 'description must be a string' }
-    if (length(input.description) > 10_000) return { ok: false, error: 'description must be at most 10000 characters' }
+    if (length(input.description) > maxDescription) return { ok: false, error: `description must be at most ${maxDescription} characters` }
     value.description = input.description
   }
   if ('status' in input) {
@@ -202,13 +205,8 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
   }
   if ('dueDate' in input) {
     const day = input.dueDate
-    // A day written YYYY-MM-DD that exists, from year 0001: Date writes only those back unchanged, rolling a day that
-    // doesn't exist into the next month (2026-02-30 is March 2) and anything else into null.
-    const written = new Date(`${day}T00:00:00Z`).toJSON()
-    if (day !== null && (written?.slice(0, 10) !== day || written.startsWith('0000'))) {
-      return { ok: false, error: 'dueDate must be a date like 2026-12-31, or null' }
-    }
-    value.dueDate = day as string | null
+    if (day !== null && !isDay(day)) return { ok: false, error: 'dueDate must be a date like 2026-12-31, or null' }
+    value.dueDate = day
   }
   // An issue always has a project, so null is refused; a new issue without one goes to the first open project.
   if ('projectId' in input) {
@@ -223,8 +221,7 @@ function parseFields(input: unknown): Parsed<IssuePatch> {
   return { ok: true, value }
 }
 
-// A new issue keeps the labels, documents, project and place (sortOrder) its body names, as a patch does.
-export type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents' | 'projectId' | 'sortOrder'>
+type NewIssue = IssueInput & Pick<IssuePatch, 'labels' | 'documents' | 'projectId' | 'sortOrder'>
 
 export function parseNewIssue(body: unknown): Parsed<NewIssue> {
   const parsed = parseFields(body)
@@ -248,7 +245,7 @@ export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {
     if (!value[field]) return { ok: false, error: `${field} must be a list of up to 20 label names` }
   }
   if ('edit' in input) {
-    const edit = parseEdit(input.edit, 10_000)
+    const edit = parseEdit(input.edit, maxDescription)
     if (!edit.ok) return edit
     value.edit = edit.value
   }
@@ -262,9 +259,9 @@ export function parseIssuePatch(body: unknown): Parsed<IssuePatch> {
 const projectName = (name: unknown) => (isLabelName(name) ? name.trim() : undefined)
 const projectKey = (key: unknown) => {
   const stored = typeof key === 'string' ? key.trim().toUpperCase() : ''
-  return /^[A-Z][A-Z0-9]{1,4}$/.test(stored) ? stored : undefined
+  return projectKeyPattern.test(stored) ? stored : undefined
 }
-const PROJECT_NAME_ERROR = 'name must be 1 to 40 characters'
+const PROJECT_NAME_ERROR = `name must be 1 to ${maxLabel} characters`
 const PROJECT_KEY_ERROR = 'key must be 2 to 5 letters or digits, starting with a letter'
 
 export function parseNewProject(body: unknown): Parsed<{ name: string; key: string }> {
@@ -276,7 +273,7 @@ export function parseNewProject(body: unknown): Parsed<{ name: string; key: stri
   return { ok: true, value: { name, key } }
 }
 
-export type ProjectPatch = { name?: string; key?: string; archived?: boolean }
+type ProjectPatch = { name?: string; key?: string; archived?: boolean }
 
 // Renames, rekeys, archives or unarchives a project: only the fields sent, so a rename never unarchives it.
 export function parseProjectPatch(body: unknown): Parsed<ProjectPatch> {

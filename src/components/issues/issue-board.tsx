@@ -13,8 +13,8 @@ import { WaitingOnChip } from './waiting-on'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
-import { moveActions, savePlaces } from './list-drag'
-import { type Side, dropInto } from './manual-order'
+import { dropSide, moveActions, savePlaces } from './list-drag'
+import { type DropSide, dropInto } from './manual-order'
 import { useNewIssue } from './new-issue'
 import { statusOptions, statusTints } from './options'
 import PriorityIcon from './priority-icon'
@@ -59,8 +59,7 @@ type IssueBoardProps = {
 }
 
 type Dragged = { issue: Issue; moving: Issue[] }
-// side: which half of the card the pointer is on, or, off the cards, 'top' over the column's band and 'end' below.
-type Over = { column: Status; card?: number; side: Side | 'top' | 'end' }
+type Over = { column: Status; card?: number; side: DropSide }
 
 // One column per status. Dragging a card to another column sets its status (`usePointerDrag`; a finger holds it first),
 // and in Manual ordering it lands in the gap the pointer is nearest, in its own column or another. A selected card moves
@@ -75,12 +74,9 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
   const { drag, handlers, follow } = usePointerDrag<Dragged, Over>((under, _, y) => {
     const column = under?.closest<HTMLElement>('[data-column]')?.dataset.column as Status | undefined
     if (!column) return undefined
-    // Only Manual ordering cares which card and which half; elsewhere the column alone is the target.
-    if (!manual) return { column, side: 'end' }
-    const card = under?.closest<HTMLElement>('[data-issue]')
-    const box = card?.getBoundingClientRect()
-    const side = box ? (y < box.top + box.height / 2 ? 'before' : 'after') : under?.closest('[data-band]') ? 'top' : 'end'
-    return { column, card: card ? Number(card.dataset.issue) : undefined, side }
+    // Only Manual ordering cares which card; elsewhere the column alone is the target.
+    const card = manual ? under?.closest<HTMLElement>('[data-issue]') : undefined
+    return { column, card: card ? Number(card.dataset.issue) : undefined, side: dropSide(under, card, y, view.ordering) }
   })
 
   // What a drop does: the column it changes the cards to (none when they're already there), the line showing where they

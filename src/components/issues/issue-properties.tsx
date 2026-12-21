@@ -1,4 +1,4 @@
-import { FolderIcon, PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/design-system/cn'
@@ -12,7 +12,7 @@ import { clearFilters, noFilters, setView } from '@/data/view'
 import { DueDatePicker } from './due-date'
 import { dueState } from './list-view'
 import { AgentHeard } from './agent-heard'
-import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useLabelColor, useLabelOptions } from './options'
+import { UNASSIGNED, priorityOptions, projectOption, statusOptions, useAssigneeOptions, useLabelColor, useLabelOptions } from './options'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -61,7 +61,7 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
   // Archived projects take no issues, but the one it's in shows as its value.
   const projectOptions = useProjects()
     .filter((project) => !project.archived || project.id === issue.projectId)
-    .map((project) => ({ value: String(project.id), label: project.name, icon: <FolderIcon /> }))
+    .map((project) => ({ ...projectOption(project), value: String(project.id) }))
   const hasLabels = issue.labels.length > 0
   // The label list opens beside this row, whose top stays put while pills come, go and wrap.
   const [labelRow, setLabelRow] = useState<HTMLDivElement | null>(null)

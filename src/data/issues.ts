@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import type { labelColors, priorities, statuses } from '../../worker/issue-input'
 import type { RelationType } from '../../worker/relations'
 import { api } from './api'
+import { createListeners, polling, whileShown } from './store'
 import { setView } from './view'
 
 // The Worker's lists are the source; worker/schema.test.ts checks them against the database's CHECKs.
@@ -25,7 +26,6 @@ export type Issue = {
   status: Status
   priority: Priority
   assigneeId: string | null
-  // The issue this one is a sub-issue of.
   parentNumber: number | null
   projectId: number
   // Its project's key and its number in that project (WEB-3), from the server; number is the id the API uses.
@@ -81,11 +81,11 @@ let saves = 0
 // waits for the last one's answer (idle), then reads again.
 let pending = 0
 let idle: (() => void) | undefined
-const listeners = new Set<() => void>()
+const listeners = createListeners()
 
 const commit = (patch: Partial<State>) => {
   state = { ...state, ...patch }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 // Every change the store sends goes through here.
@@ -124,24 +124,8 @@ function reload() {
   return load()
 }
 
-// Nothing pushes other people's and agents' changes, so the issues load when something starts showing them, then
-// every 15 seconds while the tab is visible and whenever the window comes back into focus.
-let timer: number | undefined
-const tick = () => document.visibilityState === 'visible' && load()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  if (listeners.size === 1) {
-    load()
-    window.addEventListener('focus', load)
-    timer = window.setInterval(tick, 15_000)
-  }
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size > 0) return
-    window.removeEventListener('focus', load)
-    window.clearInterval(timer)
-  }
-}
+// The server's push reloads the issues through reload() (useLiveIssues in ./live), so the timer is its fallback.
+const subscribe = whileShown(listeners, polling(load, { everyMs: 15_000, onlyVisible: true }))
 
 const useStore = () => useSyncExternalStore(subscribe, () => state)
 
@@ -151,8 +135,15 @@ export const useLabels = () => useStore().labels
 // Everyone with an account, for assignees. Comes with the issues.
 export const usePeople = () => useStore().people
 export const useProjects = () => useStore().projects
-// The issue a key names, now or before it moved to another project.
-export const useIssueByKey = (key: string) => useIssues().find((issue) => issue.key === key || issue.formerKeys.includes(key))
+
+const hasKey = (key: string) => (one: { key: string; formerKeys: string[] }) => one.key === key || one.formerKeys.includes(key)
+export const useIssueByKey = (key: string) => useIssues().find(hasKey(key))
+export const useProjectByKey = (key: string) => useProjects().find(hasKey(key))
+
+export function usePersonName() {
+  const people = usePeople()
+  return (id: string | null) => people.find((person) => person.id === id)?.name ?? 'Someone'
+}
 
 // An issue's key by its number, for a parent or a relation; one the store doesn't hold yet shows its number.
 export const issueKey = (number: number) => state.issues.find((issue) => issue.number === number)?.key ?? `#${number}`
@@ -238,7 +229,6 @@ export async function updateLabel(name: string, patch: Partial<Label>) {
   return label
 }
 
-// Deletes a label, on the server first; its issues and the list filter lose it.
 export async function deleteLabel(name: string) {
   await send(`/api/labels/${encodeURIComponent(name)}`, { method: 'DELETE' })
   followLabel(name, null)

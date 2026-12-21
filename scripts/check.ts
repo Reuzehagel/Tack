@@ -14,11 +14,11 @@ export const crlfFiles = (eol: string) =>
     .filter((line) => line.split(/\s+/)[1] === 'w/crlf')
     .map((line) => line.slice(line.indexOf('\t') + 1))
 
-export const steps = [
+const steps = [
   ['typecheck', 'pnpm --silent typecheck'],
-  ['lint', 'oxlint --deny-warnings'],
+  ['lint', 'pnpm --silent lint'],
   ['format', 'oxfmt --check'],
-  ['tests', 'vitest run'],
+  ['tests', 'pnpm --silent test'],
   ['workerd', 'pnpm --silent test:workerd'],
 ] as const
 

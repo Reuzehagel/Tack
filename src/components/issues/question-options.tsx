@@ -1,6 +1,7 @@
 import { PencilIcon } from '@heroicons/react/16/solid'
 import { type ReactNode, useState } from 'react'
-import { type QuestionState, answerQuestion, canAnswer } from '@/data/questions'
+import type { QuestionState } from '@/data/activity'
+import { answerQuestion, canAnswer } from '@/data/questions'
 import ChoiceList from '@/design-system/components/choice-list'
 
 const OWN = 'own'

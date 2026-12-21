@@ -1,6 +1,5 @@
 #!/bin/sh
-# A branch with no package.json (no code: images, notes) has nothing to check. Worktrees share this hook by an
-# absolute core.hooksPath, so it runs there too.
+# A branch with no package.json (no code: images, notes) has nothing to check.
 [ -f package.json ] || exit 0
 
 # Applied migrations are never edited: a schema change is a new numbered file in migrations/.
@@ -13,7 +12,7 @@ fi
 node scripts/migration-numbers.ts || exit 1
 
 # A tree that already passed pnpm check (stamped by an earlier commit or pnpm merge) skips it: scripts/gate-stamp.ts.
-node scripts/gate-stamp.ts check pnpm --silent check || exit 1
+node scripts/gate-stamp.ts check || pnpm --silent check || exit 1
 
 # Then the oracle gap check, when what it measures changed: the mutants on the changed lines for a change to the code
 # alone, the full run for a change to the laws (.githooks/oracles-since, which CI and `pnpm run deploy` call too).

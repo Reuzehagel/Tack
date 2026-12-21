@@ -4,18 +4,19 @@
 //                                        /api/health (the last steps of `pnpm run deploy`)
 //   node scripts/cloudflare.ts migrate   applies migrations/ to Cloudflare's database (pnpm db:migrate:remote)
 //   node scripts/cloudflare.ts pending   lists the migrations it hasn't applied yet (pnpm db:pending)
+// And the local database's: migrate-local applies migrations/ (pnpm db:migrate), seed-local db/seed/ (pnpm db:seed).
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { TRACKER_HOST } from './dev-port.ts'
+import { LOCAL_DB } from './local-db.ts'
 
-const cfBin = join(dirname(createRequire(import.meta.url).resolve('cf/package.json')), 'bin', 'cf')
+export const cfBin = join(dirname(createRequire(import.meta.url).resolve('cf/package.json')), 'bin', 'cf')
 const workerName = process.env.TACK_WORKER || 'tack'
 const bucketName = `${workerName}-uploads`
-// The instance that tracks this repository's issues: only its deploys comment on them (scripts/worker-deploy-comments.ts).
-const TRACKER_HOST = 'tack.utilo.dev'
 
 type WorkerInfo = { references: { domains: { hostname: string }[] }; subdomain: { url: string } }
 
@@ -118,6 +119,7 @@ async function deploy() {
   const url = domains[0] ? `https://${domains[0]}` : cfJson<WorkerInfo>(['workers', 'get', workerName])?.subdomain.url
   if (!url || !(await healthy(url))) throw new Error(`Deployed, but ${url ?? 'its address'}/api/health doesn't answer`)
   console.log(`\nTack is live at ${url}${before ? '' : ': the first visit makes your account.'}`)
+  // Only the tracker's own deploys comment on its issues.
   if (domains.includes(TRACKER_HOST)) spawnSync(process.execPath, ['scripts/worker-deploy-comments.ts'], { stdio: 'inherit' })
 }
 
@@ -127,8 +129,10 @@ if (import.meta.main) {
     if (command === 'deploy') await deploy()
     else if (command === 'migrate') must(['d1', 'migrations', 'apply', existingDatabase()])
     else if (command === 'pending') must(['d1', 'migrations', 'list', existingDatabase()])
+    else if (command === 'migrate-local') must(['d1', 'migrations', 'apply', LOCAL_DB, '--local'])
+    else if (command === 'seed-local') must(['d1', 'migrations', 'apply', LOCAL_DB, '--local', '--dir', 'db/seed', '--table', 'd1_seeds'])
     else {
-      console.error('usage: node scripts/cloudflare.ts deploy | migrate | pending')
+      console.error('usage: node scripts/cloudflare.ts deploy | migrate | pending | migrate-local | seed-local')
       process.exit(2)
     }
   } catch (error) {

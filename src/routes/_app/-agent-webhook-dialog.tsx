@@ -1,11 +1,11 @@
-import { ClipboardDocumentIcon } from '@heroicons/react/16/solid'
 import { type FormEvent, useId, useState } from 'react'
-import { copy } from '@/components/issues/copy'
 import { type Agent, removeAgentWebhook, setAgentWebhook } from '@/data/agents'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import { toast } from '@/design-system/components/toast'
+import { maxUrl } from '../../../worker/limits'
+import { ShownOnce } from './-settings-parts'
 
 // Sets or removes an agent's webhook (Settings → Agents), then shows the signing secret once.
 export default function AgentWebhookDialog({ agent, onClose, onChanged }: { agent: Agent | null; onClose: () => void; onChanged: () => void }) {
@@ -55,19 +55,11 @@ export default function AgentWebhookDialog({ agent, onClose, onChanged }: { agen
       <DialogContent size="md" className="flex flex-col gap-4">
         <DialogTitle>Webhook for {agent?.name}</DialogTitle>
         {secret ? (
-          <>
-            <DialogDescription>
-              Every delivery is signed with this secret in the Tack-Signature header. It’s shown only now; saving the webhook again makes a new one.
-            </DialogDescription>
-            <pre className="overflow-x-auto rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{secret}</pre>
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => copy(secret, 'secret')}>
-                <ClipboardDocumentIcon aria-hidden="true" />
-                <span>Copy secret</span>
-              </Button>
-              <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
-            </div>
-          </>
+          <ShownOnce
+            description="Every delivery is signed with this secret in the Tack-Signature header. It’s shown only now; saving the webhook again makes a new one."
+            secret={secret}
+            what="secret"
+          />
         ) : (
           <form onSubmit={save} className="flex flex-col gap-4">
             <DialogDescription>
@@ -81,7 +73,7 @@ export default function AgentWebhookDialog({ agent, onClose, onChanged }: { agen
               id={`${id}-url`}
               type="url"
               required
-              maxLength={2000}
+              maxLength={maxUrl}
               placeholder="https://"
               value={url}
               onValueChange={setUrl}

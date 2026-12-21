@@ -9,8 +9,8 @@ import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { timeAgo } from '@/design-system/time-ago'
 import PersonAvatar from './person-avatar'
-import { signalText } from './pull-request-signal-text'
 import PullRequestSignals from './pull-request-signals'
+import { signalText } from './pull-request-states'
 import { WaitingOnChip } from './waiting-on'
 
 // Ready to merge: open, not a draft, approved, no check failing or still running, and not held (an issue it names waits

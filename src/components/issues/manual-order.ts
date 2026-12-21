@@ -3,11 +3,13 @@
 
 type Placed = { number: number; sortOrder: number }
 export type Side = 'before' | 'after'
+// A side of the item the pointer is over, or, off the items, 'top' over the group's band and 'end' below it.
+export type DropSide = Side | 'top' | 'end'
 
 // What dropping `moving` into `group` (in its manual order) does: over the issue `row` on its `side`, or, with no row,
 // at the group's top or its end. Issues being moved aren't neighbors, since they leave their places. Gives the new
 // places and the line that shows where they land, or undefined when the order stays as it is.
-export function dropInto(group: Placed[], moving: Placed[], row: number | undefined, side: Side | 'top' | 'end') {
+export function dropInto(group: Placed[], moving: Placed[], row: number | undefined, side: DropSide) {
   const leaving = moving.map((issue) => issue.number)
   if (row !== undefined && leaving.includes(row)) return undefined
   const rest = group.map((issue) => issue.number).filter((number) => !leaving.includes(number))

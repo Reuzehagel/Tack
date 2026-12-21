@@ -12,10 +12,8 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/design-system/c
 import { checkDuration, checkStates, useNow } from './check-states'
 import PersonAvatar from './person-avatar'
 import PullRequestIcon from '@/design-system/components/pull-request-icon'
-import { signalText } from './pull-request-signal-text'
 import PullRequestSignals from './pull-request-signals'
-import { reviewStates } from './review-states'
-import { pullRequestStates } from './pull-request-states'
+import { pullRequestStates, reviewStates, signalText } from './pull-request-states'
 import { WaitingOnLine } from './waiting-on'
 
 const row = 'flex h-7 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-base text-fg transition-colors duration-100 ease-out hover:bg-hover'
@@ -227,7 +225,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                   <Tooltip>
                     <TooltipTrigger render={<a href={pr.url} target="_blank" rel="noreferrer" className={row} />}>
                       <PullRequestIcon state={pr.state} />
-                      <span className="sr-only">{pullRequestStates[pr.state].label}:</span>
+                      <span className="sr-only">{pullRequestStates[pr.state]}:</span>
                       <span className="shrink-0 text-sm text-fg-muted tabular-nums">#{pr.number}</span>
                       <span className="flex-1 truncate">{pr.title}</span>
                       {!pr.fixes && <span className="shrink-0 text-sm text-fg-muted">Mentions</span>}
@@ -235,7 +233,7 @@ export default function PullRequests({ issue }: { issue: Issue }) {
                       {pr.authorId && <PersonAvatar id={pr.authorId} />}
                     </TooltipTrigger>
                     <TooltipContent>
-                      {pullRequestStates[pr.state].label}
+                      {pullRequestStates[pr.state]}
                       {signals && `, ${signals}`} · {pr.fixes ? 'Fixes' : 'Only mentions'} this issue · {pr.repo}#{pr.number} by {pr.author}
                     </TooltipContent>
                   </Tooltip>

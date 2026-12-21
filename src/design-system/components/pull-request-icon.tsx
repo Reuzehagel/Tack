@@ -1,4 +1,4 @@
-import { cn } from '@/design-system/cn'
+import { cn } from '../cn'
 
 const colors = { open: 'text-fg-success', merged: 'text-status-done', closed: 'text-fg-danger' }
 

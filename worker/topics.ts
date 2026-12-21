@@ -8,6 +8,8 @@ export type Change = { tab: string | null; topics: Topic[] }
 // What a write to this path changed, for the tabs' stores. Sign-in, uploads (shown only once text uses them), invites
 // and the rest of Settings change nothing a store holds.
 export function topicsOf(path: string): Topic[] {
+  const relation = path.match(/^\/api\/issues\/(\d+)\/relations\/(\d+)$/)
+  if (relation) return [Number(relation[1]), Number(relation[2])]
   const issue = path.match(/^\/api\/issues\/(\d+)(\/|$)/)
   if (issue) return [Number(issue[1])]
   if (path.startsWith('/api/import')) return ['issues', 'documents']

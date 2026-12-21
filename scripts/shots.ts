@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { devUrl } from './dev-port.ts'
+import { devUrl, routeOf } from './dev-port.ts'
 
 const browsers = [
   process.env.SHOTS_BROWSER,
@@ -241,12 +241,13 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
   }
 }
 
-// The route in a command-line path. Git Bash turns /issues/tck-1 into C:/Program Files/Git/issues/tck-1 before node
-// sees it: undo that, and accept a path without its leading slash.
-export function routeOf(arg: string) {
-  const route = arg.replace(/^[a-z]:[\\/](?:.*?[\\/])?Git[\\/]/i, '').replaceAll('\\', '/')
-  if (/^[a-z]:/i.test(route)) throw new Error(`${arg} is a file path, not a route like /issues/tck-1`)
-  return route.startsWith('/') ? route : `/${route}`
+// Goes to a command-line path on this checkout's dev server, or the one on `port`, which signs in by itself.
+export async function visit(page: Awaited<ReturnType<typeof open>>, path: string, port?: string) {
+  const base = port ? `http://localhost:${port}` : devUrl()
+  await page.goto(base + routeOf(path))
+  if ((await page.evaluate<string>('location.pathname')) === '/login') {
+    throw new Error(`${base} showed its login page: run pnpm dev-login, then restart the dev server`)
+  }
 }
 
 // pnpm shots <path> [--click <text>]… [--hover <text>] [--clip <selector>] [--port <n>]: the page at 390 and 1280 wide,
@@ -266,7 +267,6 @@ if (import.meta.main) {
   const [arg] = positionals
   if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--hover <text>] [--clip <selector>] [--port <n>]')
   const path = routeOf(arg)
-  const base = values.port ? `http://localhost:${values.port}` : devUrl()
   const words = (text: string) =>
     text
       .toLowerCase()
@@ -281,10 +281,7 @@ if (import.meta.main) {
     for (const theme of ['light', 'dark'] as const) {
       const page = await open({ width, theme })
       try {
-        await page.goto(base + path)
-        if ((await page.evaluate<string>('location.pathname')) === '/login') {
-          throw new Error(`${base} showed its login page: run pnpm dev-login, then restart the dev server`)
-        }
+        await visit(page, path, values.port)
         // nth 0: the command line has no way to say which, so it keeps the first match (printed) instead of refusing.
         for (const text of values.click) await page.click({ text, nth: 0 })
         if (values.hover) await page.hover({ text: values.hover, nth: 0 })

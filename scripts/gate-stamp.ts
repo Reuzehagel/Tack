@@ -1,13 +1,13 @@
-// node scripts/gate-stamp.ts <gate> [command…]: runs the command unless the tree on disk already passed <gate>, and
-// stamps that tree when the command passes; with no command, exits 0 only when the tree already passed. One change
-// meets the same gate up to three times (the pre-commit hook, `pnpm merge` on it squashed onto main, `pnpm run deploy`
-// on main), often on the very same tree. Stamps are git tree hashes, one file per gate in the git common dir, which
-// every worktree shares and no commit carries. `pnpm check` and `pnpm oracles` stamp their gates themselves.
+// node scripts/gate-stamp.ts <gate>: exits 0 only when the tree on disk already passed <gate>, so a caller runs it with
+// `|| pnpm <gate>`. One change meets the same gate up to three times (the pre-commit hook, `pnpm merge` on it squashed
+// onto main, `pnpm run deploy` on main), often on the very same tree. Stamps are git tree hashes, one file per gate in
+// the git common dir, which every worktree shares and no commit carries. `pnpm check` and `pnpm oracles` stamp their
+// gates themselves.
 // The tree on disk is every file but the ignored ones, staged or not: a run checks what's on disk, so one before
 // `git add -A` counts for the commit after it. Ignored files (node_modules, .dev.vars) and the toolchain aren't part of
 // it: a stamp says the tree passed with whatever was installed then, which is enough for a local gate whose lockfile
 // is in the tree.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -52,9 +52,9 @@ export const stamp = (cwd: string, gate: string, tree: string) => {
 }
 
 if (import.meta.main) {
-  const [gate, ...command] = process.argv.slice(2)
+  const gate = process.argv[2]
   if (!gate) {
-    console.error('usage: node scripts/gate-stamp.ts <gate> [command…]')
+    console.error('usage: node scripts/gate-stamp.ts <gate>')
     process.exit(2)
   }
   const cwd = process.cwd()
@@ -63,9 +63,6 @@ if (import.meta.main) {
     console.log(`${gate}: skipped, tree ${tree.slice(0, 7)} already passed it`)
     process.exit(0)
   }
-  if (command.length === 0) process.exit(1)
-  const { status } = spawnSync(command.join(' '), { shell: true, stdio: 'inherit' })
-  // A file edited while the command ran means it may not have checked the tree read before it.
-  if (status === 0 && diskTree(cwd) === tree) stamp(cwd, gate, tree)
-  process.exit(status ?? 1)
+  console.log(`${gate}: tree ${tree.slice(0, 7)} hasn't passed it yet, which takes pnpm ${gate}`)
+  process.exit(1)
 }

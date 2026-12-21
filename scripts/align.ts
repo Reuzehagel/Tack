@@ -2,8 +2,7 @@
 // at 390 and 1280 wide, its first icon's center and first text's left edge, flagging the rows that differ from most.
 //   pnpm align /issues "main a[href^='/issues/']"
 import { parseArgs } from 'node:util'
-import { devUrl } from './dev-port.ts'
-import { open, routeOf } from './shots.ts'
+import { open, visit } from './shots.ts'
 
 export type Row = { name: string; iconX: number; iconY: number; textX: number; dy: number }
 const fields = ['iconX', 'textX', 'dy'] as const
@@ -21,8 +20,6 @@ export function oddOnes(rows: Row[]) {
   return { common, odd: rows.filter((row) => fields.some((field) => Math.abs(row[field] - common[field]) > 0.5)) }
 }
 
-// Per visible row: its first visible svg or img, and the first non-blank text node with a box that isn't screen-reader
-// only.
 const measure = (selector: string) => `(() => [...document.querySelectorAll(${JSON.stringify(selector)})]
   .filter((row) => row.getClientRects().length)
   .map((row) => {
@@ -54,15 +51,11 @@ if (import.meta.main) {
   if (!arg || !selector || positionals.length > 2) {
     throw new Error('Usage: pnpm align <path> <row selector> [--click <text>]… [--port <n>]')
   }
-  const base = values.port ? `http://localhost:${values.port}` : devUrl()
   let oddRows = 0
   for (const width of [390, 1280]) {
     const page = await open({ width, scale: 1 })
     try {
-      await page.goto(base + routeOf(arg))
-      if ((await page.evaluate<string>('location.pathname')) === '/login') {
-        throw new Error(`${base} showed its login page: run pnpm dev-login, then restart the dev server`)
-      }
+      await visit(page, arg, values.port)
       for (const text of values.click) await page.click({ text })
       const rows = (await page.evaluate<(Row | null)[]>(measure(selector))).filter((row) => row !== null)
       if (!rows.length) throw new Error(`${width}: no visible row matching ${selector} has both an icon and text`)

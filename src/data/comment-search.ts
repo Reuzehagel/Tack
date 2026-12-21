@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
+import { createListeners } from './store'
 
 export type CommentMatch = { issueNumber: number; body: string }
 
@@ -9,11 +10,11 @@ export type CommentMatch = { issueNumber: number; body: string }
 let found: CommentMatch[] = []
 let asked = ''
 let timer: ReturnType<typeof setTimeout> | undefined
-const listeners = new Set<() => void>()
+const { notify, subscribe } = createListeners()
 
 const commit = (matches: CommentMatch[]) => {
   found = matches
-  listeners.forEach((listener) => listener())
+  notify()
 }
 
 export function searchComments(query: string) {
@@ -30,11 +31,6 @@ export function searchComments(query: string) {
       // Issues and documents still show; comments are extra.
       .catch(() => {})
   }, 150)
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 export const useCommentMatches = () => useSyncExternalStore(subscribe, () => found)
