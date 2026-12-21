@@ -5,13 +5,14 @@ import Checkbox from '@/design-system/components/checkbox'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import BlockingChips from './blocking-chips'
+import SubIssueChip from './sub-issue-chip'
 import { AgentHeard } from './agent-heard'
 import { WaitingOnChip } from './waiting-on'
 import IssueMenu from './issue-menu'
 import type { RowDrag } from './list-drag'
 import Combobox from '@/design-system/components/combobox'
 import { preloadIssue } from '@/data/activity'
-import { type Issue, type Priority, type Status, updateIssue, usePeople, useProjects } from '@/data/issues'
+import { type Issue, type Priority, type Status, issueKey, updateIssue, usePeople, useProjects } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
 import { priorityOptions, statusOptions } from './options'
 
@@ -28,9 +29,14 @@ type IssueRowProps = {
   // range: Shift was held, so select every row from the last one picked to this one.
   onSelect: (range: boolean) => void
   drag?: RowDrag
+  // One per parent shown above it in the list, the nearest last: whether the tree line at that level runs on below
+  // this row. A sub-issue sits indented under its parent.
+  rails?: boolean[]
+  // Its own sub-issues, when it has any.
+  subIssues?: { finished: number; total: number }
 }
 
-export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect, drag }: IssueRowProps) {
+export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect, drag, rails = [], subIssues }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
   const project = useProjects().find((one) => one.id === issue.projectId)
   const show = (property: DisplayProperty) => properties.includes(property)
@@ -61,6 +67,26 @@ export default function IssueRow({ issue, properties, selected, selection, selec
           }}
         />
       </span>
+      {/* Each level is one icon wide, its line under the parent's first icon and a curved branch into this row at its own level. */}
+      {rails.map((more, level) => (
+        <span key={level} aria-hidden="true" className="relative w-5 shrink-0 self-stretch">
+          {(more || level === rails.length - 1) && (
+            <svg viewBox="0 0 28 42" fill="none" className="absolute top-0 left-0 h-10.5 w-7 text-edge-strong">
+              {/* One path, since the line color is translucent and overlapping strokes would show darker. It starts at the
+                  row's top, so the first sub-issue's line doesn't rise above its row, and a line that runs on fills the
+                  2px gap below. x 12.5 sits a pixel right of the icon box's center, where the priority bars carry their
+                  weight; the branch ends at the row's middle, 20.5, short of the icon. */}
+              <path
+                d={[
+                  more ? 'M12.5 0V42' : '',
+                  level === rails.length - 1 ? `${more ? '' : 'M12.5 0V13.5'}M12.5 13.5C15 16.5 18.5 20.5 23.5 20.5` : '',
+                ].join('')}
+                stroke="currentColor"
+              />
+            </svg>
+          )}
+        </span>
+      ))}
       {show('priority') && (
         <Combobox
           variant="icon"
@@ -94,10 +120,12 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         )}
       >
         {issue.title}
+        {rails.length > 0 && issue.parentNumber !== null && <span className="sr-only">, sub-issue of {issueKey(issue.parentNumber)}</span>}
       </Link>
       <AgentHeard issue={issue} className="relative z-10 hidden md:block" />
       <WaitingOnChip issue={issue.number} />
       <BlockingChips issue={issue} />
+      {subIssues && <SubIssueChip issue={issue} {...subIssues} />}
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
           {issue.labels.map((label) => (

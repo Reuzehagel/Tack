@@ -4,7 +4,7 @@ import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
+import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssues, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
 import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
 import IssueBoard from './issue-board'
@@ -16,6 +16,7 @@ import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options
 import PriorityIcon from './priority-icon'
 import SelectionBar from './selection-bar'
 import StatusIcon from './status-icon'
+import { type Threaded, subIssueCounts, threaded } from './threaded'
 import EmptyState from '@/design-system/components/empty-state'
 
 type Group = DropGroup & { icon: ReactNode; defaults: NewIssueDefaults; tint?: string }
@@ -76,6 +77,8 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
 }
 
 const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
+// A list's issues in the order its rows show, each sub-issue under its parent.
+const inOrder = (issues: Issue[]) => threaded(issues).map((row) => row.issue)
 const onChevron = (target: EventTarget | null) => target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
 
 export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: string }) {
@@ -84,6 +87,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const status = useIssuesStatus()
   const people = usePeople()
   const projects = useProjects()
+  const counts = subIssueCounts(useIssues())
   const shown = ordered(visible(issues, view), view.ordering)
   const board = view.layout === 'board'
   // The board's columns are its grouping, and no column folds.
@@ -100,8 +104,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     .map((group) => ({ ...group, subgroups: group.subgroups.filter(keep) }))
   // A group's rows as they show: inside its subgroups, when it has them.
   const rowsOf = (group: (typeof grouped)[number], open: (id: string) => boolean = () => true) =>
-    nested ? group.subgroups.filter((sub) => open(sub.id)).flatMap((sub) => sub.issues) : group.issues
-  const order = (board ? byColumn(shown) : flat ? shown : grouped.flatMap((group) => rowsOf(group))).map((issue) => issue.number)
+    nested ? group.subgroups.filter((sub) => open(sub.id)).flatMap((sub) => inOrder(sub.issues)) : inOrder(group.issues)
+  const order = (board ? byColumn(shown) : flat ? inOrder(shown) : grouped.flatMap((group) => rowsOf(group))).map((issue) => issue.number)
   const orderKey = order.join(',')
   useEffect(() => rememberListOrder(orderKey ? orderKey.split(',').map(Number) : []), [orderKey])
 
@@ -142,11 +146,14 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
         ])
   const drag = useListDrag(dropGroups, view.ordering)
 
-  // list: the issues of the group the row shows in, which Move up and Move down step through.
-  const row = (issue: Issue, _: number, list: Issue[]) => (
+  // list: the issues of the group the row shows in, in the list's own order, which Move up and Move down step through.
+  const rows = (list: Issue[]) => threaded(list).map((one) => row(one, list))
+  const row = ({ issue, rails }: Threaded, list: Issue[]) => (
     <IssueRow
       key={issue.number}
       issue={issue}
+      rails={rails}
+      subIssues={counts.get(issue.number)}
       properties={view.properties}
       selected={picked.includes(issue.number)}
       selection={selection}
@@ -180,7 +187,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   if (view.grouping === 'none') {
     return (
       <div data-group="all" className="flex flex-col gap-0.5 p-2">
-        {shown.map(row)}
+        {rows(shown)}
         {bar}
         {drag.hint}
       </div>
@@ -255,12 +262,12 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
                     data-over={drag.over(sub.id)}
                     className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
                   >
-                    {section(sub, <div className="flex flex-col gap-0.5 pt-1">{sub.issues.map(row)}</div>, `${group.label}, ${sub.label}`)}
+                    {section(sub, <div className="flex flex-col gap-0.5 pt-1">{rows(sub.issues)}</div>, `${group.label}, ${sub.label}`)}
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="flex flex-col gap-0.5 pt-1">{group.issues.map(row)}</div>
+              <div className="flex flex-col gap-0.5 pt-1">{rows(group.issues)}</div>
             ),
           )}
         </div>

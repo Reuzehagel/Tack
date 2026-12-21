@@ -180,6 +180,9 @@ function DesignSystem() {
                 <MinusCircleIcon aria-hidden="true" className="text-fg-danger" />
                 <span>2</span>
               </Button>
+              <Button variant="outline" size="xs">
+                <span className="tabular-nums">1/4</span>
+              </Button>
               <Button variant="ghost" aria-label="More actions">
                 <EllipsisHorizontalIcon aria-hidden="true" />
               </Button>

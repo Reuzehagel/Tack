@@ -70,8 +70,9 @@ const stateIcon = 'mx-px size-3.5 shrink-0'
 // it runs), linking to its run on GitHub.
 function CheckList({ checks }: { checks: Check[] }) {
   const now = useNow(checks.some((check) => check.state === 'running' && check.startedAt))
+  // As far into the hover card's padding below as at the sides, so the last row's hover sits as close to the edge.
   return (
-    <ul className="-mx-2 flex flex-col">
+    <ul className="-mx-2 -mb-2 flex flex-col">
       {checks.map((check) => {
         const state = checkStates[check.state]
         const duration = checkDuration(check.startedAt, check.completedAt, check.state === 'running' ? now : undefined)
