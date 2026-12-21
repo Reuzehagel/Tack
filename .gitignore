@@ -40,3 +40,6 @@ dist-ssr
 
 # pnpm shots output
 /shots
+
+# pnpm perf load output
+/perf/results
