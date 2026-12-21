@@ -5,7 +5,8 @@ import DesignSystemProvider from './design-system/provider'
 import { routeTree } from './routeTree.gen'
 import './index.css'
 
-const router = createRouter({ routeTree })
+// Pointing at a link loads its page's code, and any route loader, before the click.
+const router = createRouter({ routeTree, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' {
   interface Register {

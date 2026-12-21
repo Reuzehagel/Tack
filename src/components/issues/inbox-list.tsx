@@ -1,6 +1,7 @@
 import { ArchiveBoxArrowDownIcon, CalendarIcon, EnvelopeIcon, EnvelopeOpenIcon, InboxArrowDownIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { preloadIssue } from '@/data/activity'
 import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
 import { usePeople } from '@/data/issues'
 import { cn } from '@/design-system/cn'
@@ -63,6 +64,8 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
           to="/inbox/$key"
           params={{ key: issue.key }}
           search={true}
+          onPointerEnter={() => preloadIssue(issue.number)}
+          onFocus={() => preloadIssue(issue.number)}
           aria-current={open ? 'page' : undefined}
           hash={event.kind === 'comment' ? `comment-${event.id}` : undefined}
           className="flex min-w-0 items-center gap-2 after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"

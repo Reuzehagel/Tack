@@ -409,6 +409,8 @@ Uploads from before migration 0019 have no row and are never swept: nothing was 
 
 `src/data/issues.ts`: `useIssues`, `useIssueByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `updateProject`, `deleteProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy, and one that answers while a change is still saving waits for its answer and reads again.
 While anything shows the issues, the store also loads again on window focus and every 15 seconds while the tab is visible (TCK-4), the fallback for when the push below is down.
+`src/data/documents.ts` does the same for documents, and drops a load that a local change started or finished during, so it can't undo that change on screen (TCK-176).
+Links preload their page's code on hover or focus (`defaultPreload: 'intent'` in `src/main.tsx`), and pointing at an issue row, board card or Inbox row also fetches that issue's activity and pull requests not yet loaded (`preloadIssue` in `src/data/activity.ts`), so its page opens with them.
 
 **Push** (TCK-177): other people's, agents' and GitHub's changes reach an open tab within a second, as a note of what changed; the stores then load it with their own `load()`, so no data goes over the socket.
 `src/data/live.ts` opens one WebSocket to `GET /api/changes` while anything listens (the shell's `useLiveIssues`, the Inbox, questions, documents, and an open issue's activity and pull requests), sends `ping` every 30 s, reconnects with a backoff up to a minute, and after a drop loads everything once.
@@ -417,7 +419,7 @@ After every request that isn't a GET, `fetch` hands `notify` to `ctx.waitUntil` 
 `topicsOf` in `worker/topics.ts` turns each path into topics: an issue's number (its fields, comments, questions, relations), `issues` (the list, labels, projects, people, GitHub), `documents` or `inbox`; sign-in, uploads, invites and the rest of Settings send nothing.
 Each tab sends `x-tack-tab` with its requests (`api()` in `src/data/api.ts`), and the message carries it back, so the tab that made a change doesn't load it again.
 A topic loads: the issue list on anything but `documents` and `inbox`, the Inbox on anything but `documents`, questions on an issue or `issues`, documents on `documents`, and an open issue's activity and pull requests on its number or `issues`.
-The issue list's 15-second poll stays as it is, since the oracle in `src/data/issues.oracle.test.ts` holds it to that law; the Inbox and questions still poll every minute.
+The issue list's 15-second poll stays as it is, since the oracle in `src/data/issues.oracle.test.ts` holds it to that law, and the documents' with it; the Inbox and questions still poll every minute.
 `usePeople()` comes with the issues, each with `avatarUrl`; `src/data/account.ts` saves your own name and picture, sets `getMe()` from the answer and reloads the issues so the people list shows them.
 `src/data/view.ts` holds the list view options (layout, list or board; filters and the fields turned to "is not", grouping and sub-grouping, ordering, completed issues, sub-issues, empty groups, display properties, collapsed groups; `load()` reads views older versions saved), saved in localStorage, plus the order the last list showed, which the issue stepper walks.
 
