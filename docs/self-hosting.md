@@ -3,8 +3,10 @@
 Tack runs one Worker (`worker/index.ts`) two ways.
 Pick one per install; the code, the SQL and `migrations/` are the same.
 
-- **Cloudflare**: `pnpm run deploy` checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts`.
-  First-time setup: `cf deploy --secrets-file` with `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` (empty until the GitHub link, set up in `docs/data.md`).
+- **Cloudflare**: `pnpm exec cf auth login`, then `pnpm run deploy`, which checks, migrates Cloudflare's D1 database and deploys the Worker with its bindings from `cloudflare.config.ts` (`scripts/cloudflare.ts`).
+  It finds the Worker's D1 database and R2 bucket by name (`tack`, `tack-uploads`) and creates them when they're missing, as it makes `SESSION_SECRET` and `GITHUB_WEBHOOK_SECRET` when the Worker has none.
+  A first deploy serves on the account's workers.dev address; a custom domain added to the Worker in the dashboard stays on every deploy after.
+  `TACK_WORKER=<name>` deploys a second Tack beside it, with its own database and bucket.
   Invites go by email through Cloudflare Email Service once `EMAIL_FROM` in `cloudflare.config.ts` holds an address on a domain onboarded to Email Sending (Cloudflare dashboard → Email Service → Email Sending); empty, Settings → Members makes links to pass on.
   The first visit to the deployed address makes the first account (onboarding in `docs/app.md`); `pnpm add-user --remote` still adds or resets one from a terminal.
 - **Self-hosted**: the same Worker on Node, with its data in a folder: `pnpm start` or a Docker image.

@@ -5,8 +5,10 @@ import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { remoteDatabaseId } from './cloudflare.ts'
 
-const DATABASE_ID = '16321210-59cf-438e-8e48-14ad343ca3ef'
+// The local copy's key, as in cloudflare.config.ts; Cloudflare's database is found by name (scripts/cloudflare.ts).
+const LOCAL_DB = '16321210-59cf-438e-8e48-14ad343ca3ef'
 const cf = join(dirname(createRequire(import.meta.url).resolve('cf/package.json')), 'bin', 'cf')
 
 type Result = { success: boolean; meta: { changes: number }; results: { columns: string[]; rows: unknown[][] } }
@@ -27,7 +29,9 @@ function selfHostedRaw(sql: string, params: string[]): Result[] {
 function raw(sql: string, params: string[], remote: boolean) {
   if (selfHosted) return selfHostedRaw(sql, params)
   // As one JSON body, so a value or SQL that starts with "-" (a PEM key, a negative number, a comment) isn't read as a flag.
-  const args = [cf, 'd1', 'raw', DATABASE_ID, '--body', JSON.stringify({ sql, params }), ...(remote ? [] : ['--local'])]
+  const database = remote ? remoteDatabaseId() : LOCAL_DB
+  if (!database) throw new Error('No database on Cloudflare yet: pnpm run deploy creates it.')
+  const args = [cf, 'd1', 'raw', database, '--body', JSON.stringify({ sql, params }), ...(remote ? [] : ['--local'])]
   // No shell, so values reach cf as they are, quotes and spaces included.
   const { status, stdout: output, stderr, error } = spawnSync(process.execPath, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   if (error) throw error
