@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
+import { preloadIssue } from '@/data/activity'
 import { type Issue, type Status, isCompleted, updateIssue, usePeople, useProjects } from '@/data/issues'
 import { type DisplayProperty, useView } from '@/data/view'
 import BlockingChips from './blocking-chips'
@@ -128,6 +129,8 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             <Link
               to="/issues/$key"
               params={{ key: issue.key }}
+              onPointerEnter={() => preloadIssue(issue.number)}
+              onFocus={() => preloadIssue(issue.number)}
               draggable={false}
               className={cn(
                 'line-clamp-3 text-pretty wrap-break-word after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
+import { preloadPullRequests } from './pull-requests'
 import type { EventKind } from '../../worker/events'
 import type { Priority, Relation, Status } from './issues'
 import type { QuestionState } from './questions'
@@ -150,6 +151,13 @@ export async function deleteComment(number: number, id: number) {
     toast('Couldn’t delete the comment', { description: (error as Error).message })
     await load(number)
   }
+}
+
+// Loads what an issue's page fetches and hasn't yet, its feed and pull requests, when a link to it is pointed at, so
+// the page opens with them.
+export function preloadIssue(number: number) {
+  if (!feeds.has(number)) load(number)
+  preloadPullRequests(number)
 }
 
 // Loads an issue's feed again, as after an answer that added a reply and changed its question.

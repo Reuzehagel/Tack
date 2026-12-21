@@ -63,6 +63,9 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
+// Loads an issue's links not yet shown, for preloadIssue in ./activity.
+export const preloadPullRequests = (number: number) => lists.has(number) || load(number)
+
 // Loads again whenever `version` changes: pass the issue's updatedAt, which a pull request moving it changes.
 // shortcut: a review or a check doesn't change the issue, so they show on the next open; poll if that's too late.
 // undefined until the first load finishes.

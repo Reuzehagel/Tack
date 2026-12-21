@@ -10,6 +10,7 @@ import { WaitingOnChip } from './waiting-on'
 import IssueMenu from './issue-menu'
 import type { RowDrag } from './list-drag'
 import Combobox from '@/design-system/components/combobox'
+import { preloadIssue } from '@/data/activity'
 import { type Issue, type Priority, type Status, updateIssue, usePeople, useProjects } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
 import { priorityOptions, statusOptions } from './options'
@@ -84,6 +85,8 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       <Link
         to="/issues/$key"
         params={{ key: issue.key }}
+        onPointerEnter={() => preloadIssue(issue.number)}
+        onFocus={() => preloadIssue(issue.number)}
         draggable={false}
         className={cn(
           'min-w-0 flex-1 truncate after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
