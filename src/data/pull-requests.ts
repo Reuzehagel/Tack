@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
+import { useLiveIssue } from './live'
 
 // A GitHub pull request that mentions an issue's key, as its latest webhook delivery described it. authorId: the Tack
 // person whose linked GitHub account opened it (Preferences → Connections), or null. review: changes requested wins
@@ -63,13 +64,14 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-// Loads again whenever `version` changes: pass the issue's updatedAt, which a pull request moving it changes.
-// shortcut: a review or a check doesn't change the issue, so they show on the next open; poll if that's too late.
+// Loads again whenever `version` changes: pass the issue's updatedAt, which a pull request moving it changes. A review
+// or a check leaves it alone, so the server's push after each GitHub delivery loads it too.
 // undefined until the first load finishes.
 export function usePullRequests(number: number, version: string) {
   useEffect(() => {
     load(number)
   }, [number, version])
+  useLiveIssue(number, load)
   return useSyncExternalStore(subscribe, () => lists.get(number))
 }
 

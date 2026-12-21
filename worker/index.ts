@@ -2,6 +2,7 @@
 // plus the GitHub routes (github-routes.ts, github-webhook.ts), questions (questions.ts) and MCP (mcp.ts).
 import { makeSignInLink, openSignInLink } from './agent-sign-in'
 import { deliverWebhooks } from './agent-webhooks'
+import { changesOf, notify } from './changes'
 import { deliverEmails } from './notification-email'
 import { publicOrigin } from './github-app'
 import { githubCallbacks, githubRoutes } from './github-routes'
@@ -22,7 +23,11 @@ import { type User, adminOnly, dispatch, error } from './routes/table'
 import { uploadRoutes } from './routes/uploads'
 import { sweepUploads } from './sweep-uploads'
 
-async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
+// The tabs' push channel (worker/changes.ts), a Durable Object on Workers.
+export { Changes } from './changes'
+
+// changed collects the paths of the writes that succeeded, for notify.
+async function handleApi(request: Request, env: Env, path: string, ctx: ExecutionContext | undefined, changed: string[]): Promise<Response> {
   if (path === '/api/health') return Response.json({ ok: true })
 
   // GitHub's deliveries carry no session: the signature over their exact bytes shows they came from GitHub.
@@ -40,12 +45,24 @@ async function handleApi(request: Request, env: Env, path: string): Promise<Resp
   if (user instanceof Response) return user
   // Here, not in route(): the MCP tools call route(), and a link is for an agent's own token, never a tool.
   if (path === '/api/agent-sign-in' && request.method === 'POST') return makeSignInLink(request, env.DB, user.id, publicOrigin(request))
+  if (path === '/api/changes') {
+    const changes = changesOf(ctx)
+    if (request.headers.get('upgrade') !== 'websocket' || !changes) return error(426, 'Open it as a WebSocket')
+    return changes.getByName('all').fetch(request)
+  }
   if (path === '/api/mcp') {
     // The pull-request tool shows once GitHub has sent Tack a pull request.
     const github = !!(await env.DB.prepare('SELECT 1 FROM pull_requests LIMIT 1').first())
-    return handleMcp(request, user, env.DB, (call) => route(call, env, new URL(call.url).pathname, user), github)
+    return handleMcp(request, user, env.DB, (call) => tracked(call, route(call, env, new URL(call.url).pathname, user), changed), github)
   }
-  return route(request, env, path, user)
+  return tracked(request, route(request, env, path, user), changed)
+}
+
+// Notes the path of a write that succeeded.
+async function tracked(request: Request, answer: Promise<Response>, changed: string[]) {
+  const response = await answer
+  if (request.method !== 'GET' && response.ok) changed.push(new URL(request.url).pathname)
+  return response
 }
 
 // No two of these match the same method and path, so their order doesn't matter.
@@ -99,11 +116,15 @@ export default {
     const path = new URL(request.url).pathname
     if (!path.startsWith('/api/')) return new Response('Not found', { status: 404 })
     try {
-      const response = await handleApi(request, env, path)
+      const changed: string[] = []
+      const response = await handleApi(request, env, path, ctx, changed)
+      // A GitHub delivery can touch any issue's pull requests, checks and status.
+      if (path === '/api/github/webhook' && response.ok) changed.push('/api/issues')
       // After the write committed, without making the person wait; a delivery that fails never fails the change.
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         ctx?.waitUntil(deliverWebhooks(env, publicOrigin(request)))
         ctx?.waitUntil(deliverEmails(env, publicOrigin(request)))
+        ctx?.waitUntil(notify(ctx, request.headers.get('x-tack-tab'), changed))
       }
       return response
     } catch (cause) {

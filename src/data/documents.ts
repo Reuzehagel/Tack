@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { documentColors } from '../../worker/document-input'
 import { api } from './api'
+import { onChange } from './live'
 
 export type DocumentColor = (typeof documentColors)[number]
 
@@ -36,9 +37,15 @@ const commit = (patch: Partial<State>) => {
 
 const newestFirst = (documents: Document[]) => [...documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
+// Saves on their way. A copy read meanwhile may predate one and would undo it on screen, so it's dropped; the save's
+// answer brings the server's copy.
+let saving = 0
+
 function load() {
   loading ??= api<Document[]>('/api/documents')
-    .then((documents) => commit({ status: 'ready', documents }))
+    .then((documents) => {
+      if (saving === 0) commit({ status: 'ready', documents })
+    })
     .catch((error: Error) => {
       commit({ status: 'error' })
       toast('Couldn’t load documents', { description: error.message })
@@ -47,10 +54,16 @@ function load() {
   return loading
 }
 
+// Loaded on first use, then again on the server's push while anything shows them.
+let stopLive: (() => void) | undefined
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   if (state.status === 'loading') load()
-  return () => listeners.delete(listener)
+  if (listeners.size === 1) stopLive = onChange((topics) => topics.includes('documents') && load())
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) stopLive?.()
+  }
 }
 
 const useStore = () => useSyncExternalStore(subscribe, () => state)
@@ -70,15 +83,17 @@ export async function createDocument() {
 // Resolves to whether the server saved it.
 export async function updateDocument(id: number, patch: Partial<DocumentFields>) {
   commit({ documents: state.documents.map((document) => (document.id === id ? { ...document, ...patch } : document)) })
-  try {
-    const saved = await api<Document>(`/api/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
-    commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
-    return true
-  } catch (error) {
-    toast('Couldn’t save the document', { description: (error as Error).message })
+  saving++
+  const saved = await api<Document>(`/api/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+    .catch((error: Error) => error)
+    .finally(() => saving--)
+  if (saved instanceof Error) {
+    toast('Couldn’t save the document', { description: saved.message })
     await load()
     return false
   }
+  commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
+  return true
 }
 
 export async function deleteDocument(id: number) {

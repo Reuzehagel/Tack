@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import type { IssueEvent } from './activity'
 import { today } from '@/design-system/day'
 import { api } from './api'
+import { onChange } from './live'
 import type { Status } from './issues'
 
 // Why you were told: mentioned in a comment, a reply to your comment, the issue assigned to you, or anything else
@@ -57,21 +58,24 @@ async function load() {
   }
 }
 
-// Nothing pushes new notifications, so while anything shows the inbox it loads again every minute and whenever the
-// window comes back into focus.
+// While anything shows the inbox it loads again on the server's push for any issue (any event may tell you), and, in
+// case the push is down, every minute and whenever the window comes back into focus.
 let timer: number | undefined
+let stopLive: (() => void) | undefined
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   if (listeners.size === 1) {
     load()
     window.addEventListener('focus', load)
     timer = window.setInterval(load, 60_000)
+    stopLive = onChange((topics) => topics.some((topic) => topic !== 'documents') && load())
   }
   return () => {
     listeners.delete(listener)
     if (listeners.size > 0) return
     window.removeEventListener('focus', load)
     window.clearInterval(timer)
+    stopLive?.()
   }
 }
 

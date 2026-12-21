@@ -1,7 +1,9 @@
 // Self-hosting: the Worker's Cloudflare bindings rebuilt on Node, so server/node.ts can hand the same Worker an Env.
 // Only what worker/*.ts calls is here; a binding method the Worker starts using needs adding too.
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Duplex } from 'node:stream'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { createTransport } from 'nodemailer'
 
@@ -130,4 +132,47 @@ export function smtp(url: string) {
       return { messageId }
     },
   }
+}
+
+// The push channel's Durable Object (worker/changes.ts) in this process, as ctx.exports.Changes. Its 204 to the Worker's
+// upgrade from GET /api/changes is the Worker's yes, on which server/node.ts calls accept; each write's POST goes out
+// to every socket accepted. A WebSocket server in a few lines, since the tabs only ever send "ping".
+export function changes() {
+  const sockets = new Set<Duplex>()
+  const object = {
+    async fetch(input: RequestInfo, init?: RequestInit) {
+      const request = new Request(input, init)
+      if (request.headers.get('upgrade') !== 'websocket') {
+        const frame = textFrame(await request.text())
+        for (const socket of sockets) socket.write(frame)
+      }
+      return new Response(null, { status: 204 })
+    },
+  }
+  return {
+    exports: { Changes: { getByName: () => object } },
+    // The handshake on an upgrade the Worker said yes to; the socket then stays until the tab closes it.
+    accept(socket: Duplex, key: string) {
+      const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+      sockets.add(socket)
+      // shortcut: reads only the first frame's opcode in each chunk, enough for a "ping" every 30 s; parse whole frames
+      // if the tabs ever send more.
+      socket.on('data', (chunk: Buffer) => {
+        const opcode = chunk[0]! & 0x0f
+        if (opcode === 0x8) socket.end(Buffer.from([0x88, 0]))
+        else if (opcode === 0x1) socket.write(textFrame('pong'))
+      })
+      const drop = () => sockets.delete(socket)
+      socket.on('close', drop)
+      socket.on('error', drop)
+    },
+  }
+}
+
+// One text frame as a server sends it, unmasked, for under 64 KB, which a change always is.
+function textFrame(text: string) {
+  const payload = Buffer.from(text)
+  const { length } = payload
+  return Buffer.concat([Buffer.from(length < 126 ? [0x81, length] : [0x81, 126, length >> 8, length & 0xff]), payload])
 }

@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from 'cf/config'
+import { bindings, defineConfig, exports, triggers } from 'cf/config'
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 
 // A value .dev.vars sets, for a text binding in development: cf dev doesn't override one from .dev.vars. fs through
@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => ({
   worker: {
     name: 'tack',
     entrypoint,
+    // The open tabs' push channel (worker/changes.ts): one object, named 'all', holding a hibernating WebSocket per tab.
+    exports: { Changes: exports.durableObject({ storage: 'sqlite' }) },
     compatibilityDate: '2026-12-01',
     domains: ['tack.utilo.dev'],
     // Workers Logs: console output and each request, queryable in the dashboard.

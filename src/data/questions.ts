@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import { reloadActivity } from './activity'
 import { api } from './api'
 import { reloadInbox } from './inbox'
+import { onChange } from './live'
 import { getMe } from './session'
 
 // A question's options, the asker's pick first.
@@ -45,20 +46,24 @@ async function load() {
   }
 }
 
-// Loaded every minute and on window focus while anything shows them, as the Inbox is.
+// Loaded on the server's push for any issue, and every minute and on window focus, while anything shows them, as the
+// Inbox is.
 let timer: number | undefined
+let stopLive: (() => void) | undefined
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   if (listeners.size === 1) {
     load()
     window.addEventListener('focus', load)
     timer = window.setInterval(load, 60_000)
+    stopLive = onChange((topics) => topics.some((topic) => typeof topic === 'number' || topic === 'issues') && load())
   }
   return () => {
     listeners.delete(listener)
     if (listeners.size > 0) return
     window.removeEventListener('focus', load)
     window.clearInterval(timer)
+    stopLive?.()
   }
 }
 
