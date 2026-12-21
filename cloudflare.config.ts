@@ -9,14 +9,21 @@ function devVar(name: string) {
   return (fs.existsSync('.dev.vars') ? fs.readFileSync('.dev.vars', 'utf8') : '').match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1]?.trim() ?? ''
 }
 
+// What `pnpm run deploy` (scripts/cloudflare.ts) found on the account: the Worker's name, its database's ID and the
+// custom domains it already serves. Deploy through it, not a bare `cf deploy`, which would drop the domains.
+const deployEnv = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env
+const workerName = deployEnv.TACK_WORKER || 'tack'
+// The local copy's key under .cloudflare/state, which `pnpm db:migrate` and `pnpm db:seed` name too: any fixed value.
+const LOCAL_DB = '16321210-59cf-438e-8e48-14ad343ca3ef'
+
 export default defineConfig(({ mode }) => ({
   worker: {
-    name: 'tack',
+    name: workerName,
     entrypoint,
     // The open tabs' push channel (worker/changes.ts): one object, named 'all', holding a hibernating WebSocket per tab.
     exports: { Changes: exports.durableObject({ storage: 'sqlite' }) },
     compatibilityDate: '2026-12-01',
-    domains: ['tack.utilo.dev'],
+    domains: (deployEnv.TACK_DOMAINS ?? '').split(',').filter(Boolean),
     // Workers Logs: console output and each request, queryable in the dashboard.
     observability: { enabled: true },
     // Daily at 03:00 UTC: deletes uploads no text has used for two days (worker/sweep-uploads.ts).
@@ -26,9 +33,8 @@ export default defineConfig(({ mode }) => ({
       runWorkerFirst: ['/api/*'],
     },
     env: {
-      // Dev uses a local copy under .cloudflare/state, which `pnpm db:migrate` and `pnpm db:seed` write to.
-      DB: bindings.d1({ id: '16321210-59cf-438e-8e48-14ad343ca3ef', name: 'tack' }),
-      // Signs session cookies. Locally from .dev.vars; deployed: `cf workers secrets update SESSION_SECRET --worker tack --text <secret>`.
+      DB: bindings.d1({ id: mode === 'development' ? LOCAL_DB : deployEnv.TACK_D1_ID, name: workerName }),
+      // Signs session cookies. Locally from .dev.vars; deployed, the first `pnpm run deploy` makes one.
       SESSION_SECRET: bindings.secret(),
       // Checks that a GitHub webhook delivery came from GitHub (POST /api/github/webhook). Set up in docs/data.md.
       GITHUB_WEBHOOK_SECRET: bindings.secret(),
@@ -39,7 +45,7 @@ export default defineConfig(({ mode }) => ({
       // Empty in every build, and the Worker also only honours it on localhost. Set it to '' to test signing in.
       DEV_AUTO_SIGN_IN: bindings.text(mode === 'development' ? 'ada@tack.test' : ''),
       // Pasted images (worker/uploads.ts). `cf dev` keeps a local bucket under .cloudflare/state.
-      UPLOADS: bindings.r2({ name: 'tack-uploads' }),
+      UPLOADS: bindings.r2({ name: `${workerName}-uploads` }),
       // Invites by email (worker/email.ts), from EMAIL_FROM, whose domain must be onboarded to Email Service. `cf dev` only
       // logs what it would send. Deployed, an empty EMAIL_FROM means no email: Settings → Members makes a link to copy.
       EMAIL: bindings.sendEmail(),

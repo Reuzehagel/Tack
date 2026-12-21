@@ -56,9 +56,10 @@ Merging closes the issue (through the GitHub link) but ships nothing.
 
 1. Runs `pnpm check`, unless the hook or `pnpm merge` already passed this exact tree (the gate stamp).
 2. When the oracles' code or laws changed since the `deployed` tag, runs the full gap check, about 5 minutes.
-3. Migrates Cloudflare's database and deploys.
-4. Moves the `deployed` tag.
-5. Comments on each issue the shipped commits name since the last comments (`scripts/worker-deploy-comments.ts`; none when the same commit deploys again).
+3. Migrates Cloudflare's database and deploys (`scripts/cloudflare.ts`, which finds the database, bucket and custom domains by name, and creates what a fresh account lacks).
+   A bare `cf deploy` would drop the domains: deploy only through this.
+4. Moves the `deployed` tag and pushes it, then checks `/api/health`.
+5. On tack.utilo.dev only, comments on each issue the shipped commits name since the last comments (`scripts/worker-deploy-comments.ts`; none when the same commit deploys again).
 6. Ends with `deploy: live <sha>`.
 
 `git log deployed..origin/main` lists what's merged and not live.
