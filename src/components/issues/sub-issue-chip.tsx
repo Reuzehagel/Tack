@@ -53,7 +53,8 @@ export default function SubIssueChip({ issue, finished, total }: { issue: Issue;
       </HoverCardTrigger>
       <HoverCardContent align="end" className="flex w-96 flex-col">
         <span className="pb-1 text-sm text-fg-muted">Sub-issues</span>
-        <ul className="-mx-1.5 flex flex-col">
+        {/* As far into the card's padding below as at the sides, so the last row's hover sits as close to the edge. */}
+        <ul className="-mx-1.5 -mb-1.5 flex flex-col">
           {subIssues.map((sub) => {
             const assignee = people.find((person) => person.id === sub.assigneeId)
             return (
