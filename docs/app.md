@@ -20,7 +20,7 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 
 - The list (`issue-list.tsx`): rows are selected with their checkbox or `X` and a range with Shift, after which the selection bar and the right-click menu change all of them.
   A row dragged with a mouse, pen or held finger (a long press opens its menu, and moving on drags) onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`).
-  A sub-issue whose parent is in the same group sits under it, indented with a tree line, and a parent row has a chip of its finished and total sub-issues (`threaded.ts`); the list's ordering, Manual ordering's places and Move up and Move down still treat every row as a row of the group.
+  A sub-issue whose parent is in the same group sits under it, indented with a tree line, and a parent row has an outlined chip of its finished and total sub-issues that lists them on hover, as in Linear (`threaded.ts`, `sub-issue-chip.tsx`); the list's ordering, Manual ordering's places and Move up and Move down still treat every row as a row of the group.
   In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
 - The filters (`view-controls.tsx`): the Filter menu picks values per field, and `FilterBar` shows the ones that are on as chips under the header of All issues, My issues and a project, each switching its field between "is" and "is not" (`excluded` in the view), changing its values or removing itself.
   `visible` in `list-view.ts` applies them.

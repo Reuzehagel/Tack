@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
-import Badge from '@/design-system/components/badge'
 import Checkbox from '@/design-system/components/checkbox'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import BlockingChips from './blocking-chips'
+import SubIssueChip from './sub-issue-chip'
 import { AgentHeard } from './agent-heard'
 import { WaitingOnChip } from './waiting-on'
 import IssueMenu from './issue-menu'
@@ -34,25 +34,6 @@ type IssueRowProps = {
   rails?: boolean[]
   // Its own sub-issues, when it has any.
   subIssues?: { finished: number; total: number }
-}
-
-// How many sub-issues are finished, as a pie inside a ring.
-function Progress({ finished, total }: { finished: number; total: number }) {
-  const around = 2 * Math.PI * 2
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
-      <circle
-        cx="8"
-        cy="8"
-        r="2"
-        stroke="currentColor"
-        strokeWidth="4"
-        strokeDasharray={`${(around * finished) / total} ${around}`}
-        transform="rotate(-90 8 8)"
-      />
-    </svg>
-  )
 }
 
 export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect, drag, rails = [], subIssues }: IssueRowProps) {
@@ -144,19 +125,7 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       <AgentHeard issue={issue} className="relative z-10 hidden md:block" />
       <WaitingOnChip issue={issue.number} />
       <BlockingChips issue={issue} />
-      {subIssues && (
-        <Badge className="max-md:hidden">
-          <span className="flex text-fg-muted">
-            <Progress {...subIssues} />
-          </span>
-          <span aria-hidden="true" className="text-fg-muted tabular-nums">
-            {subIssues.finished}/{subIssues.total}
-          </span>
-          <span className="sr-only">
-            {subIssues.finished} of {subIssues.total} sub-issues finished
-          </span>
-        </Badge>
-      )}
+      {subIssues && <SubIssueChip issue={issue} {...subIssues} />}
       {show('labels') && (
         <span className="hidden gap-1.5 md:flex">
           {issue.labels.map((label) => (

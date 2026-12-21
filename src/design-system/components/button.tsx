@@ -11,6 +11,8 @@ const variants = {
   danger: 'bg-danger text-fg-on-accent shadow-sm hover:bg-danger-hover',
   // A label that opens a menu, or a toggle like a reaction (accent while aria-pressed); it reads like Badge until hovered.
   tag: 'bg-sunken text-fg hover:bg-selected aria-expanded:bg-selected aria-pressed:bg-accent-subtle aria-pressed:text-fg-accent',
+  // A count that previews what it counts on hover, like a parent's sub-issues: an outlined pill, quieter than a label.
+  outline: 'rounded-full text-fg-muted ring-1 ring-edge-control hover:bg-hover hover:text-fg',
 }
 
 // An aria-label means the button holds only an icon, so it turns square.
@@ -37,8 +39,9 @@ export default function Button({ variant = 'secondary', size = 'md', className, 
       {...props}
       className={cn(
         'inline-flex shrink-0 cursor-default items-center justify-center rounded-lg font-medium whitespace-nowrap transition-[color,background-color,scale] duration-150 ease-out select-none not-data-disabled:active:scale-96 data-disabled:opacity-50 data-pending:cursor-wait [&_svg]:shrink-0',
-        variants[variant],
         sizes[size],
+        // After the size, so a variant's corners (outline's pill) win over the size's.
+        variants[variant],
         className,
       )}
     />
