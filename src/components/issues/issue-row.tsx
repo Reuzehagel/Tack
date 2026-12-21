@@ -86,17 +86,20 @@ export default function IssueRow({ issue, properties, selected, selection, selec
           }}
         />
       </span>
-      {/* Each level is one icon wide, its line under the parent's first icon: an elbow into this row at its own level. */}
+      {/* Each level is one icon wide, its line under the parent's first icon and a rounded branch into this row at its own level. */}
       {rails.map((more, level) => (
         <span key={level} aria-hidden="true" className="relative w-5 shrink-0 self-stretch">
-          {/* The line color is translucent, so no two strokes overlap: a ├ where the line runs on, a rounded └ where it ends. */}
-          {more && <span className="absolute -inset-y-px left-2.75 w-px bg-edge-strong" />}
-          {level === rails.length - 1 &&
-            (more ? (
-              <span className="absolute bottom-1/2 left-3 h-px w-3.75 bg-edge-strong" />
-            ) : (
-              <span className="absolute -top-px bottom-1/2 left-2.75 w-4 rounded-bl-md border-b border-l border-edge-strong" />
-            ))}
+          {(more || level === rails.length - 1) && (
+            <svg viewBox="0 0 28 42" fill="none" className="absolute -top-px left-0 h-10.5 w-7 overflow-visible text-edge-strong">
+              {/* One path, since the line color is translucent and overlapping strokes would show darker. x 12.5 sits a
+                  pixel right of the icon box's center, where the priority bars carry their weight; y 21.5 is the row's
+                  middle, the row's top being 1. */}
+              <path
+                d={[more ? 'M12.5 0V42' : '', level === rails.length - 1 ? `M12.5 ${more ? 15.5 : 0}V15.5A6 6 0 0 0 18.5 21.5H28` : ''].join('')}
+                stroke="currentColor"
+              />
+            </svg>
+          )}
         </span>
       ))}
       {show('priority') && (
