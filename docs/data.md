@@ -80,7 +80,7 @@ A new route goes in its area's list:
   Linear: its CSV export's columns by name (ID and Title required), a team's status names mapped, and others by their Completed, Canceled and Started dates; a parent in the same file.
   GitHub: every page of the repository's issues and comments, without its pull requests; closed is Done, or Canceled when closed as not planned.
   It reads with the token given, else the GitHub App's when the repository is linked, else none (public repositories, 60 requests an hour); the token is not kept.
-- `PATCH /api/account`: your own `name` (1–80 characters, something visible) and `avatarUrl` (`users.avatar_url`, an https URL up to 2000 characters, or null for initials).
+- `PATCH /api/account`: your own `name` (1–80 characters, something visible) and `avatarUrl` (`users.avatar_url`, an https URL up to 2000 characters, or null for the name's gradient).
   It answers with you, as `GET /api/session` does.
   The picture is a URL, not an upload: one column and no storage; an uploaded one could later set the same column to an R2 address.
 - `POST /api/account/password`: `currentPassword` and `newPassword` (12 characters or more, as `pnpm add-user` asks).
