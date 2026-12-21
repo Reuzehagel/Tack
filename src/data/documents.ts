@@ -36,9 +36,16 @@ const commit = (patch: Partial<State>) => {
 
 const newestFirst = (documents: Document[]) => [...documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
+// Counts local changes as they start and as the server answers them. A load that saw either happen may hold the copy
+// from before and would undo it on screen, so once the documents have shown, it's dropped.
+let changes = 0
+
 function load() {
+  const seen = changes
   loading ??= api<Document[]>('/api/documents')
-    .then((documents) => commit({ status: 'ready', documents }))
+    .then((documents) => {
+      if (seen === changes || state.status !== 'ready') commit({ status: 'ready', documents })
+    })
     .catch((error: Error) => {
       commit({ status: 'error' })
       toast('Couldn’t load documents', { description: error.message })
@@ -47,10 +54,23 @@ function load() {
   return loading
 }
 
+// Nothing pushes other people's edits, so while anything shows the documents they load again every 15 seconds while
+// the tab is visible and whenever the window comes back into focus, like the issues.
+let timer: number | undefined
+const tick = () => document.visibilityState === 'visible' && load()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
-  if (state.status === 'loading') load()
-  return () => listeners.delete(listener)
+  if (listeners.size === 1) {
+    load()
+    window.addEventListener('focus', load)
+    timer = window.setInterval(tick, 15_000)
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size > 0) return
+    window.removeEventListener('focus', load)
+    window.clearInterval(timer)
+  }
 }
 
 const useStore = () => useSyncExternalStore(subscribe, () => state)
@@ -62,6 +82,7 @@ export const useDocument = (id: number) => useDocuments().find((document) => doc
 // Created on the server first, since the id comes from there.
 export async function createDocument() {
   const document = await api<Document>('/api/documents', { method: 'POST', body: '{}' })
+  changes++
   commit({ documents: [document, ...state.documents] })
   return document
 }
@@ -69,9 +90,10 @@ export async function createDocument() {
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
 // Resolves to whether the server saved it.
 export async function updateDocument(id: number, patch: Partial<DocumentFields>) {
+  changes++
   commit({ documents: state.documents.map((document) => (document.id === id ? { ...document, ...patch } : document)) })
   try {
-    const saved = await api<Document>(`/api/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+    const saved = await api<Document>(`/api/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }).finally(() => changes++)
     commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
     return true
   } catch (error) {
@@ -83,5 +105,6 @@ export async function updateDocument(id: number, patch: Partial<DocumentFields>)
 
 export async function deleteDocument(id: number) {
   await api<null>(`/api/documents/${id}`, { method: 'DELETE' })
+  changes++
   commit({ documents: state.documents.filter((document) => document.id !== id) })
 }
