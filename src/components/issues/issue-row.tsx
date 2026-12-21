@@ -86,16 +86,20 @@ export default function IssueRow({ issue, properties, selected, selection, selec
           }}
         />
       </span>
-      {/* Each level is one icon wide, its line under the parent's first icon and a rounded branch into this row at its own level. */}
+      {/* Each level is one icon wide, its line under the parent's first icon and a curved branch into this row at its own level. */}
       {rails.map((more, level) => (
         <span key={level} aria-hidden="true" className="relative w-5 shrink-0 self-stretch">
           {(more || level === rails.length - 1) && (
-            <svg viewBox="0 0 28 42" fill="none" className="absolute -top-px left-0 h-10.5 w-7 overflow-visible text-edge-strong">
-              {/* One path, since the line color is translucent and overlapping strokes would show darker. x 12.5 sits a
-                  pixel right of the icon box's center, where the priority bars carry their weight; y 21.5 is the row's
-                  middle, the row's top being 1. */}
+            <svg viewBox="0 0 28 42" fill="none" className="absolute top-0 left-0 h-10.5 w-7 text-edge-strong">
+              {/* One path, since the line color is translucent and overlapping strokes would show darker. It starts at the
+                  row's top, so the first sub-issue's line doesn't rise above its row, and a line that runs on fills the
+                  2px gap below. x 12.5 sits a pixel right of the icon box's center, where the priority bars carry their
+                  weight; the branch ends at the row's middle, 20.5, short of the icon. */}
               <path
-                d={[more ? 'M12.5 0V42' : '', level === rails.length - 1 ? `M12.5 ${more ? 15.5 : 0}V15.5A6 6 0 0 0 18.5 21.5H28` : ''].join('')}
+                d={[
+                  more ? 'M12.5 0V42' : '',
+                  level === rails.length - 1 ? `${more ? '' : 'M12.5 0V13.5'}M12.5 13.5C15 16.5 18.5 20.5 23.5 20.5` : '',
+                ].join('')}
                 stroke="currentColor"
               />
             </svg>
