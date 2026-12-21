@@ -1,7 +1,9 @@
+import { uploadId } from './uploads'
+
 // Deletes uploads no saved text has used for two days. It runs once a day (the Cron Trigger in cloudflare.config.ts),
 // so an image stays at least a day after its last text lets go of it, and a new one two days before it must be in a
 // saved text: time to undo, to cut it from one text and paste it in another, or to finish a draft.
-export const UPLOAD_GRACE_MS = 2 * 24 * 60 * 60 * 1000
+const UPLOAD_GRACE_MS = 2 * 24 * 60 * 60 * 1000
 
 // The texts that hold `![name](/api/uploads/<id>)`: descriptions, comments and replies, and documents; and pictures. A new column that
 // can hold one goes here, or its images are deleted; worker/schema.test.ts fails until every TEXT column is placed.
@@ -11,7 +13,7 @@ export const texts = `SELECT description AS text FROM issues WHERE description L
   UNION ALL SELECT avatar_url FROM users WHERE avatar_url LIKE '%/api/uploads/%'`
 
 export const referencedUploads = (texts: string[]) =>
-  new Set(texts.flatMap((text) => [...text.matchAll(/\/api\/uploads\/([0-9a-f-]{36})/g)].map((match) => match[1]!)))
+  new Set(texts.flatMap((text) => [...text.matchAll(new RegExp(`/api/uploads/(${uploadId})`, 'g'))].map((match) => match[1]!)))
 
 // R2's delete takes up to 1000 keys at a time.
 const chunks = <T>(items: T[], size = 1000) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))

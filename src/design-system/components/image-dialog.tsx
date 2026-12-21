@@ -2,13 +2,13 @@ import { ArrowTopRightOnSquareIcon, ChevronLeftIcon, ChevronRightIcon } from '@h
 import { Dialog, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '../cn'
+import { raisedSurface } from '../styles'
 import Button from './button'
 import { DialogContent } from './dialog'
 
 export type ImageDialogProps = {
   // Every image of the text the opened one is in, in order: the viewer steps through them.
   images: { src: string; alt: string }[]
-  // Which of `images` opens.
   index?: number
   // The picture as it shows in the text. It becomes a button that opens the dialog; without it, `open` does.
   children?: ReactNode
@@ -102,7 +102,8 @@ export default function ImageDialog({ images, index = 0, children, open, onOpenC
           {/* With several, one width whatever the name, so the steps never move. */}
           <div
             className={cn(
-              'pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-xl bg-raised p-1 shadow-lg ring-1 ring-edge-control',
+              raisedSurface,
+              'pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-xl p-1',
               many ? 'w-full max-w-sm' : 'max-w-full',
             )}
           >

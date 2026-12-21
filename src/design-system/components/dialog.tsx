@@ -1,6 +1,7 @@
 import { DialogContent as DialogContentBase, DialogDescription as DialogDescriptionBase, DialogTitle as DialogTitleBase } from '@ui-sdk/react/dialog'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
+import { raisedSurface } from '../styles'
 
 export { Dialog, DialogClose, DialogTrigger } from '@ui-sdk/react/dialog'
 
@@ -21,7 +22,8 @@ export function DialogContent({ size = 'md', className, ...props }: Placed<typeo
     <DialogContentBase
       {...props}
       className={cn(
-        'fixed inset-0 m-auto h-fit w-full rounded-2xl bg-raised p-5 text-start text-fg shadow-lg ring-1 ring-edge-control transition-[opacity,scale] duration-350 ease-out backdrop:bg-overlay backdrop:transition-opacity backdrop:duration-350 backdrop:ease-out data-ending-style:opacity-0 data-ending-style:duration-150 data-ending-style:backdrop:opacity-0 data-ending-style:backdrop:duration-150 data-starting-style:opacity-0 data-starting-style:backdrop:opacity-0 motion-safe:data-ending-style:scale-99 motion-safe:data-starting-style:scale-98',
+        raisedSurface,
+        'fixed inset-0 m-auto h-fit w-full rounded-2xl p-5 transition-[opacity,scale] duration-350 ease-out backdrop:bg-overlay backdrop:transition-opacity backdrop:duration-350 backdrop:ease-out data-ending-style:opacity-0 data-ending-style:duration-150 data-ending-style:backdrop:opacity-0 data-ending-style:backdrop:duration-150 data-starting-style:opacity-0 data-starting-style:backdrop:opacity-0 motion-safe:data-ending-style:scale-99 motion-safe:data-starting-style:scale-98',
         sizes[size],
         className,
       )}

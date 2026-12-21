@@ -82,7 +82,6 @@ const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T
 const linkOf = (value: unknown) => (isText(value) && value.startsWith('https://') ? value : null)
 const timeOf = (value: unknown) => (isText(value) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) ? value : null)
 
-// The repository every event names, or undefined when it isn't one.
 function repositoryOf(value: unknown) {
   if (!isObject(value) || !isFilled(value.full_name) || !isId(value.id)) return undefined
   return { repo: value.full_name, repoId: value.id }
@@ -292,7 +291,6 @@ export type InstallationEvent = {
   removed: InstallationRepo[]
 }
 
-// The repositories an installation_repositories delivery lists, or undefined when one isn't a repository.
 function reposOf(value: unknown): InstallationRepo[] | undefined {
   if (!Array.isArray(value)) return undefined
   const repos: InstallationRepo[] = []

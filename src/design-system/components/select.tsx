@@ -21,24 +21,13 @@ export type SelectProps = {
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
-  placeholder?: string
   disabled?: boolean
   // field is a boxed control for forms; ghost reads as plain text until hovered, for property lists.
   variant?: 'field' | 'ghost'
   className?: string
 }
 
-export default function Select({
-  label,
-  items,
-  value,
-  defaultValue,
-  onValueChange,
-  placeholder,
-  disabled,
-  variant = 'field',
-  className,
-}: SelectProps) {
+export default function Select({ label, items, value, defaultValue, onValueChange, disabled, variant = 'field', className }: SelectProps) {
   return (
     <SelectBase
       // A click outside closes the list and also reaches what it hit, like the other light popups.
@@ -46,13 +35,9 @@ export default function Select({
       value={value}
       defaultValue={defaultValue}
       onValueChange={(next) => onValueChange?.(next as string)}
-      placeholder={placeholder}
       disabled={disabled}
     >
-      <SelectTrigger
-        aria-label={label}
-        className={cn(variant === 'ghost' ? ghostTrigger : fieldTrigger, 'data-placeholder:text-fg-muted', className)}
-      >
+      <SelectTrigger aria-label={label} className={cn(variant === 'ghost' ? ghostTrigger : fieldTrigger, className)}>
         <SelectValueIcon className="flex" />
         <SelectValue className="truncate" />
         {variant === 'field' && <ChevronUpDownIcon aria-hidden="true" className="ml-auto" />}

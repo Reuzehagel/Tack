@@ -1,11 +1,13 @@
 // An agent's webhook (migration 0029): Tack POSTs to it when the agent is assigned an issue, mentioned, or answered a
 // question it asked (migration 0032), so a Claude Code routine or a GitHub Action can wake up and work the issue over MCP. The Inbox triggers queue the deliveries in
 // webhook_deliveries; the Worker sends them after the request that recorded them, without making it wait.
-import type { Parsed } from './issue-input'
+import { toHex } from './bytes'
+import type { Parsed, QuestionOption } from './issue-input'
+import { maxUrl } from './limits'
+import { issueUrl } from './links'
 import { keyOf } from './sql'
 
 const encoder = new TextEncoder()
-const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 export const isLocalHost = (host: string) => host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]'
 
@@ -13,19 +15,19 @@ export const isLocalHost = (host: string) => host === 'localhost' || host.endsWi
 export function parseWebhookUrl(body: unknown, localDev: boolean): Parsed<{ url: string }> {
   const raw = typeof body === 'object' && body !== null ? (body as { url?: unknown }).url : undefined
   const problem = 'The webhook URL must start with https://'
-  if (typeof raw !== 'string' || raw.length > 2000 || !URL.canParse(raw)) return { ok: false, error: problem }
+  if (typeof raw !== 'string' || raw.length > maxUrl || !URL.canParse(raw)) return { ok: false, error: problem }
   const url = new URL(raw)
   if (url.protocol !== 'https:' && !(localDev && url.protocol === 'http:' && isLocalHost(url.hostname))) return { ok: false, error: problem }
   return { ok: true, value: { url: url.href } }
 }
 
-export const newWebhookSecret = () => `whsec_${hex(crypto.getRandomValues(new Uint8Array(32)).buffer)}`
+export const newWebhookSecret = () => `whsec_${toHex(crypto.getRandomValues(new Uint8Array(32)))}`
 
 // "sha256=" and the hex HMAC-SHA256 of "<timestamp>.<body>": the timestamp is signed too, so a receiver that rejects
 // old ones can't be replayed an old delivery.
 export async function webhookSignature(secret: string, timestamp: string, body: string) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  return `sha256=${hex(await crypto.subtle.sign('HMAC', key, encoder.encode(`${timestamp}.${body}`)))}`
+  return `sha256=${toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(`${timestamp}.${body}`)))}`
 }
 
 type Reason = 'mention' | 'assigned' | 'answered'
@@ -82,23 +84,23 @@ const questionOf = (json: string) => {
   const { id, body, options, option } = JSON.parse(json) as {
     id: number
     body: string
-    options: { label: string; reason: string }[]
+    options: QuestionOption[]
     option: number | null
   }
   return { id, body, options, answer: { option, label: option === null ? null : options[option]!.label } }
 }
 
 async function send(delivery: Delivery, reason: Reason, origin: string) {
-  const issueUrl = `${origin}/issues/${delivery.key.toLowerCase()}`
   const event = events[reason]
   const body = JSON.stringify({
     event,
     eventId: delivery.eventId,
     at: delivery.at,
     agent: { id: delivery.agentId, name: delivery.agentName },
-    issue: { key: delivery.key, title: delivery.title, url: issueUrl },
+    issue: { key: delivery.key, title: delivery.title, url: issueUrl(origin, delivery.key) },
     by: delivery.byId === null ? null : { id: delivery.byId, name: delivery.byName },
-    comment: delivery.kind === 'comment' ? { id: delivery.eventId, body: delivery.body, url: `${issueUrl}#comment-${delivery.eventId}` } : null,
+    comment:
+      delivery.kind === 'comment' ? { id: delivery.eventId, body: delivery.body, url: issueUrl(origin, delivery.key, delivery.eventId) } : null,
     ...(delivery.question && { question: questionOf(delivery.question) }),
   })
   const timestamp = String(Math.floor(Date.now() / 1000))

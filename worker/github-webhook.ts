@@ -10,10 +10,10 @@ import {
   parseStatusEvent,
   verifySignature,
 } from './github'
-import { getApp } from './github-app'
-import { checksOf, keyOf, now } from './sql'
+import { getApp, storeInstallation } from './github-app'
+import { error } from './routes/table'
+import { checksOf, isOpenIssue, keyOf, now } from './sql'
 
-const error = (status: number, message: string) => Response.json({ error: message }, { status })
 const done = () => new Response(null, { status: 204 })
 
 // Every project key, current or former: a PR named before a project's key changed still finds its issues.
@@ -23,7 +23,6 @@ export const projectKeys = async (db: D1Database) =>
 // The issues a JSON list of keys (?1, or the parameter given) names, by their key or one they had before a move.
 const mentioned = (list = '?1') => `SELECT number FROM issues WHERE ${keyOf('issues')} IN (SELECT value FROM json_each(${list}))
   UNION SELECT issue_number FROM issue_former_keys WHERE key IN (SELECT value FROM json_each(${list}))`
-const open = "status NOT IN ('done', 'canceled')"
 
 // Records pr-checks on the issues each open pull request at this head commit mentions, when its combined checks are
 // failing or passing and the last pr-checks for that PR and commit on the issue said otherwise: once per change, so a
@@ -102,11 +101,11 @@ export async function storePullRequest(db: D1Database, pr: PullRequestEvent, { r
       statements.push(
         db
           .prepare(
-            `INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned()}) AND ${open}`,
+            `INSERT INTO issue_events (issue_number, kind, from_value, to_value) SELECT number, 'pr-merged', status, ?2 FROM issues WHERE number IN (${mentioned()}) AND ${isOpenIssue}`,
           )
           .bind(moves, json),
         db
-          .prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned()}) AND ${open} RETURNING number`)
+          .prepare(`UPDATE issues SET status = 'done', updated_at = ${now} WHERE number IN (${mentioned()}) AND ${isOpenIssue} RETURNING number`)
           .bind(moves),
       )
     }
@@ -263,19 +262,7 @@ export async function githubWebhook(request: Request, env: Env): Promise<Respons
         return done()
       }
       await db.batch([
-        db
-          .prepare(
-            'INSERT INTO github_installations (id, account, account_type) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET account = excluded.account, account_type = excluded.account_type',
-          )
-          .bind(installation.id, installation.account, installation.accountType),
-        ...added.map((repo) =>
-          db
-            .prepare(
-              `INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (?, ?, ?, ?)
-               ON CONFLICT (id) DO UPDATE SET installation_id = excluded.installation_id, full_name = excluded.full_name, private = excluded.private`,
-            )
-            .bind(repo.id, installation.id, repo.fullName, Number(repo.private)),
-        ),
+        ...storeInstallation(db, installation, added),
         ...removed.map((repo) => db.prepare('DELETE FROM github_repos WHERE id = ?').bind(repo.id)),
       ])
       return done()

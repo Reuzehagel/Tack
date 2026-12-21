@@ -1,9 +1,21 @@
-import { UserCircleIcon } from '@heroicons/react/16/solid'
+import { FolderIcon, UserCircleIcon } from '@heroicons/react/16/solid'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
-import { type LabelColor, type Priority, type RelationType, type Status, useIssues, useLabels, usePeople } from '@/data/issues'
+import {
+  type LabelColor,
+  type Person,
+  type Priority,
+  type Project,
+  type RelationType,
+  type Status,
+  useIssues,
+  useLabels,
+  usePeople,
+} from '@/data/issues'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
+
+// A status's, priority's, person's, label's or project's name and icon, wherever it's picked, filtered by or grouped by.
 
 export const statusLabels: Record<Status, string> = {
   backlog: 'Backlog',
@@ -29,20 +41,25 @@ export const priorityLabels: Record<Priority, string> = {
   low: 'Low',
 }
 
+export const statusOption = (status: Status) => ({ value: status, label: statusLabels[status], icon: <StatusIcon status={status} /> })
+export const priorityOption = (priority: Priority) => ({
+  value: priority,
+  label: priorityLabels[priority],
+  icon: <PriorityIcon priority={priority} />,
+})
+
 // Number keys pick an option in the row pickers, in list order: status from 1, priority from 0 (none).
 export const statusOptions = (['backlog', 'todo', 'in-progress', 'in-review', 'done', 'canceled'] as const).map((status, index) => ({
-  value: status,
-  label: statusLabels[status],
-  icon: <StatusIcon status={status} />,
+  ...statusOption(status),
   shortcut: String(index + 1),
 }))
 
 export const priorityOptions = (['none', 'urgent', 'high', 'medium', 'low'] as const).map((priority, index) => ({
-  value: priority,
-  label: priorityLabels[priority],
-  icon: <PriorityIcon priority={priority} />,
+  ...priorityOption(priority),
   shortcut: String(index),
 }))
+
+export const projectOption = (project: Project) => ({ value: project.id, label: project.name, icon: <FolderIcon aria-hidden="true" /> })
 
 const labelDots: Record<LabelColor, string> = {
   red: 'bg-label-red',
@@ -53,7 +70,6 @@ const labelDots: Record<LabelColor, string> = {
   gray: 'bg-label-gray',
 }
 
-// A label's color comes from the labels table; one it doesn't know is gray.
 export function useLabelColor() {
   const labels = useLabels()
   return (name: string) => labelDots[labels.find((label) => label.name === name)?.color ?? 'gray']
@@ -93,16 +109,20 @@ export function useIssueOptions(leaveOut: Set<number>) {
 
 export const UNASSIGNED = 'unassigned'
 
+export const unassignedOption = {
+  value: UNASSIGNED,
+  label: 'Unassigned',
+  icon: <UserCircleIcon aria-hidden="true" className="size-4 text-fg-subtle" />,
+}
+
 // A person's 20px avatar takes a 16px icon's room (-mx-0.5) and shares its center, so names line up with the labels
 // of the rows and options beside it: Unassigned's icon, and Status and Priority in the issue sidebar.
+export const personOption = (person: Person) => ({
+  value: person.id,
+  label: person.name,
+  icon: <Avatar name={person.name} src={person.avatarUrl} agent={person.agent} size="sm" className="-mx-0.5" />,
+})
+
 export function useAssigneeOptions() {
-  return [
-    { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon className="text-fg-subtle" /> },
-    ...usePeople().map((person) => ({
-      value: person.id,
-      label: person.name,
-      icon: <Avatar name={person.name} src={person.avatarUrl} agent={person.agent} size="sm" className="-mx-0.5" />,
-      detail: person.agent ? 'Agent' : undefined,
-    })),
-  ]
+  return [unassignedOption, ...usePeople().map((person) => ({ ...personOption(person), detail: person.agent ? 'Agent' : undefined }))]
 }

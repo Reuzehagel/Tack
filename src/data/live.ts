@@ -5,7 +5,6 @@ import { reloadIssues } from './issues'
 
 // Server push (worker/changes.ts): while anything listens, one WebSocket to /api/changes says what other tabs, people,
 // agents and GitHub changed, and each store loads it again. The stores' own polling stays as the fallback.
-export type { Topic }
 type Handler = (topics: Topic[]) => void
 
 const handlers = new Set<Handler>()
@@ -41,7 +40,6 @@ function connect() {
   }
 }
 
-// Calls handler with each change's topics until the returned function is called.
 export function onChange(handler: Handler) {
   handlers.add(handler)
   if (handlers.size === 1) connect()

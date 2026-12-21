@@ -1,15 +1,24 @@
+import { cn } from './cn'
+
 // Classes shared by primitives that render the same surface, so menus, selects and pickers can't drift apart.
 // Padding stays with each primitive, since a menu and a search picker pad differently.
 
-// Menus and pickers open many times a day, so they appear instantly and animate only as they close. Every popup
-// takes ring-edge-control: in dark a popup over a raised card is the card's own color, and the shadow is black on black.
-// text-start: a popup inherits text-align from where it sits in the DOM, even in the top layer (a row menu in a text-right cell).
-export const popup =
-  'origin-(--transform-origin) rounded-xl bg-raised text-start text-base text-fg shadow-lg ring-1 ring-edge-control outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 motion-safe:data-ending-style:scale-96'
+// What stands above the page: popups, dialogs, the command palette and ImageDialog's dock. In dark a popup over a raised
+// card is the card's own color, and the shadow is black on black, so each takes ring-edge-control. text-start: a popup
+// inherits text-align from where it sits in the DOM, even in the top layer (a row menu in a text-right cell).
+export const raisedSurface = 'bg-raised text-start text-fg shadow-lg ring-1 ring-edge-control'
+
+// Menus and pickers open many times a day, so they appear instantly and animate only as they close.
+export const popup = cn(
+  raisedSurface,
+  'origin-(--transform-origin) rounded-xl text-base outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 motion-safe:data-ending-style:scale-96',
+)
 
 // Popups opened now and then also grow in from their trigger.
-export const popupWithEnter =
-  'origin-(--transform-origin) rounded-xl bg-raised text-start text-base text-fg shadow-lg ring-1 ring-edge-control outline-none transition-[opacity,scale] duration-250 ease-out data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-96 motion-safe:data-starting-style:scale-96'
+export const popupWithEnter = cn(
+  popup,
+  'duration-250 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:data-starting-style:scale-96',
+)
 
 // Icons default to muted through :where(), which adds no specificity, so an icon's own color class wins.
 export const popupItem =

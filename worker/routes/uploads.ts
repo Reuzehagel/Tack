@@ -1,12 +1,12 @@
 // Images: stored in R2 (binding UPLOADS) with a row in `uploads`, served to signed-in people only.
 import { sweepUploads } from '../sweep-uploads'
-import { MAX_UPLOAD_BYTES, checkUpload } from '../uploads'
+import { MAX_UPLOAD_BYTES, checkUpload, tooLarge, uploadId } from '../uploads'
 import { devUser } from './dev'
 import { type Route, error } from './table'
 
 // Checks a file sent as the raw request body and stores it: the URL it's served at, or the error to answer.
 export async function storeUpload(request: Request, env: Env, userId: string): Promise<string | Response> {
-  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return error(413, 'Images can be up to 10 MB')
+  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return error(413, tooLarge)
   const bytes = new Uint8Array(await request.arrayBuffer())
   const checked = checkUpload(bytes)
   if (!checked.ok) return error(checked.status, checked.error)
@@ -18,7 +18,6 @@ export async function storeUpload(request: Request, env: Env, userId: string): P
 }
 
 export const uploadRoutes: Route[] = [
-  // A file as the raw request body; the answer is the URL it's served at.
   [
     'POST',
     '/api/uploads',
@@ -40,7 +39,7 @@ export const uploadRoutes: Route[] = [
   // Private like every other route: only signed-in people see uploads. An id never changes what it holds.
   [
     'GET',
-    /^\/api\/uploads\/([0-9a-f-]{36})$/,
+    new RegExp(`^/api/uploads/(${uploadId})$`),
     async ({ env, params }) => {
       const object = await env.UPLOADS.get(params[0]!)
       if (!object) return error(404, 'No such upload')

@@ -7,21 +7,21 @@ import Input from '@/design-system/components/input'
 import Select from '@/design-system/components/select'
 import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
-import { type Priority, type Status, createIssue, issueKey, useProjects } from '@/data/issues'
+import { type IssueFields, type Priority, type Status, createIssue, issueKey, useProjects } from '@/data/issues'
 import { uploadImage } from '@/data/uploads'
 import type { NewIssueDefaults } from './new-issue'
 import { DueDatePicker } from './due-date'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
 
-const blank = {
+const blank: IssueFields = {
   title: '',
   description: '',
-  status: 'todo' as Status,
-  priority: 'none' as Priority,
-  assignee: UNASSIGNED,
-  parentNumber: null as number | null,
+  status: 'todo',
+  priority: 'none',
+  assigneeId: null,
+  parentNumber: null,
   projectId: 1,
-  dueDate: null as string | null,
+  dueDate: null,
 }
 
 export default function NewIssueDialog({
@@ -39,7 +39,7 @@ export default function NewIssueDialog({
   const projects = useProjects().filter((project) => !project.archived)
   const fromPage = projects.find((project) => project.id === defaults?.projectId)
   const [draft, setDraft] = useState({ ...blank, ...defaults, projectId: fromPage?.id ?? projects[0]?.id ?? 1 })
-  const set = (patch: Partial<typeof blank>) => setDraft((current) => ({ ...current, ...patch }))
+  const set = (patch: Partial<IssueFields>) => setDraft((current) => ({ ...current, ...patch }))
 
   const [saving, setSaving] = useState(false)
 
@@ -48,16 +48,7 @@ export default function NewIssueDialog({
     setSaving(true)
     let issue
     try {
-      issue = await createIssue({
-        title: draft.title.trim(),
-        description: draft.description.trim(),
-        status: draft.status,
-        priority: draft.priority,
-        assigneeId: draft.assignee === UNASSIGNED ? null : draft.assignee,
-        parentNumber: draft.parentNumber,
-        projectId: draft.projectId,
-        dueDate: draft.dueDate,
-      })
+      issue = await createIssue({ ...draft, title: draft.title.trim(), description: draft.description.trim() })
     } catch (error) {
       // The dialog stays open with the draft, so nothing typed is lost.
       toast('Couldn’t create the issue', { description: (error as Error).message })
@@ -128,8 +119,8 @@ export default function NewIssueDialog({
             <Combobox
               label="Assignee"
               items={assigneeOptions}
-              value={draft.assignee}
-              onValueChange={(assignee) => set({ assignee })}
+              value={draft.assigneeId ?? UNASSIGNED}
+              onValueChange={(id) => set({ assigneeId: id === UNASSIGNED ? null : id })}
               className="w-44"
             />
             <DueDatePicker variant="secondary" value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />

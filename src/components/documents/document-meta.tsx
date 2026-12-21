@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-
 import type { Document } from '@/data/documents'
 import { usePeople } from '@/data/issues'
 import { timeAgo } from '@/design-system/time-ago'
+import { editorOf } from './document-view'
 
 const fullDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -24,7 +25,7 @@ export default function DocumentMeta({ document }: { document: Document }) {
   const people = usePeople()
   const personOf = (id: string) => people.find((person) => person.id === id) ?? { name: 'Someone', avatarUrl: null, agent: false }
   const owner = personOf(document.authorId)
-  const editor = personOf(document.lastEditedBy ?? document.authorId)
+  const editor = personOf(editorOf(document))
 
   return (
     <Popover>

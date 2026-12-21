@@ -18,7 +18,6 @@ export function searchableText(markdown: string): string {
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// Whether `text` holds `query`, ignoring case and the spaces around it.
 export const holds = (text: string, query: string) => query.trim() !== '' && text.toLowerCase().includes(query.trim().toLowerCase())
 
 // The words around the first place `text` holds `query`, for a search result: "…redirects to the login page after…".

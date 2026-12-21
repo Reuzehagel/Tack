@@ -2,7 +2,7 @@ import { ChevronRightIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import LinkedDocuments from '@/components/documents/linked-documents'
-import { branchName, copy } from '@/components/issues/copy'
+import { branchName, copy, copyBranchKeys } from '@/components/issues/copy'
 import EditableText from '@/components/issues/editable-text'
 import IssueActivity from '@/components/issues/issue-activity'
 import IssueProperties from '@/components/issues/issue-properties'
@@ -20,6 +20,7 @@ import EmptyState from '@/design-system/components/empty-state'
 import Button from '@/design-system/components/button'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { useShortcut } from '@/design-system/shortcuts'
+import { maxTitle } from '../../../worker/limits'
 
 // An issue's page, at /issues/$key or beside the Inbox at /inbox/$key. moved takes the issue to its key now when the
 // URL holds one it had before it moved (an old link, or the page it was on when it moved). within is the list J and K
@@ -37,7 +38,7 @@ export default function IssuePage({
 }) {
   useShortcut(onClose ? 'Escape' : undefined, () => onClose?.())
   const issue = useIssueByKey(key)
-  useShortcut(issue ? 'mod+shift+.' : undefined, () => issue && copy(branchName(issue), 'branch name'))
+  useShortcut(issue ? copyBranchKeys : undefined, () => issue && copy(branchName(issue), 'branch name'))
   const project = useProjects().find((one) => one.id === issue?.projectId)
   const status = useIssuesStatus()
   const unread = useInbox()?.some((item) => item.issue.number === issue?.number && !item.readAt)
@@ -110,15 +111,7 @@ export default function IssuePage({
         {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. */}
         <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 md:flex-row md:gap-12 md:px-10 md:py-12">
           <article className="flex min-w-0 flex-1 flex-col gap-3">
-            <EditableText
-              variant="heading"
-              label="Title"
-              singleLine
-              maxLength={200}
-              value={issue.title}
-              onSave={(title) => updateIssue(issue.number, { title })}
-              className="w-full"
-            />
+            <EditableText label="Title" maxLength={maxTitle} value={issue.title} onSave={(title) => updateIssue(issue.number, { title })} />
             <WaitingOnLine issue={issue.number} />
             <RichTextEditor
               key={issue.number}

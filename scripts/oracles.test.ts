@@ -1,13 +1,5 @@
 import { expect, test } from 'vitest'
-import { gapsOf, isFullRun, passed } from './oracles.ts'
-
-const script = 'node scripts/oracles.ts --package . --source a.ts,b.ts --audit-reuse 0.1'
-
-test('only the script with its own arguments is a full run', () => {
-  expect(isFullRun(script, ['--package', '.', '--source', 'a.ts,b.ts', '--audit-reuse', '0.1'])).toBe(true)
-  expect(isFullRun(script, ['--package', '.', '--source', 'a.ts,b.ts', '--audit-reuse', '0.1', '--diff-base', 'HEAD'])).toBe(false)
-  expect(isFullRun(script, ['--package', '.', '--source', 'a.ts', '--audit-reuse', '0.1'])).toBe(false)
-})
+import { gapsOf, passed } from './oracles.ts'
 
 test('a run passes on one done line that says completed with 0 gaps', () => {
   const done = 'oracle-gaps: done completed, 0 gaps, report out/report.md'

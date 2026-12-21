@@ -23,7 +23,7 @@ import {
   MenuSubTrigger,
 } from '@/design-system/components/menu'
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
-import { branchName, copy } from './copy'
+import { branchName, copy, copyBranchKeys } from './copy'
 import { DueDateItems } from './due-date'
 import ParentDialog from './parent-dialog'
 import PriorityIcon from './priority-icon'
@@ -36,50 +36,55 @@ const issueUrl = (issue: Issue) => new URL(`/issues/${issue.key.toLowerCase()}`,
 const shared = <T extends string>(values: T[]) => (values.every((value) => value === values[0]) ? (values[0] ?? '') : '')
 const updateAll = (issues: Issue[], patch: Parameters<typeof updateIssue>[1]) => issues.forEach((issue) => updateIssue(issue.number, patch))
 
-// The field pickers, for one issue or several at once. The row menu shows them as submenus, the selection bar as menus.
-export function StatusItems({ issues }: { issues: Issue[] }) {
+function RadioItems({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: string; label: string; icon: ReactNode }[]
+  value: string
+  onChange: (value: string) => void
+}) {
   return (
-    <MenuRadioGroup value={shared(issues.map((issue) => issue.status))} onValueChange={(status) => updateAll(issues, { status: status as Status })}>
-      {statusOptions.map((option) => (
+    <MenuRadioGroup value={value} onValueChange={onChange}>
+      {options.map((option) => (
         <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
           {option.icon}
           {option.label}
         </MenuRadioItem>
       ))}
     </MenuRadioGroup>
+  )
+}
+
+// The field pickers, for one issue or several at once. The row menu shows them as submenus, the selection bar as menus.
+export function StatusItems({ issues }: { issues: Issue[] }) {
+  return (
+    <RadioItems
+      options={statusOptions}
+      value={shared(issues.map((issue) => issue.status))}
+      onChange={(status) => updateAll(issues, { status: status as Status })}
+    />
   )
 }
 
 export function PriorityItems({ issues }: { issues: Issue[] }) {
   return (
-    <MenuRadioGroup
+    <RadioItems
+      options={priorityOptions}
       value={shared(issues.map((issue) => issue.priority))}
-      onValueChange={(priority) => updateAll(issues, { priority: priority as Priority })}
-    >
-      {priorityOptions.map((option) => (
-        <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
-          {option.icon}
-          {option.label}
-        </MenuRadioItem>
-      ))}
-    </MenuRadioGroup>
+      onChange={(priority) => updateAll(issues, { priority: priority as Priority })}
+    />
   )
 }
 
 export function AssigneeItems({ issues }: { issues: Issue[] }) {
-  const assigneeOptions = useAssigneeOptions()
   return (
-    <MenuRadioGroup
+    <RadioItems
+      options={useAssigneeOptions()}
       value={shared(issues.map((issue) => issue.assigneeId ?? UNASSIGNED))}
-      onValueChange={(id) => updateAll(issues, { assigneeId: id === UNASSIGNED ? null : id })}
-    >
-      {assigneeOptions.map((option) => (
-        <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnSelect>
-          {option.icon}
-          {option.label}
-        </MenuRadioItem>
-      ))}
-    </MenuRadioGroup>
+      onChange={(id) => updateAll(issues, { assigneeId: id === UNASSIGNED ? null : id })}
+    />
   )
 }
 
@@ -104,13 +109,13 @@ export function LabelItems({ issues }: { issues: Issue[] }) {
   ))
 }
 
-// Right-click (or Shift+F10, or a long press) anywhere in `children` for the issue's actions. When the issue is part of
-// a selection, pass the selection as `issues`: the field pickers then change all of them. `move` adds Move up and Move
+// Right-click (or Shift+F10, or a long press) anywhere in `children` for the issue's actions. `issues`: what the field
+// pickers change, the whole selection when the issue is part of one, else only the issue. `move` adds Move up and Move
 // down (Manual ordering, the keyboard's way to drag), each disabled when it's undefined. `data-dragging` marks the
 // issue while it's dragged, and closes the menu: a touch drag starts from the long press that opened it.
 export default function IssueMenu({
   issue,
-  issues = [issue],
+  issues,
   selected,
   move,
   className,
@@ -119,7 +124,7 @@ export default function IssueMenu({
   ...props
 }: Omit<ComponentProps<typeof MenuContextTrigger>, 'className' | 'children'> & {
   issue: Issue
-  issues?: Issue[]
+  issues: Issue[]
   selected?: boolean
   move?: { up?: () => void; down?: () => void }
   className: string
@@ -215,7 +220,7 @@ export default function IssueMenu({
                   <MenuItem onSelect={() => copy(issue.key, 'ID')}>Copy ID</MenuItem>
                   <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
                   <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
-                  <MenuItem shortcut="mod+shift+." onSelect={() => copy(branchName(issue), 'branch name')}>
+                  <MenuItem shortcut={copyBranchKeys} onSelect={() => copy(branchName(issue), 'branch name')}>
                     Copy git branch name
                   </MenuItem>
                 </MenuSubContent>

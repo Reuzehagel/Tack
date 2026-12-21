@@ -28,15 +28,14 @@ type IssueRowProps = {
   selecting: boolean
   // range: Shift was held, so select every row from the last one picked to this one.
   onSelect: (range: boolean) => void
-  drag?: RowDrag
+  drag: RowDrag
   // One per parent shown above it in the list, the nearest last: whether the tree line at that level runs on below
   // this row. A sub-issue sits indented under its parent.
-  rails?: boolean[]
-  // Its own sub-issues, when it has any.
+  rails: boolean[]
   subIssues?: { finished: number; total: number }
 }
 
-export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect, drag, rails = [], subIssues }: IssueRowProps) {
+export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect, drag, rails, subIssues }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
   const project = useProjects().find((one) => one.id === issue.projectId)
   const show = (property: DisplayProperty) => properties.includes(property)
@@ -51,7 +50,6 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       {...drag}
       className="group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-[background-color,opacity] duration-100 ease-out select-none has-[[data-open]]:bg-hover hover:bg-hover data-dragging:opacity-40 data-open:bg-hover data-selected:bg-selected data-drop:bg-accent-subtle data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-ring before:pointer-events-none before:absolute before:inset-x-1 before:hidden before:h-0.5 before:rounded-full before:bg-accent data-[drop-line=after]:before:-bottom-0.5 data-[drop-line=after]:before:block data-[drop-line=before]:before:-top-0.5 data-[drop-line=before]:before:block"
     >
-      {/* Shows on hover or focus, and on every row once one is selected. */}
       <span
         className={cn(
           'relative z-10 flex opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 focus-within:opacity-100',

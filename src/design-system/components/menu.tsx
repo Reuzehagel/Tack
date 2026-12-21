@@ -12,9 +12,12 @@ import {
   MenuSubContent as MenuSubContentBase,
   MenuSubTrigger as MenuSubTriggerBase,
 } from '@ui-sdk/react/menu'
+import type { ReactNode } from 'react'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
 import { popup, popupItem } from '../styles'
+
+type Row<Props> = Omit<Props, 'children'> & { children?: ReactNode }
 
 export { MenuContextTrigger, MenuGroup, MenuRadioGroup, MenuSub, MenuTrigger } from '@ui-sdk/react/menu'
 
@@ -40,31 +43,23 @@ export function MenuSubContent({ className, sideOffset = 4, alignOffset = -4, ..
   )
 }
 
-export function MenuSubTrigger({ className, children, ...props }: Placed<typeof MenuSubTriggerBase>) {
+export function MenuSubTrigger({ className, children, ...props }: Row<Placed<typeof MenuSubTriggerBase>>) {
   return (
     <MenuSubTriggerBase {...props} className={cn(popupItem, 'data-open:bg-hover', className)}>
-      {(state) => (
-        <>
-          {typeof children === 'function' ? children(state) : children}
-          <ChevronRightIcon aria-hidden="true" className="ml-auto" />
-        </>
-      )}
+      {children}
+      <ChevronRightIcon aria-hidden="true" className="ml-auto" />
     </MenuSubTriggerBase>
   )
 }
 
 // One choice in a MenuRadioGroup, checked at the end of the row.
-export function MenuRadioItem({ className, children, ...props }: Placed<typeof MenuRadioItemBase>) {
+export function MenuRadioItem({ className, children, ...props }: Row<Placed<typeof MenuRadioItemBase>>) {
   return (
     <MenuRadioItemBase {...props} className={cn(popupItem, className)}>
-      {(state) => (
-        <>
-          {typeof children === 'function' ? children(state) : children}
-          <MenuItemIndicator className="ml-auto pl-4">
-            <CheckIcon aria-hidden="true" className="text-fg" />
-          </MenuItemIndicator>
-        </>
-      )}
+      {children}
+      <MenuItemIndicator className="ml-auto pl-4">
+        <CheckIcon aria-hidden="true" className="text-fg" />
+      </MenuItemIndicator>
     </MenuRadioItemBase>
   )
 }
@@ -83,20 +78,16 @@ export function MenuItem({ className, ...props }: Placed<typeof MenuItemBase>) {
 }
 
 // A toggle in a menu, drawn as a small checkbox before its label.
-export function MenuCheckboxItem({ className, children, ...props }: Placed<typeof MenuCheckboxItemBase>) {
+export function MenuCheckboxItem({ className, children, ...props }: Row<Placed<typeof MenuCheckboxItemBase>>) {
   return (
     <MenuCheckboxItemBase {...props} className={cn(popupItem, className)}>
-      {(state) => (
-        <>
-          <MenuItemIndicator
-            keepMounted
-            className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-control shadow-xs ring-1 ring-edge-strong data-checked:bg-accent data-checked:ring-0 [&_svg]:invisible data-checked:[&_svg]:visible data-checked:[&_svg]:size-4 data-checked:[&_svg]:text-fg-on-accent"
-          >
-            <CheckIcon aria-hidden="true" />
-          </MenuItemIndicator>
-          {typeof children === 'function' ? children(state) : children}
-        </>
-      )}
+      <MenuItemIndicator
+        keepMounted
+        className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-control shadow-xs ring-1 ring-edge-strong data-checked:bg-accent data-checked:ring-0 [&_svg]:invisible data-checked:[&_svg]:visible data-checked:[&_svg]:size-4 data-checked:[&_svg]:text-fg-on-accent"
+      >
+        <CheckIcon aria-hidden="true" />
+      </MenuItemIndicator>
+      {children}
     </MenuCheckboxItemBase>
   )
 }

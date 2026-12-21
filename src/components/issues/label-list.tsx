@@ -8,6 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/desig
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
 import { labelColorOptions } from './options'
+import { maxLabel } from '../../../worker/limits'
 
 const issueCount = (count: number) => (count === 0 ? 'No issues' : count === 1 ? '1 issue' : `${count} issues`)
 
@@ -102,7 +103,7 @@ export function LabelDialog({ label, open, onOpenChange }: { label?: Label; open
           <div className="flex gap-2">
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-fg-muted">
               Name
-              <Input autoFocus placeholder="Bug" maxLength={40} value={name} onValueChange={setName} className="w-full" />
+              <Input autoFocus placeholder="Bug" maxLength={maxLabel} value={name} onValueChange={setName} className="w-full" />
             </label>
             <div className="flex w-32 shrink-0 flex-col gap-1 text-sm text-fg-muted">
               <span aria-hidden="true">Color</span>

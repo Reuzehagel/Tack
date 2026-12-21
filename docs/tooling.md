@@ -18,7 +18,7 @@ A full run that passes stamps the tree, which the hook and deploy then skip.
 ## Hooks
 
 The pre-commit hook runs the check.
-When a `--source` file, an oracle test or model (`*.oracle.model.ts`) or the script changed, it also runs the gap check: only the changed lines' mutants, unless the laws changed.
+When a `--source` file, an oracle test or model (`*.oracle.model.ts`) or `scripts/oracles.json` changed, it also runs the gap check: only the changed lines' mutants, unless the laws changed.
 It refuses changes to committed migrations, and a new migration whose number another branch holds.
 
 The commit-msg hook prints the issues the message and branch link, and warns about a key only the branch names (`scripts/worker-links.ts`).
@@ -27,10 +27,9 @@ A Claude hook formats and lints (warnings too) every file you change, with Edit,
 
 ### Changing a hook or the gate
 
-A worktree runs the main checkout's `.githooks` (its `core.hooksPath` is that absolute path), so a hook you changed on a branch never runs there on its own.
-A branch checked out in the main checkout changes the gate for every running session.
-So hook and gate changes (`.githooks`, `scripts/gate-stamp.ts`, `scripts/merge.ts`) are made in a worktree, and the main checkout stays on main, for `pnpm merge` and the deploy.
-Try one with `git -c core.hooksPath=.githooks commit …` (or `push`), on a commit GitHub doesn't have yet: that's the case the real hook meets.
+Each checkout runs its own `.githooks` (`core.hooksPath` is that relative path, set by `prepare`), so a hook you change on a branch gates your own commits there and nobody else's.
+Hook and gate changes (`.githooks`, `scripts/gate-stamp.ts`, `scripts/merge.ts`) are made in a worktree, and the main checkout stays on main, for `pnpm merge` and the deploy.
+Try a push hook on a commit GitHub doesn't have yet: that's the case the real hook meets.
 
 ## CI
 

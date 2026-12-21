@@ -1,11 +1,17 @@
+import { CalendarIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { cn } from '@/design-system/cn'
+import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { timeAgo } from '@/design-system/time-ago'
 import { type RelationType, issueKey, useProjects } from '@/data/issues'
 import { dayLabel } from '@/design-system/day'
+import CheckStateIcon from './check-state-icon'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import { priorityLabels, statusLabels } from './options'
+import PriorityIcon from './priority-icon'
+import StatusIcon from './status-icon'
 
 // How the activity feed and the Inbox say what happened on an issue.
 
@@ -35,6 +41,29 @@ function ProjectName({ id }: { id: number }) {
   const project = useProjects().find((one) => one.id === id)
   return project ? <Value>{project.name}</Value> : 'a deleted project'
 }
+
+// The icon of each kind of change; null for one with none, which shows who made it.
+const icons: { [K in Change['kind']]: ((event: Extract<Change, { kind: K }>, calendarSize: string) => ReactNode) | null } = {
+  created: null,
+  status: (event) => <StatusIcon status={event.to} />,
+  priority: (event) => <PriorityIcon priority={event.to} />,
+  assignee: null,
+  labels: null,
+  parent: null,
+  relation: null,
+  'due-date': null,
+  due: (_, calendarSize) => <CalendarIcon aria-hidden="true" className={cn(calendarSize, 'text-fg-muted')} />,
+  project: null,
+  'pr-merged': () => <StatusIcon status="done" />,
+  'pr-linked': () => <PullRequestIcon state="open" />,
+  'pr-closed': () => <PullRequestIcon state="closed" />,
+  'pr-moved': (event) => <StatusIcon status={event.to.status} />,
+  'pr-review': () => <PullRequestIcon state="open" />,
+  'pr-checks': (event) => <CheckStateIcon state={event.to.checks} />,
+}
+
+export const ChangeIcon = ({ event, calendarSize, fallback }: { event: Change; calendarSize: string; fallback?: ReactNode }) =>
+  icons[event.kind]?.(event as never, calendarSize) ?? fallback
 
 // "Bug, Design and Docs", with each name emphasized.
 const names = (items: string[]) =>

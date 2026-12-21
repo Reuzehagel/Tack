@@ -2,16 +2,15 @@ import { createPortal } from 'react-dom'
 import { type Issue, updateIssue, useIssues, withSubIssues } from '@/data/issues'
 import type { Ordering } from '@/data/view'
 import { ordered } from './list-view'
-import { type Side, dropInto, step } from './manual-order'
+import { type DropSide, type Side, dropInto, step } from './manual-order'
+import type { NewIssueDefaults } from './new-issue'
 import { usePointerDrag } from './use-pointer-drag'
 
-type Patch = Parameters<typeof updateIssue>[1]
-// A group of the list as a drop target: a row dropped on it takes `patch`.
-export type DropGroup = { id: string; label: string; issues: Issue[]; patch: Patch }
+// A group of the list as a drop target: a row dropped on it takes `defaults`, the values a new issue in it starts with.
+export type DropGroup = { id: string; label: string; issues: Issue[]; defaults: NewIssueDefaults }
 
 type Dragged = { issue: Issue; moving: Issue[] }
-// side: which half of the row the pointer is on, or, off the rows, 'top' over the group's band and 'end' below it.
-type Over = { group?: string; row?: number; side: Side | 'top' | 'end'; alt: boolean }
+type Over = { group?: string; row?: number; side: DropSide; alt: boolean }
 // What a drop does: its words for the hint, the change and where it lands.
 type Plan = {
   says?: string
@@ -32,9 +31,18 @@ const orderedBy: Record<Exclude<Ordering, 'manual'>, string> = {
   created: 'date created',
 }
 
+// The side of `item` (a row or card, or none) the pointer is on, for `dropInto`. Only Manual ordering cares; always 'end'
+// elsewhere, which keeps the drag from redrawing at each item's middle.
+export function dropSide(under: Element | null, item: HTMLElement | null | undefined, y: number, ordering: Ordering): DropSide {
+  if (ordering !== 'manual') return 'end'
+  if (!item) return under?.closest('[data-band]') ? 'top' : 'end'
+  const box = item.getBoundingClientRect()
+  return y < box.top + box.height / 2 ? 'before' : 'after'
+}
+
 // Saves new Manual ordering places from `dropInto` or `step`; the issues that come from another group also take
 // `patch`, the value of the group `into` they land in.
-export function savePlaces(changes: { number: number; sortOrder: number }[], into: Issue[], patch: Patch = {}) {
+export function savePlaces(changes: { number: number; sortOrder: number }[], into: Issue[], patch: NewIssueDefaults = {}) {
   changes.forEach(({ number, sortOrder }) => updateIssue(number, into.some((one) => one.number === number) ? { sortOrder } : { ...patch, sortOrder }))
 }
 
@@ -61,11 +69,7 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     const group = under?.closest<HTMLElement>('[data-group]')?.dataset.group
     const row = under?.closest<HTMLElement>('[data-issue]')
     if (!group && !row) return undefined
-    const box = row?.getBoundingClientRect()
-    // Only Manual ordering cares which half; leaving it out elsewhere keeps the drag from redrawing at each row's middle.
-    const side =
-      ordering !== 'manual' ? 'end' : box ? (y < box.top + box.height / 2 ? 'before' : 'after') : under?.closest('[data-band]') ? 'top' : 'end'
-    return { group, row: row ? Number(row.dataset.issue) : undefined, side, alt }
+    return { group, row: row ? Number(row.dataset.issue) : undefined, side: dropSide(under, row, y, ordering), alt }
   })
 
   const plan = ({ issue, moving }: Dragged, over: Over | undefined): Plan => {
@@ -98,11 +102,11 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
       if (!drop) return { altHint: !!parent }
       // A reorder inside the row's own group shows only the line; the group lights up when the drop changes its value.
       const group = moving.every(inTarget) ? undefined : target.id
-      return { says, altHint: !!parent, group, line: drop.line, apply: () => savePlaces(drop.changes, target.issues, target.patch) }
+      return { says, altHint: !!parent, group, line: drop.line, apply: () => savePlaces(drop.changes, target.issues, target.defaults) }
     }
     if (inTarget(issue)) return { says: `List ordered by ${orderedBy[ordering]}`, note: 'Switch to Manual ordering to reorder', altHint: !!parent }
     // Where the row lands once it takes the group's value: the list's own ordering decides, not the pointer.
-    const landed = ordered([...target.issues, { ...issue, ...target.patch } as Issue], ordering)
+    const landed = ordered([...target.issues, { ...issue, ...target.defaults } as Issue], ordering)
     const at = landed.findIndex((one) => one.number === issue.number)
     const next = landed[at + 1]
     const previous = landed[at - 1]
@@ -111,7 +115,7 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
       altHint: !!parent,
       group: target.id,
       line: next ? { row: next.number, side: 'before' } : previous ? { row: previous.number, side: 'after' } : undefined,
-      apply: () => moving.forEach((one) => updateIssue(one.number, target.patch)),
+      apply: () => moving.forEach((one) => updateIssue(one.number, target.defaults)),
     }
   }
 
@@ -129,7 +133,6 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
       // A line in the gap above or below this row: where a drop now would put the dragged row.
       'data-drop-line': current?.line?.row === issue.number ? current.line.side : undefined,
     }),
-    // Whether a drop now would land in this group.
     over: (group: string) => current?.group === group || undefined,
     hint:
       drag &&

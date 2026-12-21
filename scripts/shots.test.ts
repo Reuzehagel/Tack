@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { oddOnes } from './align.ts'
-import { describe, routeOf } from './shots.ts'
+import { routeOf } from './dev-port.ts'
+import { describe } from './shots.ts'
 
 test('a match is described by tag, collapsed and shortened text, size and position', () => {
   const box = { x: 120.4, y: 300.6, width: 64, height: 23.5 }
@@ -10,6 +11,7 @@ test('a match is described by tag, collapsed and shortened text, size and positi
 
 test('a route keeps its leading slash, gains it when missing, and survives Git Bash rewriting it', () => {
   expect(routeOf('/issues/tck-1')).toBe('/issues/tck-1')
+  expect(routeOf('//issues/tck-1')).toBe('/issues/tck-1')
   expect(routeOf('issues/tck-1')).toBe('/issues/tck-1')
   expect(routeOf('C:/Program Files/Git/issues/tck-1')).toBe('/issues/tck-1')
   expect(routeOf('C:\\Users\\Nick\\AppData\\Local\\Programs\\Git\\issues\\tck-1')).toBe('/issues/tck-1')

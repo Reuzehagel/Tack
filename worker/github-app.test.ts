@@ -37,6 +37,7 @@ describe('GitHub App sign-in', () => {
       public: false,
     })
     expect(made.default_permissions).toEqual({ metadata: 'read', contents: 'write', pull_requests: 'write', checks: 'read', statuses: 'read' })
-    expect(made.name.length).toBeLessThanOrEqual(34)
+    // GitHub's limit on an app's name.
+    expect(manifest('https://a-long-name-for-a-company-tracker.example.com').name).toHaveLength(34)
   })
 })

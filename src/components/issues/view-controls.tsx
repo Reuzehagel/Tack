@@ -12,7 +12,6 @@ import {
   XMarkIcon,
 } from '@heroicons/react/16/solid'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import Input from '@/design-system/components/input'
@@ -36,7 +35,7 @@ import Separator from '@/design-system/components/separator'
 import Switch from '@/design-system/components/switch'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { useShortcut } from '@/design-system/shortcuts'
-import { type Issue, useLabels, usePeople, useProjects } from '@/data/issues'
+import { type Issue, usePeople, useProjects } from '@/data/issues'
 import {
   type Completed,
   type DisplayProperty,
@@ -56,8 +55,7 @@ import {
 } from '@/data/view'
 import { type FilterValue, countBy, priorityOrder } from './list-view'
 import { useNewIssue } from './new-issue'
-import { UNASSIGNED, priorityLabels, statusOptions, useLabelColor } from './options'
-import { cn } from '@/design-system/cn'
+import { personOption, priorityOption, projectOption, statusOptions, unassignedOption, useLabelOptions } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 
@@ -67,10 +65,7 @@ type Field = { key: FieldKey; label: string; plural: string; icon: ReactNode; va
 
 const pick = (key: FieldKey, value: FilterValue) => setView((current) => toggleFilter(current, key, value as never))
 
-// Each field's values.
 function useFields(): Field[] {
-  const people = usePeople()
-  const labelColor = useLabelColor()
   const fields: Field[] = [
     { key: 'status', label: 'Status', plural: 'statuses', icon: <StatusIcon status="in-progress" />, values: statusOptions },
     {
@@ -78,39 +73,28 @@ function useFields(): Field[] {
       label: 'Priority',
       plural: 'priorities',
       icon: <PriorityIcon priority="high" />,
-      values: priorityOrder.map((priority) => ({ value: priority, label: priorityLabels[priority], icon: <PriorityIcon priority={priority} /> })),
+      values: priorityOrder.map(priorityOption),
     },
     {
       key: 'assignee',
       label: 'Assignee',
       plural: 'people',
       icon: <UserCircleIcon aria-hidden="true" />,
-      values: [
-        ...people.map((person) => ({
-          value: person.id,
-          label: person.name,
-          icon: <Avatar name={person.name} src={person.avatarUrl} agent={person.agent} size="sm" className="-mx-0.5" />,
-        })),
-        { value: UNASSIGNED, label: 'Unassigned', icon: <UserCircleIcon aria-hidden="true" /> },
-      ],
+      values: [...usePeople().map(personOption), { ...unassignedOption, icon: <UserCircleIcon aria-hidden="true" /> }],
     },
     {
       key: 'labels',
       label: 'Labels',
       plural: 'labels',
       icon: <TagIcon aria-hidden="true" />,
-      values: useLabels().map(({ name }) => ({
-        value: name,
-        label: name,
-        icon: <span aria-hidden="true" className={cn('mx-1 size-2 shrink-0 rounded-full', labelColor(name))} />,
-      })),
+      values: useLabelOptions(),
     },
     {
       key: 'project',
       label: 'Project',
       plural: 'projects',
       icon: <FolderIcon aria-hidden="true" />,
-      values: useProjects().map((project) => ({ value: project.id, label: project.name, icon: <FolderIcon aria-hidden="true" /> })),
+      values: useProjects().map(projectOption),
     },
     {
       key: 'due',

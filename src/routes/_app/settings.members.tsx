@@ -1,6 +1,5 @@
 import {
   ArrowPathIcon,
-  ClipboardDocumentIcon,
   EllipsisHorizontalIcon,
   EnvelopeIcon,
   KeyIcon,
@@ -11,7 +10,6 @@ import {
 } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react'
-import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
 import { type Invite, emailEnabled, invite, listInvites, revokeInvite } from '@/data/invites'
 import { isCompleted, useIssues } from '@/data/issues'
@@ -28,7 +26,7 @@ import { toast } from '@/design-system/components/toast'
 import { dayLabel } from '@/design-system/day'
 import { holds } from '@/design-system/search-text'
 import DeleteMemberDialog from './-delete-member'
-import { SettingsTable, tableCell, tableRow, useSubmit } from './-settings-parts'
+import { SettingsTable, ShownOnce, tableCell, tableRow, useSubmit } from './-settings-parts'
 import EmptyState from '@/design-system/components/empty-state'
 
 export const Route = createFileRoute('/_app/settings/members')({ component: Members })
@@ -56,7 +54,7 @@ function Members() {
   // A reset link just made, shown once like an invite's.
   const [resetLink, setResetLink] = useState<{ name: string; url: string } | null>(null)
   const issues = useIssues()
-  // Only admins invite and manage members (worker/routes/table.ts, adminOnly); everyone sees who's here.
+  // Only admins invite and manage members (worker/routes/table.ts, restricted); everyone sees who's here.
   const { admin } = getMe()
   const load = () =>
     Promise.all([listMembers(), getMe().admin ? listInvites() : [], emailEnabled()]).then(
@@ -139,7 +137,14 @@ function Members() {
       </PageHeader>
       {loadError && <EmptyState>Couldn’t load members. Reload to try again.</EmptyState>}
       {members && (
-        <SettingsTable caption="Members" columns={columns} filter={filter} onFilterChange={setFilter} filterLabel="Filter by name or email">
+        <SettingsTable
+          caption="Members"
+          columns={columns}
+          filter={filter}
+          onFilterChange={setFilter}
+          filterLabel="Filter by name or email"
+          noMatch={groups.length === 0 && `No one matches “${filter}”.`}
+        >
           {groups.map((group) => (
             <Fragment key={group.label}>
               <tr>
@@ -150,13 +155,6 @@ function Members() {
               {group.rows}
             </Fragment>
           ))}
-          {groups.length === 0 && (
-            <tr>
-              <td colSpan={columns.length} className="px-3 py-12 text-center text-fg-muted">
-                No one matches “{filter}”.
-              </td>
-            </tr>
-          )}
         </SettingsTable>
       )}
       <Dialog open={resetLink !== null} onOpenChange={(open) => !open && setResetLink(null)}>
@@ -164,15 +162,11 @@ function Members() {
           {resetLink && (
             <div className="flex flex-col gap-4">
               <DialogTitle>Reset link for {resetLink.name}</DialogTitle>
-              <DialogDescription>Send it to them yourself. It sets a new password once, works for a day, and is shown only now.</DialogDescription>
-              <pre className="rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{resetLink.url}</pre>
-              <div className="flex justify-end gap-2">
-                <Button onClick={() => copy(resetLink.url, 'link')}>
-                  <ClipboardDocumentIcon aria-hidden="true" />
-                  <span>Copy link</span>
-                </Button>
-                <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
-              </div>
+              <ShownOnce
+                description="Send it to them yourself. It sets a new password once, works for a day, and is shown only now."
+                secret={resetLink.url}
+                what="link"
+              />
             </div>
           )}
         </DialogContent>
@@ -184,18 +178,11 @@ function Members() {
           {link ? (
             <div className="flex flex-col gap-4">
               <DialogTitle>Invite link for {link.email}</DialogTitle>
-              <DialogDescription>
-                {link.emailError && `Couldn’t email it: ${link.emailError}. `}Send it to them yourself. It makes one account, works for 7 days, and is
-                shown only now.
-              </DialogDescription>
-              <pre className="rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{link.url}</pre>
-              <div className="flex justify-end gap-2">
-                <Button onClick={() => copy(link.url, 'link')}>
-                  <ClipboardDocumentIcon aria-hidden="true" />
-                  <span>Copy link</span>
-                </Button>
-                <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
-              </div>
+              <ShownOnce
+                description={`${link.emailError ? `Couldn’t email it: ${link.emailError}. ` : ''}Send it to them yourself. It makes one account, works for 7 days, and is shown only now.`}
+                secret={link.url}
+                what="link"
+              />
             </div>
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-4">

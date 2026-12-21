@@ -14,7 +14,7 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
 - `pnpm db:sql "<SQL>" [--remote]`: runs one statement on the local database (or Cloudflare's) and prints its rows.
 - `pnpm check`: the commit gate (typecheck, lint, format and tests), 25 to 90 s; a pass stamps the tree, so the commit right after it skips the check.
   `pnpm format` fixes formatting.
-  `pnpm oracles`: the oracle gap check.
+  `pnpm oracles`: the oracle gap check, over the files `scripts/oracles.json` lists.
   What the gate, the pre-commit and commit-msg hooks and CI each run: `docs/tooling.md`.
 - A script that imports a `worker/` module is named `scripts/worker-*.ts`: `tsconfig.node.json` typechecks the rest of `scripts/` as Node code, which Worker code fails (extensionless imports, Worker types), and `tsconfig.worker-node.json` checks these instead.
 - `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after.

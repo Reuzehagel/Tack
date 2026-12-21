@@ -56,7 +56,7 @@ describe('agent routes', () => {
   })
 
   test('deleting an account signs it out and unassigns its issues; its comments stay; not yourself, not by token', async () => {
-    const issue = await newIssue({ assignee: 'claude' })
+    const issue = await newIssue({ assigneeId: 'claude' })
     await comment(issue.number, 'From Claude', { as: 'claude' })
     expect((await fetchAs(token)('https://tack.test/api/members/grace', { method: 'DELETE' })).status).toBe(403)
     expect((await call('DELETE', '/api/members/ada')).status).toBe(400)

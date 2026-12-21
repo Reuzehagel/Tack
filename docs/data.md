@@ -5,19 +5,24 @@ The client keeps a copy in the stores in `src/data/`, which call the Worker thro
 
 ## Routes
 
-`worker/index.ts` answers the routes that need no session (health, the GitHub webhook, sign-up, sign-in links, `authenticate`) and the MCP server, then hands every other route to `route()`.
-That runs the agent 403 on `/api/agents`, `/api/invites`, `/api/members/:id` and `/api/github`, and the admin 403 ("Only admins can …") on what `adminOnly` in `worker/routes/table.ts` names, then the GitHub routes (`worker/github-routes.ts`), questions (`worker/questions.ts`) and the route table: each area's routes in `worker/routes/`, a list of `[method, path or pattern, handler]` (`worker/routes/table.ts`; a pattern's groups are the handler's `params`).
+`worker/index.ts` answers health, the GitHub webhook and the routes that need no session (`signInRoutes` and `githubCallbacks`), signs the request in (`authenticate`), answers the MCP server and the push channel, then hands every other route to `route()`.
+That runs `refusal` in `worker/routes/table.ts`, the agent 403 on `/api/agents`, `/api/invites`, `/api/members/:id` and `/api/github` and the admin 403 ("Only admins can …") on what `restricted` says, then the route table: each area's routes in `worker/routes/`, a list of `[method, path or pattern, handler]` (a pattern's groups are the handler's `params`).
+Those prefixes start closed: a new route under one is for admins until `restricted` opens it.
 No two routes match the same method and path, so their order doesn't matter.
 A new route goes in its area's list:
 
-- `auth.ts`: sign-in, sign-up, your account, invites, members.
+- `sign-in.ts`: signing in and out, the first account, joining and password resets, and `authenticate`.
+  `account.ts`: your own account.
+  `members.ts`: members, invites and reset links.
   `dev.ts`: `devUser`, the local auto sign-in.
 - `agents.ts`: agents, their tokens, webhooks and pictures.
 - `issues.ts`: the issue list, an issue, its patch, relations and activity feed.
   `activity.ts`: reading `issue_events`, which issues, comments and the Inbox share.
 - `comments.ts`: comments, comment search, reactions.
   `inbox.ts`: the Inbox and `/api/inbox/new`.
+- `questions.ts`: asking, answering and withdrawing (their SQL, which the feed and the Inbox share, is `worker/questions.ts`).
 - `pull-requests.ts`: an issue's pull requests and commits, and the Reviews page's list.
+- `github.ts`: Settings → GitHub, linking your account and GitHub's way back.
 - `labels.ts`, `projects.ts`, `documents.ts`, `uploads.ts` (`storeUpload` and the dev sweep too).
 
 - `GET /api/issues`: every issue with its labels, documents, relations, `key` and `formerKeys`, plus the labels, the users and the projects.
@@ -71,9 +76,9 @@ A new route goes in its area's list:
   `POST /api/account/avatar` stores a file the same way (`storeUpload` in `worker/routes/uploads.ts`) and makes it your picture, answering with you; `PATCH /api/account`'s `avatarUrl` stays an https link or null.
 - `GET /api/export` and `POST /api/import` (`worker/routes/backup.ts`): the whole Tack as one JSON file, `{ tack: 1, exportedAt, tables, uploads }`, the rows of each table that holds work (people without passwords, tokens or webhooks; no Inbox, invites, sign-in codes, GitHub App or checks) and each upload's bytes in base64.
   Import takes it only while the Tack has no issues and no documents (409), and no one else here has an email in the file: it checks every table and column against this Tack's (a file from a newer Tack names the column), and every image as `POST /api/uploads` would, then empties those tables (a new Tack's first project) and loads the file in one batch.
-  You become the person in the file with your email, keeping your password or token, and a cookie keeps you signed in; done issues keep their `completedAt`, and the notifications the Inbox triggers made for old events are deleted.
+  You become the person in the file with your email, keeping what the file leaves out (your password or token, admin role and email choices), and a cookie keeps you signed in; done issues keep their `completedAt`, and the notifications the Inbox triggers made for old events are deleted.
   Agents can call both (`pnpm backup` runs on a token).
-  New tables that hold work go in `tables` in that file.
+  New tables that hold work go in `tables` in that file; `worker/schema.test.ts` fails until a table is there or left out by name.
 - `POST /api/import/linear` `{ project, csv }` and `POST /api/import/github` `{ project, repo, token? }` (`worker/routes/import-issues.ts`): another tracker's issues into one open project, named by id or key, on any Tack, beside what's there.
   Each source becomes a list of issues that `importIssues` adds in one batch, oldest first, with numbers it gives so parents and comments can point at them: fresh keys in the project, labels merged by name (any case), and the source's created, completed and comment dates.
   People match accounts by GitHub login, email or name; anyone else is named in the text, and their issue or comment is the importer's.
@@ -201,7 +206,7 @@ An agent (Claude, a script) is a user with a token instead of a password, added 
 It can be assigned issues, mentioned and told in its Inbox like anyone, and its changes show under its own name.
 
 - **The token.** `users.token_hash` holds the SHA-256 of the token, never the token (migration 0023).
-  `authenticate` in `worker/routes/auth.ts` takes `Authorization: Bearer <token>` on every route that needs someone signed in.
+  `authenticate` in `worker/routes/sign-in.ts` takes `Authorization: Bearer <token>` on every route that needs someone signed in.
   A wrong token is a 401 and never falls back to a cookie.
   A token can't sign in on `/api/login`, and the same name again in `pnpm add-agent` replaces it.
   Deleting the user's `token_hash` takes it back.
@@ -310,12 +315,13 @@ An error a route doesn't handle is logged and answered as a JSON 500, like every
 `worker/issue-input.ts` validates every issue, label, project, comment, reaction, question and answer body (`worker/text.ts`: limits count code points, as SQLite does, so 😀 is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list).
 `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations.
 Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that.
+Limits the app, a script or an edit's SQL hold too are in `worker/limits.ts`, which imports nothing, so all of them can import it.
 `worker/account-input.ts` validates the account routes, with its own oracle: name and picture limits count characters the same way, a picture is any text the URL parser reads as https, and passwords count as `pnpm add-user` counts them (JavaScript's length) and are never trimmed.
 
 ## Activity
 
 An issue's activity is `issue_events`.
-The PATCH route records each status, priority, assignee, parent, due date (`due-date`), project and label change itself, before its UPDATE, so a newly tracked field needs a line in `trackedFields` and a sentence in `src/components/issues/describe-event.tsx`.
+The PATCH route records each status, priority, assignee, parent, due date (`due-date`), project and label change itself, before its UPDATE, so a newly tracked field needs a line in `trackedFields` and a sentence and an icon (or null) in `src/components/issues/describe-event.tsx`.
 A new event kind also needs the `issue_events` CHECK (see Schema changes) and `IssueEvent` in `src/data/activity.ts`, which holds the feeds.
 
 Comments are Markdown, typed as is in the comment box and shown with the `Markdown` primitive.
@@ -325,7 +331,7 @@ A comment mentions someone with "@" and their full name, which the comment box's
 
 ## Questions
 
-A question (TCK-28, migration 0032, `worker/questions.ts`) asks one person to pick one of 2 to 4 options, the asker's pick first with a one-line reason each, or to answer in their own words.
+A question (TCK-28, migration 0032, `worker/routes/questions.ts`) asks one person to pick one of 2 to 4 options, the asker's pick first with a one-line reason each, or to answer in their own words.
 Agents ask with the MCP tool `ask`; the app has no ask form yet.
 
 - **A comment plus a row.** `POST /api/issues/:number/questions` (`body`, `options` of `{ label, reason }`, `askedOf` a user id, `blocking`, true by default) writes a comment and its `questions` row (`comment_id`, `asked_by`, `asked_of`, `options` as JSON, `blocking`, `answer_event_id`, `answer_option`, `answered_at`, `withdrawn_at`, `withdrawn_by`) in one batch.
@@ -407,9 +413,11 @@ Uploads from before migration 0019 have no row and are never swept: nothing was 
 
 ## Client stores
 
-`src/data/issues.ts`: `useIssues`, `useIssueByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `updateProject`, `deleteProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy, and one that answers while a change is still saving waits for its answer and reads again.
+`src/data/issues.ts`: `useIssues`, `useIssueByKey` and `useProjectByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `usePersonName` (a name by user id), `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `updateProject`, `deleteProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy, and one that answers while a change is still saving waits for its answer and reads again.
 While anything shows the issues, the store also loads again on window focus and every 15 seconds while the tab is visible (TCK-4), the fallback for when the push below is down.
 `src/data/documents.ts` does the same for documents, and drops a load that a local change started or finished during, so it can't undo that change on screen (TCK-176).
+`src/data/store.ts` holds what the stores share, their listeners and loading while something shows them (`whileShown` and `polling`: at once, on window focus, on a timer and, for all but the issues, on the push); each store keeps its own `load()` and its own rule for a stale answer.
+`src/data/issue-feed.ts` holds what an open issue's activity and pull requests share: one feed per issue number.
 Links preload their page's code on hover or focus (`defaultPreload: 'intent'` in `src/main.tsx`), and pointing at an issue row, board card or Inbox row also fetches that issue's activity and pull requests not yet loaded (`preloadIssue` in `src/data/activity.ts`), so its page opens with them.
 
 **Push** (TCK-177): other people's, agents' and GitHub's changes reach an open tab within a second, as a note of what changed; the stores then load it with their own `load()`, so no data goes over the socket.

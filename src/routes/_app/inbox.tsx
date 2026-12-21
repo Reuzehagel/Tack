@@ -9,7 +9,6 @@ import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
 import { toast } from '@/design-system/components/toast'
-import { useShortcut } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import { cn } from '@/design-system/cn'
 
@@ -39,14 +38,6 @@ function Inbox() {
     if (next) navigate({ to: '/inbox/$key', params: { key: next.latest.issue.key }, search: true })
     else navigate({ to: '/inbox', search: true })
   }
-
-  // E archives the row with focus, or else the one under the pointer, or else the one open, as in Linear.
-  useShortcut(entries?.length ? 'e' : undefined, () => {
-    const row = document.activeElement?.closest('[data-inbox-issue]') ?? document.querySelector('[data-inbox-issue]:hover')
-    const issue =
-      row instanceof HTMLElement ? Number(row.dataset.inboxIssue) : entries?.find((entry) => entry.latest.issue.key === open)?.latest.issue.number
-    if (issue !== undefined) move(issue)
-  })
 
   const archiveAll = () => {
     const issues = entries?.map((entry) => entry.latest.issue.number) ?? []

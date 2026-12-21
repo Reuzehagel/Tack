@@ -1,8 +1,11 @@
-// This checkout's dev server: the port `pnpm worktree:setup` chose (in .dev-port), else 5173. TACK_URL overrides it.
+// Where scripts reach Tack: this checkout's dev server (the port `pnpm worktree:setup` chose, in .dev-port, else 5173;
+// TACK_URL overrides it), or the instance that tracks this repository's issues.
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-export const devPortFile = new URL('../.dev-port', import.meta.url)
+export const TRACKER_HOST = 'tack.utilo.dev'
+
+export const devPortFile = resolve(import.meta.dirname, '../.dev-port')
 
 // The ports worktrees choose from; the main checkout keeps 5173. Each has a `tack-<port>` entry in .claude/launch.json.
 export const worktreePorts = Array.from({ length: 26 }, (_, i) => 5174 + i)
@@ -11,6 +14,14 @@ export function devUrl() {
   if (process.env.TACK_URL) return process.env.TACK_URL
   const port = existsSync(devPortFile) ? readFileSync(devPortFile, 'utf8').trim() : '5173'
   return `http://localhost:${port}`
+}
+
+// The route in a command-line path. Git Bash turns /issues/tck-1 into C:/Program Files/Git/issues/tck-1 before node
+// sees it: undo that, and accept a path without its leading slash.
+export function routeOf(arg: string) {
+  const route = arg.replace(/^[a-z]:[\\/](?:.*?[\\/])?Git[\\/]/i, '').replaceAll('\\', '/')
+  if (/^[a-z]:/i.test(route)) throw new Error(`${arg} is a file path, not a route like /issues/tck-1`)
+  return route.replace(/^\/*/, '/')
 }
 
 // Claims a port for the checkout at `root` with a lock file in `locks` (the git directory all checkouts share), created

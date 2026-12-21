@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { Priority, Status } from './issues'
+import type { priorities, statuses } from '../../worker/issue-input'
+import { createListeners } from './store'
 
 export type Layout = 'list' | 'board'
 export type Grouping = 'status' | 'priority' | 'assignee' | 'project' | 'none'
@@ -22,7 +23,14 @@ export type ViewOptions = {
   showEmptyGroups: boolean
   properties: DisplayProperty[]
   // project holds project ids.
-  filters: { status: Status[]; priority: Priority[]; assignee: string[]; labels: string[]; project: number[]; due: DueFilter[] }
+  filters: {
+    status: (typeof statuses)[number][]
+    priority: (typeof priorities)[number][]
+    assignee: string[]
+    labels: string[]
+    project: number[]
+    due: DueFilter[]
+  }
   // The fields whose picked values hide the issues that have them ("is not") instead of showing only those.
   excluded: FilterField[]
   collapsed: string[]
@@ -64,12 +72,7 @@ export function load(json: string | null): ViewOptions {
 
 // No localStorage outside a browser, as in the node tests that import the issue store (it follows label renames here).
 let view = load(typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY))
-const listeners = new Set<() => void>()
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const { notify, subscribe } = createListeners()
 
 // shortcut: one view for every list, saved in this browser; per-view settings come with saved views.
 export const useView = () => useSyncExternalStore(subscribe, () => view)
@@ -77,7 +80,7 @@ export const useView = () => useSyncExternalStore(subscribe, () => view)
 export function setView(update: (current: ViewOptions) => ViewOptions) {
   view = update(view)
   localStorage.setItem(KEY, JSON.stringify(view))
-  listeners.forEach((listener) => listener())
+  notify()
 }
 
 export const toggleIn = <T>(list: T[], item: T) => (list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item])

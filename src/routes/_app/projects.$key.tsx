@@ -1,26 +1,25 @@
 import { ArchiveBoxIcon, EllipsisHorizontalIcon } from '@heroicons/react/16/solid'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { keyParams } from './-key-params'
-import Button from '@/design-system/components/button'
-import { Menu, MenuContent, MenuTrigger } from '@/design-system/components/menu'
-import IssueList from '@/components/issues/issue-list'
 import PageHeader from '@/components/issues/page-header'
-import ViewControls, { FilterBar } from '@/components/issues/view-controls'
 import { archiveProject } from '@/components/shell/archive-project'
-import { type ProjectDialog, ProjectDialogs, ProjectMenuItems } from '@/components/shell/project-actions'
-import { useIssues, useIssuesStatus, useProjects } from '@/data/issues'
+import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from '@/components/shell/project-actions'
+import { useIssues, useIssuesStatus, useProjectByKey } from '@/data/issues'
+import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
+import { Menu, MenuContent, MenuTrigger } from '@/design-system/components/menu'
+import IssueListPage from './-issue-list-page'
+import { keyParams } from './-key-params'
 
 export const Route = createFileRoute('/_app/projects/$key')({ params: keyParams, component: ProjectIssues })
 
 function ProjectIssues() {
   const { key } = Route.useParams()
   const navigate = useNavigate()
-  const project = useProjects().find((one) => one.key === key || one.formerKeys.includes(key))
+  const project = useProjectByKey(key)
   const issues = useIssues().filter((issue) => issue.projectId === project?.id)
   const status = useIssuesStatus()
-  const [dialog, setDialog] = useState<ProjectDialog>(null)
+  const [dialog, setDialog] = useState<ProjectAction>(null)
   // A key it had before (an old link, or this page when its key changed) shows its key now.
   useEffect(() => {
     if (project && project.key !== key) navigate({ to: '/projects/$key', params: { key: project.key }, replace: true })
@@ -43,9 +42,11 @@ function ProjectIssues() {
   }
 
   return (
-    <>
-      <PageHeader title={project.name}>
-        <ViewControls issues={issues} />
+    <IssueListPage
+      title={project.name}
+      issues={issues}
+      emptyText={project.archived ? `No issues in ${project.name}.` : `No issues in ${project.name} yet. Press C to create one.`}
+      actions={
         <Menu>
           <MenuTrigger render={<Button variant="ghost" aria-label="Project actions" />}>
             <EllipsisHorizontalIcon aria-hidden="true" />
@@ -54,8 +55,8 @@ function ProjectIssues() {
             <ProjectMenuItems project={project} open={setDialog} />
           </MenuContent>
         </Menu>
-      </PageHeader>
-      <FilterBar issues={issues} />
+      }
+    >
       <ProjectDialogs project={project} dialog={dialog} onClose={() => setDialog(null)} />
       {project.archived && (
         <div className="flex shrink-0 items-center gap-2 border-b border-edge px-4 py-2 text-fg-muted">
@@ -66,12 +67,6 @@ function ProjectIssues() {
           </Button>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <IssueList
-          issues={issues}
-          emptyText={project.archived ? `No issues in ${project.name}.` : `No issues in ${project.name} yet. Press C to create one.`}
-        />
-      </div>
-    </>
+    </IssueListPage>
   )
 }

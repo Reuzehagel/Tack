@@ -136,9 +136,9 @@ export const colorClass = (color: DocumentColor | null) => (color === null ? 'te
 
 export const documentColors: { value: DocumentColor | null; label: string; className: string }[] = [
   { value: null, label: 'Gray', className: colorClass(null) },
-  { value: 'blue', label: 'Blue', className: colorClass('blue') },
-  { value: 'purple', label: 'Purple', className: colorClass('purple') },
-  { value: 'green', label: 'Green', className: colorClass('green') },
-  { value: 'orange', label: 'Orange', className: colorClass('orange') },
-  { value: 'red', label: 'Red', className: colorClass('red') },
+  ...(Object.keys(colorClasses) as DocumentColor[]).map((color) => ({
+    value: color,
+    label: color.charAt(0).toUpperCase() + color.slice(1),
+    className: colorClass(color),
+  })),
 ]

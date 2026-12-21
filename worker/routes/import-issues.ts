@@ -2,17 +2,18 @@
 // GitHub repository's issues with their comments and labels. Each source becomes a list of Incoming issues, and
 // importIssues adds them: fresh keys in the project, labels merged by name, people matched to accounts where they can be.
 import { getApp, github, GitHubError, installationToken } from '../github-app'
+import { type IssueInput, isDay, priorities } from '../issue-input'
 import { type Context, error, readJson, type Route, type User } from './table'
 
 // Someone from the source: matched to an account by GitHub login, email or name; otherwise `label` names them in the text.
 type Person = { label: string; login?: string; email?: string; name?: string }
 type Comment = { author: Person | null; body: string; createdAt: string }
-export type Incoming = {
+type Incoming = {
   ref: string
   title: string
   description: string
-  status: string
-  priority: string
+  status: IssueInput['status']
+  priority: IssueInput['priority']
   createdAt: string
   completedAt: string | null
   dueDate: string | null
@@ -24,20 +25,17 @@ export type Incoming = {
   comments: Comment[]
 }
 
-const statuses = ['backlog', 'todo', 'in-progress', 'in-review', 'done', 'canceled']
-const priorities = ['none', 'urgent', 'high', 'medium', 'low']
-
 const isoOr = (text: string | null | undefined, fallback: string) => {
   const time = text ? new Date(text).getTime() : NaN
   return Number.isNaN(time) ? fallback : new Date(time).toISOString()
 }
 const day = (text: string | null | undefined) => {
-  const found = /^\d{4}-\d{2}-\d{2}/.exec(text ?? '')?.[0]
-  return found && !Number.isNaN(Date.parse(found)) ? found : null
+  const found = text?.slice(0, 10)
+  return isDay(found) ? found : null
 }
 
 // RFC 4180: quoted fields may hold commas, doubled quotes and line breaks.
-export function parseCsv(text: string): string[][] {
+function parseCsv(text: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
@@ -63,33 +61,35 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((cells) => cells.some((cell) => cell.trim()))
 }
 
-const linearStatuses: Record<string, string> = {
-  triage: 'backlog',
-  backlog: 'backlog',
-  todo: 'todo',
-  'to do': 'todo',
-  unstarted: 'todo',
-  'in progress': 'in-progress',
-  started: 'in-progress',
-  'in review': 'in-review',
-  done: 'done',
-  completed: 'done',
-  canceled: 'canceled',
-  cancelled: 'canceled',
-  duplicate: 'canceled',
-}
+const linearStatuses = new Map<string, IssueInput['status']>(
+  Object.entries({
+    triage: 'backlog',
+    backlog: 'backlog',
+    todo: 'todo',
+    'to do': 'todo',
+    unstarted: 'todo',
+    'in progress': 'in-progress',
+    started: 'in-progress',
+    'in review': 'in-review',
+    done: 'done',
+    completed: 'done',
+    canceled: 'canceled',
+    cancelled: 'canceled',
+    duplicate: 'canceled',
+  } as const),
+)
 
 // Linear's CSV export (Settings → Administration → Import / Export, or an issue view's Export): one row an issue, with
 // a team's own status names, which fall back on its Completed, Canceled and Started dates. Answers the error instead
 // when the file isn't one.
-export function fromLinear(csv: string, now: string): Incoming[] | string {
+function fromLinear(csv: string, now: string): Incoming[] | string {
   const [header, ...lines] = parseCsv(csv)
   const columns = (header ?? []).map((name) => name.trim().toLowerCase())
   if (!columns.includes('id') || !columns.includes('title')) return "That isn't a Linear CSV export: it needs ID and Title columns"
   return lines.map((cells) => {
     const get = (name: string) => cells[columns.indexOf(name)]?.trim() ?? ''
     const person = (text: string): Person | null => (text ? { label: text, email: text, name: text } : null)
-    const named = linearStatuses[get('status').toLowerCase()]
+    const named = linearStatuses.get(get('status').toLowerCase())
     const status = named ?? (get('canceled') ? 'canceled' : get('completed') ? 'done' : get('started') ? 'in-progress' : 'backlog')
     const createdAt = isoOr(get('created'), now)
     const done = status === 'done' || status === 'canceled'
@@ -98,7 +98,7 @@ export function fromLinear(csv: string, now: string): Incoming[] | string {
       title: get('title'),
       description: get('description'),
       status,
-      priority: priorities.includes(get('priority').toLowerCase()) ? get('priority').toLowerCase() : 'none',
+      priority: priorities.find((one) => one === get('priority').toLowerCase()) ?? 'none',
       createdAt,
       completedAt: done ? isoOr(get('completed') || get('canceled'), createdAt) : null,
       dueDate: day(get('due date')),
@@ -132,7 +132,7 @@ const gitHubPerson = (user: { login: string } | null): Person | null => (user ? 
 
 // A repository's issues (not its pull requests, which GitHub lists among them) with their comments, open ones as Todo
 // and closed ones as Done, or Canceled when closed as not planned.
-export function fromGitHub(repo: string, issues: GitHubIssue[], comments: GitHubComment[]): Incoming[] {
+function fromGitHub(repo: string, issues: GitHubIssue[], comments: GitHubComment[]): Incoming[] {
   const byIssue = new Map<string, Comment[]>()
   for (const comment of comments) {
     const number = comment.issue_url.split('/').pop()!
@@ -163,9 +163,12 @@ export function fromGitHub(repo: string, issues: GitHubIssue[], comments: GitHub
     })
 }
 
+// What the triggers fill for every imported event; old history tells nobody anything new, so an import empties them again.
+export const outboxes = ['webhook_deliveries', 'email_deliveries', 'notifications']
+
 // Adds the issues to the project in one batch, oldest first so the newest lands on top. Each keeps its dates, and
 // comments by someone with no account here are signed with their name in the text, posted as you. Answers how many.
-export async function importIssues(db: D1Database, you: User, projectId: number, incoming: Incoming[], now: string) {
+async function importIssues(db: D1Database, you: User, projectId: number, incoming: Incoming[], now: string) {
   type Account = { id: string; email: string; name: string; login: string | null }
   const accounts = (await db.prepare('SELECT id, lower(email) AS email, lower(name) AS name, lower(github_login) AS login FROM users').all<Account>())
     .results
@@ -205,11 +208,11 @@ export async function importIssues(db: D1Database, you: User, projectId: number,
           number,
           issue.title.trim() || 'Untitled',
           issue.description.trim() ? `${issue.description.trim()}\n\n${footer}` : footer,
-          statuses.includes(issue.status) ? issue.status : 'backlog',
-          priorities.includes(issue.priority) ? issue.priority : 'none',
+          issue.status,
+          issue.priority,
           match(issue.assignee) ?? null,
           (issue.parent && numbers.get(issue.parent)) ?? null,
-          day(issue.dueDate),
+          issue.dueDate,
           projectId,
           createdAt,
           createdAt,
@@ -238,12 +241,8 @@ export async function importIssues(db: D1Database, you: User, projectId: number,
     if (issue.completedAt)
       statements.push(db.prepare('UPDATE issues SET completed_at = ? WHERE number = ?').bind(isoOr(issue.completedAt, createdAt), number))
   }
-  // The Inbox triggers fire for every imported event; old history tells nobody anything new.
-  const imported = `SELECT id FROM issue_events WHERE issue_number > ${last}`
   statements.push(
-    db.prepare(`DELETE FROM webhook_deliveries WHERE event_id IN (${imported})`),
-    db.prepare(`DELETE FROM email_deliveries WHERE event_id IN (${imported})`),
-    db.prepare(`DELETE FROM notifications WHERE event_id IN (${imported})`),
+    ...outboxes.map((table) => db.prepare(`DELETE FROM ${table} WHERE event_id IN (SELECT id FROM issue_events WHERE issue_number > ?)`).bind(last)),
   )
   // shortcut: one batch for the lot, fine for thousands of issues; far past that, D1's batch time limit means loading in parts.
   await db.batch(statements)

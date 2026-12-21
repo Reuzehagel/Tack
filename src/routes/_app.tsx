@@ -1,6 +1,6 @@
 import { Bars3Icon } from '@heroicons/react/16/solid'
-import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useIssues, useProjects } from '@/data/issues'
+import { Outlet, createFileRoute, redirect, useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
+import { useIssueByKey, useIssues, useProjectByKey } from '@/data/issues'
 import { useLiveIssues } from '@/data/live'
 import { hasSession } from '@/data/session'
 import { useEffect, useState } from 'react'
@@ -14,6 +14,7 @@ import NewIssueDialog from '@/components/issues/new-issue-dialog'
 import { matchDetail, searchIssues } from '@/components/issues/search-issues'
 import StatusIcon from '@/components/issues/status-icon'
 import AppSidebar from '@/components/shell/app-sidebar'
+import { destinations } from '@/components/shell/destinations'
 import SettingsNav from '@/components/shell/settings-nav'
 import PreferencesDialog from './_app/-preferences-dialog'
 import DocumentIcon from '@/components/documents/document-icon'
@@ -28,17 +29,12 @@ export const Route = createFileRoute('/_app')({
   component: AppLayout,
 })
 
-// The project a page shows: a project's list, or the project an open issue is in.
 function useCurrentProjectId() {
-  const path = useRouterState({ select: (state) => state.location.pathname })
-  const projects = useProjects()
-  const issues = useIssues()
-  // URLs carry keys in lowercase (keyParams); the stores hold them in capitals.
-  const [, section, segment = ''] = path.split('/')
-  const key = segment.toUpperCase()
-  if (section === 'projects') return projects.find((project) => project.key === key || project.formerKeys.includes(key))?.id
-  if (section === 'issues') return issues.find((issue) => issue.key === key || issue.formerKeys.includes(key))?.projectId
-  return undefined
+  const projectKey = useMatch({ from: '/_app/projects/$key', shouldThrow: false })?.params.key
+  const issueKey = useMatch({ from: '/_app/issues/$key', shouldThrow: false })?.params.key
+  const project = useProjectByKey(projectKey ?? '')
+  const issue = useIssueByKey(issueKey ?? '')
+  return project?.id ?? issue?.projectId
 }
 
 // The last app page outside settings, where settings' "Back to app" goes.
@@ -80,17 +76,19 @@ function AppLayout() {
   // Issues by key, title, description or comment, then documents by title or text; an item found in its text says where.
   const search = (query: string) => {
     const issueResults = searchIssues(issues, query, comments).map((issue) => ({
-      value: `issue:${issue.key}`,
+      value: issue.key,
       prefix: issue.key,
       label: issue.title,
       detail: matchDetail(issue, query, comments),
       icon: <StatusIcon status={issue.status} />,
+      onSelect: () => navigate({ to: '/issues/$key', params: { key: issue.key } }),
     }))
     const documentResults = searchDocuments(documents, query).map(({ document, detail }) => ({
-      value: `document:${document.id}`,
+      value: String(document.id),
       label: document.title,
       detail,
       icon: <DocumentIcon document={document} />,
+      onSelect: () => navigate({ to: '/documents/$id', params: { id: String(document.id) } }),
     }))
     return [
       { label: 'Matching issues', items: issueResults },
@@ -99,16 +97,7 @@ function AppLayout() {
   }
 
   useShortcut('c', () => openNewIssue(), { description: 'Create issue' })
-  useKeySequences({
-    'g n': () => navigate({ to: '/inbox' }),
-    'g i': () => navigate({ to: '/issues' }),
-    'g m': () => navigate({ to: '/my-issues' }),
-    'g r': () => navigate({ to: '/reviews' }),
-    'g q': () => navigate({ to: '/questions' }),
-    'g o': () => navigate({ to: '/documents' }),
-    'g d': () => navigate({ to: '/settings/design-system' }),
-    'g s': () => navigate({ to: '/settings' }),
-  })
+  useKeySequences(Object.fromEntries(destinations.flatMap(({ key, to }) => (key ? [[`g ${key}`, () => navigate({ to })]] : []))))
 
   return (
     <NewIssueContext.Provider value={openNewIssue}>

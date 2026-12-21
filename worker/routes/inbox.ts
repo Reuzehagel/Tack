@@ -1,11 +1,11 @@
 // The Inbox: your notifications (filled by the triggers in docs/data.md), what MCP wait waits for, and marking them
 // read or archived.
 import { parseInboxUpdate } from '../inbox'
-import { parseIssuePatch } from '../issue-input'
-import { closedSince } from '../questions'
-import { keyOf, now } from '../sql'
+import { isDay } from '../issue-input'
+import { archiveIssue, closedSince } from '../questions'
+import { isOpenIssue, keyOf, now } from '../sql'
 import { type EventRow, eventColumns, toEvent } from './activity'
-import { type Context, type Route, error, readJson } from './table'
+import { type Route, error, readJson } from './table'
 
 // Your notifications, each with its event and the issue it's on: the Inbox, and what MCP wait reports. where and binds
 // narrow them past the user's own; order is ORDER BY's direction on the notification id, with any LIMIT.
@@ -42,20 +42,6 @@ const inboxItems = async (db: D1Database, userId: string, where: string, binds: 
   }))
 }
 
-// Archives everything you were told about an issue (PUT), marking it read, or brings it back to the Inbox (DELETE).
-async function archive({ request, db, user, params }: Context) {
-  await db
-    .prepare(
-      request.method === 'PUT'
-        ? `UPDATE notifications SET archived_at = coalesce(archived_at, ${now}), read_at = coalesce(read_at, ${now})
-           WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number = ?)`
-        : 'UPDATE notifications SET archived_at = NULL WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number = ?)',
-    )
-    .bind(user.id, Number(params[0]))
-    .run()
-  return new Response(null, { status: 204 })
-}
-
 const archivedPath = /^\/api\/inbox\/archived\/(\d+)$/
 
 export const inboxRoutes: Route[] = [
@@ -69,13 +55,12 @@ export const inboxRoutes: Route[] = [
       // notify_event trigger puts that in your Inbox. Asking again records nothing new.
       const day = new URL(request.url).searchParams.get('today')
       if (day !== null) {
-        // The same days a due date can be.
-        if (!parseIssuePatch({ dueDate: day }).ok) return error(400, 'today must be a date like 2026-12-31')
+        if (!isDay(day)) return error(400, 'today must be a date like 2026-12-31')
         await db
           .prepare(
             `INSERT INTO issue_events (issue_number, kind, to_value)
              SELECT number, 'due', due_date FROM issues
-             WHERE assignee_id = ? AND due_date <= ? AND status NOT IN ('done', 'canceled')
+             WHERE assignee_id = ? AND due_date <= ? AND ${isOpenIssue}
                AND NOT EXISTS (SELECT 1 FROM issue_events WHERE issue_number = issues.number AND kind = 'due' AND to_value = issues.due_date)`,
           )
           .bind(user.id, day)
@@ -123,7 +108,6 @@ export const inboxRoutes: Route[] = [
     },
   ],
 
-  // Marks everything you were told about these issues read, or unread.
   [
     'PATCH',
     '/api/inbox',
@@ -141,6 +125,24 @@ export const inboxRoutes: Route[] = [
     },
   ],
 
-  ['PUT', archivedPath, archive],
-  ['DELETE', archivedPath, archive],
+  // Archives everything you were told about an issue, or brings it back to the Inbox.
+  [
+    'PUT',
+    archivedPath,
+    async ({ db, user, params }) => {
+      await archiveIssue(db, user.id, Number(params[0])).run()
+      return new Response(null, { status: 204 })
+    },
+  ],
+  [
+    'DELETE',
+    archivedPath,
+    async ({ db, user, params }) => {
+      await db
+        .prepare('UPDATE notifications SET archived_at = NULL WHERE user_id = ? AND event_id IN (SELECT id FROM issue_events WHERE issue_number = ?)')
+        .bind(user.id, Number(params[0]))
+        .run()
+      return new Response(null, { status: 204 })
+    },
+  ],
 ]

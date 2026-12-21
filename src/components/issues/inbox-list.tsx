@@ -1,19 +1,18 @@
-import { ArchiveBoxArrowDownIcon, CalendarIcon, EnvelopeIcon, EnvelopeOpenIcon, InboxArrowDownIcon } from '@heroicons/react/16/solid'
+import { ArchiveBoxArrowDownIcon, EnvelopeIcon, EnvelopeOpenIcon, InboxArrowDownIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { preloadIssue } from '@/data/activity'
 import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
-import { usePeople } from '@/data/issues'
+import { usePersonName } from '@/data/issues'
 import { cn } from '@/design-system/cn'
 import PersonAvatar from './person-avatar'
-import CheckStateIcon from './check-state-icon'
 import Button from '@/design-system/components/button'
 import { markdownText } from '@/design-system/markdown'
+import { useShortcut } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
-import { ChangeText, Time, Value } from './describe-event'
+import { ChangeIcon, ChangeText, Time, Value } from './describe-event'
 import type { Name } from './event-text'
 import StatusIcon from './status-icon'
-import PullRequestIcon from '@/design-system/components/pull-request-icon'
 
 // What happened, after the name of who did it.
 function whatHappened({ reason, event }: Notification, name: Name): ReactNode {
@@ -25,6 +24,8 @@ function whatHappened({ reason, event }: Notification, name: Name): ReactNode {
   if (event.kind === 'assignee' && reason === 'assigned') return 'assigned the issue to you'
   return <ChangeText event={event} name={name} />
 }
+
+const ARCHIVE_KEY = 'e'
 
 type RowProps = { entry: InboxEntry; name: Name; open: boolean; onArchive: (issue: number) => void }
 
@@ -42,21 +43,9 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
       {unread && <span aria-hidden="true" className="absolute start-1.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />}
       {event.userId ? (
         <PersonAvatar id={event.userId} size="lg" />
-      ) : event.kind === 'pr-merged' || event.kind === 'pr-moved' ? (
-        <span className="flex size-8 shrink-0 items-center justify-center">
-          <StatusIcon status={event.kind === 'pr-moved' ? event.to.status : 'done'} />
-        </span>
-      ) : event.kind === 'pr-linked' || event.kind === 'pr-review' || event.kind === 'pr-closed' ? (
-        <span className="flex size-8 shrink-0 items-center justify-center">
-          <PullRequestIcon state={event.kind === 'pr-closed' ? 'closed' : 'open'} />
-        </span>
-      ) : event.kind === 'pr-checks' ? (
-        <span className="flex size-8 shrink-0 items-center justify-center">
-          <CheckStateIcon state={event.to.checks} />
-        </span>
       ) : (
         <span className="flex size-8 shrink-0 items-center justify-center">
-          <CalendarIcon aria-hidden="true" className="size-4 text-fg-muted" />
+          {event.kind !== 'comment' && <ChangeIcon event={event} calendarSize="size-4" />}
         </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -98,7 +87,7 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
             </TooltipTrigger>
             <TooltipContent>{toggle}</TooltipContent>
           </Tooltip>
-          <Tooltip shortcut="e">
+          <Tooltip shortcut={ARCHIVE_KEY}>
             <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={move} onClick={() => onArchive(issue.number)} />}>
               {archived ? <InboxArrowDownIcon aria-hidden="true" /> : <ArchiveBoxArrowDownIcon aria-hidden="true" />}
             </TooltipTrigger>
@@ -116,8 +105,14 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
 // Your notifications, one row per issue, newest first. Opening one shows the issue beside the list, at the comment
 // if it's about one; open is the key of the one showing.
 export default function InboxList({ entries, open, onArchive }: { entries: InboxEntry[]; open?: string; onArchive: (issue: number) => void }) {
-  const people = usePeople()
-  const name: Name = (id) => people.find((person) => person.id === id)?.name ?? 'Someone'
+  const name = usePersonName()
+  // E archives the row with focus, or else the one under the pointer, or else the one open, as in Linear.
+  useShortcut(ARCHIVE_KEY, () => {
+    const row = document.activeElement?.closest('[data-inbox-issue]') ?? document.querySelector('[data-inbox-issue]:hover')
+    const issue =
+      row instanceof HTMLElement ? Number(row.dataset.inboxIssue) : entries.find((entry) => entry.latest.issue.key === open)?.latest.issue.number
+    if (issue !== undefined) onArchive(issue)
+  })
   return (
     <ul className="flex flex-col gap-0.5 p-2">
       {entries.map((entry) => (

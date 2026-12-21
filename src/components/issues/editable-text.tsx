@@ -5,17 +5,13 @@ type EditableTextProps = {
   label: string
   value: string
   onSave: (value: string) => void
-  variant: 'heading'
-  placeholder?: string
-  // One line that can't be empty, like a title: Enter saves, and clearing it puts the old text back.
-  singleLine?: boolean
   // The most characters it takes, counted as the Worker counts them (code points, so 😀 is one).
-  maxLength?: number
-  className?: string
+  maxLength: number
 }
 
-// Text that is edited where it's shown. It saves when focus leaves; Escape puts back the saved text.
-export default function EditableText({ label, value, onSave, variant, placeholder, singleLine, maxLength, className }: EditableTextProps) {
+// A title edited where it's shown, one line that can't be empty. It saves on Enter and when focus leaves; Escape, or
+// clearing it, puts back the saved text.
+export default function EditableText({ label, value, onSave, maxLength }: EditableTextProps) {
   const [draft, setDraft] = useState(value)
   const [editing, setEditing] = useState(false)
   const cancelled = useRef(false)
@@ -29,24 +25,17 @@ export default function EditableText({ label, value, onSave, variant, placeholde
       cancelled.current = false
       return
     }
-    const next = singleLine ? draft.trim() : draft.trim() ? draft : ''
-    if (singleLine && !next) {
-      setDraft(value)
-      return
-    }
-    if (next !== value) onSave(next)
+    const next = draft.trim()
+    if (!next) setDraft(value)
+    else if (next !== value) onSave(next)
   }
 
   return (
     <Textarea
-      variant={variant}
+      variant="heading"
       aria-label={label}
-      placeholder={placeholder}
       value={draft}
-      onValueChange={(next) => {
-        const text = singleLine ? next.replace(/\s*\n\s*/g, ' ') : next
-        setDraft(maxLength === undefined ? text : [...text].slice(0, maxLength).join(''))
-      }}
+      onValueChange={(next) => setDraft([...next.replace(/\s*\n\s*/g, ' ')].slice(0, maxLength).join(''))}
       onFocus={() => setEditing(true)}
       onBlur={commit}
       onKeyDown={(event) => {
@@ -55,7 +44,7 @@ export default function EditableText({ label, value, onSave, variant, placeholde
           setDraft(value)
           event.currentTarget.blur()
         } else if (
-          (event.key === 'Enter' && (singleLine || event.metaKey || event.ctrlKey)) ||
+          event.key === 'Enter' ||
           // Ctrl+S (⌘S on a Mac) saves too, instead of opening the browser's save dialog.
           (event.key.toLowerCase() === 's' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey)
         ) {
@@ -63,7 +52,7 @@ export default function EditableText({ label, value, onSave, variant, placeholde
           event.currentTarget.blur()
         }
       }}
-      className={className}
+      className="w-full"
     />
   )
 }

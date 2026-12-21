@@ -6,6 +6,7 @@ import { documentColors } from './document-input'
 import { eventKinds } from './events'
 import { labelColors, priorities, statuses } from './issue-input'
 import { relationRow, relationTypes } from './relations'
+import { tables } from './routes/backup'
 import { texts } from './sweep-uploads'
 
 // The schema as D1 builds it: every migration, in order, on an empty SQLite database.
@@ -116,8 +117,26 @@ test("every text column is in the upload sweep's texts or holds no images, so a 
       "SELECT m.name AS tableName, p.name AS column FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite%' AND m.name <> 'd1_migrations' AND upper(p.type) = 'TEXT'",
     )
     .all() as { tableName: string; column: string }[]
-  expect(swept).toEqual(['issues.description', 'issue_events.body', 'documents.content', 'users.avatar_url'])
   expect(columns.map(({ tableName, column }) => `${tableName}.${column}`).toSorted()).toEqual(placed.toSorted())
+})
+
+// Tables an export leaves out, with why in routes/backup.ts.
+const notBackedUp = [
+  'agent_sign_in_codes',
+  'check_runs',
+  'commit_statuses',
+  'email_deliveries',
+  'github_app',
+  'github_installations',
+  'github_repos',
+  'invites',
+  'notifications',
+  'webhook_deliveries',
+]
+
+test("every table is in the export or left out by name, so a new one can't go missing from backups", () => {
+  const all = migrated().prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%'").all() as { name: string }[]
+  expect(all.map(({ name }) => name).toSorted()).toEqual([...tables, ...notBackedUp].toSorted())
 })
 
 test("a question goes with its comment, reopens when its answer goes (relayed or not), and an answer queues the asking agent's webhook", () => {

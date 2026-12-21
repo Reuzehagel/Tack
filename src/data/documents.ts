@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import type { documentColors } from '../../worker/document-input'
 import { api } from './api'
 import { onChange } from './live'
+import { createListeners, polling, whileShown } from './store'
 
 export type DocumentColor = (typeof documentColors)[number]
 
@@ -28,11 +29,11 @@ type State = { status: 'loading' | 'ready' | 'error'; documents: Document[] }
 
 let state: State = { status: 'loading', documents: [] }
 let loading: Promise<void> | undefined
-const listeners = new Set<() => void>()
+const listeners = createListeners()
 
 const commit = (patch: Partial<State>) => {
   state = { ...state, ...patch }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 const newestFirst = (documents: Document[]) => [...documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -57,25 +58,9 @@ function load() {
 
 // Like the issues: while anything shows the documents, they load again on the server's push, and as its fallback
 // every 15 seconds while the tab is visible and whenever the window comes back into focus.
-let timer: number | undefined
-let stopLive: (() => void) | undefined
-const tick = () => document.visibilityState === 'visible' && load()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  if (listeners.size === 1) {
-    load()
-    window.addEventListener('focus', load)
-    timer = window.setInterval(tick, 15_000)
-    stopLive = onChange((topics) => topics.includes('documents') && load())
-  }
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size > 0) return
-    window.removeEventListener('focus', load)
-    window.clearInterval(timer)
-    stopLive?.()
-  }
-}
+const subscribe = whileShown(listeners, polling(load, { everyMs: 15_000, onlyVisible: true }), () =>
+  onChange((topics) => topics.includes('documents') && load()),
+)
 
 const useStore = () => useSyncExternalStore(subscribe, () => state)
 
@@ -102,6 +87,8 @@ export async function updateDocument(id: number, patch: Partial<DocumentFields>)
     return true
   } catch (error) {
     toast('Couldn’t save the document', { description: (error as Error).message })
+    // A load already on its way is dropped, since it may predate this answer: joining it would leave the refused edit up.
+    await loading
     await load()
     return false
   }

@@ -4,6 +4,7 @@ import { topicsOf } from './topics'
 test('a write tells the tabs what it changed', () => {
   expect(topicsOf('/api/issues/12/comments/3')).toEqual([12])
   expect(topicsOf('/api/issues/12')).toEqual([12])
+  expect(topicsOf('/api/issues/12/relations/3')).toEqual([12, 3])
   expect(topicsOf('/api/issues')).toEqual(['issues'])
   expect(topicsOf('/api/labels/bug')).toEqual(['issues'])
   expect(topicsOf('/api/account')).toEqual(['issues'])

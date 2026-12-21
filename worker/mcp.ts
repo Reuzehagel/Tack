@@ -4,9 +4,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { z } from 'zod'
+import { fromBase64 } from './bytes'
 import { documentColors } from './document-input'
-import { publicOrigin } from './github-app'
-import { labelColors, priorities, statuses } from './issue-input'
+import { type QuestionOption, labelColors, priorities, statuses } from './issue-input'
+import { issueUrl, publicOrigin } from './links'
 import { relationTypes } from './relations'
 import { keyOf as issueKeySql, now } from './sql'
 import { checkUpload } from './uploads'
@@ -56,7 +57,7 @@ type Question = {
   createdAt: string
   askedBy: string
   askedOf: string
-  options: { label: string; reason: string }[]
+  options: QuestionOption[]
   blocking: boolean
   answer: { option: number | null; label: string | null; body: string; at: string; relayedBy: string | null } | null
   withdrawnAt: string | null
@@ -117,7 +118,6 @@ export async function handleMcp(
   const enabled = new Set<Toolset>(!asked ? defaultToolsets : asked.includes('all') ? toolsets : (asked as Toolset[]))
   if (!github) enabled.delete('github')
 
-  // A body of bytes goes as it is, with its type; anything else as JSON.
   const api = async <T>(method: string, path: string, body?: unknown, type = 'application/json'): Promise<T> => {
     const init = { method, headers: { 'content-type': type }, body: body === undefined || body instanceof Uint8Array ? body : JSON.stringify(body) }
     const response = await route(new Request(new URL(path, request.url), init))
@@ -444,7 +444,7 @@ export async function handleMcp(
         askedOf: personIn(ws, askedOf),
         blocking,
       })
-      return { id: asked.id, url: `${publicOrigin(request)}/issues/${issue.key.toLowerCase()}#comment-${asked.id}` }
+      return { id: asked.id, url: issueUrl(publicOrigin(request), issue.key, asked.id) }
     },
   )
 
@@ -790,7 +790,7 @@ export async function handleMcp(
       if (!type) fail('type is needed with data')
       let bytes = new Uint8Array()
       try {
-        bytes = Uint8Array.from(atob(data.replace(/\s/g, '')), (char) => char.charCodeAt(0))
+        bytes = fromBase64(data)
       } catch {
         fail('data must be base64')
       }

@@ -1,4 +1,0 @@
-#!/bin/sh
-# pnpm run deploy: the full oracle gap check before code reaches Cloudflare, when what it measures changed since the
-# last deploy (the `deployed` tag, which a deploy moves once it succeeds). The rule is .githooks/oracles-since.
-exec sh .githooks/oracles-since deployed

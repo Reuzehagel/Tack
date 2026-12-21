@@ -1,4 +1,4 @@
-import type { Parsed } from './issue-input'
+import { type Parsed, isObject } from './issue-input'
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // A letter, accent mark or digit: a mention can't start or end inside a word.
@@ -21,8 +21,8 @@ export function mentionedIds(body: string, users: { id: string; name: string }[]
 
 // PATCH /api/inbox: marks everything you were told about these issues read, or unread.
 export function parseInboxUpdate(body: unknown): Parsed<{ issues: number[]; read: boolean }> {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, error: 'Body must be a JSON object' }
-  const { issues, read } = body as Record<string, unknown>
+  if (!isObject(body)) return { ok: false, error: 'Body must be a JSON object' }
+  const { issues, read } = body
   if (!Array.isArray(issues) || issues.length === 0 || issues.length > 500 || !issues.every((n) => Number.isInteger(n) && n > 0)) {
     return { ok: false, error: 'issues must be a list of 1 to 500 issue numbers' }
   }

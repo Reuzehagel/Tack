@@ -21,6 +21,7 @@ import Select from '@/design-system/components/select'
 import Switch from '@/design-system/components/switch'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/design-system/components/tabs'
 import { toast } from '@/design-system/components/toast'
+import { maxName, minPassword } from '../../../worker/limits'
 import { Row, Section, pickImage, useSubmit } from './-settings-parts'
 
 // The picture saves the moment it's uploaded or removed; the name saves with the form.
@@ -85,7 +86,7 @@ function Profile() {
           <span className="min-w-0 truncate text-fg-muted">{me.email}</span>
         </Row>,
         <Row key="name" label="Full name" field={`${ids}-name`}>
-          <Input id={`${ids}-name`} required autoComplete="name" maxLength={80} value={name} onValueChange={setName} className="w-full" />
+          <Input id={`${ids}-name`} required autoComplete="name" maxLength={maxName} value={name} onValueChange={setName} className="w-full" />
         </Row>,
       ]}
     />
@@ -129,13 +130,13 @@ function Password() {
             className="w-full"
           />
         </Row>,
-        <Row key="next" label="New password" hint="At least 12 characters." field={`${ids}-next`}>
+        <Row key="next" label="New password" hint={`At least ${minPassword} characters.`} field={`${ids}-next`}>
           <Input
             id={`${ids}-next`}
             type="password"
             autoComplete="new-password"
             required
-            minLength={12}
+            minLength={minPassword}
             value={next}
             onValueChange={setNext}
             className="w-full"
@@ -194,7 +195,6 @@ function Connections() {
 
   return (
     <Section
-      onSubmit={(event) => event.preventDefault()}
       rows={[
         <Row
           key="github"
@@ -236,7 +236,6 @@ function Appearance() {
   const scheme = useColorScheme()
   return (
     <Section
-      onSubmit={(event) => event.preventDefault()}
       rows={[
         <Row key="theme" label="Theme" hint="System follows your device.">
           <Select
@@ -274,7 +273,6 @@ function Notifications({ settings, onChange }: { settings: EmailSettings; onChan
   return (
     <Section
       title="Email"
-      onSubmit={(event) => event.preventDefault()}
       rows={emails.map(({ kind, label }) => (
         <Row key={kind} label={label} field={`${ids}-${kind}`} wide={false}>
           <Switch id={`${ids}-${kind}`} checked={settings[kind]} onCheckedChange={(on) => save(kind, on)} />

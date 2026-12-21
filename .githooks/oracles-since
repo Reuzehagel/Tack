@@ -2,17 +2,17 @@
 # sh .githooks/oracles-since <base> [lines]: the oracle gap check, as much of it as the change since <base> needs. The
 # one rule the pre-commit hook (`--cached lines`: the staged change), `pnpm run deploy` (`deployed`, the tag a deploy
 # moves) and CI (.github/workflows/ci.yml: a pull request's base with `lines`, or main before the push) share.
-# - Nothing the oracles measure changed (a --source file, an oracle test or model, *.oracle.model.ts, or the oracles
-#   script in package.json): it says it skipped.
-# - The laws changed (an oracle test, a model or the script), or anything did and `lines` isn't given: the full run,
-#   every mutant of every --source file, about 5 minutes, unless a full `pnpm oracles` already passed this tree
+# - Nothing the oracles measure changed (a source in scripts/oracles.json, that file itself, or an oracle test or model,
+#   which its `laws` pattern matches): it says it skipped.
+# - The laws changed (an oracle test, a model or scripts/oracles.json), or anything did and `lines` isn't given: the full
+#   run, every mutant of every source, about 5 minutes, unless a full `pnpm oracles` already passed this tree
 #   (scripts/oracles.ts stamps it).
-# - Only --source code changed, with `lines`: the mutants on the changed lines (--diff-base, about 30 seconds), without
+# - Only a source changed, with `lines`: the mutants on the changed lines (--diff-base, about 30 seconds), without
 #   the evidence store, which a partial run would leave out of step.
 # A base git doesn't have (no `deployed` tag yet, a branch's first push) gets the full run. `pnpm oracles` judges any
 # gaps of a full run again without the evidence store (scripts/oracles.ts), and only the ones that survive fail it.
-sources=$(node -e "for (const m of require('./package.json').scripts.oracles.matchAll(/--source (\S+)/g)) console.log(m[1].split(',').join('\n'))")
-[ -n "$sources" ] || { echo "oracles-since: no --source files found in the oracles script"; exit 1; }
+sources=$(node -p "require('./scripts/oracles.json').sources.join('\n')") || exit 1
+laws=$(node -p "require('./scripts/oracles.json').laws") || exit 1
 if [ "$1" = --cached ]; then
   base=HEAD range=--cached since="in this commit"
 elif base=$(git rev-parse -q --verify "$1^{commit}"); then
@@ -21,8 +21,8 @@ fi
 lines=
 # shellcheck disable=SC2086
 if [ -n "$range" ] &&
-  ! git diff $range --name-only | grep -qE '\.oracle\.(test|model)\.tsx?$' &&
-  ! git diff $range -U0 -- package.json | grep -q '^[-+] *"oracles"'; then
+  ! git diff $range --name-only | grep -qE "$laws" &&
+  git diff $range --quiet -- scripts/oracles.json; then
   if git diff $range --quiet -- $sources; then
     echo "oracles: skipped, nothing they measure changed $since"
     exit 0

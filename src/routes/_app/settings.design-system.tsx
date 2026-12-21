@@ -5,7 +5,6 @@ import {
   InboxIcon,
   LinkIcon,
   ListBulletIcon,
-  MagnifyingGlassIcon,
   MinusCircleIcon,
   PlusIcon,
   SignalIcon,
@@ -59,7 +58,6 @@ import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
-import { useShortcutHint } from '@/design-system/shortcuts'
 import StatusIcon from '@/components/issues/status-icon'
 import { uploadImage } from '@/data/uploads'
 
@@ -93,33 +91,41 @@ const screenshots = [
   alt: `Screenshot ${index + 1}, ${width} wide`,
 }))
 
+const ran = (value: string) => () => toast(`Ran “${value}”`)
+
 const commands = [
   {
     label: 'Navigation',
     items: [
-      { value: 'inbox', label: 'Go to inbox', icon: <InboxIcon />, keys: ['G', 'I'] },
-      { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'] },
-      { value: 'board', label: 'Go to board', icon: <ViewColumnsIcon />, keys: ['G', 'B'] },
+      { value: 'inbox', label: 'Go to inbox', icon: <InboxIcon />, keys: ['G', 'I'], onSelect: ran('inbox') },
+      { value: 'my-issues', label: 'Go to my issues', icon: <UserCircleIcon />, keys: ['G', 'M'], onSelect: ran('my-issues') },
+      { value: 'board', label: 'Go to board', icon: <ViewColumnsIcon />, keys: ['G', 'B'], onSelect: ran('board') },
     ],
   },
   {
     label: 'Issue',
     items: [
-      { value: 'create', label: 'Create issue', icon: <PlusIcon />, keys: ['C'] },
-      { value: 'assign', label: 'Assign to…', icon: <UsersIcon />, keys: ['A'] },
+      { value: 'create', label: 'Create issue', icon: <PlusIcon />, keys: ['C'], onSelect: ran('create') },
+      { value: 'assign', label: 'Assign to…', icon: <UsersIcon />, keys: ['A'], onSelect: ran('assign') },
     ],
   },
   {
     label: 'Settings',
-    items: [{ value: 'settings', label: 'Open settings', icon: <Cog6ToothIcon />, keys: ['G', 'S'] }],
+    items: [{ value: 'settings', label: 'Open settings', icon: <Cog6ToothIcon />, keys: ['G', 'S'], onSelect: ran('settings') }],
   },
 ]
 
 // Search results the caller filters itself, shown after the actions while something is typed and not filtered again.
 // One is found in text the row doesn't show, so its `detail` says where.
 const searchable = [
-  { value: 'TCK-11', prefix: 'TCK-11', label: 'Fix login redirect loop', text: 'Signing in sends you back to the login page forever.' },
-  { value: 'TCK-12', prefix: 'TCK-12', label: 'Add keyboard shortcuts to the board', text: 'J and K move between cards.' },
+  {
+    value: 'TCK-11',
+    prefix: 'TCK-11',
+    label: 'Fix login redirect loop',
+    text: 'Signing in sends you back to the login page forever.',
+    onSelect: ran('TCK-11'),
+  },
+  { value: 'TCK-12', prefix: 'TCK-12', label: 'Add keyboard shortcuts to the board', text: 'J and K move between cards.', onSelect: ran('TCK-12') },
 ]
 const searchCommands = (query: string) => {
   const typed = query.trim().toLowerCase()
@@ -152,7 +158,6 @@ function Tile({ title, wide, children }: { title: string; wide?: boolean; childr
 
 function DesignSystem() {
   const scheme = useColorScheme()
-  const searchHint = useShortcutHint('mod+k')
 
   return (
     <>
@@ -192,22 +197,7 @@ function DesignSystem() {
             </Tile>
 
             <Tile title="Command palette">
-              <CommandPalette
-                groups={commands}
-                search={searchCommands}
-                onAction={(value) => toast(`Ran “${value}”`)}
-                trigger={
-                  <Button aria-keyshortcuts={searchHint.ariaKeyshortcuts}>
-                    <MagnifyingGlassIcon aria-hidden="true" />
-                    <span>Search</span>
-                    {searchHint.text.split('+').map((key, index, keys) => (
-                      <Kbd key={key} aria-hidden="true" className={index === keys.length - 1 ? '-mr-1.25' : undefined}>
-                        {key}
-                      </Kbd>
-                    ))}
-                  </Button>
-                }
-              />
+              <CommandPalette groups={commands} search={searchCommands} />
             </Tile>
 
             <Tile title="Switch and Checkbox">

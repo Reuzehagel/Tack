@@ -1,14 +1,26 @@
-import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
-import { useLiveIssue } from './live'
+import { issueFeed } from './issue-feed'
 import { preloadPullRequests } from './pull-requests'
 import type { EventKind } from '../../worker/events'
+import type { QuestionOption } from '../../worker/issue-input'
 import type { Priority, Relation, Status } from './issues'
-import type { QuestionState } from './questions'
 
 // One person's emoji on a comment. A comment's reactions come oldest first.
 export type Reaction = { emoji: string; userId: string }
+
+// What a question comment carries in the feed: who asked whom, the options (the asker's pick first), whether the issue
+// waits on it, the latest answer (a reply by the person asked, or by the asker relaying what they said in a chat; option
+// null when in their own words), and whether it was withdrawn.
+export type QuestionState = {
+  askedBy: string
+  askedOf: string
+  options: QuestionOption[]
+  blocking: boolean
+  answer: { eventId: number; option: number | null; label: string | null; body: string; at: string; relayedBy: string | null } | null
+  withdrawnAt: string | null
+  withdrawnBy: string | null
+}
 
 type PullRequestRef = { repo: string; number: number; title: string; url: string }
 
@@ -58,45 +70,21 @@ type EventFields = EveryKind<{
 // pull request events, and on events from before anyone was recorded.
 export type IssueEvent = { [K in EventKind]: { id: number; userId: string | null; createdAt: string; kind: K } & EventFields[K] }[EventKind]
 
-// The store: each issue's activity once it has been shown, oldest first.
-const feeds = new Map<number, IssueEvent[]>()
-const listeners = new Set<() => void>()
+// Each issue's activity, oldest first.
+const activity = issueFeed((number) => api<IssueEvent[]>(`/api/issues/${number}/activity`), 'Couldn’t load the activity')
+const events = (number: number) => activity.get(number) ?? []
 
-const set = (number: number, events: IssueEvent[]) => {
-  feeds.set(number, events)
-  listeners.forEach((listener) => listener())
-}
+export const useActivity = activity.useFeed
 
-async function load(number: number) {
-  try {
-    set(number, await api<IssueEvent[]>(`/api/issues/${number}/activity`))
-  } catch (error) {
-    toast('Couldn’t load the activity', { description: (error as Error).message })
-  }
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-// Loads again whenever `version` changes: pass the issue's updatedAt, so a saved change shows up in the feed. A comment
-// leaves updatedAt alone, so the server's push loads it too.
-// undefined until the first load finishes.
-export function useActivity(number: number, version: string) {
-  useEffect(() => {
-    load(number)
-  }, [number, version])
-  useLiveIssue(number, load)
-  return useSyncExternalStore(subscribe, () => feeds.get(number))
-}
+// Loads an issue's feed again, as after an answer that added a reply and changed its question.
+export const reloadActivity = activity.load
 
 // Resolves to whether the server saved it.
 // parentId: the comment this one replies to.
 export async function addComment(number: number, body: string, parentId: number | null = null) {
   try {
     const comment = await api<IssueEvent>(`/api/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body, parentId }) })
-    set(number, [...(feeds.get(number) ?? []), comment])
+    activity.set(number, [...events(number), comment])
     return true
   } catch (error) {
     toast('Couldn’t post the comment', { description: (error as Error).message })
@@ -108,9 +96,9 @@ export async function addComment(number: number, body: string, parentId: number 
 export async function editComment(number: number, id: number, body: string) {
   try {
     const saved = await api<IssueEvent>(`/api/issues/${number}/comments/${id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
-    set(
+    activity.set(
       number,
-      (feeds.get(number) ?? []).map((event) => (event.id === id ? saved : event)),
+      events(number).map((event) => (event.id === id ? saved : event)),
     )
     return true
   } catch (error) {
@@ -123,11 +111,9 @@ export async function editComment(number: number, id: number, body: string) {
 // says so and reloads the feed.
 export async function toggleReaction(number: number, id: number, emoji: string, userId: string) {
   const withReactions = (change: (reactions: Reaction[]) => Reaction[]) =>
-    set(
+    activity.set(
       number,
-      (feeds.get(number) ?? []).map((event) =>
-        event.id === id && event.kind === 'comment' ? { ...event, reactions: change(event.reactions) } : event,
-      ),
+      events(number).map((event) => (event.id === id && event.kind === 'comment' ? { ...event, reactions: change(event.reactions) } : event)),
     )
   withReactions((reactions) => {
     const mine = (reaction: Reaction) => reaction.emoji === emoji && reaction.userId === userId
@@ -138,30 +124,27 @@ export async function toggleReaction(number: number, id: number, emoji: string, 
     withReactions(() => saved)
   } catch (error) {
     toast('Couldn’t react', { description: (error as Error).message })
-    await load(number)
+    await activity.load(number)
   }
 }
 
 // Removes it and its replies at once; if the server refuses, says so and reloads the feed.
 export async function deleteComment(number: number, id: number) {
-  set(
+  activity.set(
     number,
-    (feeds.get(number) ?? []).filter((event) => event.id !== id && !(event.kind === 'comment' && event.parentId === id)),
+    events(number).filter((event) => event.id !== id && !(event.kind === 'comment' && event.parentId === id)),
   )
   try {
     await api<null>(`/api/issues/${number}/comments/${id}`, { method: 'DELETE' })
   } catch (error) {
     toast('Couldn’t delete the comment', { description: (error as Error).message })
-    await load(number)
+    await activity.load(number)
   }
 }
 
 // Loads what an issue's page fetches and hasn't yet, its feed and pull requests, when a link to it is pointed at, so
 // the page opens with them.
 export function preloadIssue(number: number) {
-  if (!feeds.has(number)) load(number)
+  activity.preload(number)
   preloadPullRequests(number)
 }
-
-// Loads an issue's feed again, as after an answer that added a reply and changed its question.
-export const reloadActivity = (number: number) => load(number)

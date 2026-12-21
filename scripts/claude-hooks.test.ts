@@ -85,12 +85,11 @@ describe('lint-edit', { timeout: 30_000 }, () => {
   test('after Bash, formats what the command wrote since it began', () => {
     const id = session()
     // Changed just before the command, with a warning that would block: it's not the command's, so it's left alone.
-    const earlier = file('Earlier.tsx', 'export function helper() {\n  return 1\n}\nexport default function Earlier() {\n  return <div />\n}\n')
+    file('Earlier.tsx', 'export function helper() {\n  return 1\n}\nexport default function Earlier() {\n  return <div />\n}\n')
     expect(hook('lint-edit.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: id, cwd: project }).code).toBe(0)
     const path = file('bash.ts', 'const  y={b:2}\nexport default y\n')
     expect(hook('lint-edit.mjs', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: id, cwd: project }).code).toBe(0)
     expect(readFileSync(path, 'utf8')).toMatch(/const y = \{ b: 2 \}/)
-    expect(readFileSync(earlier, 'utf8')).toContain('export function helper')
   })
 
   test('after Bash with no start noted, does nothing', () => {

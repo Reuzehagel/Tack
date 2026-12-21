@@ -25,23 +25,33 @@
 // would. It needs `app` and GITHUB_API_URL in .dev.vars, which it adds. The dev server's address is this checkout's (`pnpm worktree:setup` port, else 5173) unless
 // TACK_URL says otherwise.
 import { createHmac, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
+import { parseArgs } from 'node:util'
+import { checkRows } from '../worker/sql.ts'
 import { querySql, runSql } from './d1.ts'
 import { devUrl } from './dev-port.ts'
+import { addDevVar, devVar } from './dev-vars.ts'
 
 const REPO = 'tack-dev/fake'
 const repository = { full_name: REPO, id: 1 }
 const url = devUrl()
-// The words that aren't flags, nor the value after --title, --as, --mention or --name.
-const [command, ...rest] = process.argv
-  .slice(2)
-  .filter((arg, index, args) => !arg.startsWith('--') && !['--title', '--as', '--mention', '--name', '--port'].includes(args[index - 1]!))
-const flag = (name: string) => process.argv.includes(`--${name}`)
-const option = (name: string) => {
-  const at = process.argv.indexOf(`--${name}`)
-  return at === -1 ? undefined : process.argv[at + 1]
-}
+const { positionals, values: flags } = parseArgs({
+  allowPositionals: true,
+  options: {
+    draft: { type: 'boolean' },
+    mine: { type: 'boolean' },
+    bot: { type: 'boolean' },
+    branch: { type: 'boolean' },
+    remove: { type: 'boolean' },
+    title: { type: 'string' },
+    mention: { type: 'string' },
+    as: { type: 'string' },
+    name: { type: 'string' },
+    port: { type: 'string' },
+  },
+})
+const [command, ...rest] = positionals
 
 function fail(message: string): never {
   console.error(message)
@@ -51,10 +61,9 @@ function fail(message: string): never {
 // The dev server checks deliveries against GITHUB_WEBHOOK_SECRET in .dev.vars. Without one, add it; the server reads
 // .dev.vars only when it starts.
 function secret() {
-  const vars = existsSync('.dev.vars') ? readFileSync('.dev.vars', 'utf8') : ''
-  const found = vars.match(/^GITHUB_WEBHOOK_SECRET=(.+)$/m)?.[1]
+  const found = devVar('GITHUB_WEBHOOK_SECRET')
   if (found) return found
-  appendFileSync('.dev.vars', `${vars && !vars.endsWith('\n') ? '\n' : ''}GITHUB_WEBHOOK_SECRET=${randomBytes(32).toString('base64url')}\n`)
+  addDevVar('GITHUB_WEBHOOK_SECRET', randomBytes(32).toString('base64url'))
   fail('Added GITHUB_WEBHOOK_SECRET to .dev.vars. Restart the dev server (pnpm dev), then run this again.')
 }
 
@@ -98,12 +107,11 @@ type Row = {
   author_id: number
   mentions: string | null
 }
-const one = (sql: string) => {
-  const [result] = querySql(sql) as unknown as { columns: string[]; rows: unknown[][] }[]
+const one = (sql: string, params: string[] = []) => {
+  const [result] = querySql(sql, params)
   const row = result?.rows[0]
   return row && (Object.fromEntries(result.columns.map((column, index) => [column, row[index]])) as Record<string, unknown>)
 }
-const quote = (text: string) => `'${text.replaceAll("'", "''")}'`
 
 const find = (number: number) =>
   one(
@@ -111,7 +119,8 @@ const find = (number: number) =>
        (SELECT group_concat((SELECT key FROM projects WHERE id = issues.project_id) || '-' || issues.key_number, ', ')
         FROM issue_pull_requests AS link JOIN issues ON issues.number = link.issue_number
         WHERE link.repo = pull_requests.repo AND link.pr_number = pull_requests.number AND link.moves = 0) AS mentions
-     FROM pull_requests WHERE repo = ${quote(REPO)} AND number = ${number}`,
+     FROM pull_requests WHERE repo = ? AND number = ?`,
+    [REPO, String(number)],
   ) as Row | undefined
 
 function stored(numberText: string | undefined): Row {
@@ -122,7 +131,6 @@ function stored(numberText: string | undefined): Row {
   return row
 }
 
-// The pull request as a delivery describes it, from what's stored plus the change.
 const pullRequest = (row: Row, change: Partial<{ state: string; merged: boolean; draft: boolean }> = {}) => ({
   number: row.number,
   title: row.title,
@@ -151,11 +159,11 @@ const sha = () => randomBytes(20).toString('hex')
 switch (command) {
   case 'open': {
     if (!rest.length) fail('Name the issues it mentions, like: pnpm fake-github open TCK-1')
-    const number = Number(one(`SELECT coalesce(max(number), 0) + 1 AS next FROM pull_requests WHERE repo = ${quote(REPO)}`)!.next)
-    const author = flag('mine') ? me() : { login: 'octocat', id: 583231 }
-    const title = `${option('title') ?? 'Fake change for'} ${rest.join(' ')}`
+    const number = Number(one('SELECT coalesce(max(number), 0) + 1 AS next FROM pull_requests WHERE repo = ?', [REPO])!.next)
+    const author = flags.mine ? me() : { login: 'octocat', id: 583231 }
+    const title = `${flags.title ?? 'Fake change for'} ${rest.join(' ')}`
     const mentions =
-      option('mention')
+      flags.mention
         ?.split(/[\s,]+/)
         .filter(Boolean)
         .join(', ') || null
@@ -163,14 +171,14 @@ switch (command) {
       number,
       title,
       state: 'open',
-      draft: Number(flag('draft')),
+      draft: flags.draft ? 1 : 0,
       head_sha: sha(),
       author: author.login,
       author_id: author.id,
       mentions,
     }
     await deliver('pull_request', { action: 'opened', pull_request: pullRequest(row), repository })
-    console.log(`Opened #${number} "${title}"${flag('draft') ? ' as a draft' : ''}${mentions ? `, mentioning ${mentions}` : ''}.`)
+    console.log(`Opened #${number} "${title}"${flags.draft ? ' as a draft' : ''}${mentions ? `, mentioning ${mentions}` : ''}.`)
     break
   }
   case 'ready':
@@ -192,10 +200,10 @@ switch (command) {
     if (!state) fail('Say how: pnpm fake-github review <number> approve|changes|comment|dismiss')
     const action = rest[1] === 'dismiss' ? 'dismissed' : 'submitted'
     // --bot, or a login ending in [bot] as GitHub Apps' do, sends user type Bot; an unknown login gets a made-up id of its own.
-    const login = option('as') ?? (flag('bot') ? 'claude[bot]' : 'grace-dev')
+    const login = flags.as ?? (flags.bot ? 'claude[bot]' : 'grace-dev')
     const known: Record<string, number> = { 'grace-dev': 5001, 'claude[bot]': 5002 }
     const id = known[login] ?? 6000 + [...login].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 90000, 0)
-    const user = flag('mine') ? { ...me(), type: 'User' } : { login, id, type: flag('bot') || login.endsWith('[bot]') ? 'Bot' : 'User' }
+    const user = flags.mine ? { ...me(), type: 'User' } : { login, id, type: flags.bot || login.endsWith('[bot]') ? 'Bot' : 'User' }
     await deliver('pull_request_review', {
       action,
       pull_request: { number: row.number },
@@ -210,7 +218,7 @@ switch (command) {
     const outcome = rest[1]
     if (outcome !== 'pass' && outcome !== 'fail' && outcome !== 'running') fail('Say how: pnpm fake-github checks <number> pass|fail|running')
     const running = outcome === 'running'
-    const name = option('name') ?? 'test'
+    const name = flags.name ?? 'test'
     // A new run each time, as a rerun is: the newest run of a check is the one that counts. It ran 1 to 5 minutes.
     const id = Date.now()
     const now = id
@@ -245,7 +253,7 @@ switch (command) {
     if (!key || !title) fail('Name the issue and the message, like: pnpm fake-github push TCK-1 "Fix the redirect"')
     const id = sha()
     // --branch: the key goes in the branch's name, as Copy git branch name gives it, instead of the message.
-    const onBranch = flag('branch')
+    const onBranch = flags.branch
     const branch = onBranch ? [key, ...title.split(/[^A-Za-z0-9]+/)].filter(Boolean).join('-').toLowerCase() : 'main'
     const message = onBranch ? title : `${title} (${key})`
     await deliver('push', {
@@ -264,17 +272,16 @@ switch (command) {
     runSql('DELETE FROM github_repos WHERE installation_id = 9000', [])
     runSql('DELETE FROM github_installations WHERE id = 9000', [])
     runSql('DELETE FROM github_app WHERE slug = ?', [FAKE])
-    if (flag('remove')) {
+    if (flags.remove) {
       console.log('Removed the fake GitHub App and its repositories.')
       break
     }
-    // A real key, so the Worker can sign the JWT `serve` takes for an installation token. In the SQL, since cf reads a
-    // parameter starting with "-" as a flag.
+    // A real key, so the Worker can sign the JWT `serve` takes for an installation token.
     const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
     runSql(
       `INSERT INTO github_app (id, app_id, slug, html_url, owner, client_id, client_secret, webhook_secret, private_key)
-       VALUES (1, 1, ?, 'https://github.com/apps/tack-dev-fake', 'tack-dev', 'fake', 'fake', 'fake', ${quote(key)})`,
-      [FAKE],
+       VALUES (1, 1, ?, 'https://github.com/apps/tack-dev-fake', 'tack-dev', 'fake', 'fake', 'fake', ?)`,
+      [FAKE, key],
     )
     runSql("INSERT INTO github_installations (id, account, account_type) VALUES (9000, 'tack-dev', 'Organization')", [])
     const names = [
@@ -293,13 +300,12 @@ switch (command) {
     break
   }
   case 'serve': {
-    const port = Number(option('port') ?? 5299)
+    const port = Number(flags.port ?? 5299)
     const api = `http://localhost:${port}`
-    const vars = existsSync('.dev.vars') ? readFileSync('.dev.vars', 'utf8') : ''
-    const set = vars.match(/^GITHUB_API_URL=(.*)$/m)?.[1]
+    const set = devVar('GITHUB_API_URL')
     if (set && set !== api) fail(`.dev.vars sets GITHUB_API_URL to ${set}: make it ${api}, or pass --port.`)
     if (!set) {
-      appendFileSync('.dev.vars', `${vars && !vars.endsWith('\n') ? '\n' : ''}GITHUB_API_URL=${api}\n`)
+      addDevVar('GITHUB_API_URL', api)
       console.log('Added GITHUB_API_URL to .dev.vars: restart the dev server so the Worker calls here.')
     }
     const answer = (response: ServerResponse, status: number, body: unknown) =>
@@ -319,10 +325,11 @@ switch (command) {
         return answer(response, 409, { message: 'Head branch was modified. Review and try the merge again.' })
       }
       const failing = one(
-        `SELECT name FROM check_runs WHERE id IN (SELECT max(id) FROM check_runs WHERE repo = ${quote(REPO)} AND head_sha = ${quote(row.head_sha)} GROUP BY name)
-         AND conclusion IN ('failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure')`,
-      )
-      if (failing) return answer(response, 405, { message: `Required status check "${String(failing.name)}" is failing.` })
+        `SELECT (SELECT name FROM (${checkRows('pull_requests')}) WHERE state = 'failing') AS name
+         FROM pull_requests WHERE repo = ? AND number = ?`,
+        [REPO, String(row.number)],
+      )?.name
+      if (failing) return answer(response, 405, { message: `Required status check "${String(failing)}" is failing.` })
       await deliver('pull_request', { action: 'closed', pull_request: pullRequest(row, { state: 'closed', merged: true }), repository })
       console.log(`#${row.number} squash-merged.`)
       answer(response, 200, { sha: sha(), merged: true, message: 'Pull Request successfully merged' })

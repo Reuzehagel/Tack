@@ -21,7 +21,6 @@
   --gray-a5: light-dark(#0000001f, #ffffff22);
   --gray-a6: light-dark(#00000026, #ffffff2c);
 
-  --blue-3: light-dark(#e6f4fe, #0d2847);
   --blue-9: #0090ff;
   --blue-11: light-dark(#0d74ce, #70b8ff);
   --blue-a3: light-dark(#008ff519, #0077ff3a);
@@ -29,17 +28,14 @@
   --blue-solid: #0d74ce;
   --blue-solid-hover: #0b65b5;
 
-  --red-3: light-dark(#feebec, #3b1219);
   --red-a3: light-dark(#f3000d14, #ff173f2d);
   --red-11: light-dark(#ce2c31, #ff9592);
   --red-solid: #ce2c31;
   --red-solid-hover: #b8252a;
 
-  --orange-3: light-dark(#ffefd6, #331e0b);
   --orange-a3: light-dark(#ff9c0029, #fb6a0025);
   --orange-11: light-dark(#cc4e00, #ffa057);
 
-  --grass-3: light-dark(#e9f6e9, #1b2a1e);
   --grass-a3: light-dark(#00970016, #70fe8c1b);
   --grass-11: light-dark(#2a7e3b, #71d083);
 

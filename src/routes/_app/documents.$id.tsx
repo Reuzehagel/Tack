@@ -14,6 +14,7 @@ import RichTextEditor from '@/design-system/components/rich-text-editor'
 import { toast } from '@/design-system/components/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
 import EmptyState from '@/design-system/components/empty-state'
+import { maxTitle } from '../../../worker/limits'
 
 export const Route = createFileRoute('/_app/documents/$id')({ component: DocumentPage })
 
@@ -89,15 +90,7 @@ function DocumentPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <article className="mx-auto flex max-w-3xl flex-col items-start gap-3 px-6 py-8 md:px-10 md:py-12">
           <DocumentIconPicker document={document} />
-          <EditableText
-            variant="heading"
-            label="Title"
-            singleLine
-            maxLength={200}
-            value={document.title}
-            onSave={(title) => updateDocument(document.id, { title })}
-            className="w-full"
-          />
+          <EditableText label="Title" maxLength={maxTitle} value={document.title} onSave={(title) => updateDocument(document.id, { title })} />
           <DocumentMeta document={document} />
           <LinkedIssues documentId={document.id} />
           <RichTextEditor

@@ -1,9 +1,13 @@
+import { ClipboardDocumentIcon } from '@heroicons/react/16/solid'
 import { type FormEvent, Fragment, type ReactNode, useId, useState } from 'react'
+import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
 import { getMe } from '@/data/session'
 import EmptyState from '@/design-system/components/empty-state'
 import { cn } from '@/design-system/cn'
+import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
+import { DialogClose, DialogDescription } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import Separator from '@/design-system/components/separator'
 import { toast } from '@/design-system/components/toast'
@@ -66,14 +70,14 @@ export function Section({
   rows,
   error,
   action,
-  onSubmit,
+  onSubmit = (event) => event.preventDefault(),
 }: {
   title?: string
   description?: ReactNode
   rows: ReactNode[]
   error?: string
   action?: ReactNode
-  onSubmit: (event: FormEvent) => void
+  onSubmit?: (event: FormEvent) => void
 }) {
   const heading = useId()
   return (
@@ -133,14 +137,32 @@ export function useSubmit(save: () => Promise<unknown>, done?: string) {
   return { error, pending, submit }
 }
 
-// Asks for an image file, without a file field on the page: your picture and an agent's are changed from a button or
-// a menu item.
-export function pickImage(onPick: (file: File) => void) {
+// Asks for a file from a button or a menu item, without a file field on the page.
+export function pickFile(accept: string, onPick: (file: File) => void) {
   const input = document.createElement('input')
   input.type = 'file'
-  input.accept = 'image/png,image/jpeg,image/gif,image/webp'
+  input.accept = accept
   input.addEventListener('change', () => input.files?.[0] && onPick(input.files[0]))
   input.click()
+}
+
+export const pickImage = (onPick: (file: File) => void) => pickFile('image/png,image/jpeg,image/gif,image/webp', onPick)
+
+// Under a dialog's title: a secret that shows only now, like a token or an invite link. `what` names it on Copy.
+export function ShownOnce({ description, secret, what }: { description: string; secret?: string; what: string }) {
+  return (
+    <>
+      <DialogDescription>{description}</DialogDescription>
+      <pre className="overflow-x-auto rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{secret}</pre>
+      <div className="flex justify-end gap-2">
+        <Button onClick={() => secret && copy(secret, what)}>
+          <ClipboardDocumentIcon aria-hidden="true" />
+          <span>Copy {what}</span>
+        </Button>
+        <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
+      </div>
+    </>
+  )
 }
 
 // A column of a SettingsTable. `className` sets its width or hides it on a phone (`max-sm:hidden`, on its cells too);
@@ -155,6 +177,7 @@ export function SettingsTable({
   filter,
   onFilterChange,
   filterLabel,
+  noMatch,
   children,
 }: {
   caption: string
@@ -162,6 +185,8 @@ export function SettingsTable({
   filter: string
   onFilterChange: (filter: string) => void
   filterLabel: string
+  // The row shown when the filter leaves none.
+  noMatch: string | false
   children: ReactNode
 }) {
   return (
@@ -187,7 +212,16 @@ export function SettingsTable({
               ))}
             </tr>
           </thead>
-          <tbody>{children}</tbody>
+          <tbody>
+            {children}
+            {noMatch && (
+              <tr>
+                <td colSpan={columns.length} className="px-3 py-12 text-center text-fg-muted">
+                  {noMatch}
+                </td>
+              </tr>
+            )}
+          </tbody>
         </table>
       </div>
     </div>
@@ -206,7 +240,7 @@ export function SettingsBody({ children }: { children: ReactNode }) {
   )
 }
 
-// A settings page only admins use (worker/routes/table.ts, adminOnly): anyone else sees what an admin does there.
+// A settings page only admins use (worker/routes/table.ts, restricted): anyone else sees what an admin does there.
 export const forAdmins = (title: string, what: string, Page: () => ReactNode) => () =>
   getMe().admin ? (
     <Page />

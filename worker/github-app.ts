@@ -1,6 +1,8 @@
 // Tack's own GitHub App (migration 0027): the manifest that creates it, the JWT that signs in as it, the installation
 // tokens it reads repositories with, and a person's sign-in that links their GitHub account. The webhook's parsers are
-// in github.ts; the routes in github-routes.ts.
+// in github.ts; the routes in routes/github.ts.
+import { fromBase64, toBase64Url } from './bytes'
+import type { InstallationEvent, InstallationRepo } from './github'
 
 export type GitHubApp = {
   appId: number
@@ -14,10 +16,13 @@ export type GitHubApp = {
   autoStatus: number
 }
 
-export const appColumns =
-  'app_id AS appId, slug, html_url AS htmlUrl, owner, client_id AS clientId, client_secret AS clientSecret, webhook_secret AS webhookSecret, private_key AS privateKey, auto_status AS autoStatus'
-
-export const getApp = (db: D1Database) => db.prepare(`SELECT ${appColumns} FROM github_app WHERE id = 1`).first<GitHubApp>()
+export const getApp = (db: D1Database) =>
+  db
+    .prepare(
+      `SELECT app_id AS appId, slug, html_url AS htmlUrl, owner, client_id AS clientId, client_secret AS clientSecret,
+         webhook_secret AS webhookSecret, private_key AS privateKey, auto_status AS autoStatus FROM github_app WHERE id = 1`,
+    )
+    .first<GitHubApp>()
 
 // Tack shows pull requests, their reviews and checks, and commits; it writes only to squash-merge a pull request from
 // the issue page (TCK-63), which needs pull requests and contents.
@@ -42,12 +47,6 @@ export function manifest(origin: string) {
   }
 }
 
-// The address GitHub sends people back to: https behind a proxy that says so (self-hosted), as Cloudflare's own is.
-export function publicOrigin(request: Request) {
-  const url = new URL(request.url)
-  return request.headers.get('x-forwarded-proto') === 'https' ? `https://${url.host}` : url.origin
-}
-
 // DER length: one byte under 128, else 0x80 + the count of length bytes, then the bytes.
 function derLength(length: number) {
   if (length < 0x80) return [length]
@@ -63,17 +62,12 @@ const rsaAlgorithm = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d
 
 // GitHub's key is PKCS#1 ("BEGIN RSA PRIVATE KEY"); WebCrypto imports only PKCS#8, which wraps it with its algorithm.
 export function pkcs8(pem: string): Uint8Array<ArrayBuffer> {
-  const body = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, '').replace(/\s/g, '')), (char) => char.charCodeAt(0))
+  const body = fromBase64(pem.replace(/-----[^-]+-----/g, ''))
   if (!pem.includes('BEGIN RSA PRIVATE KEY')) return body
   return new Uint8Array(der(0x30, [0x02, 0x01, 0x00, ...rsaAlgorithm, ...der(0x04, [...body])]))
 }
 
-const base64Url = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '')
-const encodeJson = (value: unknown) => base64Url(new TextEncoder().encode(JSON.stringify(value)))
+const encodeJson = (value: unknown) => toBase64Url(new TextEncoder().encode(JSON.stringify(value)))
 
 // Signs in as the app itself: an RS256 JWT, issued a minute early against clock drift, good for at most 10 minutes.
 export async function appJwt(app: Pick<GitHubApp, 'clientId' | 'privateKey'>, now = Date.now()) {
@@ -81,7 +75,7 @@ export async function appJwt(app: Pick<GitHubApp, 'clientId' | 'privateKey'>, no
   const unsigned = `${encodeJson({ alg: 'RS256', typ: 'JWT' })}.${encodeJson({ iat: seconds - 60, exp: seconds + 540, iss: app.clientId })}`
   const key = await crypto.subtle.importKey('pkcs8', pkcs8(app.privateKey), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned))
-  return `${unsigned}.${base64Url(new Uint8Array(signature))}`
+  return `${unsigned}.${toBase64Url(new Uint8Array(signature))}`
 }
 
 // A failure GitHub explained, in words fit to show the person.
@@ -144,11 +138,10 @@ export async function convertManifest(code: string) {
   return { appId: id, slug, htmlUrl, owner, clientId, clientSecret, webhookSecret, privateKey: pem } as Omit<GitHubApp, 'autoStatus'>
 }
 
-export type Installation = { id: number; account: string; accountType: string }
-export type Repo = { id: number; fullName: string; private: boolean }
+type Installation = InstallationEvent['installation']
 
 // Every installation of the app, as the app sees them: one that's gone isn't listed.
-export async function listInstallations(app: GitHubApp): Promise<Installation[]> {
+async function listInstallations(app: GitHubApp): Promise<Installation[]> {
   const jwt = await appJwt(app)
   const found: Installation[] = []
   for (let page = 1; ; page++) {
@@ -164,9 +157,9 @@ export async function listInstallations(app: GitHubApp): Promise<Installation[]>
   }
 }
 
-export async function listRepos(app: GitHubApp, installationId: number): Promise<Repo[]> {
+async function listRepos(app: GitHubApp, installationId: number): Promise<InstallationRepo[]> {
   const token = await installationToken(app, installationId)
-  const found: Repo[] = []
+  const found: InstallationRepo[] = []
   for (let page = 1; ; page++) {
     const batch = await github<{ repositories?: { id?: unknown; full_name?: unknown; private?: unknown }[] }>(
       `/installation/repositories?per_page=100&page=${page}`,
@@ -180,33 +173,32 @@ export async function listRepos(app: GitHubApp, installationId: number): Promise
   }
 }
 
+export const storeInstallation = (db: D1Database, one: Installation, repos: InstallationRepo[]) => [
+  db
+    .prepare(
+      'INSERT INTO github_installations (id, account, account_type) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET account = excluded.account, account_type = excluded.account_type',
+    )
+    .bind(one.id, one.account, one.accountType),
+  ...repos.map((repo) =>
+    db
+      .prepare(
+        `INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET installation_id = excluded.installation_id, full_name = excluded.full_name, private = excluded.private`,
+      )
+      .bind(repo.id, one.id, repo.fullName, Number(repo.private)),
+  ),
+]
+
 // Replaces the stored installations and repositories with GitHub's lists; a repository the app can no longer see is
 // deleted.
 export async function syncInstallations(db: D1Database, app: GitHubApp) {
-  const installations = await listInstallations(app)
-  const repos = await Promise.all(installations.map(async (one) => ({ installation: one, repos: await listRepos(app, one.id) })))
-  const ids = JSON.stringify(installations.map((one) => one.id))
-  const repoIds = JSON.stringify(repos.flatMap((one) => one.repos.map((repo) => repo.id)))
+  const listed = await Promise.all((await listInstallations(app)).map(async (one) => ({ one, repos: await listRepos(app, one.id) })))
+  const ids = JSON.stringify(listed.map(({ one }) => one.id))
+  const repoIds = JSON.stringify(listed.flatMap(({ repos }) => repos.map((repo) => repo.id)))
   await db.batch([
     db.prepare('DELETE FROM github_installations WHERE id NOT IN (SELECT value FROM json_each(?))').bind(ids),
     db.prepare('DELETE FROM github_repos WHERE id NOT IN (SELECT value FROM json_each(?))').bind(repoIds),
-    ...installations.map((one) =>
-      db
-        .prepare(
-          'INSERT INTO github_installations (id, account, account_type) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET account = excluded.account, account_type = excluded.account_type',
-        )
-        .bind(one.id, one.account, one.accountType),
-    ),
-    ...repos.flatMap(({ installation, repos: list }) =>
-      list.map((repo) =>
-        db
-          .prepare(
-            `INSERT INTO github_repos (id, installation_id, full_name, private) VALUES (?, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET installation_id = excluded.installation_id, full_name = excluded.full_name, private = excluded.private`,
-          )
-          .bind(repo.id, installation.id, repo.fullName, Number(repo.private)),
-      ),
-    ),
+    ...listed.flatMap(({ one, repos }) => storeInstallation(db, one, repos)),
   ])
 }
 

@@ -1,6 +1,5 @@
 import {
   ArrowUpIcon,
-  CalendarIcon,
   ChevronUpDownIcon,
   ClipboardIcon,
   EllipsisHorizontalIcon,
@@ -14,13 +13,12 @@ import {
   XMarkIcon,
 } from '@heroicons/react/16/solid'
 import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react'
-import { type IssueEvent, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
-import { type Issue, issueKey, usePeople } from '@/data/issues'
-import { type QuestionState, answerQuestion, withdrawQuestion } from '@/data/questions'
+import { type IssueEvent, type QuestionState, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
+import { type Issue, issueKey, usePeople, usePersonName } from '@/data/issues'
+import { answerQuestion, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
 import PersonAvatar from './person-avatar'
-import CheckStateIcon from './check-state-icon'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
@@ -35,21 +33,16 @@ import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/desi
 import { copy } from './copy'
 import { emojiName, reactionEmoji } from './emoji'
 import { useNewIssue } from './new-issue'
-import { ChangeText, Time, Value } from './describe-event'
+import { ChangeIcon, ChangeText, Time, Value } from './describe-event'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
-import PriorityIcon from './priority-icon'
-import PullRequestIcon from '@/design-system/components/pull-request-icon'
 import QuestionOptions from './question-options'
-import StatusIcon from './status-icon'
 
 type Comment = Extract<IssueEvent, { kind: 'comment' }>
 // The feed in blocks: each comment on its own, and each run of changes between comments together.
 type Block = { comment: Comment } | { changes: Change[] }
 
-// Everyone, for the @ list in a comment box.
 const useMentionable = () => usePeople().map((person) => ({ value: person.id, label: person.name, avatarUrl: person.avatarUrl, agent: person.agent }))
 
-// A run longer than this folds into one "Show N events" line.
 const FOLD_AFTER = 3
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' })
@@ -96,29 +89,15 @@ const IconSlot = ({ children }: { children: ReactNode }) => (
 )
 
 function ChangeLine({ event, name }: { event: Change; name: Name }) {
-  const icon =
-    event.kind === 'status' ? (
-      <StatusIcon status={event.to} />
-    ) : event.kind === 'pr-merged' ? (
-      <StatusIcon status="done" />
-    ) : event.kind === 'pr-moved' ? (
-      <StatusIcon status={event.to.status} />
-    ) : event.kind === 'pr-linked' || event.kind === 'pr-review' || event.kind === 'pr-closed' ? (
-      <PullRequestIcon state={event.kind === 'pr-closed' ? 'closed' : 'open'} />
-    ) : event.kind === 'pr-checks' ? (
-      <CheckStateIcon state={event.to.checks} />
-    ) : event.kind === 'priority' ? (
-      <PriorityIcon priority={event.to} />
-    ) : event.kind === 'due' ? (
-      <CalendarIcon aria-hidden="true" className="size-3.5 text-fg-muted" />
-    ) : event.userId ? (
-      <PersonAvatar id={event.userId} size="xs" />
-    ) : (
-      <PlusIcon aria-hidden="true" className="size-3.5 text-fg-subtle" />
-    )
   return (
     <li className="flex items-start gap-2 py-0.5 text-sm text-fg-muted">
-      <IconSlot>{icon}</IconSlot>
+      <IconSlot>
+        <ChangeIcon
+          event={event}
+          calendarSize="size-3.5"
+          fallback={event.userId ? <PersonAvatar id={event.userId} size="xs" /> : <PlusIcon aria-hidden="true" className="size-3.5 text-fg-subtle" />}
+        />
+      </IconSlot>
       {/* A div, not a p: the time's tooltip renders its popup in place, and a div can't sit inside a p. */}
       <div className="min-w-0 py-px text-pretty">
         {event.userId ? (
@@ -553,9 +532,8 @@ function Composer({
 // The issue's history and conversation, oldest first, with a box to add a comment at the end.
 export default function IssueActivity({ issue }: { issue: Issue }) {
   const events = useActivity(issue.number, issue.updatedAt)
-  const people = usePeople()
   const heading = useId()
-  const name: Name = (id) => people.find((person) => person.id === id)?.name ?? 'Someone'
+  const name = usePersonName()
   const loaded = events !== undefined
 
   // A copied comment link ends in #comment-<id>. The feed arrives after the page, so once it's there, scroll to the

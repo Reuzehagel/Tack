@@ -1,7 +1,6 @@
-import { FolderIcon, PlusIcon, UserCircleIcon } from '@heroicons/react/16/solid'
+import { FolderIcon, PlusIcon } from '@heroicons/react/16/solid'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from '@/design-system/cn'
-import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssues, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
@@ -11,73 +10,44 @@ import IssueBoard from './issue-board'
 import IssueRow from './issue-row'
 import { byColumn, groupedProjects, nest, ordered, priorityOrder, visible } from './list-view'
 import { type DropGroup, useListDrag } from './list-drag'
-import { type NewIssueDefaults, useNewIssue } from './new-issue'
-import { UNASSIGNED, priorityLabels, statusLabels, statusTints } from './options'
-import PriorityIcon from './priority-icon'
+import { useNewIssue } from './new-issue'
+import { UNASSIGNED, personOption, priorityOption, projectOption, statusOption, statusTints, unassignedOption } from './options'
 import SelectionBar from './selection-bar'
-import StatusIcon from './status-icon'
 import { type Threaded, subIssueCounts, threaded } from './threaded'
 import EmptyState from '@/design-system/components/empty-state'
 
-type Group = DropGroup & { icon: ReactNode; defaults: NewIssueDefaults; tint?: string }
+type Group = DropGroup & { icon: ReactNode; tint?: string }
+type GroupedField = 'status' | 'priority' | 'assigneeId' | 'projectId'
 
 function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Person[], projects: Project[]): Group[] {
-  if (grouping === 'status') {
-    return statusOrder.map((status) => ({
-      id: `status:${status}`,
-      label: statusLabels[status],
-      icon: <StatusIcon status={status} />,
-      issues: issues.filter((issue) => issue.status === status),
-      defaults: { status },
-      patch: { status },
-      tint: statusTints[status],
+  // The ids are saved in the view, as the groups that are collapsed.
+  const by = <F extends GroupedField>(field: F, options: { value: Issue[F]; label: string; icon: ReactNode; tint?: string }[]): Group[] =>
+    options.map(({ value, ...option }) => ({
+      ...option,
+      id: `${grouping}:${value ?? UNASSIGNED}`,
+      issues: issues.filter((issue) => issue[field] === value),
+      defaults: { [field]: value },
     }))
-  }
-  if (grouping === 'priority') {
-    return priorityOrder.map((priority) => ({
-      id: `priority:${priority}`,
-      label: priorityLabels[priority],
-      icon: <PriorityIcon priority={priority} />,
-      issues: issues.filter((issue) => issue.priority === priority),
-      defaults: { priority },
-      patch: { priority },
-    }))
-  }
-  if (grouping === 'assignee') {
-    return [
-      ...people.map((person) => ({
-        id: `assignee:${person.id}`,
-        label: person.name,
-        icon: <Avatar name={person.name} src={person.avatarUrl} agent={person.agent} size="sm" className="-mx-0.5" />,
-        issues: issues.filter((issue) => issue.assigneeId === person.id),
-        defaults: { assignee: person.id },
-        patch: { assigneeId: person.id },
+  if (grouping === 'status')
+    return by(
+      'status',
+      statusOrder.map((status) => ({ ...statusOption(status), tint: statusTints[status] })),
+    )
+  if (grouping === 'priority') return by('priority', priorityOrder.map(priorityOption))
+  if (grouping === 'assignee') return by('assigneeId', [...people.map(personOption), { ...unassignedOption, value: null }])
+  if (grouping === 'project')
+    return by(
+      'projectId',
+      groupedProjects(projects, issues).map((project) => ({
+        ...projectOption(project),
+        // A group's band doesn't size or color its icon, as a picker does.
+        icon: <FolderIcon aria-hidden="true" className="size-4 text-fg-muted" />,
       })),
-      {
-        id: `assignee:${UNASSIGNED}`,
-        label: 'Unassigned',
-        icon: <UserCircleIcon aria-hidden="true" className="size-4 text-fg-subtle" />,
-        issues: issues.filter((issue) => issue.assigneeId === null),
-        defaults: {},
-        patch: { assigneeId: null },
-      },
-    ]
-  }
-  if (grouping === 'project') {
-    return groupedProjects(projects, issues).map((project) => ({
-      id: `project:${project.id}`,
-      label: project.name,
-      icon: <FolderIcon aria-hidden="true" className="size-4 text-fg-muted" />,
-      issues: issues.filter((issue) => issue.projectId === project.id),
-      defaults: { projectId: project.id },
-      patch: { projectId: project.id },
-    }))
-  }
-  return [{ id: 'all', label: 'All issues', icon: null, issues, defaults: {}, patch: {} }]
+    )
+  return []
 }
 
 const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
-// A list's issues in the order its rows show, each sub-issue under its parent.
 const inOrder = (issues: Issue[]) => threaded(issues).map((row) => row.issue)
 const onChevron = (target: EventTarget | null) => target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
 
@@ -102,7 +72,6 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   )
     .filter(keep)
     .map((group) => ({ ...group, subgroups: group.subgroups.filter(keep) }))
-  // A group's rows as they show: inside its subgroups, when it has them.
   const rowsOf = (group: (typeof grouped)[number], open: (id: string) => boolean = () => true) =>
     nested ? group.subgroups.filter((sub) => open(sub.id)).flatMap((sub) => inOrder(sub.issues)) : inOrder(group.issues)
   const order = (board ? byColumn(shown) : flat ? inOrder(shown) : grouped.flatMap((group) => rowsOf(group))).map((issue) => issue.number)
@@ -139,11 +108,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   // Where rows can be dropped: each group, and each subgroup with its group's value too. Ungrouped, the whole list.
   const dropGroups: DropGroup[] =
     view.grouping === 'none'
-      ? [{ id: 'all', label: 'All issues', issues: shown, patch: {} }]
-      : grouped.flatMap((group) => [
-          group,
-          ...group.subgroups.map((sub) => ({ ...sub, label: `${group.label}, ${sub.label}`, patch: { ...group.patch, ...sub.patch } })),
-        ])
+      ? [{ id: 'all', label: 'All issues', issues: shown, defaults: {} }]
+      : grouped.flatMap((group) => [group, ...group.subgroups.map((sub) => ({ ...sub, label: `${group.label}, ${sub.label}` }))])
   const drag = useListDrag(dropGroups, view.ordering)
 
   // list: the issues of the group the row shows in, in the list's own order, which Move up and Move down step through.

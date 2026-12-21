@@ -11,7 +11,7 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from '@ui-sdk/react/combobox'
-import { type ReactNode, useState } from 'react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { cn } from '../cn'
 import { useShortcut, useShortcutHint } from '../shortcuts'
 import { fieldTrigger, ghostTrigger, iconTrigger, popup, popupItem } from '../styles'
@@ -24,7 +24,6 @@ export type ComboboxProps = {
   label: string
   items: ComboboxOption[]
   value?: string
-  defaultValue?: string
   onValueChange?: (value: string) => void
   placeholder?: string
   emptyText?: string
@@ -39,6 +38,98 @@ export type ComboboxProps = {
 // button then. A click outside that put focus somewhere else, like another popup, keeps it there.
 function returnFocus(button: HTMLButtonElement | null) {
   if (!document.activeElement || document.activeElement === document.body) button?.focus()
+}
+
+// What both pickers hold: the trigger, the search text (cleared as the list opens) and whether the list is open.
+// `state` goes on the ui-sdk Combobox.
+function usePicker(defaultOpen = false) {
+  const [button, setButton] = useState<HTMLButtonElement | null>(null)
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(defaultOpen)
+  const state = {
+    query,
+    onQueryChange: setQuery,
+    open,
+    onOpenChange: (next: boolean) => {
+      setOpen(next)
+      if (next) setQuery('')
+    },
+    onOpenChangeComplete: (isOpen: boolean) => {
+      if (!isOpen) returnFocus(button)
+    },
+  }
+  return { button, setButton, query, setOpen, state }
+}
+
+type SearchListProps = Omit<ComponentProps<typeof ComboboxContent>, 'children' | 'className'> & {
+  label: string
+  items: ComboboxOption[]
+  placeholder?: string
+  // Without it, a search that finds nothing says nothing.
+  emptyText?: string
+  // Runs with the option whose `shortcut` was pressed while the search is empty. Only with it do rows show their keys.
+  onShortcut?: (value: string) => void
+  query: string
+  // Rows after the options.
+  children?: ReactNode
+}
+
+// The popup both pickers open: the search field over the options it filters.
+function SearchList({ label, items, placeholder = `${label}…`, emptyText, onShortcut, query, children, ...placement }: SearchListProps) {
+  return (
+    <ComboboxContent {...placement} className={cn(popup, 'w-64')}>
+      {/* Captured here so a shortcut key runs before ComboboxInput's own key handling types it. */}
+      <div
+        onKeyDownCapture={(event) => {
+          if (!onShortcut || query || event.metaKey || event.ctrlKey || event.altKey) return
+          const picked = items.find((item) => item.shortcut === event.key)
+          if (!picked) return
+          event.preventDefault()
+          event.stopPropagation()
+          onShortcut(picked.value)
+        }}
+        className="flex h-9 items-center gap-2 border-b border-edge px-3"
+      >
+        <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+        <ComboboxInput
+          autoFocus
+          aria-label={`Search ${label.toLowerCase()}`}
+          placeholder={placeholder}
+          className="min-w-0 flex-1 bg-transparent text-touch outline-none sm:text-base placeholder:text-fg-muted"
+        />
+      </div>
+      {emptyText && <ComboboxEmpty className="px-3 py-2 text-fg-muted not-data-empty:hidden">{emptyText}</ComboboxEmpty>}
+      <ComboboxList className="max-h-64 overflow-y-auto overscroll-contain p-1">
+        {items.map((item) => {
+          const check = (
+            <ComboboxItemIndicator className="ml-auto flex">
+              <CheckIcon aria-hidden="true" />
+            </ComboboxItemIndicator>
+          )
+          return (
+            <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
+              {item.icon}
+              <span className="min-w-0 truncate">{item.label}</span>
+              {item.detail && <span className="shrink-0 text-sm text-fg-muted">{item.detail}</span>}
+              {onShortcut ? (
+                <span className="ml-auto flex items-center gap-3">
+                  {check}
+                  {item.shortcut && (
+                    <span aria-hidden="true" className="w-3 text-center text-sm text-fg-muted tabular-nums">
+                      {item.shortcut}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                check
+              )}
+            </ComboboxItem>
+          )
+        })}
+        {children}
+      </ComboboxList>
+    </ComboboxContent>
+  )
 }
 
 export type MultiComboboxProps = {
@@ -85,9 +176,7 @@ export function MultiCombobox({
   children,
   className,
 }: MultiComboboxProps) {
-  const [button, setButton] = useState<HTMLButtonElement | null>(null)
-  const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(defaultOpen)
+  const { button, setButton, query, setOpen, state } = usePicker(defaultOpen)
   const typed = query.trim()
   const canCreate = onCreate && typed && !items.some((item) => item.label.toLowerCase() === typed.toLowerCase())
   const hint = useShortcutHint(shortcut ?? '')
@@ -99,14 +188,7 @@ export function MultiCombobox({
       value={value}
       onValueChange={(next) => onValueChange(next as string[])}
       itemToLabel={(v) => items.find((item) => item.value === v)?.label ?? String(v)}
-      query={query}
-      onQueryChange={setQuery}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (next) setQuery('')
-      }}
-      onOpenChangeComplete={(isOpen) => !isOpen && returnFocus(button)}
+      {...state}
     >
       <ComboboxTrigger
         ref={setButton}
@@ -116,42 +198,22 @@ export function MultiCombobox({
       >
         {children}
       </ComboboxTrigger>
-      <ComboboxContent
+      <SearchList
+        label={label}
+        items={items}
+        query={query}
+        emptyText={canCreate ? undefined : emptyText}
         anchor={anchor ?? button}
         side={anchor ? 'left' : 'bottom'}
-        align="start"
         sideOffset={anchor ? 12 : 4}
-        className={cn(popup, 'w-64')}
       >
-        <div className="flex h-9 items-center gap-2 border-b border-edge px-3">
-          <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
-          <ComboboxInput
-            autoFocus
-            aria-label={`Search ${label.toLowerCase()}`}
-            placeholder={`${label}…`}
-            className="min-w-0 flex-1 bg-transparent text-touch outline-none sm:text-base placeholder:text-fg-muted"
-          />
-        </div>
-        {!canCreate && <ComboboxEmpty className="px-3 py-2 text-fg-muted not-data-empty:hidden">{emptyText}</ComboboxEmpty>}
-        <ComboboxList className="max-h-64 overflow-y-auto overscroll-contain p-1">
-          {items.map((item) => (
-            <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
-              {item.icon}
-              <span className="min-w-0 truncate">{item.label}</span>
-              {item.detail && <span className="shrink-0 text-sm text-fg-muted">{item.detail}</span>}
-              <ComboboxItemIndicator className="ml-auto flex">
-                <CheckIcon aria-hidden="true" />
-              </ComboboxItemIndicator>
-            </ComboboxItem>
-          ))}
-          {canCreate && (
-            <ComboboxCreate onCreate={onCreate} className={cn(popupItem, 'data-pending:opacity-50')}>
-              <PlusIcon aria-hidden="true" />
-              <span className="truncate">Create “{typed}”</span>
-            </ComboboxCreate>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
+        {canCreate && (
+          <ComboboxCreate onCreate={onCreate} className={cn(popupItem, 'data-pending:opacity-50')}>
+            <PlusIcon aria-hidden="true" />
+            <span className="truncate">Create “{typed}”</span>
+          </ComboboxCreate>
+        )}
+      </SearchList>
     </ComboboxBase>
   )
 }
@@ -161,7 +223,6 @@ export default function Combobox({
   label,
   items,
   value,
-  defaultValue,
   onValueChange,
   placeholder = 'Select…',
   emptyText = 'No results',
@@ -169,45 +230,25 @@ export default function Combobox({
   variant = 'field',
   className,
 }: ComboboxProps) {
-  const [button, setButton] = useState<HTMLButtonElement | null>(null)
-  const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
+  const { button, setButton, query, setOpen, state } = usePicker()
   const labelOf = (v: unknown) => items.find((item) => item.value === v)?.label ?? String(v ?? '')
   const iconOf = (v: unknown) => items.find((item) => item.value === v)?.icon
   const trigger = { field: fieldTrigger, ghost: ghostTrigger, icon: iconTrigger }[variant]
 
   return (
-    <ComboboxBase
-      value={value}
-      defaultValue={defaultValue}
-      onValueChange={(next) => onValueChange?.(next as string)}
-      itemToLabel={labelOf}
-      query={query}
-      onQueryChange={setQuery}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (next) setQuery('')
-      }}
-      onOpenChangeComplete={(isOpen) => !isOpen && returnFocus(button)}
-      disabled={disabled}
-    >
-      <ComboboxTrigger
-        ref={setButton}
-        aria-label={variant === 'icon' ? `${label}: ${labelOf(value ?? defaultValue)}` : label}
-        className={cn(trigger, className)}
-      >
+    <ComboboxBase value={value} onValueChange={(next) => onValueChange?.(next as string)} itemToLabel={labelOf} {...state} disabled={disabled}>
+      <ComboboxTrigger ref={setButton} aria-label={variant === 'icon' ? `${label}: ${labelOf(value)}` : label} className={cn(trigger, className)}>
         {variant === 'icon' ? (
-          iconOf(value ?? defaultValue)
+          iconOf(value)
         ) : (
           <>
             <span className="flex min-w-0 items-center gap-2">
               <ComboboxValue>
-                {(state) => (
+                {(chosen) => (
                   <>
-                    {iconOf(state.value)}
-                    <span title={state.label || undefined} className={cn('truncate', !state.label && 'text-fg-muted')}>
-                      {state.label || placeholder}
+                    {iconOf(chosen.value)}
+                    <span title={chosen.label || undefined} className={cn('truncate', !chosen.label && 'text-fg-muted')}>
+                      {chosen.label || placeholder}
                     </span>
                   </>
                 )}
@@ -217,49 +258,19 @@ export default function Combobox({
           </>
         )}
       </ComboboxTrigger>
-      <ComboboxContent anchor={button} sideOffset={4} className={cn(popup, 'w-64')}>
-        {/* Captured here so a shortcut key runs before ComboboxInput's own key handling types it. */}
-        <div
-          onKeyDownCapture={(event) => {
-            if (query || event.metaKey || event.ctrlKey || event.altKey) return
-            const picked = items.find((item) => item.shortcut === event.key)
-            if (!picked) return
-            event.preventDefault()
-            event.stopPropagation()
-            onValueChange?.(picked.value)
-            setOpen(false)
-          }}
-          className="flex h-9 items-center gap-2 border-b border-edge px-3"
-        >
-          <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
-          <ComboboxInput
-            autoFocus
-            aria-label={`Search ${label.toLowerCase()}`}
-            placeholder={variant === 'icon' ? `Change ${label.toLowerCase()} to…` : `${label}…`}
-            className="min-w-0 flex-1 bg-transparent text-touch outline-none sm:text-base placeholder:text-fg-muted"
-          />
-        </div>
-        <ComboboxEmpty className="px-3 py-2 text-fg-muted not-data-empty:hidden">{emptyText}</ComboboxEmpty>
-        <ComboboxList className="max-h-64 overflow-y-auto overscroll-contain p-1">
-          {items.map((item) => (
-            <ComboboxItem key={item.value} value={item.value} label={item.label} className={popupItem}>
-              {item.icon}
-              <span className="min-w-0 truncate">{item.label}</span>
-              {item.detail && <span className="shrink-0 text-sm text-fg-muted">{item.detail}</span>}
-              <span className="ml-auto flex items-center gap-3">
-                <ComboboxItemIndicator className="flex">
-                  <CheckIcon aria-hidden="true" />
-                </ComboboxItemIndicator>
-                {item.shortcut && (
-                  <span aria-hidden="true" className="w-3 text-center text-sm text-fg-muted tabular-nums">
-                    {item.shortcut}
-                  </span>
-                )}
-              </span>
-            </ComboboxItem>
-          ))}
-        </ComboboxList>
-      </ComboboxContent>
+      <SearchList
+        label={label}
+        items={items}
+        query={query}
+        placeholder={variant === 'icon' ? `Change ${label.toLowerCase()} to…` : undefined}
+        emptyText={emptyText}
+        onShortcut={(picked) => {
+          onValueChange?.(picked)
+          setOpen(false)
+        }}
+        anchor={button}
+        sideOffset={4}
+      />
     </ComboboxBase>
   )
 }

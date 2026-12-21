@@ -1,7 +1,6 @@
-import { BoltIcon, ClipboardDocumentIcon, EllipsisHorizontalIcon, NoSymbolIcon, PhotoIcon, TrashIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { BoltIcon, EllipsisHorizontalIcon, NoSymbolIcon, PhotoIcon, TrashIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
-import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
 import { type Agent, addAgent, connectCommand, listAgents, newAgentToken, removeAgentAvatar, revokeAgentToken, setAgentAvatar } from '@/data/agents'
 import Avatar from '@/design-system/components/avatar'
@@ -10,9 +9,10 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import { toast } from '@/design-system/components/toast'
+import { maxName } from '../../../worker/limits'
 import AgentWebhookDialog from './-agent-webhook-dialog'
 import DeleteMemberDialog from './-delete-member'
-import { Row, Section, SettingsBody, forAdmins, pickImage, useSubmit } from './-settings-parts'
+import { Row, Section, SettingsBody, ShownOnce, forAdmins, pickImage, useSubmit } from './-settings-parts'
 
 export const Route = createFileRoute('/_app/settings/agents')({ component: forAdmins('Agents', 'manage agents', Agents) })
 
@@ -41,19 +41,23 @@ function Agents() {
     await load()
   })
 
-  const confirm = async () => {
-    if (!confirming) return
-    const { agent, action } = confirming
-    try {
-      if (action === 'replace') setShown({ agent: agent.name, token: await newAgentToken(agent.id) })
-      else {
-        await revokeAgentToken(agent.id)
+  const giveToken = (agent: Agent) => {
+    newAgentToken(agent.id).then(
+      (token) => {
+        setShown({ agent: agent.name, token })
+        load()
+      },
+      (failure: Error) => toast('Couldn’t make a new token', { description: failure.message }),
+    )
+  }
+  const revoke = (agent: Agent) => {
+    revokeAgentToken(agent.id).then(
+      () => {
         toast(`${agent.name} can’t use Tack until it gets a new token`)
-      }
-      await load()
-    } catch (failure) {
-      toast(action === 'replace' ? 'Couldn’t make a new token' : 'Couldn’t revoke the token', { description: (failure as Error).message })
-    }
+        load()
+      },
+      (failure: Error) => toast('Couldn’t revoke the token', { description: failure.message }),
+    )
   }
 
   return (
@@ -73,7 +77,8 @@ function Agents() {
                 label={agent.name}
                 hint={agent.connected ? 'Has a token' : "No token: it can't use Tack"}
               >
-                <Button type="button" onClick={() => (agent.connected ? setConfirming({ agent, action: 'replace' }) : confirmFresh(agent))}>
+                {/* An agent with no token has nothing to lose, so it gets one without asking. */}
+                <Button type="button" onClick={() => (agent.connected ? setConfirming({ agent, action: 'replace' }) : giveToken(agent))}>
                   New token
                 </Button>
                 <Menu>
@@ -117,7 +122,7 @@ function Agents() {
               <Input
                 id={`${ids}-name`}
                 required
-                maxLength={80}
+                maxLength={maxName}
                 placeholder="Claude"
                 value={name}
                 onValueChange={setName}
@@ -143,7 +148,10 @@ function Agents() {
           </DialogDescription>
           <div className="flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>
-            <DialogClose render={<Button variant={confirming?.action === 'revoke' ? 'danger' : 'primary'} onClick={confirm} />}>
+            <DialogClose
+              render={<Button variant={confirming?.action === 'revoke' ? 'danger' : 'primary'} />}
+              onClick={() => confirming && (confirming.action === 'revoke' ? revoke : giveToken)(confirming.agent)}
+            >
               {confirming?.action === 'revoke' ? 'Revoke' : 'Make new token'}
             </DialogClose>
           </div>
@@ -157,17 +165,11 @@ function Agents() {
       <Dialog open={shown !== null} onOpenChange={(open) => !open && setShown(null)}>
         <DialogContent size="md" className="flex flex-col gap-4">
           <DialogTitle>Connect {shown?.agent}</DialogTitle>
-          <DialogDescription>Run this in a terminal to add Tack to Claude Code. The token is shown only now.</DialogDescription>
-          <pre className="overflow-x-auto rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">
-            {shown && connectCommand(shown.token)}
-          </pre>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => shown && copy(connectCommand(shown.token), 'command')}>
-              <ClipboardDocumentIcon aria-hidden="true" />
-              <span>Copy command</span>
-            </Button>
-            <DialogClose render={<Button variant="primary" />}>Done</DialogClose>
-          </div>
+          <ShownOnce
+            description="Run this in a terminal to add Tack to Claude Code. The token is shown only now."
+            secret={shown ? connectCommand(shown.token) : undefined}
+            what="command"
+          />
         </DialogContent>
       </Dialog>
     </>
@@ -176,16 +178,5 @@ function Agents() {
   // A picture saves the moment it's uploaded or removed, as your own does.
   function changePicture(agent: Agent, save: () => Promise<Agent>) {
     save().then(load, (failure: Error) => toast(`Couldn’t change ${agent.name}’s picture`, { description: failure.message }))
-  }
-
-  // An agent with no token has nothing to lose, so it gets one without asking.
-  function confirmFresh(agent: Agent) {
-    newAgentToken(agent.id).then(
-      (token) => {
-        setShown({ agent: agent.name, token })
-        load()
-      },
-      (failure: Error) => toast('Couldn’t make a new token', { description: failure.message }),
-    )
   }
 }

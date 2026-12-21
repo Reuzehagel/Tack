@@ -5,6 +5,7 @@
 //   node scripts/worker-deploy-comments.ts [--dry-run] [<from>..<to>]   --dry-run prints each comment instead of posting it
 import { execFileSync, spawnSync } from 'node:child_process'
 import { keysIn } from '../worker/github.ts'
+import { TRACKER_HOST } from './dev-port.ts'
 
 export type Commit = { message: string }
 export type Issue = { number: number; key: string; formerKeys: string[]; status: string }
@@ -25,7 +26,7 @@ export function deployComments(commits: Commit[], issues: Issue[], projects: Pro
   return [...titles].map(([issue, list]) => {
     const open = issue.status !== 'done' && issue.status !== 'canceled'
     const lines = list.map((title) => `- ${title}`).join('\n')
-    return { issue, body: `${open ? '**Partly live**' : 'Live'} on tack.utilo.dev since ${sha}:\n\n${lines}` }
+    return { issue, body: `${open ? '**Partly live**' : 'Live'} on ${TRACKER_HOST} since ${sha}:\n\n${lines}` }
   })
 }
 
@@ -35,7 +36,6 @@ if (import.meta.main) {
   const given = args.find((arg) => arg !== '--dry-run')
   const hasCommented = spawnSync('git', ['rev-parse', '-q', '--verify', 'commented']).status === 0
   const range = given ?? `${hasCommented ? 'commented' : 'deployed@{1}'}..deployed`
-  console.log() // ends the health check's JSON, which has no newline
   const run = (command: string, rest: string[]) => execFileSync(command, rest, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   const tack = (...rest: string[]) => run(process.execPath, ['scripts/tack.ts', 'api', ...rest])
   try {

@@ -10,11 +10,15 @@ import {
   CommandList,
 } from '@ui-sdk/react/command'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
-import { useShortcut } from '@ui-sdk/react/shortcuts'
+import { useShortcut, useShortcutHint } from '@ui-sdk/react/shortcuts'
 import { fuzzyScore } from '@ui-sdk/react/text-match'
-import { type ReactElement, type ReactNode, useState } from 'react'
+import { type ReactNode, useState } from 'react'
+import { cn } from '../cn'
+import { raisedSurface } from '../styles'
+import Button from './button'
 import Kbd from './kbd'
 
+// `value` is unique across the palette. `onSelect` runs as the palette closes.
 // `keys` only shows the hint: bind the keys themselves with useShortcut or useKeySequences.
 // `prefix` is muted text before the label, like an issue's key; the search matches it too, and `keywords`.
 // `detail` is muted text after the label (under it below sm), cut off where the row ends, like the words a search result matched.
@@ -26,30 +30,22 @@ export type CommandPaletteItem = {
   keywords?: string[]
   icon?: ReactNode
   keys?: string[]
+  onSelect: () => void
 }
 export type CommandPaletteGroup = { label: string; items: CommandPaletteItem[] }
 
 export type CommandPaletteProps = {
-  trigger: ReactElement
   groups: CommandPaletteGroup[]
-  onAction: (value: string) => void
   // Results for the search text, listed after `groups` in the order given: the caller filters and ranks them.
   search?: (query: string) => CommandPaletteGroup[]
   // The search text as it changes, for results that arrive later (comments, from the server).
   onQueryChange?: (query: string) => void
-  shortcut?: string
-  placeholder?: string
+  // Places the Search button that opens it.
+  className?: string
 }
 
-export default function CommandPalette({
-  trigger,
-  groups,
-  onAction,
-  search,
-  onQueryChange,
-  shortcut = 'mod+k',
-  placeholder = 'Type a command or search…',
-}: CommandPaletteProps) {
+export default function CommandPalette({ groups, search, onQueryChange, className }: CommandPaletteProps) {
+  const hint = useShortcutHint('mod+k')
   const [open, setOpen] = useState(false)
   const [query, setQueryState] = useState('')
   const setQuery = (text: string) => {
@@ -64,7 +60,7 @@ export default function CommandPalette({
     results.has(String(item.value)) ||
     Math.max(fuzzyScore(item.label, text), ...(item.keywords ?? []).map((keyword) => fuzzyScore(keyword, text) * 0.95))
   // Bound here, not on the trigger: a trigger's shortcut sleeps while it's hidden, as the sidebar is below md.
-  useShortcut(shortcut, () => {
+  useShortcut('mod+k', () => {
     setQuery('')
     setOpen(true)
   })
@@ -77,27 +73,31 @@ export default function CommandPalette({
         if (next) setQuery('')
       }}
     >
-      <DialogTrigger render={trigger} />
+      <DialogTrigger render={<Button className={cn('justify-start', className)} aria-keyshortcuts={hint.ariaKeyshortcuts} />}>
+        <MagnifyingGlassIcon aria-hidden="true" />
+        <span className="flex-1 text-left">Search</span>
+        {/* The last key sits 5px from the edge, as from the top, not the button's 10px padding. */}
+        {hint.text.split('+').map((key, index, keys) => (
+          <Kbd key={key} aria-hidden="true" className={index === keys.length - 1 ? '-mr-1.25' : undefined}>
+            {key}
+          </Kbd>
+        ))}
+      </DialogTrigger>
       {/* In the body, not beside the trigger: the sidebar holding it is hidden below md. */}
       <DialogContent
         container={document.body}
-        className="fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-raised p-0 text-start text-fg shadow-lg ring-1 ring-edge-control transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99"
+        className={cn(
+          raisedSurface,
+          'fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl p-0 transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99',
+        )}
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <Command
-          query={query}
-          onQueryChange={setQuery}
-          filter={filter}
-          onAction={(value) => {
-            setOpen(false)
-            onAction(String(value))
-          }}
-        >
+        <Command query={query} onQueryChange={setQuery} filter={filter}>
           <div className="flex h-12 items-center gap-3 px-4">
             <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
             <CommandInput
               aria-label="Search commands"
-              placeholder={placeholder}
+              placeholder="Type a command or search…"
               className="min-w-0 flex-1 bg-transparent text-touch outline-none sm:text-lg placeholder:text-fg-muted"
             />
           </div>
@@ -112,6 +112,10 @@ export default function CommandPalette({
                     value={item.value}
                     label={item.prefix ? `${item.prefix} ${item.label}` : item.label}
                     keywords={item.keywords}
+                    onSelect={() => {
+                      setOpen(false)
+                      item.onSelect()
+                    }}
                     className="flex min-h-9 cursor-default items-center gap-3 rounded-lg px-2 py-1.5 text-base select-none data-disabled:opacity-50 data-highlighted:bg-hover"
                   >
                     {item.icon && <CommandItemIcon className="flex text-fg-muted [&_svg]:size-4">{item.icon}</CommandItemIcon>}

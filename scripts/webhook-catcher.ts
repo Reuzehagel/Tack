@@ -28,7 +28,9 @@ if (import.meta.main) {
   }
   const localSecret = () => {
     try {
-      return querySql(`SELECT webhook_secret FROM users WHERE webhook_url LIKE 'http://localhost:${port}/%'`)[0]?.rows[0]?.[0] as string | undefined
+      return querySql('SELECT webhook_secret FROM users WHERE webhook_url LIKE ?', [`http://localhost:${port}/%`])[0]?.rows[0]?.[0] as
+        | string
+        | undefined
     } catch {
       return undefined
     }

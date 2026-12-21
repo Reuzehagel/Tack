@@ -47,9 +47,9 @@ export const setupNeeded = () =>
     .then((answer) => answer.needed === true)
     .catch(() => false)
 
-// The email an invite is for, or null when the link has expired or was taken back.
-export const invitedEmail = (token: string) =>
-  fetch(`/api/join/${encodeURIComponent(token)}`)
+// The email an invite or a reset link is for, or null when the link has expired, was used or was taken back.
+export const linkEmail = (link: 'join' | 'reset', code: string) =>
+  fetch(`/api/${link}/${encodeURIComponent(code)}`)
     .then((response) => (response.ok ? (response.json() as Promise<{ email: string }>) : null))
     .then((answer) => answer?.email ?? null)
     .catch(() => null)
@@ -65,12 +65,5 @@ export function sessionExpired() {
   window.location.assign('/login')
 }
 
-// After the account page saves a change, so getMe() returns it at once.
+// After Preferences saves a change, so getMe() returns it at once.
 export const setMe = (saved: Omit<SignedInUser, 'admin'>) => (user = { ...getMe(), ...saved })
-
-// The email a reset link is for, or null when it has expired or was used.
-export const resetEmail = (code: string) =>
-  fetch(`/api/reset/${encodeURIComponent(code)}`)
-    .then((response) => (response.ok ? (response.json() as Promise<{ email: string }>) : null))
-    .then((answer) => answer?.email ?? null)
-    .catch(() => null)

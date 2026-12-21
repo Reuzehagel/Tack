@@ -29,7 +29,6 @@ export function threaded(issues: Issue[]): Threaded[] {
   return rows
 }
 
-// Each parent's sub-issues: how many, and how many of them are finished.
 export function subIssueCounts(issues: Issue[]) {
   const counts = new Map<number, { finished: number; total: number }>()
   for (const issue of issues) {

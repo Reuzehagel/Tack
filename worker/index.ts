@@ -1,25 +1,27 @@
-// The Worker: the API under /api/, answered by each area's routes in worker/routes/ (route table: routes/table.ts),
-// plus the GitHub routes (github-routes.ts, github-webhook.ts), questions (questions.ts) and MCP (mcp.ts).
-import { makeSignInLink, openSignInLink } from './agent-sign-in'
+// The Worker: the API under /api/. handleApi answers what takes no session, the push channel and MCP (mcp.ts); every
+// other route is in the table of its area, in worker/routes/ (routes/table.ts).
+import { makeSignInLink } from './agent-sign-in'
 import { deliverWebhooks } from './agent-webhooks'
 import { changesOf, notify } from './changes'
 import { deliverEmails } from './notification-email'
-import { publicOrigin } from './github-app'
-import { githubCallbacks, githubRoutes } from './github-routes'
 import { githubWebhook } from './github-webhook'
+import { publicOrigin } from './links'
 import { handleMcp } from './mcp'
-import { questionRoutes } from './questions'
+import { accountRoutes } from './routes/account'
 import { agentRoutes } from './routes/agents'
-import { authRoutes, authenticate, signUpRoutes } from './routes/auth'
 import { backupRoutes } from './routes/backup'
 import { commentRoutes } from './routes/comments'
 import { documentRoutes } from './routes/documents'
+import { githubCallbacks, githubRoutes } from './routes/github'
 import { inboxRoutes } from './routes/inbox'
 import { issueRoutes } from './routes/issues'
 import { labelRoutes } from './routes/labels'
+import { memberRoutes } from './routes/members'
 import { projectRoutes } from './routes/projects'
 import { pullRequestRoutes } from './routes/pull-requests'
-import { type User, adminOnly, dispatch, error } from './routes/table'
+import { questionRoutes } from './routes/questions'
+import { authenticate, signInRoutes } from './routes/sign-in'
+import { type User, dispatch, error, refusal } from './routes/table'
 import { uploadRoutes } from './routes/uploads'
 import { sweepUploads } from './sweep-uploads'
 
@@ -35,13 +37,9 @@ async function handleApi(request: Request, env: Env, path: string, ctx: Executio
 
   // Fails closed: without the secret nobody can sign in, and every other route stays locked.
   if (!env.SESSION_SECRET) return error(503, "Sign-in isn't set up on this server")
-  const callback = await githubCallbacks(request, env, path)
-  if (callback) return callback
-  const signUp = await signUpRoutes(request, env, path)
-  if (signUp) return signUp
-  const signInCode = path.match(/^\/api\/sign-in\/([^/]+)$/)
-  if (signInCode && request.method === 'GET') return openSignInLink(request, env.DB, signInCode[1]!, env.SESSION_SECRET)
-  const user = await authenticate(request, env, path)
+  const open = await dispatch([...githubCallbacks, ...signInRoutes], { request, env }, path)
+  if (open) return open
+  const user = await authenticate(request, env)
   if (user instanceof Response) return user
   // Here, not in route(): the MCP tools call route(), and a link is for an agent's own token, never a tool.
   if (path === '/api/agent-sign-in' && request.method === 'POST') return makeSignInLink(request, env.DB, user.id, publicOrigin(request))
@@ -67,48 +65,26 @@ async function tracked(request: Request, answer: Promise<Response>, changed: str
 
 // No two of these match the same method and path, so their order doesn't matter.
 const routes = [
-  ...authRoutes,
+  ...accountRoutes,
+  ...memberRoutes,
   ...agentRoutes,
   ...issueRoutes,
   ...pullRequestRoutes,
   ...commentRoutes,
+  ...questionRoutes,
   ...inboxRoutes,
   ...labelRoutes,
   ...projectRoutes,
   ...uploadRoutes,
   ...documentRoutes,
+  ...githubRoutes,
   ...backupRoutes,
 ]
 
 // Every route that needs someone signed in, answered as that user. The MCP tools call it too, so they go through the
 // same checks and record the same activity as the app.
-async function route(request: Request, env: Env, path: string, user: User): Promise<Response> {
-  const db = env.DB
-
-  if (path === '/api/session') {
-    const role = await db.prepare('SELECT is_admin AS admin FROM users WHERE id = ?').bind(user.id).first<{ admin: number }>()
-    return Response.json({ ...user, admin: role?.admin === 1 })
-  }
-
-  // Agents (migration 0024), invites (0026), members and GitHub (0027), managed from Settings by people only: a token
-  // can't make accounts or tokens, or change the GitHub link. Of people, only admins (0041) do what adminOnly names.
-  const admin = adminOnly(request.method, path)
-  if (admin || /^\/api\/github(\/|$)/.test(path)) {
-    const role = await db
-      .prepare('SELECT is_agent AS agent, is_admin AS admin FROM users WHERE id = ?')
-      .bind(user.id)
-      .first<{ agent: number; admin: number }>()
-    if (role?.agent) return error(403, `Agents can't ${admin ?? 'change the GitHub link'}`)
-    if (admin && !role?.admin) return error(403, `Only admins can ${admin}`)
-  }
-
-  return (
-    (await githubRoutes(request, env, path, user)) ??
-    (await questionRoutes(request, db, path, user)) ??
-    (await dispatch(routes, request, env, path, user)) ??
-    error(404, 'Not found')
-  )
-}
+const route = async (request: Request, env: Env, path: string, user: User) =>
+  (await refusal(env.DB, user, request.method, path)) ?? (await dispatch(routes, { request, env, user }, path)) ?? error(404, 'Not found')
 
 export default {
   // ctx is absent only when a test calls fetch directly; then nothing is delivered.
