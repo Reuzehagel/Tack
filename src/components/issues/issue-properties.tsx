@@ -1,4 +1,4 @@
-import { FolderIcon, MinusCircleIcon, PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { FolderIcon, PlusIcon, QueueListIcon, TagIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/design-system/cn'
@@ -7,14 +7,12 @@ import Combobox, { MultiCombobox } from '@/design-system/components/combobox'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
-import { type Issue, type Priority, type Status, createLabel, updateIssue, useIssues, useProjects, withSubIssues } from '@/data/issues'
+import { type Issue, type Priority, type Status, createLabel, updateIssue, useProjects } from '@/data/issues'
 import { clearFilters, noFilters, setView } from '@/data/view'
 import { DueDatePicker } from './due-date'
 import { dueState } from './list-view'
 import { AgentHeard } from './agent-heard'
-import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useIssueOptions, useLabelColor, useLabelOptions } from './options'
-
-const NO_PARENT = 'none'
+import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions, useLabelColor, useLabelOptions } from './options'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -60,11 +58,6 @@ function LabelPill({ issue, name }: { issue: Issue; name: string }) {
 export default function IssueProperties({ issue }: { issue: Issue }) {
   const assigneeOptions = useAssigneeOptions()
   const labelOptions = useLabelOptions()
-  // An issue can't sit under itself or under anything below it.
-  const parentOptions = [
-    { value: NO_PARENT, label: 'No parent issue', icon: <MinusCircleIcon className="text-fg-subtle" /> },
-    ...useIssueOptions(withSubIssues(useIssues(), issue.number)),
-  ]
   // Archived projects take no issues, but the one it's in shows as its value.
   const projectOptions = useProjects()
     .filter((project) => !project.archived || project.id === issue.projectId)
@@ -107,14 +100,6 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
             onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
           />
           <AgentHeard issue={issue} className="pb-1 pl-8" />
-          <Combobox
-            variant="ghost"
-            label="Parent issue"
-            items={parentOptions}
-            value={issue.parentNumber === null ? NO_PARENT : String(issue.parentNumber)}
-            onValueChange={(value) => updateIssue(issue.number, { parentNumber: value === NO_PARENT ? null : Number(value) })}
-            emptyText="No issues match"
-          />
           <DueDatePicker
             variant="ghost"
             value={issue.dueDate}

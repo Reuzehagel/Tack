@@ -1,20 +1,27 @@
 import { LinkIcon, PlusIcon } from '@heroicons/react/16/solid'
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import Button from '@/design-system/components/button'
 import { MultiCombobox } from '@/design-system/components/combobox'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
-import { type Issue, type RelationType, setRelation, useIssues } from '@/data/issues'
+import { type Issue, type RelationType, setRelation, updateIssue, useIssues, withSubIssues } from '@/data/issues'
 import IssueLink from './issue-link'
 import { relationLabels, useIssueOptions } from './options'
 
 const order: RelationType[] = ['blocked-by', 'blocks', 'related', 'duplicate-of', 'duplicated-by']
 
-// How an issue relates to others, a list per type with a picker that adds and removes issues of that type. "Add
-// relation" opens the picker of a type the issue has none of yet. Key it by the issue, so that choice resets.
+// The parent sits with the relations, as one more link to another issue, though it is a field of the issue itself.
+type Group = 'parent' | RelationType
+const PARENT_LABEL = 'Parent issue'
+
+// How an issue relates to others: its parent, then a list per relation type, each with a picker that adds and removes
+// issues of that type. "Add relation" opens the picker of a group the issue has nothing in yet. Key it by the issue,
+// so that choice resets.
 export default function IssueRelations({ issue }: { issue: Issue }) {
   const issues = useIssues()
   const options = useIssueOptions(new Set([issue.number]))
-  const [adding, setAdding] = useState<RelationType | null>(null)
+  // An issue can't sit under itself or under anything below it.
+  const parentOptions = useIssueOptions(withSubIssues(issues, issue.number))
+  const [adding, setAdding] = useState<Group | null>(null)
   const heading = useId()
   // The lists open beside this block, whose top stays put while issues come and go.
   const [block, setBlock] = useState<HTMLElement | null>(null)
@@ -28,50 +35,85 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
     after.filter((number) => !before.includes(number)).forEach((number) => setRelation(issue.number, number, type))
     before.filter((number) => !after.includes(number)).forEach((number) => setRelation(issue.number, number, null))
   }
+  const parent = issue.parentNumber === null ? [] : [issue.parentNumber]
+  // An issue has one parent, so picking another replaces it, and unpicking it leaves none.
+  const changeParent = (values: string[]) => {
+    const picked = values.map(Number).find((number) => number !== issue.parentNumber)
+    updateIssue(issue.number, { parentNumber: picked ?? null })
+  }
+
+  const group = (key: Group, label: string, picker: ReactNode, list: number[]) => (
+    <div key={key} className="flex flex-col">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm text-balance text-fg-subtle">{label}</h3>
+        {picker}
+      </div>
+      <ul className="-mx-2 flex flex-col">
+        {list.map((number) => {
+          const other = issues.find((candidate) => candidate.number === number)
+          return (
+            other && (
+              <li key={number}>
+                <IssueLink issue={other} />
+              </li>
+            )
+          )
+        })}
+      </ul>
+    </div>
+  )
 
   return (
     <section ref={setBlock} aria-labelledby={heading} className="flex flex-col gap-1.5">
       <h2 id={heading} className="text-sm text-fg-muted">
         Relations
       </h2>
-      {shown.map((type) => (
-        <div key={type} className="flex flex-col">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm text-balance text-fg-subtle">{relationLabels[type]}</h3>
-            <MultiCombobox
-              label={relationLabels[type]}
-              triggerLabel={`Edit “${relationLabels[type]}”`}
-              variant="icon"
-              defaultOpen={type === adding}
-              anchor={block}
-              items={options}
-              value={numbers(type).map(String)}
-              onValueChange={(values) => change(type, values)}
-              emptyText="No issues match"
-            >
-              <PlusIcon aria-hidden="true" />
-            </MultiCombobox>
-          </div>
-          <ul className="-mx-2 flex flex-col">
-            {numbers(type).map((number) => {
-              const other = issues.find((candidate) => candidate.number === number)
-              return (
-                other && (
-                  <li key={number}>
-                    <IssueLink issue={other} />
-                  </li>
-                )
-              )
-            })}
-          </ul>
-        </div>
-      ))}
+      {(parent.length > 0 || adding === 'parent') &&
+        group(
+          'parent',
+          PARENT_LABEL,
+          <MultiCombobox
+            label={PARENT_LABEL}
+            triggerLabel={`Edit “${PARENT_LABEL}”`}
+            variant="icon"
+            defaultOpen={adding === 'parent'}
+            anchor={block}
+            items={parentOptions}
+            value={parent.map(String)}
+            onValueChange={changeParent}
+            emptyText="No issues match"
+          >
+            <PlusIcon aria-hidden="true" />
+          </MultiCombobox>,
+          parent,
+        )}
+      {shown.map((type) =>
+        group(
+          type,
+          relationLabels[type],
+          <MultiCombobox
+            label={relationLabels[type]}
+            triggerLabel={`Edit “${relationLabels[type]}”`}
+            variant="icon"
+            defaultOpen={type === adding}
+            anchor={block}
+            items={options}
+            value={numbers(type).map(String)}
+            onValueChange={(values) => change(type, values)}
+            emptyText="No issues match"
+          >
+            <PlusIcon aria-hidden="true" />
+          </MultiCombobox>,
+          numbers(type),
+        ),
+      )}
       <Menu>
         <MenuTrigger render={<Button variant="ghost" size="row" className="-mx-2 self-start" />}>
           <LinkIcon aria-hidden="true" />
           <span className="text-fg-muted">Add relation</span>
         </MenuTrigger>
         <MenuContent>
+          {issue.parentNumber === null && <MenuItem onSelect={() => setAdding('parent')}>{PARENT_LABEL}…</MenuItem>}
           {order.slice(0, 4).map((type) => (
             <MenuItem key={type} onSelect={() => setAdding(type)}>
               {relationLabels[type]}…
