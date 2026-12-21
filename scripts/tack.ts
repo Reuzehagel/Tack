@@ -41,7 +41,10 @@ function auth(): Record<string, string> {
     : {}
   const servers = [config.mcpServers, ...Object.values(config.projects ?? {}).map((project) => project.mcpServers)]
   const authorization = servers.map((found) => found?.tack).find((tack) => tack?.url?.startsWith(`${base}/`))?.headers?.Authorization
-  if (!authorization) throw new Error(`No tack MCP server for ${base} in ~/.claude.json`)
+  if (!authorization)
+    throw new Error(
+      `No tack MCP server for ${base} in ~/.claude.json. Add an agent in Settings → Agents (or \`pnpm add-agent "<name>" --remote\`) and run the \`claude mcp add\` command it shows. Give it a new name: reusing an agent's name revokes its old token.`,
+    )
   return { authorization }
 }
 

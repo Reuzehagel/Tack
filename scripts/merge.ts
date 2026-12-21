@@ -141,11 +141,14 @@ if (import.meta.main) {
     }
     // The gate sees the stack staged on main, as one commit, like the hook on a branch's own commit.
     run('git', ['reset', '--quiet', '--soft', main], dir)
-    if (spawnSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline', '--silent'], { cwd: dir, stdio: 'inherit' }).status !== 0) {
-      return { ok: false, problem: `pnpm install fails on ${list(stack)} squashed onto main (above)` }
+    // A command that never started prints nothing above, so its start error is named instead.
+    const install = spawnSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline', '--silent'], { cwd: dir, stdio: 'inherit' })
+    if (install.status !== 0) {
+      return { ok: false, problem: `pnpm install fails on ${list(stack)} squashed onto main (${install.error?.message ?? 'above'})` }
     }
-    if (spawnSync('sh', ['.githooks/pre-commit'], { cwd: dir, stdio: 'inherit' }).status !== 0) {
-      return { ok: false, problem: `the commit gate fails on ${list(stack)} squashed onto main (above)` }
+    const gate = spawnSync('sh', ['.githooks/pre-commit'], { cwd: dir, stdio: 'inherit' })
+    if (gate.status !== 0) {
+      return { ok: false, problem: `the commit gate fails on ${list(stack)} squashed onto main (${gate.error?.message ?? 'above'})` }
     }
     return { ok: true, trees }
   }
