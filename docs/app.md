@@ -111,7 +111,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - Agents are users too, with a token instead of a password (Agents and MCP in `docs/data.md`), added, given or stripped of tokens and deleted in Settings → Agents (`/settings/agents`) or added with `pnpm add-agent`.
   A new token shows once, in the `claude mcp add` command.
   An agent's menu there sets its webhook (`-agent-webhook-dialog.tsx`; Agent webhooks in `docs/data.md`), whose signing secret also shows once, and changes or removes its picture.
-  An agent looks like a person, with its own picture or initials, and can set its own picture with the MCP tool `set_my_picture` (in the `admin` toolset).
+  An agent looks like a person, with its own picture or its name's gradient, and can set its own picture with the MCP tool `set_my_picture` (in the `admin` toolset).
   An agent signs in to the app in a browser with a one-time link made from its token (`pnpm tack signin-link`; In a browser, under Agents and MCP in `docs/data.md`), for a day.
   What marks one is `agent` on each of `usePeople()`: the assignee picker and the @ list say "Agent" after the name, `Avatar` adds "(agent)" for screen readers, and Members lists them under Agents.
 - Every `/api` route except `/api/health` and `/api/login` needs that cookie, and `/api/login` allows 5 tries a minute per IP.

@@ -782,7 +782,7 @@ export async function handleMcp(
     'set_my_picture',
     'Sets your own profile picture from an image as base64, up to 1 MB; a square image around 256 px is enough. data null removes it.',
     {
-      data: z.string().max(1_400_000).nullable().describe('The image file as base64, or null to go back to initials'),
+      data: z.string().max(1_400_000).nullable().describe('The image file as base64, or null to go back to the gradient made from your name'),
       type: z.enum(imageTypes).optional().describe('The image type; needed with data'),
     },
     async ({ data, type }) => {
