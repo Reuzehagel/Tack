@@ -210,9 +210,12 @@ export async function githubUser(app: GitHubApp, code: string, redirectUri: stri
     headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'Tack' },
     body: JSON.stringify({ client_id: app.clientId, client_secret: app.clientSecret, code, redirect_uri: redirectUri }),
   })
-  const answer = (await response.json().catch(() => null)) as { access_token?: unknown; error_description?: unknown } | null
+  const answer = (await response.json().catch(() => null)) as { access_token?: unknown; error?: unknown; error_description?: unknown } | null
   if (!isText(answer?.access_token)) {
-    throw new GitHubError(isText(answer?.error_description) ? answer.error_description : "GitHub didn't sign you in")
+    // GitHub explains only some refusals: the rest are a bare code, like "Not Found", or no JSON at all.
+    const reason = isText(answer?.error) ? answer.error : 'no reason given'
+    console.error('GitHub sign-in refused', response.status, reason)
+    throw new GitHubError(isText(answer?.error_description) ? answer.error_description : `GitHub didn't sign you in (${response.status}: ${reason})`)
   }
   const user = await github<{ id?: unknown; login?: unknown }>('/user', { token: answer.access_token })
   if (!isId(user.id) || !isText(user.login)) throw new GitHubError("GitHub's answer was missing your account")

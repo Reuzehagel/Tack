@@ -251,7 +251,7 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
 - **Last heard from** (TCK-147, migration 0040).
   Before each tool runs, `worker/mcp.ts` stamps `users.last_call_at` for the calling agent and, when the call has a `key` naming an issue assigned to it (a current or former key), `issues.agent_call_at`; each is written at most once a minute.
   `GET /api/issues` gives every issue `heardAt`: for an in-progress issue assigned to an agent, the newest of `agent_call_at`, the assignee's own last event on it and the last commit pushed for it (`issue_commits`); null otherwise.
-  The row (from `md`) and the issue page's properties show it as "active 3m ago", or muted "quiet for 1h" past 15 minutes (`src/components/issues/agent-heard.tsx`).
+  The row (from `md`) and the issue page's assignee, on its line, show it as "active 3m ago", or "quiet for 1h" past 15 minutes (`src/components/issues/agent-heard.tsx`).
   `GET /api/agents` lists `lastCallAt`.
   It measures contact with Tack, not life: an agent editing code without calling Tack or pushing reads as quiet.
 - **Managing them.** Settings → Agents calls `GET /api/agents` (every agent, `connected` while it has a token), `POST /api/agents` (a name by the account name rule, answered with the agent and its token, once), `POST` or `DELETE /api/agents/:id/token` (a new token replacing the old, or none), and `POST` or `DELETE /api/agents/:id/avatar` (an image as the raw body, stored as `POST /api/account/avatar` stores yours, or no picture; answered with the agent).
