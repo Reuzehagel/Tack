@@ -427,7 +427,8 @@ While anything shows the issues, the store also loads again on window focus and 
 Both send one issue's or document's changes one at a time, in order (TCK-278).
 `api()` marks saves up to 20,000 characters `keepalive`, so one sent as the page closes still arrives (TCK-275).
 `src/data/store.ts` holds what the stores share, their listeners and loading while something shows them (`whileShown` and `polling`: at once, on window focus, on a timer and, for all but the issues, on the push); each store keeps its own `load()` and its own rule for a stale answer.
-`src/data/issue-feed.ts` holds what an open issue's activity and pull requests share: one feed per issue number.
+`src/data/issue-feed.ts` holds what an open issue's activity and pull requests share: one feed per issue number, showing only its newest load's answer, and loading again when a change made here lands while a load is on its way.
+`src/data/drafts.ts` holds comments, replies and answers typed and not sent, until the tab closes.
 Links preload their page's code on hover or focus (`defaultPreload: 'intent'` in `src/main.tsx`), and pointing at an issue row, board card or Inbox row also fetches that issue's activity and pull requests not yet loaded (`preloadIssue` in `src/data/activity.ts`), so its page opens with them.
 
 **Push** (TCK-177): other people's, agents' and GitHub's changes reach an open tab within a second, as a note of what changed; the stores then load it with their own `load()`, so no data goes over the socket.

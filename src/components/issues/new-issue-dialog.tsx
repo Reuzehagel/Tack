@@ -1,14 +1,16 @@
-import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useMatch, useNavigate } from '@tanstack/react-router'
+import { useRef, useState } from 'react'
 import Button from '@/design-system/components/button'
 import Combobox from '@/design-system/components/combobox'
-import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/design-system/components/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import Select from '@/design-system/components/select'
 import Textarea from '@/design-system/components/textarea'
 import { toast } from '@/design-system/components/toast'
 import { type IssueFields, type Priority, type Status, createIssue, issueKey, useProjects } from '@/data/issues'
+import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
+import { uploading } from '@/design-system/uploading'
 import type { NewIssueDefaults } from './new-issue'
 import { DueDatePicker } from './due-date'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
@@ -24,6 +26,9 @@ const blank: IssueFields = {
   dueDate: null,
 }
 
+// The last draft closed without creating it or pressing Cancel, offered back the next time the dialog opens.
+let unsent: IssueFields | undefined
+
 export default function NewIssueDialog({
   open,
   onOpenChange,
@@ -38,13 +43,37 @@ export default function NewIssueDialog({
   // An archived project takes no new issues: from its page, or a sub-issue of one of its issues, the first open one.
   const projects = useProjects().filter((project) => !project.archived)
   const fromPage = projects.find((project) => project.id === defaults?.projectId)
-  const [draft, setDraft] = useState({ ...blank, ...defaults, projectId: fromPage?.id ?? projects[0]?.id ?? 1 })
+  // Made on My issues, it's yours, so it shows there.
+  const mine = useMatch({ from: '/_app/my-issues', shouldThrow: false }) !== undefined
+  const [start] = useState<IssueFields>(() => ({
+    ...blank,
+    assigneeId: mine ? getMe().id : null,
+    ...defaults,
+    projectId: fromPage?.id ?? projects[0]?.id ?? 1,
+  }))
+  const [draft, setDraft] = useState(start)
   const set = (patch: Partial<IssueFields>) => setDraft((current) => ({ ...current, ...patch }))
+  const typed = draft.title !== start.title || draft.description !== start.description
+
+  const title = useRef<HTMLInputElement>(null)
+  const [offered, setOffered] = useState(unsent)
+  const restore = (kept: IssueFields) => {
+    unsent = undefined
+    setOffered(undefined)
+    // Its project may have been archived since.
+    setDraft({ ...kept, projectId: projects.some((project) => project.id === kept.projectId) ? kept.projectId : start.projectId })
+    title.current?.focus()
+  }
+  // Closed by Escape or a click outside, which may be a slip.
+  const close = () => {
+    if (typed) unsent = draft
+    onOpenChange(false)
+  }
 
   const [saving, setSaving] = useState(false)
 
   const create = async () => {
-    if (!draft.title.trim() || saving) return
+    if (!draft.title.trim() || saving || uploading(draft.description)) return
     setSaving(true)
     let issue
     try {
@@ -56,7 +85,7 @@ export default function NewIssueDialog({
     } finally {
       setSaving(false)
     }
-    setDraft((current) => ({ ...blank, projectId: current.projectId }))
+    if (unsent === draft) unsent = undefined
     onOpenChange(false)
     toast(`Created ${issue.key}`, {
       description: issue.title,
@@ -68,66 +97,76 @@ export default function NewIssueDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent size="lg">
         <form
-          className="flex flex-col gap-3"
+          // Short enough to fit the window with the dialog's padding, so the fields scroll and the buttons stay in view.
+          className="flex max-h-[calc(100dvh-6rem)] flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault()
             create()
           }}
         >
           <DialogTitle>{draft.parentNumber ? `New sub-issue of ${issueKey(draft.parentNumber)}` : 'New issue'}</DialogTitle>
-          <Input
-            autoFocus
-            aria-label="Title"
-            placeholder="Issue title"
-            value={draft.title}
-            onValueChange={(title) => set({ title })}
-            className="w-full"
-          />
-          <Textarea
-            aria-label="Description"
-            placeholder="Add a description…"
-            value={draft.description}
-            onValueChange={(description) => set({ description })}
-            uploadImage={uploadImage}
-            className="w-full"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Select
-              label="Project"
-              items={projects.map((project) => ({ value: String(project.id), label: project.name }))}
-              value={String(draft.projectId)}
-              onValueChange={(projectId) => set({ projectId: Number(projectId) })}
-              className="w-36"
+          {/* The margin and padding give the fields' outlines room inside the scrolling box. */}
+          <div className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
+            <Input
+              ref={title}
+              autoFocus
+              aria-label="Title"
+              placeholder="Issue title"
+              value={draft.title}
+              onValueChange={(title) => set({ title })}
+              className="w-full"
             />
-            <Select
-              label="Status"
-              items={statusOptions}
-              value={draft.status}
-              onValueChange={(status) => set({ status: status as Status })}
-              className="w-36"
+            <Textarea
+              aria-label="Description"
+              placeholder="Add a description…"
+              value={draft.description}
+              onValueChange={(description) => set({ description })}
+              uploadImage={uploadImage}
+              className="w-full shrink-0"
             />
-            <Select
-              label="Priority"
-              items={priorityOptions}
-              value={draft.priority}
-              onValueChange={(priority) => set({ priority: priority as Priority })}
-              className="w-36"
-            />
-            <Combobox
-              label="Assignee"
-              items={assigneeOptions}
-              value={draft.assigneeId ?? UNASSIGNED}
-              onValueChange={(id) => set({ assigneeId: id === UNASSIGNED ? null : id })}
-              className="w-44"
-            />
-            <DueDatePicker variant="secondary" value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
+            <div className="flex flex-wrap gap-2">
+              <Select
+                label="Project"
+                items={projects.map((project) => ({ value: String(project.id), label: project.name }))}
+                value={String(draft.projectId)}
+                onValueChange={(projectId) => set({ projectId: Number(projectId) })}
+                className="w-36"
+              />
+              <Select
+                label="Status"
+                items={statusOptions}
+                value={draft.status}
+                onValueChange={(status) => set({ status: status as Status })}
+                className="w-36"
+              />
+              <Select
+                label="Priority"
+                items={priorityOptions}
+                value={draft.priority}
+                onValueChange={(priority) => set({ priority: priority as Priority })}
+                className="w-36"
+              />
+              <Combobox
+                label="Assignee"
+                items={assigneeOptions}
+                value={draft.assigneeId ?? UNASSIGNED}
+                onValueChange={(id) => set({ assigneeId: id === UNASSIGNED ? null : id })}
+                className="w-44"
+              />
+              <DueDatePicker variant="secondary" value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
+            </div>
           </div>
           <div className="mt-2 flex justify-end gap-2">
-            <DialogClose render={<Button />}>Cancel</DialogClose>
-            <Button type="submit" variant="primary" disabled={!draft.title.trim() || saving}>
+            {offered && !typed && (
+              <Button variant="ghost" onClick={() => restore(offered)} className="mr-auto">
+                Restore draft
+              </Button>
+            )}
+            <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={!draft.title.trim() || saving || uploading(draft.description)}>
               Create issue
             </Button>
           </div>
