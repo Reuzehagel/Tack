@@ -43,6 +43,7 @@ import { archiveProject } from './archive-project'
 import { type Destination, appPages, destinations } from './destinations'
 import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from './project-actions'
 import ProjectDialog from './project-dialog'
+import ProjectMeter from './project-meter'
 import { useNewDocument } from './use-new-document'
 
 // You, by picture and name: opens the menu for your own preferences, the workspace's settings and signing out.
@@ -248,7 +249,9 @@ export default function AppSidebar({
                 label={project.name}
                 detail={project.key}
                 count={open.filter((issue) => issue.projectId === project.id).length}
-              />
+              >
+                <ProjectMeter project={project} issues={issues} />
+              </NavItem>
             </MenuContextTrigger>
             <MenuContent>
               <ProjectMenuItems project={project} open={(dialog) => setProjectDialog({ id: project.id, dialog })} />

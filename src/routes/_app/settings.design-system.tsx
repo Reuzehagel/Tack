@@ -30,6 +30,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import Input from '@/design-system/components/input'
 import Kbd from '@/design-system/components/kbd'
 import Markdown from '@/design-system/components/markdown'
+import Meter from '@/design-system/components/meter'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 import {
   Menu,
@@ -284,6 +285,11 @@ function DesignSystem() {
                 High
               </Badge>
               <Badge tone="danger">Urgent</Badge>
+            </Tile>
+
+            <Tile title="Meter">
+              <Meter label="Tack progress" value={18} detail="2 of 11 done" showDetail className="w-full" />
+              <Meter label="Website progress" value={100} detail="3 of 3 done" className="w-40" />
             </Tile>
 
             <Tile title="PullRequestIcon">

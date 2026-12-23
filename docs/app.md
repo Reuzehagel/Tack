@@ -81,6 +81,8 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 ## Projects (`src/components/shell`)
 
 - The sidebar lists them with their open counts, and its "+" opens the new-project dialog (`project-dialog.tsx`, which also edits one).
+- A project's progress is a thin bar and the percentage of its issues done, under its sidebar row and at the top of its page, which adds "3 of 12 done" (`project-meter.tsx`).
+  Canceled issues count in neither number (`leftOut` in `progress.ts`), and a project with no issues that count shows no bar.
 - Moving an issue from its Project picker gives it the next number there.
 - The project page's "…" menu, its sidebar row's right-click menu and ⌘K (on its page or one of its issues) edit its name and key, archive or unarchive it, and delete it while it has no issues (`project-actions.tsx`).
 - Reviews (`/reviews`, `G` then `R`, in the sidebar) lists pull requests from every repository Tack's GitHub App sees, as in Linear: Created (yours, once your GitHub account is linked) or All (`?all`), grouped Ready to merge (approved, checks passing, not a draft, and no issue it names waiting on a blocking question), Open, then Merged and Closed folded (`pull-request-list.tsx` in issues).
