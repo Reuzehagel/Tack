@@ -31,6 +31,9 @@ const browsers = [
 // equally it refuses unless `nth` (0 first) says which; the one it uses is printed.
 export type Target = string | { text: string; within?: string; nth?: number }
 
+// A control that never appeared on the page: a typo, or one this width hides.
+export class MissingControl extends Error {}
+
 type Match = { tag: string; text: string; x: number; y: number; width: number; height: number }
 
 // One line for a matched element, e.g. `<button> "High" 64×24 at 120,300`.
@@ -156,9 +159,9 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
     return result.value
   }
-  const waitFor = async (expression: string, timeout = 10_000) => {
+  const waitFor = async (expression: string, timeout = 10_000, error = new Error(`Timed out waiting for ${expression}`)) => {
     for (const started = Date.now(); !(await evaluate<boolean>(`!!(${expression})`)); await sleep(100)) {
-      if (Date.now() - started > timeout) throw new Error(`Timed out waiting for ${expression}`)
+      if (Date.now() - started > timeout) throw error
     }
   }
 
@@ -187,7 +190,8 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
   const find = (target: Target) =>
     typeof target === 'string' ? `document.querySelector(${JSON.stringify(target)})` : `${candidates(target)}[${target.nth ?? 0}]`
   const center = async (target: Target) => {
-    await waitFor(find(target))
+    const name = typeof target === 'string' ? target : JSON.stringify(target.text) + (target.within ? ` in ${target.within}` : '')
+    await waitFor(find(target), 10_000, new MissingControl(`no ${name} on the page after 10 s`))
     if (typeof target === 'string') {
       return evaluate<{ x: number; y: number }>(
         `(() => { const e = ${find(target)}; e.scrollIntoViewIfNeeded(); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
@@ -206,8 +210,10 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
     console.log(`matched ${JSON.stringify(target.text)}: ${describe(used)}`)
     return { x: used.x + used.width / 2, y: used.y + used.height / 2 }
   }
+  // On a touch screen (a width under 768 here), ui-sdk takes a mouse press without force for a screen reader's tap, and its
+  // pickers then focus an option, not their search.
   const mouse = (type: string, point: { x: number; y: number }, button = 'left') =>
-    send('Input.dispatchMouseEvent', { type, ...point, button, clickCount: 1 })
+    send('Input.dispatchMouseEvent', { type, ...point, button, clickCount: 1, force: type === 'mousePressed' ? 0.5 : 0 })
 
   return {
     send,
@@ -322,6 +328,26 @@ export async function visit(page: Awaited<ReturnType<typeof open>>, path: string
   }
 }
 
+// Shoots 390 and 1280 wide, light and dark. A width that hides a control is skipped with a line saying so; a control
+// missing at both, or in one theme only, is an error.
+export async function shootAll(shoot: (width: number, theme: 'light' | 'dark') => Promise<void>) {
+  let missing: MissingControl | undefined
+  let shots = 0
+  for (const width of [390, 1280]) {
+    try {
+      await shoot(width, 'light')
+    } catch (error) {
+      if (!(error instanceof MissingControl)) throw error
+      console.log(`Skipped ${width} wide: ${error.message}`)
+      missing = error
+      continue
+    }
+    await shoot(width, 'dark')
+    shots += 2
+  }
+  if (!shots && missing) throw missing
+}
+
 // pnpm shots <path> [--click <text>]… [--hover <text>] [--clip <selector>] [--port <n>]: the page at 390 and 1280 wide,
 // light and dark, on this checkout's dev server, clicking each control by its text (or aria-label) in order, then
 // pointing at the --hover one, before each shot; with --clip, only the first element matching that CSS selector and
@@ -351,8 +377,8 @@ if (import.meta.main) {
     words([path, ...values.click, ...(values.hover ? ['hover', values.hover] : [])].join('-')) || 'home',
     ...(values.clip ? [`clip-${words(values.clip).slice(0, 24).replace(/-$/, '')}`] : []),
   ].join('-')
-  for (const width of [390, 1280]) {
-    for (const theme of ['light', 'dark'] as const) {
+  try {
+    await shootAll(async (width, theme) => {
       const page = await open({ width, theme })
       try {
         await visit(page, path, values.port)
@@ -364,6 +390,10 @@ if (import.meta.main) {
       } finally {
         await page.close()
       }
-    }
+    })
+  } catch (error) {
+    if (!(error instanceof MissingControl)) throw error
+    console.error(`Failed: ${error.message}`)
+    process.exitCode = 1
   }
 }
