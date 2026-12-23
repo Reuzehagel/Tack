@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'worker/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts'],
-    setupFiles: ['scripts/quiet-oracles.ts'],
+    setupFiles: ['scripts/no-git-env.ts', 'scripts/quiet-oracles.ts'],
     env: { TACK_HARNESS: mode === 'workerd' ? 'workerd' : '' },
     // Every D1 query on Miniflare is a round trip to workerd, so with several checks running at once the MCP tests
     // (hundreds of queries each) and the harness's boot pass the 5 s and 10 s defaults; still finite, so a hang fails.

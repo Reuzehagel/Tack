@@ -28,6 +28,8 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
 - `pnpm backup export [file]` / `pnpm backup import <file>`: the whole Tack to one JSON file (the same as Settings → Export and import), or that file into an empty Tack; on this checkout's dev server, or `--url <address>` with `TACK_TOKEN` (from `pnpm add-agent`) for a deployed or self-hosted one.
   `pnpm backup linear <file.csv> <project key>` / `pnpm backup github <owner/name> <project key>` (`GITHUB_TOKEN` for a private repository): Linear's CSV export or a repository's issues into one project, beside what's there.
 - `pnpm build` / `pnpm run deploy`: build, or pass the gate and ship to Cloudflare (bare `pnpm deploy` is pnpm's own workspace command); each deploy step: `docs/tooling.md`.
+  When Nick says to hold the deploy, run `pnpm deploy:hold "<reason>"`: a hold said in one chat doesn't reach the other sessions.
+  `pnpm deploy:release` lifts it, on his word only.
   A deploy that broke the live site: Rolling back a deploy in `docs/data.md`.
 - Self-hosted instead of Cloudflare: `pnpm build`, then `pnpm start` (`server/node.ts`: the same Worker on Node, SQLite and uploads in `DATA_DIR`, migrations applied on start), or the `Dockerfile`.
   `pnpm add-user --self-hosted` (also `add-agent`, `db:sql`) works on its database.
@@ -74,6 +76,7 @@ Setup notes, how you probed something, retries and dead ends belong in the PR bo
 - After `pnpm add` or `pnpm remove`, restart the dev server.
   When a change doesn't show up or the page goes blank, read the console for "Outdated Optimize Dep" or a failed reload before debugging the code.
 - Timing and animation checks need the Browser pane displayed (`tabs_context` says so): a hidden pane throttles frames and fakes snapping animations.
+  A session nobody has open can't display it: sample the frames in headless Edge instead, with a script on `open` from `scripts/shots.ts` (example in the `review` skill), and say so.
   ui-sdk ends popup and panel animations on its own timers, so sample frames at full speed instead of slowing `playbackRate`.
 - Report what you saw running and what you didn't as two separate things.
   Anything you didn't look at is "unverified".

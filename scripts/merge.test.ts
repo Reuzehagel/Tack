@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { held, land, pick, type Pr } from './merge.ts'
+import { awaitCi, ciState, held, land, pick, type Pr } from './merge.ts'
 
 const pr = (number: string): Pr => ({ number, headRefOid: `head${number}`, title: number, url: `https://github.com/o/r/pull/${number}` })
 const [a, b, c] = [pr('1'), pr('2'), pr('3')]
@@ -15,6 +15,31 @@ test('a PR whose issue has an open blocking question is held, with the question 
     { pr: b, problem: '#2 waits on an answer in Tack: TCK-11 "Which one?"' },
   ])
   expect(held([a], [], [question(10, true)])).toEqual([])
+})
+
+test('required checks read as passed, still running or failed, and a failure wins', () => {
+  const check = (name: string, bucket: string) => ({ name, bucket })
+  expect(ciState([check('check', 'pass'), check('oracles', 'skipping')], true)).toBeNull()
+  expect(ciState([check('check', 'pass'), check('oracles', 'pending')], true)).toEqual({ running: 'oracles' })
+  expect(ciState([check('check', 'fail'), check('oracles', 'pending')], true)).toEqual({ failed: 'check' })
+  // None listed: just pushed when GitHub blocks the merge, else the repository requires none.
+  expect(ciState([], true)).toEqual({ running: 'not started' })
+  expect(ciState([], false)).toBeNull()
+})
+
+test('the merge waits for running checks, and leaves out a PR that fails or never finishes', async () => {
+  const states: Record<string, ReturnType<typeof ciState>[]> = {
+    1: [{ running: 'check' }, { running: 'check' }, null],
+    2: [{ running: 'check' }, { failed: 'check' }],
+    3: [{ running: 'oracles' }, { running: 'oracles' }, { running: 'oracles' }],
+  }
+  let slept = 0
+  const ops = { log: () => {}, sleep: async () => slept++, state: (p: Pr) => states[p.number]!.shift()! }
+  expect((await awaitCi([a, b, c], 3, ops)).map(({ pr, problem }) => [pr.number, problem])).toEqual([
+    ['2', '#2 fails on GitHub: check'],
+    ['3', '#3 still waits for GitHub: oracles. Run this again once it passes'],
+  ])
+  expect(slept).toBe(2)
 })
 
 // A check that fails any stack holding one of the bad PRs, and records the stacks it was given.
