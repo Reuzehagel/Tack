@@ -19,6 +19,7 @@ import AppSidebar from '@/components/shell/app-sidebar'
 import { destinations } from '@/components/shell/destinations'
 import SettingsNav, { type AppPage } from '@/components/shell/settings-nav'
 import { SessionError } from './-auth-card'
+import { lowercaseKey } from './_app/-key-params'
 import PreferencesDialog from './_app/-preferences-dialog'
 import DocumentIcon from '@/components/documents/document-icon'
 import { searchDocuments } from '@/components/documents/search-documents'
@@ -28,8 +29,8 @@ import { searchComments, useCommentMatches } from '@/data/comment-search'
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ location }) => {
     if (!(await hasSession())) throw redirect({ to: '/login', search: backTo(location.href) })
-    const href = withoutForgedError(location.href)
-    if (href !== undefined) throw redirect({ href, replace: true })
+    const href = lowercaseKey(withoutForgedError(location.href) ?? location.href)
+    if (href !== location.href) throw redirect({ href, replace: true })
   },
   errorComponent: SessionError,
   component: AppLayout,

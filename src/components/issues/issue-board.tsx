@@ -1,6 +1,6 @@
 import { PlusIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/design-system/cn'
 import Avatar from '@/design-system/components/avatar'
@@ -13,6 +13,7 @@ import { WaitingOnChip } from './waiting-on'
 import { DueDate } from './due-date'
 import IssueLabel from './issue-label'
 import IssueMenu from './issue-menu'
+import { useJustDone } from './just-done'
 import { dropSide, moveActions, savePlaces } from './list-drag'
 import { type DropSide, dropInto } from './manual-order'
 import { useNewIssue } from './new-issue'
@@ -22,6 +23,22 @@ import StatusIcon from './status-icon'
 import { usePointerDrag } from './use-pointer-drag'
 
 const cardLook = 'relative flex flex-col gap-1.5 rounded-lg bg-raised p-2.5 text-base shadow-md'
+
+// The title's line is a list row's: drawn by issue-done.css once done, a plain one when canceled.
+const titleLook = (issue: Issue) =>
+  cn(
+    'line-clamp-3 text-pretty wrap-break-word',
+    isCompleted(issue) ? 'text-fg-muted' : 'text-fg',
+    issue.status === 'canceled' && 'line-through decoration-fg-subtle',
+  )
+
+function CardTitle({ issue }: { issue: Issue }) {
+  return (
+    <span data-done={issue.status === 'done' || undefined} className="issue-row-title">
+      {issue.title}
+    </span>
+  )
+}
 
 // What a card shows, shared by the card and the copy that follows the pointer while it's dragged.
 function CardBody({ issue, properties, title }: { issue: Issue; properties: DisplayProperty[]; title: ReactNode }) {
@@ -52,6 +69,34 @@ function CardBody({ issue, properties, title }: { issue: Issue; properties: Disp
         {show('labels') && issue.labels.map((label) => <IssueLabel key={label} name={label} />)}
       </div>
     </>
+  )
+}
+
+// A card in its column. Set done, it plays a list row's done moment (issue-done.css) in the Done column.
+function Card({ issue, properties, className, ...menu }: { properties: DisplayProperty[] } & Omit<ComponentProps<typeof IssueMenu>, 'children'>) {
+  const justDone = useJustDone(issue)
+  return (
+    <IssueMenu issue={issue} data-just-done={justDone || undefined} className={cn('issue-row', cardLook, className)} {...menu}>
+      <CardBody
+        issue={issue}
+        properties={properties}
+        title={
+          <Link
+            to="/issues/$key"
+            params={{ key: issue.key }}
+            onPointerEnter={() => preloadIssue(issue.number)}
+            onFocus={() => preloadIssue(issue.number)}
+            draggable={false}
+            className={cn(
+              titleLook(issue),
+              'after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
+            )}
+          >
+            <CardTitle issue={issue} />
+          </Link>
+        }
+      />
+    </IssueMenu>
   )
 }
 
@@ -108,9 +153,10 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
     const selected = picked.includes(issue.number)
     const moving = selected ? selection : [issue]
     return (
-      <IssueMenu
+      <Card
         key={issue.number}
         issue={issue}
+        properties={view.properties}
         issues={moving}
         selected={selected}
         move={moveActions(cards, moving, view.ordering)}
@@ -118,32 +164,11 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
         // A line in the gap above or below this card: where a drop now would put the dragged card.
         data-drop-line={current?.line?.row === issue.number ? current.line.side : undefined}
         className={cn(
-          cardLook,
           'shrink-0 transition-[background-color,opacity] duration-100 ease-out select-none hover:bg-control-hover data-dragging:opacity-40 data-open:bg-control-hover data-selected:bg-selected',
           'before:pointer-events-none before:absolute before:inset-x-1 before:hidden before:h-0.5 before:rounded-full before:bg-accent data-[drop-line=after]:before:-bottom-1.25 data-[drop-line=after]:before:block data-[drop-line=before]:before:-top-1.25 data-[drop-line=before]:before:block',
         )}
         {...handlers({ issue, moving }, (over) => plan({ issue, moving }, over)?.apply())}
-      >
-        <CardBody
-          issue={issue}
-          properties={view.properties}
-          title={
-            <Link
-              to="/issues/$key"
-              params={{ key: issue.key }}
-              onPointerEnter={() => preloadIssue(issue.number)}
-              onFocus={() => preloadIssue(issue.number)}
-              draggable={false}
-              className={cn(
-                'line-clamp-3 text-pretty wrap-break-word after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
-                issue.status === 'canceled' ? 'text-fg-muted line-through decoration-fg-subtle' : 'text-fg',
-              )}
-            >
-              {issue.title}
-            </Link>
-          }
-        />
-      </IssueMenu>
+      />
     )
   }
 
@@ -199,7 +224,11 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
             <CardBody
               issue={drag.item.issue}
               properties={view.properties}
-              title={<span className="line-clamp-3 text-pretty wrap-break-word text-fg">{drag.item.issue.title}</span>}
+              title={
+                <span className={titleLook(drag.item.issue)}>
+                  <CardTitle issue={drag.item.issue} />
+                </span>
+              }
             />
           </div>,
           document.body,
