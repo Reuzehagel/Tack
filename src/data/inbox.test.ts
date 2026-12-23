@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { type Notification, inboxEntries } from './inbox'
+import { type Notification, inboxEntries, withIssues } from './inbox'
+import type { Issue } from './issues'
 
 const notification = (id: number, issue: number, readAt: string | null, archivedAt: string | null = null): Notification => ({
   id,
@@ -25,5 +26,13 @@ test('an entry is archived only while every notification on its issue is', () =>
   expect(entries.map((entry) => [entry.latest.issue.number, entry.archived])).toEqual([
     [2, false],
     [1, true],
+  ])
+})
+
+test("a notification shows its issue's key, title and status as the issue list has them", () => {
+  const issues = [{ number: 1, key: 'WEB-4', title: 'Renamed', status: 'done', description: 'Long' }] as Issue[]
+  expect(withIssues([notification(9, 1, null), notification(8, 2, null)], issues).map((item) => item.issue)).toEqual([
+    { number: 1, key: 'WEB-4', title: 'Renamed', status: 'done' },
+    { number: 2, key: 'TCK-2', title: 'Issue 2', status: 'todo' },
   ])
 })

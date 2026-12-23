@@ -162,6 +162,48 @@ describe('the Inbox', () => {
     ])
   })
 
+  test('a busy issue never pushes an unread mention out of GET /api/inbox', async () => {
+    await newIssue({ title: 'Quiet' }, 'grace')
+    await newIssue({ title: 'Busy', assigneeId: 'ada' }, 'grace')
+    const mention = await comment(1, 'Over to you, @Ada Lovelace', { as: 'alan' })
+    const many = (count: number) =>
+      rows(
+        `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
+         INSERT INTO issue_events (issue_number, user_id, kind, body, mentions) SELECT 2, 'grace', 'comment', 'Still going', '[]' FROM n`,
+      )
+    type Entry = { readAt: string | null; archivedAt: string | null; issue: { number: number }; event: { id: number } }
+    const inbox = async () => (await call('GET', '/api/inbox')).body as Entry[]
+    await many(1000)
+
+    let entries = await inbox()
+    expect(entries.map((entry) => entry.event.id)).toEqual(entries.map((entry) => entry.event.id).sort((a, b) => b - a))
+    expect(entries.length).toBeLessThanOrEqual(600)
+    expect(entries.at(-1)).toMatchObject({ issue: { number: 1 }, event: { id: mention.id }, readAt: null })
+
+    // Archived, the busy issue stays archived as a whole, and the mention stays.
+    await call('PUT', '/api/inbox/archived/2')
+    entries = await inbox()
+    expect(entries.filter((entry) => !entry.archivedAt).map((entry) => entry.event.id)).toEqual([mention.id])
+  })
+
+  test('GET /api/inbox keeps 300 issues: the unread, then the ones not archived, then the newest', async () => {
+    await rows(
+      `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 310)
+       INSERT INTO issues (number, title, status, priority, project_id, key_number) SELECT i, 'Issue ' || i, 'todo', 'none', 1, i FROM n`,
+    )
+    await rows(
+      "INSERT INTO issue_events (issue_number, user_id, kind, body, mentions) SELECT number, 'grace', 'comment', 'Hi', '[\"ada\"]' FROM issues ORDER BY number",
+    )
+    await rows("UPDATE notifications SET read_at = '2026-12-01' WHERE event_id IN (SELECT id FROM issue_events WHERE issue_number > 2)")
+    await rows(
+      "UPDATE notifications SET archived_at = '2026-12-01' WHERE event_id IN (SELECT id FROM issue_events WHERE issue_number BETWEEN 5 AND 310)",
+    )
+    const issues = ((await call('GET', '/api/inbox')).body as { issue: { number: number } }[]).map((entry) => entry.issue.number)
+    expect(issues).toHaveLength(300)
+    // 1 and 2 are unread, 3 and 4 only not archived; of the rest, the 296 newest.
+    expect(issues.slice(-5)).toEqual([15, 4, 3, 2, 1])
+  })
+
   test('GET /api/inbox?today= records each open issue assigned to you that is due by then, once per due date', async () => {
     await newIssue({ title: 'Due yesterday', assigneeId: 'ada', dueDate: '2026-12-11' }, 'grace')
     await newIssue({ title: 'Due today', assigneeId: 'ada', dueDate: '2026-12-12' }, 'grace')

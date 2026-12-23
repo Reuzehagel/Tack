@@ -42,10 +42,25 @@ const inboxItems = async (db: D1Database, userId: string, where: string, binds: 
   }))
 }
 
+// What GET /api/inbox holds: at most 300 issues, the ones with something unread first, then the ones not archived, then the
+// newest, so a busy issue never pushes another out. Of those, every issue's newest notification, then the unread ones,
+// then the newest, up to 600 in all, so an issue with thousands doesn't send them all. The one bind is the user.
+const listed = `AND notifications.id IN (
+  WITH mine AS (
+    SELECT notifications.id, issue_number AS issue, read_at IS NULL AS unread, archived_at IS NULL AS here,
+      row_number() OVER (PARTITION BY issue_number ORDER BY notifications.id DESC) AS nth
+    FROM notifications JOIN issue_events ON issue_events.id = event_id WHERE notifications.user_id = ?
+  )
+  SELECT id FROM mine
+  WHERE issue IN (SELECT issue FROM mine GROUP BY issue ORDER BY max(unread) DESC, max(here) DESC, max(id) DESC LIMIT 300)
+  ORDER BY nth = 1 DESC, unread DESC, id DESC LIMIT 600
+)`
+
 const archivedPath = /^\/api\/inbox\/archived\/(\d+)$/
 
 export const inboxRoutes: Route[] = [
-  // Your notifications, newest first, each with its event and the issue it's on. The client groups them by issue.
+  // Your notifications (as many as `listed` takes), newest first, each with its event and the issue it's on. The client
+  // groups them by issue.
   [
     'GET',
     '/api/inbox',
@@ -66,7 +81,7 @@ export const inboxRoutes: Route[] = [
           .bind(user.id, day)
           .run()
       }
-      return Response.json(await inboxItems(db, user.id, '', [], 'DESC LIMIT 300'))
+      return Response.json(await inboxItems(db, user.id, listed, [user.id], 'DESC'))
     },
   ],
 

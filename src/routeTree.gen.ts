@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
 import { Route as AppQuestionsRouteImport } from './routes/_app/questions'
@@ -45,6 +46,11 @@ const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
@@ -145,6 +151,7 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/$': typeof AppSplatRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
   '/questions': typeof AppQuestionsRoute
@@ -168,6 +175,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/$': typeof AppSplatRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
   '/questions': typeof AppQuestionsRoute
@@ -193,6 +201,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/_app/$': typeof AppSplatRoute
   '/_app/inbox': typeof AppInboxRouteWithChildren
   '/_app/my-issues': typeof AppMyIssuesRoute
   '/_app/questions': typeof AppQuestionsRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/$'
     | '/inbox'
     | '/my-issues'
     | '/questions'
@@ -241,6 +251,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/$'
     | '/inbox'
     | '/my-issues'
     | '/questions'
@@ -265,6 +276,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/login'
+    | '/_app/$'
     | '/_app/inbox'
     | '/_app/my-issues'
     | '/_app/questions'
@@ -316,6 +328,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/$': {
+      id: '/_app/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/inbox': {
       id: '/_app/inbox'
@@ -466,6 +485,7 @@ const AppInboxRouteWithChildren = AppInboxRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppSplatRoute: typeof AppSplatRoute
   AppInboxRoute: typeof AppInboxRouteWithChildren
   AppMyIssuesRoute: typeof AppMyIssuesRoute
   AppQuestionsRoute: typeof AppQuestionsRoute
@@ -485,6 +505,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppSplatRoute: AppSplatRoute,
   AppInboxRoute: AppInboxRouteWithChildren,
   AppMyIssuesRoute: AppMyIssuesRoute,
   AppQuestionsRoute: AppQuestionsRoute,

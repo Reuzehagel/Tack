@@ -18,7 +18,7 @@ export default function IssueListPage({
 }: {
   title: string
   issues: Issue[]
-  emptyText: string
+  emptyText: ReactNode
   actions?: ReactNode
   children?: ReactNode
   lead?: ReactNode
