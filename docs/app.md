@@ -1,7 +1,7 @@
 # App
 
 What each page and composite does, and where it lives.
-Storage, routes and keys are in `docs/data.md`; how UI is built is in the `design-system` skill.
+Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is built is in the `design-system` skill.
 
 ## Shell and pages
 
@@ -52,7 +52,7 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 - "Waiting on" (TCK-36, `waiting-on.tsx`): an issue with an open blocking question shows a chip on its row and board card (the question icon and the first names of everyone asked; its hover card lists the questions and it opens the oldest), and a line under its title on the issue page and under each open pull request ("Waiting on Ada" and the question's first line, jumping to it in the feed).
 - `IssueLink`: one issue as a status, key and title link, for short lists of issues.
 - The activity feed with comments (its sentences and icons in `describe-event.tsx`, shared with the Inbox list), the Inbox list, the title edited in place, and the new-issue dialog.
-- A question's card in the feed (Questions in `docs/data.md`): "Question for <name>", a Blocking badge while it blocks, and its options as lettered rows with their reasons, the asker's pick marked (`question-options.tsx` on `ChoiceList`).
+- A question's card in the feed (`docs/data/questions.md`): "Question for <name>", a Blocking badge while it blocks, and its options as lettered rows with their reasons, the asker's pick marked (`question-options.tsx` on `ChoiceList`).
   For the person asked one click on a row answers, and a last row, "Write your own…", turns the thread's reply box into an answer with an Answer button; everyone else reads the options as text.
   Once answered, the chosen row shows a check and "Answered by <name>", or "<name> answered in chat (relayed by <agent>)" for an answer the asker recorded with `record_answer`, and the others fade; the comment's menu withdraws an open one, for the asker or the person asked.
 - `PageHeader` and `EditableText` live here, but document pages use them too.
@@ -83,11 +83,11 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 Two kinds, as in Linear:
 
 - **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings, its view included.
-  Workspace: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; GitHub link in `docs/data.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; Export and import in `docs/data.md`); Developer: the design system (`/settings/design-system`, `G` then `D`).
+  Workspace: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; `docs/data/github.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; `GET /api/export` in `docs/data/routes.md`); Developer: the design system (`/settings/design-system`, `G` then `D`).
   Each page keeps its own `PageHeader`.
   `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages, and `ShownOnce` for a token, secret or link a dialog shows only once.
   The Worker's messages name the API's fields ("body must be at most 10000 characters"), so `src/data/plain-words.ts` words them for a person: a toast or form error about something someone typed goes through `plainWords`, as every change `src/data/issues.ts` sends and every `useSubmit` form already do.
-- **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Connections (linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices), Appearance (theme, and whether project progress shows) and, only when Tack can send email, Notifications (a switch for each email: a question asked of you, a mention, an issue assigned to you; Email in the Inbox section of `docs/data.md`).
+- **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Connections (linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices), Appearance (theme, and whether project progress shows) and, only when Tack can send email, Notifications (a switch for each email: a question asked of you, a mention, an issue assigned to you; Email in `docs/data/inbox.md`).
   GitHub's sign-in returns to `/issues?preferences=connections`, which `_app.tsx` opens on that page before dropping the parameters, with their nav beside them in `Tabs`.
 
 Settings → Members (`/settings/members`) lists everyone, people then agents, from `GET /api/members`, with their open assigned issues; each row's menu deletes the account (`-delete-member.tsx`, also on Agents).
@@ -138,11 +138,11 @@ Shared by every project, created from an issue's Labels picker or Settings → L
   Changing the `SESSION_SECRET` secret signs everyone out.
 - Opening a page signed out, or a session ending there, goes to `/login?to=<page>`, and signing in goes back to it (`afterSignIn` in `src/data/session.ts`, pages of this app only); `ended` makes the login page say the session ended.
   Only a 401 means signed out: when the server can't be reached the page says that instead (`SessionError` in `src/routes/-auth-card.tsx`).
-- Agents are users too, with a token instead of a password (Agents and MCP in `docs/data.md`), added, given or stripped of tokens and deleted in Settings → Agents (`/settings/agents`) or added with `pnpm add-agent`.
+- Agents are users too, with a token instead of a password (`docs/data/agents.md`), added, given or stripped of tokens and deleted in Settings → Agents (`/settings/agents`) or added with `pnpm add-agent`.
   A new token shows once, in the `claude mcp add` command.
-  An agent's menu there sets its webhook (`-agent-webhook-dialog.tsx`; Agent webhooks in `docs/data.md`), whose signing secret also shows once, and changes or removes its picture.
+  An agent's menu there sets its webhook (`-agent-webhook-dialog.tsx`; Agent webhooks in `docs/data/agents.md`), whose signing secret also shows once, and changes or removes its picture.
   An agent looks like a person, with its own picture or its name's gradient, and can set its own picture with the MCP tool `set_my_picture` (in the `admin` toolset).
-  An agent signs in to the app in a browser with a one-time link made from its token (`pnpm tack signin-link`; In a browser, under Agents and MCP in `docs/data.md`), for a day.
+  An agent signs in to the app in a browser with a one-time link made from its token (`pnpm tack signin-link`; In a browser, in `docs/data/agents.md`), for a day.
   What marks one is `agent` on each of `usePeople()`: the assignee picker and the @ list say "Agent" after the name, `Avatar` adds "(agent)" for screen readers, and Members lists them under Agents.
 - Every `/api` route except `/api/health` and `/api/login` needs that cookie, and `/api/login` allows 5 tries a minute per IP.
 - In the app, `src/data/session.ts` holds the signed-in user (`getMe()`), `_app.tsx` sends anyone signed out to `/login`, and any 401 from the API does the same.

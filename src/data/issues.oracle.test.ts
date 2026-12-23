@@ -52,9 +52,9 @@ server's issues (settles). For every window focus, and every time the clock
 passes a multiple of 15 seconds while the tab is visible, a load is on its way
 afterwards, or, while changes are saving, one reads once they have answered;
 the clock while the tab is hidden, and anything once nothing shows the issues,
-sends none (refresh). The sources are `docs/data.md` ("applies a
+sends none (refresh). The sources are `docs/data/client-stores.md` ("applies a
 change at once, sends one issue's changes one at a time in order, and reloads
-from the server if one fails"; GET /api/issues gives "every issue ... plus the
+from the server if one fails"; `docs/data/routes.md`: GET /api/issues gives "every issue ... plus the
 labels, the users and the projects"), the comments in `src/data/issues.ts`
 ("Shows the change at once; if the server rejects it, says so and reloads the
 server's copy. Resolves to whether the server saved it", "One issue's changes go
@@ -776,7 +776,7 @@ oracleProperty({
   id: 'issues/shown-at-once',
   law: {
     statement: 'For every change, the list shows it at once, on its issue only.',
-    authority: "docs/data.md ('applies a change at once'); src/data/issues.ts comment on updateIssue ('Shows the change at once')",
+    authority: "docs/data/client-stores.md ('applies a change at once'); src/data/issues.ts comment on updateIssue ('Shows the change at once')",
     limits: 'Only changes made after the first load are generated.',
   },
   check: check(SHOWN),
@@ -797,7 +797,7 @@ oracleProperty({
   law: {
     statement: 'For every issue, its changes reach the server once each, in the order they were made, and never two at once.',
     authority:
-      "docs/data.md ('sends one issue's changes one at a time in order'); src/data/issues.ts comment ('One issue's changes go to the server one at a time, in order')",
+      "docs/data/client-stores.md ('sends one issue's changes one at a time in order'); src/data/issues.ts comment ('One issue's changes go to the server one at a time, in order')",
     limits: 'Changes to different issues may be in flight together; the order between issues is free.',
   },
   check: check(ORDER),
@@ -842,7 +842,7 @@ oracleProperty({
     statement:
       'For every refusal, one toast says "Couldn’t update" and the issue\'s key as the server gave it, with the server\'s message, and a reload answers before updateIssue resolves false.',
     authority:
-      "src/data/issues.ts comment on updateIssue ('if the server rejects it, says so and reloads the server's copy'); docs/data.md ('reloads from the server if one fails'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a refused change resolves once its reload has answered; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the toast names the issue by its project's key",
+      "src/data/issues.ts comment on updateIssue ('if the server rejects it, says so and reloads the server's copy'); docs/data/client-stores.md ('reloads from the server if one fails'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: a refused change resolves once its reload has answered; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the toast names the issue by its project's key",
     limits: 'A reload that fails still answers.',
   },
   check: check(REFUSAL),
@@ -904,7 +904,7 @@ oracleProperty({
     statement:
       "Before the first load the store holds no issues, labels, people or projects and its status is 'loading'; for every load that answers while none of the store's changes waits for its answer, it holds the server's issues, labels, people and projects, and its status is 'ready'.",
     authority:
-      "src/data/issues.ts comments ('a copy of the server's issues, loaded on first use'; people 'Comes with the issues'); docs/data.md (GET /api/issues: 'every issue ... plus the labels, the users and the projects'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: the store starts empty and 'loading'; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the projects come with the issues; Decision by Nick (GitHub Reuzehagel), 2026-12-16 (TCK-4): a load that answers while a change is still saving is dropped and read again once the last change has answered",
+      "src/data/issues.ts comments ('a copy of the server's issues, loaded on first use'; people 'Comes with the issues'); docs/data/routes.md (GET /api/issues: 'every issue ... plus the labels, the users and the projects'); Decision Nick (GitHub Reuzehagel) left to the agent, 2026-12-11: the store starts empty and 'loading'; Decision by Nick (GitHub Reuzehagel), 2026-12-12: the projects come with the issues; Decision by Nick (GitHub Reuzehagel), 2026-12-16 (TCK-4): a load that answers while a change is still saving is dropped and read again once the last change has answered",
     limits: 'A load is checked once it has answered for good: a read it repeats because a save came back meanwhile is not.',
   },
   check: check(LOADED),

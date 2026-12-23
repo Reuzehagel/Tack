@@ -38,7 +38,7 @@ either. For every JSON body, `parseReaction` accepts exactly the bodies whose
 must be one emoji", and never throws. The sources are the comments on these
 parsers ("text with something to see, stored trimmed", "a reply when parentId
 names the comment it answers", "A reaction is one emoji"), `worker/text.ts`
-("Code points, as SQLite's length() counts them"), `docs/data.md` ("limits count
+("Code points, as SQLite's length() counts them"), `docs/data/route-checks.md` ("limits count
 code points"), `src/components/issues/emoji.ts` ("The Worker accepts any single
 emoji"), and a decision by Nick (GitHub Reuzehagel), 2026-12-11: one emoji is
 one RGI emoji as the Worker's runtime knows it.
@@ -262,7 +262,7 @@ oracleProperty({
     statement:
       "For every JSON body, parseComment accepts exactly the bodies whose body is a string with something to see once trimmed and at most 10000 code points once trimmed, returns it trimmed, refuses the rest with 'body must be a non-empty string' (or 'body must be at most 10000 characters' when only the length fails), and never throws.",
     authority:
-      "worker/issue-input.ts comment on parseComment ('text with something to see, stored trimmed') and its error messages; worker/text.ts ('Code points, as SQLite's length() counts them'); docs/data.md ('limits count code points')",
+      "worker/issue-input.ts comment on parseComment ('text with something to see, stored trimmed') and its error messages; worker/text.ts ('Code points, as SQLite's length() counts them'); docs/data/route-checks.md ('limits count code points')",
     limits: 'Lone surrogates count as visible and as one character. Duplicate keys are not generated.',
   },
   histories: {

@@ -1,4 +1,4 @@
-// The Inbox: your notifications (filled by the triggers in docs/data.md), what MCP wait waits for, and marking them
+// The Inbox: your notifications (filled by the triggers in docs/data/inbox.md), what MCP wait waits for, and marking them
 // read or archived.
 import { parseInboxUpdate } from '../inbox'
 import { isDay } from '../issue-input'

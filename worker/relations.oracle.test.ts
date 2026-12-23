@@ -57,7 +57,7 @@ import fc from 'fast-check'
 import { differs, oracleProperty, pass, violation, type Observation, type Verdict } from '@tanstack/oracles'
 import { inverse, parseRelation, relationRow, relationsOf, type RelationRow, type RelationType } from './relations'
 
-// From migrations/0012 and docs/data.md, not from production.
+// From migrations/0012 and docs/data/routes.md, not from production.
 const TYPES: RelationType[] = ['blocks', 'blocked-by', 'related', 'duplicate-of', 'duplicated-by']
 const OTHER_END: Record<RelationType, RelationType> = {
   blocks: 'blocked-by',

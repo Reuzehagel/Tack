@@ -43,7 +43,7 @@ Settings, as environment variables:
 | `HOST`                  | `127.0.0.1` (`0.0.0.0` in Docker) | The address to listen on.                                                                                                                                                            |
 | `DATA_DIR`              | `data` (`/app/data` in Docker)    | Holds `tack.db` (SQLite), `uploads/` (pasted images) and `session-secret`. The scripts' `--self-hosted` reads the same variable.                                                     |
 | `SESSION_SECRET`        | made once into `DATA_DIR`         | Signs session cookies. Changing it signs everyone out.                                                                                                                               |
-| `GITHUB_WEBHOOK_SECRET` | none                              | A repository webhook made by hand. Settings → GitHub makes an app with its own secret instead (GitHub link in `docs/data.md`).                                                       |
+| `GITHUB_WEBHOOK_SECRET` | none                              | A repository webhook made by hand. Settings → GitHub makes an app with its own secret instead (`docs/data/github.md`).                                                               |
 | `SMTP_URL`              | none                              | The mail server invites go through, like `smtps://user:password@smtp.example.com` (465) or `smtp://…:587` (STARTTLS).                                                                |
 | `EMAIL_FROM`            | none                              | The address invites and notification emails come from. With this and `SMTP_URL` set, Settings → Members emails invites and people get notification emails; without, it makes a link. |
 

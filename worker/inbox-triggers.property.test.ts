@@ -3,7 +3,7 @@
 // what three people and an agent with a webhook do, and the events nobody makes (an issue reaching its due date when
 // someone's Inbox loads, and the GitHub webhook's), through the statements the Worker's routes run, on a migrated
 // node:sqlite database, and after every step holds notifications and webhook_deliveries to a model of the rules in
-// docs/data.md (Inbox, Questions, Agent webhooks, GitHub) and docs/app.md (deleting an account).
+// docs/data/ (inbox.md, questions.md, agents.md, github.md) and docs/app.md (deleting an account).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -128,7 +128,7 @@ type Reason = 'mention' | 'reply' | 'assigned' | 'activity'
 type Comment = { issue: number; by: string; parentId: number | null }
 type Question = { issue: number; askedBy: string; askedOf: string; answer: number | null; withdrawn: boolean }
 
-// The rules as docs/data.md states them. Nobody is told about their own events. An event tells a person once, for the
+// The rules as docs/data/ states them. Nobody is told about their own events. An event tells a person once, for the
 // strongest reason: mentioned in a comment, a reply to their comment, the issue assigned to them (a new issue created
 // assigned to them too), or anything else on an issue assigned to them; a change is recorded before it applies, so
 // someone unassigned hears about it as activity. An event with no user (a due date, GitHub's) tells the same way. A
@@ -498,7 +498,7 @@ const expected = (model: Model) => {
   }
 }
 
-test('the Inbox triggers tell whom docs/data.md says, and queue its webhooks', () => {
+test('the Inbox triggers tell whom docs/data/ says, and queue its webhooks', () => {
   const db = migrated()
   const insert = db.prepare("INSERT INTO users (id, email, name, is_agent, webhook_url, webhook_secret) VALUES (?, ?, ?, ?, ?, 'secret')")
   for (const user of users)

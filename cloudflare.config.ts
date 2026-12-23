@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => ({
       DB: bindings.d1({ id: mode === 'development' ? LOCAL_DB : deployEnv.TACK_D1_ID, name: workerName }),
       // Signs session cookies. Locally from .dev.vars; deployed, the first `pnpm run deploy` makes one.
       SESSION_SECRET: bindings.secret(),
-      // Checks that a GitHub webhook delivery came from GitHub (POST /api/github/webhook). Set up in docs/data.md.
+      // Checks that a GitHub webhook delivery came from GitHub (POST /api/github/webhook). Set up in docs/data/github.md.
       GITHUB_WEBHOOK_SECRET: bindings.secret(),
       // GitHub's API, for the app's calls; empty is api.github.com. In development, .dev.vars may point it at
       // `pnpm fake-github serve`, which adds the line.

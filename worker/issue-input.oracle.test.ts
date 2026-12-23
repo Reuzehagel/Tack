@@ -55,7 +55,7 @@ the body gate and the fill allow, and never throws. For every JSON body,
 allow, holding exactly the known fields that were present, and never throws. The
 rules come from `worker/issue-input.ts` ("Unknown fields are ignored; a field that
 is present must be valid"), its error messages, the CHECKs in
-`migrations/0003_in_review_status.sql`, and `docs/data.md` ("`worker/issue-input.ts`
+`migrations/0003_in_review_status.sql`, and `docs/data/route-checks.md` ("`worker/issue-input.ts`
 validates every issue, label, project, comment, reaction, question and answer body"). A refused body owes the message of one of its invalid
 fields; which one is not stated, so any of them is allowed.
 
@@ -605,7 +605,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseNewIssue returns one of the outcomes allowed by the body gate, the field rules and the fill (title trimmed; description defaults to empty; assigneeId and parentNumber to null; labels and documents kept, without repeats; projectId a whole number from 1, kept when present and absent otherwise; dueDate null or a day written YYYY-MM-DD that exists, kept as sent, and null when absent; sortOrder a finite number, kept as sent when present and absent otherwise; title, status and priority required), and never throws.',
     authority:
-      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1; a new issue without one goes to the first open project. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone; a new issue without one has none. Decision by Nick (GitHub Reuzehagel), 2026-12-12: sortOrder, when present, is a finite JSON number kept exactly as sent, anything else refused with 'sortOrder must be a number'; a new issue without one goes above every other issue. CHECKs in migrations/0003_in_review_status.sql; docs/data.md 'validates every issue, label, comment and reaction body'",
+      "worker/issue-input.ts comment 'a field that is present must be valid' and its error messages; Decision by Nick (GitHub Reuzehagel), 2026-12-11: the title limit is on the trimmed title, in code points; invisible titles are refused; a new issue keeps the labels and documents its body names; an issue's parentNumber is null or a whole number from 1. Decision by Nick (GitHub Reuzehagel), 2026-12-12: projectId, when present, is a whole number from 1; a new issue without one goes to the first open project. Decision by Nick (GitHub Reuzehagel), 2026-12-12: dueDate is null or a day written YYYY-MM-DD that exists in the Gregorian calendar, any year from 0001, kept as sent with no trimming, time or time zone; a new issue without one has none. Decision by Nick (GitHub Reuzehagel), 2026-12-12: sortOrder, when present, is a finite JSON number kept exactly as sent, anything else refused with 'sortOrder must be a number'; a new issue without one goes above every other issue. CHECKs in migrations/0003_in_review_status.sql; docs/data/route-checks.md 'validates every issue, label, comment and reaction body'",
     limits:
       'Which invalid field a refusal names is open. assigneeId limits come from the code only. Whether parentNumber names an issue, other than the issue itself and its sub-issues, is checked by the Worker.',
   },
@@ -1304,7 +1304,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseNewLabel accepts exactly a plain object whose name is a string with something to see and at most 40 code points once trimmed, and whose color is absent or one of red, orange, green, blue, purple, gray; it returns the trimmed name and the color as sent, ignores other fields, refuses the rest with the message of one invalid part, and never throws.',
     authority:
-      "worker/issue-input.ts error messages; the labels.color CHECK in migrations/0001_issues.sql; docs/data.md ('a new label takes the least-used color unless one is given', 'limits count characters as people do'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the name is trimmed with JavaScript's trim, so invisible characters at its ends stay; a null color is refused, not read as absent",
+      "worker/issue-input.ts error messages; the labels.color CHECK in migrations/0001_issues.sql; docs/data/routes.md ('a new label takes the least-used color unless one is given'), docs/data/route-checks.md ('limits count characters as people do'); Decision by Nick (GitHub Reuzehagel), 2026-12-11: the name is trimmed with JavaScript's trim, so invisible characters at its ends stay; a null color is refused, not read as absent",
     limits:
       'Which invalid part a refusal names is open. Whether a name is already taken (COLLATE NOCASE) is checked by the Worker. Lone surrogates count as visible and as one character. color: undefined is compared as a value, not as a missing key.',
   },
@@ -1445,7 +1445,7 @@ oracleProperty({
     statement:
       'For every JSON body, parseLabelPatch accepts exactly a plain object whose name, when present, is a string with something to see and at most 40 code points once trimmed, whose color, when present, is one of red, orange, green, blue, purple, gray, and which holds at least one of the two; it returns only the fields present, the name trimmed and the color as sent, ignores other fields, refuses the rest with Body must be a JSON object, Nothing to update or the message of one invalid field, and never throws.',
     authority:
-      "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a label patch takes the new label's name rule and colors; a null name or color is refused, not read as absent; a body with only unknown fields is Nothing to update. The labels.color CHECK in migrations/0001_issues.sql; worker/issue-input.ts error messages; docs/data.md ('PATCH /api/labels/:name renames it ... or changes its color')",
+      "Decision by Nick (GitHub Reuzehagel), 2026-12-12: a label patch takes the new label's name rule and colors; a null name or color is refused, not read as absent; a body with only unknown fields is Nothing to update. The labels.color CHECK in migrations/0001_issues.sql; worker/issue-input.ts error messages; docs/data/routes.md ('PATCH /api/labels/:name renames it ... or changes its color')",
     limits:
       'Which invalid field a refusal names is open. Whether the label exists, and whether another label already has the new name (COLLATE NOCASE), are checked by the Worker. Lone surrogates count as visible and as one character.',
   },

@@ -39,7 +39,7 @@ and newPassword are required" when either is not a string, and otherwise with
 the message for a password too short or too long; it never throws. The sources
 are the comments in `worker/account-input.ts` ("Unknown fields are ignored; a
 field that is present must be valid", "Only https", "Same minimum as `pnpm
-add-user`"), `docs/data.md` (1–80 characters, something visible; an https URL
+add-user`"), `docs/data/routes.md` (1–80 characters, something visible; an https URL
 up to 2000 characters, or null; 12 characters or more), `worker/text.ts`, and
 decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: limits on a
 name and a picture count code points; a picture URL is any text the WHATWG
@@ -287,7 +287,7 @@ oracleProperty({
     statement:
       'For every JSON body or none, parseAccountPatch returns exactly the known fields that came (name and avatarUrl trimmed) when all pass the field rules and there is at least one, refuses the rest with the body message, Nothing to update, or the message of one invalid field, and never throws. A name has something visible and at most 80 code points; an avatarUrl is null or text the WHATWG URL parser reads as https, at most 2000 code points, kept as sent once trimmed.',
     authority:
-      "worker/account-input.ts comments ('Unknown fields are ignored; a field that is present must be valid', 'Only https') and error messages; docs/data.md (name 1–80 characters, something visible; avatarUrl an https URL up to 2000 characters, or null); worker/text.ts ('Characters as people count them'); decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: name and picture limits count code points; a picture URL is any text the WHATWG parser reads as https, kept as sent once trimmed with JavaScript's trim; when both fields are invalid either message may come back",
+      "worker/account-input.ts comments ('Unknown fields are ignored; a field that is present must be valid', 'Only https') and error messages; docs/data/routes.md (name 1–80 characters, something visible; avatarUrl an https URL up to 2000 characters, or null); worker/text.ts ('Characters as people count them'); decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: name and picture limits count code points; a picture URL is any text the WHATWG parser reads as https, kept as sent once trimmed with JavaScript's trim; when both fields are invalid either message may come back",
     limits:
       'Lone surrogates count as visible and as one character. Control characters the URL parser skips stay in the saved text. Duplicate keys are not generated.',
   },
@@ -387,7 +387,7 @@ oracleProperty({
     statement:
       'For every JSON body or none, parsePasswordChange returns currentPassword and newPassword exactly as sent when both are strings and newPassword is 12 to 1000 UTF-16 units long; it refuses with "currentPassword and newPassword are required" when either is not a string (or the body is not an object), and otherwise with the too-short or too-long message, and never throws.',
     authority:
-      "worker/account-input.ts comment ('Same minimum as `pnpm add-user`, counted as it counts (JavaScript's length). The cap keeps a huge body from costing a long hash') and error messages; docs/data.md ('12 characters or more, as pnpm add-user asks'); scripts/add-user.ts (password.length < 12); decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: password lengths count UTF-16 units, as pnpm add-user does; passwords are never trimmed; an empty current password passes the parser and the route finds it wrong",
+      "worker/account-input.ts comment ('Same minimum as `pnpm add-user`, counted as it counts (JavaScript's length). The cap keeps a huge body from costing a long hash') and error messages; docs/data/routes.md ('12 characters or more, as pnpm add-user asks'); scripts/add-user.ts (password.length < 12); decisions Nick (GitHub Reuzehagel) left to the agent, 2026-12-12: password lengths count UTF-16 units, as pnpm add-user does; passwords are never trimmed; an empty current password passes the parser and the route finds it wrong",
     limits: 'Duplicate keys are not generated.',
   },
   histories: {
