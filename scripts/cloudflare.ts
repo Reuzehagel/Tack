@@ -1,7 +1,7 @@
 // Tack on Cloudflare, with its resources found by name, so no checkout holds an account's IDs: the Worker (TACK_WORKER,
 // else tack), the D1 database of the same name and the R2 bucket <worker>-uploads.
 //   node scripts/cloudflare.ts deploy    creates what's missing, migrates, deploys, moves the `deployed` tag, checks
-//                                        /api/health (the last steps of `pnpm run deploy`)
+//                                        /api/health and the login page (the last steps of `pnpm run deploy`)
 //   node scripts/cloudflare.ts migrate   applies migrations/ to Cloudflare's database (pnpm db:migrate:remote)
 //   node scripts/cloudflare.ts pending   lists the migrations it hasn't applied yet (pnpm db:pending)
 // And the local database's: migrate-local applies migrations/ (pnpm db:migrate), seed-local db/seed/ (pnpm db:seed).
@@ -123,6 +123,10 @@ async function deploy() {
 
   const url = domains[0] ? `https://${domains[0]}` : cfJson<WorkerInfo>(['workers', 'get', workerName])?.subdomain.url
   if (!url || !(await healthy(url))) throw new Error(`Deployed, but ${url ?? 'its address'}/api/health doesn't answer`)
+  // Before anything says it's live, the comments on issues too.
+  if (spawnSync(process.execPath, ['scripts/live-page.ts', url, '--this-build'], { stdio: 'inherit' }).status !== 0) {
+    throw new Error('Deployed, but its login page did not show (above). Going back a version: Rolling back a deploy in docs/data.md')
+  }
   console.log(`\nTack is live at ${url}${before ? '' : ': the first visit makes your account.'}`)
   // Only the tracker's own deploys comment on its issues.
   if (domains.includes(TRACKER_HOST)) spawnSync(process.execPath, ['scripts/worker-deploy-comments.ts'], { stdio: 'inherit' })
