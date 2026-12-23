@@ -53,7 +53,7 @@ const toggleGroup = (id: string) => setView((current) => ({ ...current, collapse
 const inOrder = (issues: Issue[]) => threaded(issues).map((row) => row.issue)
 const onChevron = (target: EventTarget | null) => target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
 
-export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: string }) {
+export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: ReactNode }) {
   const view = useView()
   const newIssue = useNewIssue()
   const status = useIssuesStatus()

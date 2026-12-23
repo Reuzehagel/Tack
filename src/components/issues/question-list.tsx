@@ -1,33 +1,48 @@
 import { QuestionMarkCircleIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
-import { usePersonName } from '@/data/issues'
+import { useIssues, usePersonName } from '@/data/issues'
 import { type Question, withoutAddress } from '@/data/questions'
 import Badge from '@/design-system/components/badge'
 import { markdownText } from '@/design-system/markdown'
+import { focusBeside } from '@/design-system/page-focus'
 import PersonAvatar from './person-avatar'
 import QuestionOptions from './question-options'
 
 // One open question: its issue's key and title, the question's first line, and its options, buttons that answer it for
 // the person asked. Opening the row shows the issue at the question, where they can also answer in their own words:
 // beside the Inbox, or on the Questions page (`everyone`) on its own page, with who was asked in place of the icon.
-function QuestionRow({ question, open, name, everyone }: { question: Question; open: boolean; name: (id: string) => string; everyone: boolean }) {
+function QuestionRow({
+  question,
+  open: shown,
+  name,
+  everyone,
+}: {
+  question: Question
+  open?: string
+  name: (id: string) => string
+  everyone: boolean
+}) {
+  // The issue as the list has it now; the question's own copy of its key and title is as old as the last load.
+  const { key, title } = useIssues().find((issue) => issue.number === question.issueNumber) ?? question
+  const open = key === shown
   const link = {
-    params: { key: question.key },
+    params: { key },
     hash: `comment-${question.id}`,
     'aria-current': open ? ('page' as const) : undefined,
     className:
       'flex min-w-0 items-center gap-2 after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
     children: (
       <>
-        <span className="shrink-0 text-sm text-fg-muted tabular-nums">{question.key}</span>
-        <span className="truncate font-medium text-fg">{question.title}</span>
+        <span className="shrink-0 text-sm text-fg-muted tabular-nums">{key}</span>
+        <span className="truncate font-medium text-fg">{title}</span>
         {question.blocking && !everyone && <Badge tone="warning">Blocking</Badge>}
       </>
     ),
   }
   return (
     <li
+      data-question
       data-selected={open || undefined}
       className="group/row relative flex items-start gap-3 rounded-md py-2 ps-4 pe-2 transition-colors duration-100 ease-out hover:bg-hover data-selected:bg-selected"
     >
@@ -43,7 +58,16 @@ function QuestionRow({ question, open, name, everyone }: { question: Question; o
             {withoutAddress(markdownText(question.body), name(question.askedOf))}
           </p>
         </div>
-        <div className="relative z-10">
+        <div
+          className="relative z-10"
+          // Any button here answers, which takes the row away with the focus in it, and archives the issue's Inbox row.
+          onClickCapture={(event) => {
+            const row = event.currentTarget.closest('[data-question]')
+            if (row && (event.target as Element).closest('button')) {
+              focusBeside(row, `[data-question], [data-inbox-issue]:not([data-inbox-issue="${question.issueNumber}"])`)
+            }
+          }}
+        >
           <QuestionOptions question={question} issue={question.issueNumber} id={question.id} asker={name(question.askedBy)} row />
         </div>
       </div>
@@ -74,7 +98,7 @@ export default function QuestionList({
       </h2>
       <ul className="flex flex-col gap-0.5">
         {questions.map((question) => (
-          <QuestionRow key={question.id} question={question} open={question.key === open} name={name} everyone={everyone} />
+          <QuestionRow key={question.id} question={question} open={open} name={name} everyone={everyone} />
         ))}
       </ul>
     </section>

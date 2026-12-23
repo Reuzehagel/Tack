@@ -1,9 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
-import { toast } from '@/design-system/components/toast'
 import { type Project, createProject, updateProject } from '@/data/issues'
 import { projectKey } from '../../../worker/limits'
 
@@ -22,6 +21,8 @@ export default function ProjectDialog({ project, open, onOpenChange }: { project
   const [name, setName] = useState(project?.name ?? '')
   const [typedKey, setTypedKey] = useState(project?.key)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const errorId = useId()
   const key = typedKey ?? suggestKey(name)
   const renamed = name.trim() !== project?.name
   const rekeyed = key !== project?.key
@@ -31,6 +32,7 @@ export default function ProjectDialog({ project, open, onOpenChange }: { project
   const save = async () => {
     if (!ready) return
     setSaving(true)
+    setError('')
     try {
       if (project) {
         await updateProject(project.id, { ...(renamed && { name: name.trim() }), ...(rekeyed && { key }) })
@@ -42,9 +44,9 @@ export default function ProjectDialog({ project, open, onOpenChange }: { project
         setTypedKey(undefined)
         navigate({ to: '/projects/$key', params: { key: created.key } })
       }
-    } catch (error) {
+    } catch (failure) {
       // The dialog stays open with what was typed, so a taken key can be changed.
-      toast(project ? 'Couldn’t save the project' : 'Couldn’t create the project', { description: (error as Error).message })
+      setError((failure as Error).message)
     } finally {
       setSaving(false)
     }
@@ -69,7 +71,16 @@ export default function ProjectDialog({ project, open, onOpenChange }: { project
           <div className="flex gap-2">
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-fg-muted">
               Name
-              <Input autoFocus placeholder={project ? undefined : 'Website'} value={name} onValueChange={setName} className="w-full" />
+              <Input
+                autoFocus
+                placeholder={project ? undefined : 'Website'}
+                value={name}
+                onValueChange={(value) => {
+                  setName(value)
+                  setError('')
+                }}
+                className="w-full"
+              />
             </label>
             <label className="flex w-24 shrink-0 flex-col gap-1 text-sm text-fg-muted">
               Key
@@ -78,11 +89,25 @@ export default function ProjectDialog({ project, open, onOpenChange }: { project
                 // The longest key projectKey lets through.
                 maxLength={5}
                 value={key}
-                onValueChange={(value) => setTypedKey(inKeyCharacters(value))}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
+                onChange={({ target }) => {
+                  // Written to the field here, the caret set back after it: letting React write the capitals moves it to the end.
+                  const caret = inKeyCharacters(target.value.slice(0, target.selectionStart ?? undefined)).length
+                  target.value = inKeyCharacters(target.value)
+                  target.setSelectionRange(caret, caret)
+                  setTypedKey(target.value)
+                  setError('')
+                }}
                 className="w-full"
               />
             </label>
           </div>
+          {error && (
+            <p id={errorId} role="alert" className="text-sm text-pretty text-fg-danger">
+              {error}
+            </p>
+          )}
           <div className="mt-2 flex justify-end gap-2">
             <DialogClose render={<Button />}>Cancel</DialogClose>
             <Button type="submit" variant="primary" disabled={!ready}>

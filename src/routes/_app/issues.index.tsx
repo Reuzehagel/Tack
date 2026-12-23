@@ -9,5 +9,15 @@ export const Route = createFileRoute('/_app/issues/')({ component: Issues })
 function Issues() {
   const archived = new Set(useProjects().flatMap((project) => (project.archived ? [project.id] : [])))
   const issues = useIssues().filter((issue) => !archived.has(issue.projectId))
-  return <IssueListPage title="All issues" issues={issues} emptyText="No issues yet. Press C to create one." />
+  return (
+    <IssueListPage
+      title="All issues"
+      issues={issues}
+      emptyText={
+        <>
+          No issues yet. <span className="pointer-coarse:hidden">Press C to create one.</span>
+        </>
+      }
+    />
+  )
 }

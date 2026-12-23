@@ -3,7 +3,7 @@ import { Link, Outlet, createFileRoute, useMatch, useNavigate } from '@tanstack/
 import InboxList from '@/components/issues/inbox-list'
 import PageHeader from '@/components/issues/page-header'
 import QuestionList from '@/components/issues/question-list'
-import { archive, inboxEntries, markRead, useInbox } from '@/data/inbox'
+import { archive, archiveAll, inboxEntries, markRead, useInbox, useInboxFailed } from '@/data/inbox'
 import { useMyQuestions } from '@/data/questions'
 import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
@@ -17,12 +17,14 @@ export const Route = createFileRoute('/_app/inbox')({
   component: Inbox,
 })
 
-// The list, and once a row is opened, its issue beside it (/inbox/$key). On a phone the issue takes the screen.
+// The list, and once a row is opened, its issue beside it (/inbox/$key). Below lg, where both don't fit beside the sidebar,
+// the issue takes the list's place.
 function Inbox() {
   const { archived = false } = Route.useSearch()
   const navigate = useNavigate()
   const open = useMatch({ from: '/_app/inbox/$key', shouldThrow: false })?.params.key
   const notifications = useInbox()
+  const failed = useInboxFailed()
   const questions = useMyQuestions()
   const entries = notifications && inboxEntries(notifications).filter((entry) => entry.archived === archived)
   const unread = entries?.filter((entry) => entry.unread).map((entry) => entry.latest.issue.number) ?? []
@@ -39,25 +41,35 @@ function Inbox() {
     else navigate({ to: '/inbox', search: true })
   }
 
-  const archiveAll = () => {
-    const issues = entries?.map((entry) => entry.latest.issue.number) ?? []
-    archive(issues, true)
+  const archiveEverything = () => {
+    if (!entries) return
+    const undo = archiveAll(entries)
     if (open) navigate({ to: '/inbox', search: true })
-    toast(issues.length === 1 ? 'Archived 1 issue' : `Archived ${issues.length} issues`, {
-      action: { label: 'Undo', onAction: () => archive(issues, false) },
-    })
+    toast(entries.length === 1 ? 'Archived 1 issue' : `Archived ${entries.length} issues`, { action: { label: 'Undo', onAction: undo } })
   }
 
   return (
     <div className="flex min-h-0 flex-1">
       <section
         aria-label={archived ? 'Archived' : 'Inbox'}
-        className={cn('flex min-h-0 min-w-0 flex-col', open ? 'border-edge max-md:hidden md:w-1/3 md:min-w-80 md:border-r 2xl:w-1/4' : 'flex-1')}
+        className={cn('flex min-h-0 min-w-0 flex-col', open ? 'w-1/3 min-w-80 border-r border-edge max-lg:hidden 2xl:w-1/4' : 'flex-1')}
       >
         <PageHeader title={archived ? 'Archived' : 'Inbox'} pageTitle={open ? null : undefined}>
-          {unread.length > 0 && (
+          {!!entries?.length && (
             <Tooltip>
-              <TooltipTrigger render={<Button size="sm" variant="ghost" aria-label="Mark all as read" onClick={() => markRead(unread, true)} />}>
+              <TooltipTrigger
+                render={
+                  // Stays, disabled, once all are read, so it keeps the focus of the key that pressed it.
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Mark all as read"
+                    disabled={unread.length === 0}
+                    focusableWhenDisabled
+                    onClick={() => markRead(unread, true)}
+                  />
+                }
+              >
                 <CheckIcon aria-hidden="true" />
               </TooltipTrigger>
               <TooltipContent>Mark all as read</TooltipContent>
@@ -85,7 +97,7 @@ function Inbox() {
                 <EllipsisHorizontalIcon aria-hidden="true" />
               </MenuTrigger>
               <MenuContent align="end">
-                <MenuItem onSelect={archiveAll}>
+                <MenuItem onSelect={archiveEverything}>
                   <ArchiveBoxArrowDownIcon aria-hidden="true" />
                   Archive all
                 </MenuItem>
@@ -95,9 +107,14 @@ function Inbox() {
         </PageHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {!archived && !!questions?.length && <QuestionList questions={questions} open={open} />}
+          {failed && <EmptyState>Couldn’t load your inbox. Reload to try again.</EmptyState>}
           {entries?.length === 0 && !(!archived && questions?.length) && (
             <EmptyState>
-              {archived ? 'Nothing archived.' : 'Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.'}
+              {archived
+                ? 'Nothing archived.'
+                : notifications?.length
+                  ? 'You’re all caught up.'
+                  : 'Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.'}
             </EmptyState>
           )}
           {entries && entries.length > 0 && <InboxList entries={entries} open={open} onArchive={move} />}

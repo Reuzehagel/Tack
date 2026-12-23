@@ -7,11 +7,14 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 
 - An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues.
   Keys are lowercase in URLs and either case opens the page (`keyParams` in `src/routes/_app/-key-params.ts`).
-- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette and the Projects section.
+- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette (`app-palette.tsx`, which the settings sidebar holds too, so ⌘K is the same on every page) and the Projects section.
   Its top row is you, by picture and name, opening a menu of Preferences, Settings and Sign out.
   Below `md` it hides and a menu button opens it in a dialog.
 - The pages the sidebar and the settings sidebar list are one table, `src/components/shell/destinations.tsx`, which ⌘K's "Go to …" and the `G`-then-key shortcuts read too.
 - Each page names its browser tab through `PageHeader`'s `pageTitle`.
+- An address no page has shows "Page not found" inside the shell (`src/routes/_app/$.tsx`).
+- After every page change the shell moves keyboard focus to the new page's title, its one `h1`, unless the page kept or placed focus itself, as the Inbox does on its rows; then it announces the page's name instead (`page-focus.ts` in the design system).
+  A new document opens with its title selected, and the first Tab on any page is "Skip to content".
 - ⌘K searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
   Comments stay on the server: the palette hands its text to `searchComments` (`src/data/comment-search.ts`), which fetches matches for `searchIssues` to rank after descriptions.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
@@ -48,10 +51,11 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
   For the person asked one click on a row answers, and a last row, "Write your own…", turns the thread's reply box into an answer with an Answer button; everyone else reads the options as text.
   Once answered, the chosen row shows a check and "Answered by <name>", or "<name> answered in chat (relayed by <agent>)" for an answer the asker recorded with `record_answer`, and the others fade; the comment's menu withdraws an open one, for the asker or the person asked.
 - `PageHeader` and `EditableText` live here, but document pages use them too.
-- The Inbox (`src/routes/_app/inbox.tsx`) lists one row per issue; opening one shows the issue beside the list at `/inbox/$key` (on a phone, in its place), where J and K step through the list and the X or Escape closes it.
-  The issue page itself is `-issue-page.tsx`, shared by `/issues/$key` and `/inbox/$key`.
+- The Inbox (`src/routes/_app/inbox.tsx`) lists one row per issue; opening one shows the issue beside the list at `/inbox/$key` (below 1024 px wide, in its place), where J and K step through the list, taking focus to the row they open, and the X or Escape closes it.
+  The issue page itself is `-issue-page.tsx`, shared by `/issues/$key` and `/inbox/$key`; it puts the properties beside the text or under it by its own width, not the window's.
   Each row archives its issue, or in Archived moves it back, with its button or E (on the row with focus, else the one under the pointer, else the open one); archiving the open one opens the next.
-  The Inbox's menu archives every row at once, with Undo in its toast.
+  Archiving from the keyboard moves focus to the next row, as answering a question does.
+  The Inbox's menu archives every row at once, with Undo in its toast, which brings the unread ones back unread.
   Above the rows, "Needs your answer" (`question-list.tsx`) pins the open questions asked of you, each with its key, title, first line and option buttons; opening one shows the issue at the question.
 
 ## Documents (`src/components/documents`)
@@ -73,7 +77,7 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 
 Two kinds, as in Linear:
 
-- **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings.
+- **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings, its view included.
   Workspace: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; GitHub link in `docs/data.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; Export and import in `docs/data.md`); Developer: the design system (`/settings/design-system`, `G` then `D`).
   Each page keeps its own `PageHeader`.
   `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages, and `ShownOnce` for a token, secret or link a dialog shows only once.
