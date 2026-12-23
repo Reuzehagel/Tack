@@ -30,6 +30,7 @@
     "dev-login": "node scripts/dev-login.ts",
     "merge": "node scripts/merge.ts",
     "db:sql": "node scripts/sql.ts",
+    "logs": "node scripts/logs.ts",
     "fake-github": "node scripts/fake-github.ts",
     "webhook-catcher": "node scripts/webhook-catcher.ts",
     "align": "node scripts/align.ts",
