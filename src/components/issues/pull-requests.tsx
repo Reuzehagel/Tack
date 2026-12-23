@@ -218,11 +218,14 @@ export default function PullRequests({ issue }: { issue: Issue }) {
           <h2 id={pullsHeading} className="text-sm text-fg-muted">
             Pull requests
           </h2>
-          <ul className="-mx-2 flex flex-col gap-4">
-            {pullRequests.map((pr) => {
+          <ul className="-mx-2 flex flex-col">
+            {pullRequests.map((pr, index) => {
               const signals = signalText(pr)
+              // An open one has rows of its own under it, so space sets it apart; the others are one line each.
+              const next = pullRequests[index + 1]
+              const apart = next && (pr.state === 'open' || next.state === 'open')
               return (
-                <li key={`${pr.repo}#${pr.number}`} className="flex flex-col gap-0.5">
+                <li key={`${pr.repo}#${pr.number}`} className={cn('flex flex-col gap-0.5', apart && 'mb-4')}>
                   <Tooltip>
                     <TooltipTrigger render={<a href={pr.url} target="_blank" rel="noreferrer" className={row} />}>
                       <PullRequestIcon state={pr.state} />

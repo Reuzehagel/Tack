@@ -262,6 +262,19 @@ describe('GitHub App', () => {
     expect(await linked()).toEqual([{ login: 'octocat' }])
   })
 
+  test('a sign-in GitHub refuses without explaining still says what it answered', async () => {
+    await connect()
+    const start = await call('POST', '/api/github/user')
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: 'Not Found' }, { status: 404 }))
+    const path = `/api/github/user/callback?code=abc&state=${new URL(start.body.url).searchParams.get('state')}`
+    const refused = await call('GET', path, undefined, { as: null, cookie: start.headers.get('set-cookie')!.split(';')[0]! })
+    expect(new URL(refused.headers.get('location')!, 'https://tack.test').searchParams.get('error')).toBe(
+      "GitHub didn't sign you in (404: Not Found)",
+    )
+    expect(logged).toHaveBeenCalledWith('GitHub sign-in refused', 404, 'Not Found')
+  })
+
   test('the settings list every repository the app sees', async () => {
     await connect()
     await addRepos()

@@ -92,14 +92,17 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
             value={issue.priority}
             onValueChange={(priority) => updateIssue(issue.number, { priority: priority as Priority })}
           />
-          <Combobox
-            variant="ghost"
-            label="Assignee"
-            items={assigneeOptions}
-            value={issue.assigneeId ?? UNASSIGNED}
-            onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
-          />
-          <AgentHeard issue={issue} className="pb-1 pl-8" />
+          {/* About the assignee, so on its line. */}
+          <div className="flex max-w-full min-w-0 items-center gap-1">
+            <Combobox
+              variant="ghost"
+              label="Assignee"
+              items={assigneeOptions}
+              value={issue.assigneeId ?? UNASSIGNED}
+              onValueChange={(id) => updateIssue(issue.number, { assigneeId: id === UNASSIGNED ? null : id })}
+            />
+            <AgentHeard issue={issue} className="text-fg-muted" />
+          </div>
           <DueDatePicker
             variant="ghost"
             value={issue.dueDate}
