@@ -92,6 +92,44 @@ describe('lint-edit', { timeout: 30_000 }, () => {
     expect(readFileSync(path, 'utf8')).toMatch(/const y = \{ b: 2 \}/)
   })
 
+  test.each([
+    ['whole', '# Title\n\n- One\n<<<<<<< HEAD\n- Two\n||||||| 3a9090c\n- 2\n=======\n- Three\n>>>>>>> fix-editor\n'],
+    ['half resolved', '# Title\n\n- One\n- Two\n=======\n- Three\n>>>>>>> fix-editor\n'],
+    ['with CRLF line ends', '# Title\r\n\r\n<<<<<<<\r\n- Two\r\n=======\r\n- Three\r\n'],
+  ])('leaves a file in conflict alone, %s', (_, text) => {
+    const path = file('conflict.md', text)
+    const { code, out } = edit(path)
+    expect(code).toBe(0)
+    expect(out).toContain('conflict markers in conflict.md')
+    expect(readFileSync(path, 'utf8')).toBe(text)
+  })
+
+  test('a heading underlined with ======= is not a conflict', () => {
+    const path = file('heading.md', 'Heading\n=======\n\n*  item\n')
+    expect(edit(path).out).not.toContain('conflict')
+    expect(readFileSync(path, 'utf8')).toContain('- item')
+  })
+
+  test('after Bash, a file in conflict does not keep the others from being formatted', () => {
+    const id = session()
+    expect(hook('lint-edit.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: id, cwd: project }).code).toBe(0)
+    const text = '<<<<<<< HEAD\nconst  a=1\n=======\nconst  a=2\n>>>>>>> branch\n'
+    const conflicted = file('conflict.ts', text)
+    const clean = file('clean.ts', 'const  w={c:3}\nexport default w\n')
+    expect(hook('lint-edit.mjs', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: id, cwd: project }).code).toBe(0)
+    expect(readFileSync(conflicted, 'utf8')).toBe(text)
+    expect(readFileSync(clean, 'utf8')).toMatch(/const w = \{ c: 3 \}/)
+  })
+
+  test('after Bash that made a nested repository, still runs', () => {
+    const id = session()
+    expect(hook('lint-edit.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: id, cwd: project }).code).toBe(0)
+    mkdirSync(join(project, 'nested'))
+    execFileSync('git', ['init', '-q'], { cwd: join(project, 'nested'), windowsHide: true })
+    writeFileSync(join(project, 'nested', 'a.ts'), 'export const a = 1\n')
+    expect(hook('lint-edit.mjs', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: id, cwd: project }).code).toBe(0)
+  })
+
   test('after Bash with no start noted, does nothing', () => {
     const path = file('untouched.ts', 'const  z=1\nexport default z\n')
     expect(hook('lint-edit.mjs', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: session(), cwd: project }).code).toBe(0)
