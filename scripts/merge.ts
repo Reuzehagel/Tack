@@ -10,7 +10,8 @@
 // first that doesn't. --dry-run stops before merging. A passing check stamps the squashed tree
 // (scripts/gate-stamp.ts), so `pnpm run deploy` on the main that gets it skips pnpm check.
 // Before any of that, a PR whose issue has an open blocking question in Tack is left out, with the question named, and
-// the rest go on; when Tack can't be asked, nothing merges.
+// the rest go on; when Tack can't be asked, nothing merges. Then it waits for the checks main requires on GitHub, which
+// would refuse the merge while one runs, and leaves out a PR whose check failed or is still running after CI_WAIT.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,6 +34,48 @@ export const held = (prs: Pr[], pulls: Pull[], questions: Question[]) =>
     const named = open.map(({ key, body }) => `${key} "${body.split('\n')[0]!.slice(0, 100)}"`)
     return open.length ? [{ pr, problem: `#${pr.number} waits on an answer in Tack: ${named.join(', ')}` }] : []
   })
+
+// One required check on GitHub, as `gh pr checks --json name,bucket` gives it.
+export type Required = { name: string; bucket: string }
+
+// Where a PR's required checks stand: null when they passed, what still runs, or what failed. GitHub lists no checks for
+// the first seconds after a push, when only `blocked` (it won't merge the PR) tells that from a repository requiring none.
+export const ciState = (checks: Required[], blocked: boolean): { running?: string; failed?: string } | null => {
+  const named = (...buckets: string[]) =>
+    checks
+      .filter((check) => buckets.includes(check.bucket))
+      .map((check) => check.name)
+      .join(', ')
+  const failed = named('fail', 'cancel')
+  if (failed) return { failed }
+  const running = named('pending') || (checks.length === 0 && blocked ? 'not started' : '')
+  return running ? { running } : null
+}
+
+// Asks for each PR's checks until none still runs or `tries` are used up; returns the PRs that can't merge, with why.
+export const awaitCi = async (
+  prs: Pr[],
+  tries: number,
+  ops: { state: (pr: Pr) => ReturnType<typeof ciState>; sleep: () => Promise<unknown>; log: (line: string) => void },
+) => {
+  const out: { pr: Pr; problem: string }[] = []
+  let running = prs.map((pr) => ({ pr, name: '' }))
+  for (let attempt = 1; running.length; attempt++) {
+    running = running.flatMap(({ pr }) => {
+      const state = ops.state(pr)
+      if (state?.failed) out.push({ pr, problem: `#${pr.number} fails on GitHub: ${state.failed}` })
+      return state?.running ? [{ pr, name: state.running }] : []
+    })
+    if (!running.length) break
+    if (attempt === tries) {
+      out.push(...running.map(({ pr, name }) => ({ pr, problem: `#${pr.number} still waits for GitHub: ${name}. Run this again once it passes` })))
+      break
+    }
+    if (attempt === 1) ops.log(`waiting for GitHub: ${running.map(({ pr, name }) => `#${pr.number} (${name})`).join(', ')}`)
+    await ops.sleep()
+  }
+  return out
+}
 
 // The PRs to merge, in order, and those left out with why. The whole stack is checked first; one at a time only when
 // it fails, so one bad PR doesn't hold back the rest.
@@ -84,6 +127,9 @@ export const land = (
   return null
 }
 
+// Ten minutes: the full gap check, the longest job, takes about nine on GitHub.
+const CI_WAIT = { tries: 41, seconds: 15 }
+
 if (import.meta.main) {
   const args = process.argv.slice(2)
   const dryRun = args.includes('--dry-run')
@@ -118,7 +164,20 @@ if (import.meta.main) {
   } catch (error) {
     refuse(`Tack didn't say which questions are open: ${(error as Error).message}`)
   }
-  const free = prs.filter((pr) => !waiting.some((one) => one.pr === pr))
+  const answered = prs.filter((pr) => !waiting.some((one) => one.pr === pr))
+  const unready = await awaitCi(answered, CI_WAIT.tries, {
+    log: console.log,
+    sleep: () => new Promise((done) => setTimeout(done, CI_WAIT.seconds * 1000)),
+    state: (pr) => {
+      // Exits non-zero while a check runs, after one failed and when there are none, so what it printed is read instead.
+      const { stdout, error } = spawnSync('gh', ['pr', 'checks', pr.number, '--required', '--json', 'name,bucket'], { encoding: 'utf8' })
+      if (error) throw error
+      const checks = JSON.parse(stdout.trim() || '[]') as Required[]
+      const blocked = checks.length === 0 && run('gh', ['pr', 'view', pr.number, '--json', 'mergeStateStatus']).includes('BLOCKED')
+      return ciState(checks, blocked)
+    },
+  })
+  const free = answered.filter((pr) => !unready.some((one) => one.pr === pr))
 
   run('git', ['fetch', '--quiet', 'origin', 'main', ...numbers.map((n) => `pull/${n}/head`)])
   const main = run('git', ['rev-parse', 'origin/main'])
@@ -164,7 +223,7 @@ if (import.meta.main) {
     rmSync(dir, { recursive: true, force: true })
   }
   const { passed, trees } = picked
-  const failed = [...waiting, ...picked.failed]
+  const failed = [...waiting, ...unready, ...picked.failed]
   const problems = failed.map(({ problem }) => problem).join('\n')
   if (passed.length === 0 && failed.length === 1) refuse(problems)
   if (problems) console.error(problems)

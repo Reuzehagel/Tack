@@ -17,13 +17,17 @@ You are the coordinator: the sessions write the code, you choose what runs toget
 
 `agent-friction` issues are picked by cost, not by age: each says how often the snag hits and the minutes it loses, and each repeat is a comment with its own cost. Take the ones that hit every session or commit, or that several sessions reported; one hit once for a few minutes, or with no cost written, stays in Backlog.
 
-Done when every issue in the batch has its file list and no file or bullet has two owners. The rest wait for the next batch.
+Settle the landing now, while Nick is here: whether passing PRs merge and deploy without another yes. "Land them" covers merging; ask about the deploy by name, since auto mode can still block it once he's away.
+
+Done when every issue in the batch has its file list, no file or bullet has two owners, and you know what may land unasked. The rest wait for the next wave.
 
 ## 2. Start the sessions
 
 One session per issue, each in its own worktree (`start_session` with `use_worktree: true`). The brief is short and points rather than restates: the issue key, the files it owns, "follow AGENTS.md, hand over with the `review` skill", and anything Nick decided in this chat that the issue doesn't say yet. AGENTS.md already carries the workflow (worktree setup, the commit gate, keys in commits); repeating it only adds a second copy to drift.
 
-Done when each session is running and named on its issue's step in your task list.
+The app starts sessions only on a turn Nick's own message began, so propose the next wave's as cards (`own_initiative`) in this same turn. Each card's brief names the PRs it waits for, and says to start its branch from `origin/main` once they're merged.
+
+Done when each session is running and named on its issue's step in your task list, and every later wave has its card.
 
 ## 3. Relay while they run
 
@@ -35,12 +39,14 @@ Done when every session has reported its PR, and no question in the batch is ope
 
 Check each session's result yourself: its PR diff and its hand-over comment on the issue (the screenshots, the "Not checked" list). Then `pnpm merge <PR numbers…> --dry-run` on the whole batch, and give Nick the PRs, the issues whose comments are the reviews, and the dry run's verdict.
 
-On his yes, merge and deploy as two separate commands, each read by its exit code, never through a pipe that hides it (`| tail` exits 0 when the merge failed, and a redeploy of the old main followed once):
+On his yes, or the one from step 1, merge and deploy as two separate commands, each read by its exit code, never through a pipe that hides it (`| tail` exits 0 when the merge failed, and a redeploy of the old main followed once):
 
 ```sh
 pnpm merge 81 82 83; echo "merge exit $?"
 pnpm run deploy; echo "deploy exit $?"
 ```
+
+When he says to hold, run `pnpm deploy:hold "<reason>"`, then merge without deploying: any other session's deploy ships all of main.
 
 Done when the merge names every PR merged and the deploy ends with `deploy: live <sha>` and exit 0. A PR the merge left out goes back to its session with the reason.
 

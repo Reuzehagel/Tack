@@ -47,6 +47,7 @@ Both show on the PR and the issue page.
 
 `pnpm merge <PR number>…` merges only if the commit gate passes on the PRs squashed in order onto the latest main, one check for the lot.
 When that fails, it merges the ones that pass and names the rest.
+First it waits up to 10 minutes for the checks `main` requires on GitHub, and leaves out a PR whose check failed or still runs.
 `--dry-run` checks only.
 GitHub's merge button checks nothing about the tree main gets, so it's never used.
 Merging closes the issue (through the GitHub link) but ships nothing.
@@ -64,6 +65,9 @@ Merging closes the issue (through the GitHub link) but ships nothing.
 6. Ends with `deploy: live <sha>`.
 
 `git log deployed..origin/main` lists what's merged and not live.
+
+`pnpm deploy:hold "<reason>"` holds tack.utilo.dev for every session and machine: a tag on GitHub, `deploy-hold`, that step 3 reads before it changes anything (`scripts/deploy-hold.ts`).
+A held deploy refuses with the reason and the commits that wait, and `pnpm deploy:release` lifts it.
 A deploy that broke the live site: Rolling back a deploy in `docs/data.md`.
 
 ## Local settings (`.dev.vars`)
