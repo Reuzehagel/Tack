@@ -13,6 +13,61 @@
         var scheme = localStorage.getItem('tack-color-scheme')
         document.documentElement.setAttribute('data-color-scheme', scheme === 'dark' || scheme === 'light' ? scheme : 'system')
       } catch (e) {}
+
+      // For up to a minute after a deploy, Cloudflare answers from the old and the new version at once, so a page can ask
+      // for files that aren't there yet (Deploying in docs/tooling.md). This loads the page again, for about two minutes,
+      // then leaves it to a button. src/main.tsx calls it for the parts of the app that load later.
+      var loadingAgain = false
+      window.loadAgain = function () {
+        if (loadingAgain) return
+        loadingAgain = true
+        var tries = 0
+        try {
+          var last = JSON.parse(sessionStorage.getItem('tack-load-again')) || {}
+          if (Date.now() - last.at < 60000) tries = last.tries
+          sessionStorage.setItem('tack-load-again', JSON.stringify({ tries: tries + 1, at: Date.now() }))
+        } catch (e) {
+          // Without storage the tries can't be counted, and the page would reload for good.
+          tries = Infinity
+        }
+        var waiting = tries < 25
+        if (waiting)
+          setTimeout(
+            function () {
+              window.location.reload()
+            },
+            Math.min(tries, 5) * 1000,
+          )
+        // The first try is at once, with nothing to read.
+        if (!tries) return
+        // Its own styles: the app's may be what's missing.
+        var note = document.createElement('div')
+        var scheme = document.documentElement.getAttribute('data-color-scheme')
+        note.setAttribute('role', 'status')
+        note.style.cssText =
+          'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;' +
+          'text-align:center;font:14px system-ui,sans-serif;background:Canvas;color:CanvasText;color-scheme:' +
+          (scheme === 'dark' || scheme === 'light' ? scheme : 'light dark')
+        note.append(waiting ? 'Loading the latest version of Tack…' : 'Tack didn’t load. Check your connection and reload.')
+        if (!waiting) {
+          var button = document.createElement('button')
+          button.textContent = 'Reload'
+          button.onclick = function () {
+            window.location.reload()
+          }
+          note.append(button)
+        }
+        document.documentElement.append(note)
+      }
+      // The page's own script and styles. Later ones fail quietly here: pointing at a link fetches its page's code too.
+      window.addEventListener(
+        'error',
+        function (event) {
+          var file = event.target
+          if (document.readyState !== 'complete' && file.matches && file.matches('script[src], link[rel=stylesheet]')) window.loadAgain()
+        },
+        true,
+      )
     </script>
   </head>
   <body>

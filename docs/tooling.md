@@ -64,6 +64,9 @@ Merging closes the issue (through the GitHub link) but ships nothing.
 5. On tack.utilo.dev only, comments on each issue the shipped commits name since the last comments (`scripts/worker-deploy-comments.ts`; none when the same commit deploys again).
 6. Ends with `deploy: live <sha>`.
 
+For up to about a minute after a deploy, Cloudflare answers from the old and the new version at once, so a page of one can ask the other for a script it doesn't have and gets `index.html` instead (TCK-304).
+The page then loads itself again until the two match (`loadAgain` in `index.html`).
+
 `git log deployed..origin/main` lists what's merged and not live.
 
 `pnpm deploy:hold "<reason>"` holds tack.utilo.dev for every session and machine: a tag on GitHub, `deploy-hold`, that step 3 reads before it changes anything (`scripts/deploy-hold.ts`).
