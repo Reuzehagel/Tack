@@ -1,3 +1,4 @@
+import { clearDraft, readDraft, writeDraft } from './kept-drafts'
 import { mergeText } from './merge-text'
 
 export const AUTOSAVE_MS = 3000
@@ -9,38 +10,26 @@ export const maxOnClose = 20_000
 // conflict: someone else changed the same lines, and a person has to choose.
 export type SyncState = 'idle' | 'saved' | 'failed' | 'conflict'
 
+// Whether a text was stored. current: it wasn't, because the stored one is no longer the text it grew from, but this one.
+export type Saved = boolean | { current: string }
+
 export type TextEditing = {
   // The text on screen, given the stored text it grew from (writeMarkdown keeps that text's own words).
   read: (base: string) => string
   // Shows a text someone else stored, or both edits merged. undoable for a choice the person made.
   write: (text: string, options?: { undoable?: boolean }) => void
-  // Stores the text; resolves to whether that worked.
-  commit: (text: string) => Promise<boolean>
+  // Stores the text, which grew from the stored text `base`.
+  commit: (text: string, base: string) => Promise<Saved>
   onState: (state: SyncState) => void
 }
 
 type Draft = { base: string; text: string }
 
-// Text that couldn't be stored before its page went away, kept for this tab until it is. sessionStorage survives a
-// reload, and unlike localStorage it's never another tab's half-written copy.
+// Text that couldn't be stored before its page went away, kept for this tab until it is.
 const drafts = {
-  read(key?: string): Draft | undefined {
-    try {
-      return key ? (JSON.parse(sessionStorage.getItem(`tack-draft:${key}`) ?? 'null') ?? undefined) : undefined
-    } catch {
-      return undefined
-    }
-  },
-  write(key: string | undefined, draft: Draft) {
-    try {
-      if (key) sessionStorage.setItem(`tack-draft:${key}`, JSON.stringify(draft))
-    } catch {
-      // Storage is full or off: the text still goes to the server.
-    }
-  },
-  clear(key?: string) {
-    if (key && this.read(key)) sessionStorage.removeItem(`tack-draft:${key}`)
-  },
+  read: (key?: string) => (key ? readDraft<Draft>(key) : undefined),
+  write: (key: string | undefined, draft: Draft) => key && writeDraft(key, draft),
+  clear: (key?: string) => key && clearDraft(key),
 }
 
 // The last stored text each key showed in this tab, for an editor whose page is gone but whose image is still uploading.
@@ -120,8 +109,10 @@ export function createTextSync(value: string, editing: TextEditing, key?: string
     sending = text
     const before = base
     if (closed) drafts.write(key, { base, text })
-    const ok = await editing.commit(text).catch(() => false)
+    const saved = await editing.commit(text, base).catch(() => false)
     sending = undefined
+    if (typeof saved === 'object') return refused(saved.current)
+    const ok = saved
     failed = ok ? undefined : text
     if (ok) {
       setBase(text)
@@ -136,6 +127,17 @@ export function createTextSync(value: string, editing: TextEditing, key?: string
     const repeat = again && ok
     again = false
     if (repeat) await save()
+  }
+
+  // Someone else's text was stored first: ours joins it and goes again, or a person has to choose.
+  async function refused(current: string) {
+    arrived = undefined
+    again = false
+    failed = undefined
+    receive(current)
+    if (theirs === undefined) return save()
+    // With the page gone there's nobody to ask, so the draft asks when it's opened again.
+    if (closed) drafts.write(key, { base, text: editing.read(base).trim() })
   }
 
   return {

@@ -158,7 +158,7 @@ export function ChangeText({ event, name, links = false }: { event: Change; name
       if (event.from === null) return <>made this a sub-issue of {key(event.to)}</>
       return (
         <>
-          moved this from {key(event.from)} to {key(event.to)}
+          changed the parent issue from {key(event.from)} to {key(event.to)}
         </>
       )
     }

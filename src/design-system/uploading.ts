@@ -29,6 +29,10 @@ export function nextEnded(text: string) {
   }
 }
 
+// A draft kept through a reload without the placeholders of images the reload cut off, which would hold it up for good.
+export const withoutLostUploads = (text: string) =>
+  text.replace(/!\[Uploading [^\]]*…\]\(\)/g, (placeholder) => (uploads.has(placeholder) ? placeholder : ''))
+
 // Runs takeIn each time an upload ends.
 export function onUploadEnd(takeIn: () => void) {
   fields.add(takeIn)

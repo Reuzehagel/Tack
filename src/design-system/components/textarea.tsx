@@ -10,7 +10,7 @@ import {
 import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
-import { altText, imageFiles } from '../markdown'
+import { altText, imageFiles, pastedImages } from '../markdown'
 import { toast } from './toast'
 import { popup, popupItem } from '../styles'
 import { endUpload, nextEnded, onUploadEnd, startUpload } from '../uploading'
@@ -71,14 +71,6 @@ function takeIn(field: HTMLTextAreaElement) {
   const caret = field.selectionStart + (field.selectionStart > at ? markdown.length - placeholder.length : 0)
   setText(field, field.value.slice(0, at) + markdown + field.value.slice(at + placeholder.length))
   field.setSelectionRange(caret, caret)
-}
-
-// The images on a clipboard, unless it holds text too: Office puts a picture of the copied cells beside them. A file
-// copied from a folder can bring its own name as text, which doesn't count.
-function pastedImages(data: DataTransfer) {
-  const files = imageFiles(data)
-  const text = data.getData('text/plain').trim()
-  return text && !files.some((file) => file.name === text) ? [] : files
 }
 
 export default function Textarea({ variant = 'field', mentions, uploadImage, className, ref, ...props }: TextareaProps) {

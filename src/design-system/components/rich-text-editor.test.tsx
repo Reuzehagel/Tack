@@ -55,7 +55,7 @@ test('a click in and out saves nothing, and an edit leaves the rest as it was (T
   await visit()
   expect(onCommit).not.toHaveBeenCalled()
   await visit(() => editor.commands.insertContent('!'))
-  expect(onCommit).toHaveBeenCalledExactlyOnceWith(`${table}!`)
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(`${table}!`, table)
 })
 
 test('someone else’s paragraph shows while the cursor is in the text, and undo doesn’t delete it (TCK-231, TCK-279)', async () => {
@@ -65,7 +65,7 @@ test('someone else’s paragraph shows while the cursor is in the text, and undo
   receive('v1 typed\n\nagent')
   expect(box.textContent).toBe('v1 typedagent')
   await visit(() => editor.commands.undo())
-  expect(onCommit).toHaveBeenLastCalledWith('v1\n\nagent')
+  expect(onCommit).toHaveBeenLastCalledWith('v1\n\nagent', expect.anything())
 })
 
 test('a save that fails offers to try again (TCK-232)', async () => {
@@ -76,7 +76,7 @@ test('a save that fails offers to try again (TCK-232)', async () => {
   receive('v1')
   expect(box.textContent).toBe('v1 typed')
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })))
-  expect(onCommit).toHaveBeenLastCalledWith('v1 typed')
+  expect(onCommit).toHaveBeenLastCalledWith('v1 typed', expect.anything())
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })
 
@@ -87,14 +87,14 @@ test('text saves while an image uploads, and undoing after takes the image out w
     fireEvent.paste(box, { clipboardData: clipboard([new File(['x'], 'shot.png', { type: 'image/png' })]) })
     editor.commands.insertContent(' typed')
   })
-  expect(onCommit).toHaveBeenLastCalledWith('v1 typed')
+  expect(onCommit).toHaveBeenLastCalledWith('v1 typed', expect.anything())
   await act(async () => finish(uploaded))
-  expect(onCommit).toHaveBeenLastCalledWith(`v1![shot](${uploaded}) typed`)
+  expect(onCommit).toHaveBeenLastCalledWith(`v1![shot](${uploaded}) typed`, expect.anything())
   await visit(() => editor.commands.undo())
   expect(onCommit.mock.lastCall![0]).not.toContain('blob:')
-  expect(onCommit).toHaveBeenLastCalledWith('v1')
+  expect(onCommit).toHaveBeenLastCalledWith('v1', expect.anything())
   await visit(() => editor.commands.redo())
-  expect(onCommit).toHaveBeenLastCalledWith(`v1![shot](${uploaded}) typed`)
+  expect(onCommit).toHaveBeenLastCalledWith(`v1![shot](${uploaded}) typed`, expect.anything())
 })
 
 test('an image still uploading when the page goes away is stored with the text (TCK-274)', async () => {
@@ -104,7 +104,7 @@ test('an image still uploading when the page goes away is stored with the text (
   unmount()
   await new Promise((resolve) => setTimeout(resolve, 20))
   await act(async () => finish(uploaded))
-  expect(onCommit).toHaveBeenLastCalledWith(`![shot](${uploaded})v1`)
+  expect(onCommit).toHaveBeenLastCalledWith(`![shot](${uploaded})v1`, expect.anything())
 })
 
 test('a paste with words and a picture of them pastes the words (TCK-282)', async () => {
@@ -117,11 +117,11 @@ test('a paste with words and a picture of them pastes the words (TCK-282)', asyn
     }),
   )
   expect(uploadImage).not.toHaveBeenCalled()
-  expect(onCommit).toHaveBeenLastCalledWith('| A | B |\n| --- | --- |')
+  expect(onCommit).toHaveBeenLastCalledWith('| A | B |\n| --- | --- |', expect.anything())
 })
 
 test('a picture copied from a comment stays a picture (TCK-284)', async () => {
   const { visit, onCommit, box } = show('')
   await visit(() => fireEvent.paste(box, { clipboardData: clipboard([], { 'text/html': `<img src="${location.origin}${uploaded}" alt="shot">` }) }))
-  expect(onCommit).toHaveBeenLastCalledWith(`![shot](${uploaded})`)
+  expect(onCommit).toHaveBeenLastCalledWith(`![shot](${uploaded})`, expect.anything())
 })

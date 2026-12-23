@@ -22,7 +22,7 @@ function Join() {
   if (typeof found === 'string') {
     return (
       <DeadLink title={title} link="invite" unknown={found === 'unknown'}>
-        This invite has expired or was taken back. Ask whoever sent it for a new one.
+        This invite has expired or was revoked. Ask whoever sent it for a new one.
       </DeadLink>
     )
   }

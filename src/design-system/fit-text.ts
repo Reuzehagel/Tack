@@ -19,3 +19,14 @@ export function fitText(before: string, after: string, caret: number, max: numbe
   }
   return { text: text + tail, caret: text.length }
 }
+
+// An edited field's text by fitText, set in the field here: letting React set it moves the caret to the end. For a field
+// whose limit the Worker counts in code points; maxLength counts an emoji as two characters or more.
+export function fitField(field: HTMLInputElement, before: string, max: number) {
+  const next = fitText(before, field.value, field.selectionEnd ?? field.value.length, max)
+  if (next.text !== field.value) {
+    field.value = next.text
+    field.setSelectionRange(next.caret, next.caret)
+  }
+  return next.text
+}

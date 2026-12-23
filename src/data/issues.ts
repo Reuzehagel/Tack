@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { labelColors, priorities, statuses } from '../../worker/issue-input'
 import type { RelationType } from '../../worker/relations'
-import { api } from './api'
+import type { Saved } from '@/design-system/text-sync'
+import { TextChanged, api, startedFrom } from './api'
 import { inPlainWords } from './plain-words'
 import { createListeners, polling, whileShown } from './store'
 import { setView } from './view'
@@ -90,7 +91,7 @@ const commit = (patch: Partial<State>) => {
 }
 
 // Every change the store sends goes through here.
-async function send<T>(path: string, init: RequestInit) {
+async function send<T>(path: string, init: Parameters<typeof api>[1]) {
   pending++
   try {
     return await api<T>(path, init).catch(inPlainWords)
@@ -163,21 +164,41 @@ export async function createIssue(input: IssueFields) {
 // One issue's changes go to the server one at a time, in order, so quick toggles can't land out of order.
 const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
 
+type IssuePatch = Partial<IssueFields & Pick<Issue, 'labels' | 'documents' | 'sortOrder'>>
+
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
 // Resolves to whether the server saved it.
-export function updateIssue(number: number, patch: Partial<IssueFields & Pick<Issue, 'labels' | 'documents' | 'sortOrder'>>) {
+export const updateIssue = async (number: number, patch: IssuePatch) => (await change(number, patch)) === true
+
+// Saves a title or description someone wrote starting from `base`. When it was changed meanwhile, it stays as that made
+// it and this resolves to it, for the editor to merge with or ask about.
+export const saveIssueText = (number: number, field: 'title' | 'description', text: string, base: string) =>
+  change(number, { [field]: text }, { field, base })
+
+function change(number: number, patch: IssuePatch, from?: { field: 'title' | 'description'; base: string }): Promise<Saved> {
   commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, ...patch } : issue)) })
   // Taken now, from an issue the list shows: a key changes only with the server's answer.
   const { key } = state.issues.find((issue) => issue.number === number)!
   const queue = queues.get(number) ?? { tail: Promise.resolve(), waiting: 0 }
   queue.waiting++
-  const run = queue.tail.then(async () => {
+  const run = queue.tail.then(async (): Promise<Saved> => {
     try {
-      const saved = await send<Issue>(`/api/issues/${number}`, { method: 'PATCH', body: JSON.stringify(patch) })
+      const saved = await send<Issue>(`/api/issues/${number}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+        headers: from && startedFrom(from.field, from.base),
+      })
       // An older answer would undo changes still on their way, so only the last one in line is shown.
       if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
       return true
     } catch (error) {
+      if (from && error instanceof TextChanged) {
+        const { current } = error
+        if (queue.waiting === 1)
+          commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, [from.field]: current } : issue)) })
+        void load()
+        return { current }
+      }
       toast(`Couldn’t update ${key}`, { description: (error as Error).message })
       await load()
       return false

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { announce } from '@/design-system/announce'
 import { toast } from '@/design-system/components/toast'
 import { type QuestionState, reloadActivity } from './activity'
 import { api } from './api'
@@ -58,6 +59,7 @@ export async function answerQuestion(issue: number, id: number, answer: Answer) 
   if (open) set(open.filter((question) => question.id !== id))
   try {
     await api(`/api/issues/${issue}/questions/${id}/answer`, { method: 'POST', body: JSON.stringify(answer) })
+    announce('Question answered')
     return true
   } catch (error) {
     toast('Couldn’t answer', { description: plainWords((error as Error).message) })
@@ -71,7 +73,7 @@ export async function withdrawQuestion(issue: number, id: number) {
   try {
     await api(`/api/issues/${issue}/questions/${id}`, { method: 'DELETE' })
   } catch (error) {
-    toast('Couldn’t withdraw the question', { description: (error as Error).message })
+    toast('Couldn’t withdraw the question', { description: plainWords((error as Error).message) })
   }
   await Promise.all([reloadActivity(issue), listeners.any() && load()])
 }

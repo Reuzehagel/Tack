@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { AUTOSAVE_MS, type SyncState, createTextSync } from './text-sync'
+import { AUTOSAVE_MS, type Saved, type SyncState, createTextSync } from './text-sync'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -14,23 +14,25 @@ function start(value: string, key?: string) {
     text: value,
     state: 'idle' as SyncState,
     sent: [] as string[],
-    answers: [] as ((ok: boolean) => void)[],
+    bases: [] as string[],
+    answers: [] as ((saved: Saved) => void)[],
   }
   const sync = createTextSync(
     value,
     {
       read: () => it.text,
       write: (text) => (it.text = text),
-      commit: (text) => {
+      commit: (text, base) => {
         it.sent.push(text)
+        it.bases.push(base)
         return new Promise((resolve) => it.answers.push(resolve))
       },
       onState: (state) => (it.state = state),
     },
     key,
   )
-  const answer = async (ok: boolean) => {
-    it.answers.shift()!(ok)
+  const answer = async (saved: Saved) => {
+    it.answers.shift()!(saved)
     await vi.advanceTimersByTimeAsync(0)
   }
   const type = (text: string) => {
@@ -85,6 +87,32 @@ test.each([
   sync.settle(choice)
   expect(it.text).toBe(text)
   expect(it.sent).toEqual(sent)
+})
+
+test('a save refused because the text had changed joins that change and goes again at once (TCK-299)', async () => {
+  const { it, sync, answer, type } = start('v1')
+  type('v1 typed')
+  void sync.save()
+  await answer({ current: 'v1\n\nagent' })
+  expect(it).toMatchObject({ text: 'v1 typed\n\nagent', sent: ['v1 typed', 'v1 typed\n\nagent'], bases: ['v1', 'v1\n\nagent'] })
+  await answer(true)
+  expect(it.state).toBe('saved')
+})
+
+test('one refused over the same line asks, and after the page went away it asks on coming back (TCK-299)', async () => {
+  const first = start('v1', 'issue-1')
+  first.type('mine')
+  void first.sync.save()
+  await first.answer({ current: 'theirs' })
+  expect(first.it).toMatchObject({ text: 'mine', state: 'conflict', sent: ['mine'] })
+  first.sync.settle('mine')
+  expect(first.it.bases).toEqual(['v1', 'theirs'])
+  first.sync.close()
+  await first.answer({ current: 'theirs again' })
+
+  const second = start('theirs again', 'issue-1')
+  second.sync.restore()
+  expect(second.it).toMatchObject({ text: 'mine', state: 'conflict', sent: [] })
 })
 
 test('a failed save keeps the text, through the store putting the old one back, until one works (TCK-232)', async () => {

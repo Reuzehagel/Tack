@@ -253,7 +253,7 @@ function DesignSystem() {
                 <ChoiceList
                   label="Options"
                   suggested="month"
-                  suggestedNote="Claude's pick"
+                  suggestedNote="Claude’s pick"
                   onChoose={() => {}}
                   items={[
                     { value: 'month', label: 'Keep it a month', description: 'Old links keep working while people move' },
@@ -266,7 +266,7 @@ function DesignSystem() {
                   layout="pills"
                   value="now"
                   suggested="month"
-                  suggestedNote="Claude's pick"
+                  suggestedNote="Claude’s pick"
                   onChoose={() => {}}
                   items={[
                     { value: 'month', label: 'Keep it a month', description: 'Old links keep working while people move' },

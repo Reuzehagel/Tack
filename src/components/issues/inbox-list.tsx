@@ -86,7 +86,16 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
         </span>
         <span className="col-start-1 row-start-1 flex opacity-0 transition-opacity duration-100 ease-out group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 pointer-coarse:opacity-100">
           <Tooltip>
-            <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={toggle} onClick={() => markRead([issue.number], unread)} />}>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Mark ${issue.key} as ${unread ? 'read' : 'unread'}`}
+                  onClick={() => markRead([issue.number], unread)}
+                />
+              }
+            >
               {unread ? <EnvelopeOpenIcon aria-hidden="true" /> : <EnvelopeIcon aria-hidden="true" />}
             </TooltipTrigger>
             <TooltipContent>{toggle}</TooltipContent>
@@ -97,7 +106,7 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={move}
+                  aria-label={archived ? `Move ${issue.key} to inbox` : `Archive ${issue.key}`}
                   onClick={(event) => {
                     // Only from the keyboard (detail 0): after a mouse click E should take the row under the pointer.
                     const row = event.currentTarget.closest(ROW)

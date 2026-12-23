@@ -64,7 +64,7 @@ test('loading with an issue open leaves focus alone, and closing it goes back to
 test('a row says its status, and its Archive key press moves focus to the next row', () => {
   render(<InboxList entries={entries} onArchive={() => {}} />)
   expect(link(1).textContent).toContain('Todo')
-  const [archive] = screen.getAllByRole('button', { name: 'Archive' })
+  const [archive] = screen.getAllByRole('button', { name: /^Archive/ })
   archive!.focus()
   fireEvent.click(archive!, { detail: 0 })
   expect(document.activeElement).toBe(link(2))

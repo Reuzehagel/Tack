@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import EditableText from './editable-text'
+import EditableText, { type EditableTextProps } from './editable-text'
 
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
+vi.mock('@/design-system/components/toast', () => ({ toast }))
 afterEach(cleanup)
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox')
 const type = (value: string) => fireEvent.input(field(), { target: { value } })
 
-function show(value: string, onSave = vi.fn<(title: string) => Promise<boolean>>(async () => true), maxLength = 10) {
+function show(value: string, onSave = vi.fn<EditableTextProps['onSave']>(async () => true), maxLength = 10) {
   const element = (saved: string) => <EditableText label="Title" value={saved} onSave={onSave} maxLength={maxLength} />
   const { rerender, unmount } = render(element(value))
   return { onSave, unmount, change: (saved: string) => rerender(element(saved)) }
@@ -39,7 +41,7 @@ test('leaving the page with the cursor in the title saves it', () => {
   act(() => field().focus())
   type('typed')
   unmount()
-  expect(onSave.mock.calls).toEqual([['typed']])
+  expect(onSave.mock.calls).toEqual([['typed', 'v1']])
 })
 
 test('Escape puts the saved title back', () => {
@@ -53,15 +55,49 @@ test('Escape puts the saved title back', () => {
 })
 
 test('a title that failed to save stays, and Try again saves it', async () => {
-  const onSave = vi.fn<(title: string) => Promise<boolean>>(async () => true).mockResolvedValueOnce(false)
+  const onSave = vi.fn<EditableTextProps['onSave']>(async () => true).mockResolvedValueOnce(false)
   show('v1', onSave)
   act(() => field().focus())
   type('typed')
   await act(async () => field().blur())
   expect(field().value).toBe('typed')
   await act(async () => screen.getByRole('button', { name: 'Try again' }).click())
-  expect(onSave.mock.calls).toEqual([['typed'], ['typed']])
+  expect(onSave.mock.calls).toEqual([
+    ['typed', 'v1'],
+    ['typed', 'v1'],
+  ])
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+test.each([
+  ['Keep mine', [['typed', 'theirs']]],
+  ['Use theirs', []],
+])('a title someone else changed meanwhile asks which to keep: %s (TCK-299)', async (choice, sent) => {
+  const onSave = vi.fn<EditableTextProps['onSave']>(async () => true).mockResolvedValueOnce({ current: 'theirs' })
+  const { change } = show('v1', onSave)
+  act(() => field().focus())
+  type('typed')
+  await act(async () => field().blur())
+  change('theirs')
+  expect(field().value).toBe('typed')
+  // Looking at it again and leaving isn't a choice.
+  act(() => field().focus())
+  act(() => field().blur())
+  await act(async () => screen.getByRole('button', { name: choice }).click())
+  expect(onSave.mock.calls.slice(1)).toEqual(sent)
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(field().value).toBe('theirs')
+})
+
+test('one refused after the page went away is offered in a toast', async () => {
+  const onSave = vi.fn<EditableTextProps['onSave']>(async () => true).mockResolvedValueOnce({ current: 'theirs' })
+  const { unmount } = show('v1', onSave)
+  act(() => field().focus())
+  type('typed')
+  await act(async () => unmount())
+  expect(toast).toHaveBeenCalledOnce()
+  toast.mock.calls[0]![1].action.onAction()
+  expect(onSave).toHaveBeenLastCalledWith('typed', 'theirs')
 })
 
 test('a full title refuses more typing and keeps the caret there', () => {

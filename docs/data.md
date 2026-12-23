@@ -47,6 +47,9 @@ A new route goes in its area's list:
   The Worker applies them in SQL (`worker/edit.ts`), so a change saved meanwhile is kept: `old` must occur exactly once (overlaps counted), `{ new }` alone adds a paragraph at the end, and the result must fit the field's limit, or it's a 400 and nothing changes.
   An issue's edit runs before the rest of its patch.
   Added labels count with those the issue has: more than 20 is a 400, unless the issue ends up with no more than it had.
+- Either `PATCH` can say which stored text a new title, description or content started from, in the header `x-tack-base`: the field and a hash of that text (`worker/text-version.ts`), as the app does.
+  Once the stored text is another, and not the one sent, it's a 409 with that text as `current`, and nothing changes; `checkBase` (`worker/base-text.ts`) checks it again inside the write's batch.
+  Changes to other fields don't count, and without the header, as from agents, every save goes through.
 - `POST /api/projects`: a new project, a name and a key (2 to 5 letters or digits, stored uppercase); a key already taken is a 409.
   A key is taken when another project has it or had it (`project_former_keys`), or an issue once had a key under it (`issue_former_keys`, like WEB-3 after WEB was deleted); a project may take its own old key back.
 - `PATCH /api/projects/:id`: any of `name`, `key` and `archived` (true or false).
@@ -444,7 +447,9 @@ Both send one issue's or document's changes one at a time, in order (TCK-278).
 `api()` marks saves up to 20,000 characters `keepalive`, so one sent as the page closes still arrives (TCK-275).
 `src/data/store.ts` holds what the stores share, their listeners and loading while something shows them (`whileShown` and `polling`: at once, on window focus, on a timer and, for all but the issues, on the push); each store keeps its own `load()` and its own rule for a stale answer.
 `src/data/issue-feed.ts` holds what an open issue's activity and pull requests share: one feed per issue number, showing only its newest load's answer, and loading again when a change made here lands while a load is on its way.
-`src/data/drafts.ts` holds comments, replies and answers typed and not sent, until the tab closes.
+A title, description or content is saved with `saveIssueText` or `saveDocumentText`, which say which text it started from; one refused because someone else changed that first resolves to the stored text, and the editor merges with it and saves again, or asks which to keep (TCK-299).
+`src/data/drafts.ts` holds comments, replies and answers typed and not sent, in the tab's sessionStorage through `src/design-system/kept-drafts.ts`, as the new-issue dialog and the editor's unsaved text are (TCK-245).
+They survive a reload and a session that ends; signing out, or someone else signing in on that tab, drops them.
 Links preload their page's code on hover or focus (`defaultPreload: 'intent'` in `src/main.tsx`), and pointing at an issue row, board card or Inbox row also fetches that issue's activity and pull requests not yet loaded (`preloadIssue` in `src/data/activity.ts`), so its page opens with them.
 
 **Push** (TCK-177): other people's, agents' and GitHub's changes reach an open tab within a second, as a note of what changed; the stores then load it with their own `load()`, so no data goes over the socket.

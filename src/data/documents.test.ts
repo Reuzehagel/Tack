@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { updateDocument, useDocuments } from './documents'
+import { saveDocumentText, updateDocument, useDocuments } from './documents'
 
 vi.mock('@/design-system/components/toast', () => ({ toast: () => {} }))
 vi.mock('./live', () => ({ onChange: () => () => {} }))
@@ -59,5 +59,24 @@ test('two quick saves go in order, and the newer text stays (TCK-278)', async ()
   expect(result.current[0]!.content).toBe('second')
   await answer(2)
   expect(result.current[0]!.content).toBe('second')
+  unmount()
+})
+
+test('a text refused because someone else changed it shows theirs, and isn’t a failure (TCK-299)', async () => {
+  let stored = 'v1'
+  const bases: (string | null)[] = []
+  vi.stubGlobal('fetch', async (_: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH') return Response.json([{ id: 1, content: stored, updatedAt: '' }])
+    bases.push(new Headers(init.headers).get('x-tack-base'))
+    return Response.json({ error: 'The content changed since this save started', current: stored }, { status: 409 })
+  })
+  const { result, unmount } = renderHook(useDocuments)
+  await act(async () => {})
+  stored = 'theirs'
+  let saved: unknown
+  await act(async () => void (saved = await saveDocumentText(1, 'content', 'mine', 'v1')))
+  expect(saved).toEqual({ current: 'theirs' })
+  expect(bases).toEqual([expect.stringMatching(/^content 2-/)])
+  expect(result.current[0]!.content).toBe('theirs')
   unmount()
 })

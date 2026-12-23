@@ -1,5 +1,5 @@
 import { useMatch, useNavigate } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Button from '@/design-system/components/button'
 import Combobox from '@/design-system/components/combobox'
 import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/dialog'
@@ -10,7 +10,8 @@ import { toast } from '@/design-system/components/toast'
 import { type IssueFields, type Priority, type Status, createIssue, issueKey, useProjects } from '@/data/issues'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
-import { uploading } from '@/design-system/uploading'
+import { clearDraft, readDraft, writeDraft } from '@/design-system/kept-drafts'
+import { uploading, withoutLostUploads } from '@/design-system/uploading'
 import type { NewIssueDefaults } from './new-issue'
 import { DueDatePicker } from './due-date'
 import { UNASSIGNED, priorityOptions, statusOptions, useAssigneeOptions } from './options'
@@ -26,8 +27,13 @@ const blank: IssueFields = {
   dueDate: null,
 }
 
-// The last draft closed without creating it or pressing Cancel, offered back the next time the dialog opens.
-let unsent: IssueFields | undefined
+// The last draft that wasn't created or canceled, whether the dialog closed on it, the page reloaded or the session ended.
+// It's offered back the next time the dialog opens.
+const keep = (draft: IssueFields | undefined) => (draft ? writeDraft('new-issue', draft) : clearDraft('new-issue'))
+function kept() {
+  const draft = readDraft<IssueFields>('new-issue')
+  return draft && { ...draft, description: withoutLostUploads(draft.description) }
+}
 
 export default function NewIssueDialog({
   open,
@@ -56,17 +62,19 @@ export default function NewIssueDialog({
   const typed = draft.title !== start.title || draft.description !== start.description
 
   const title = useRef<HTMLInputElement>(null)
-  const [offered, setOffered] = useState(unsent)
+  const [offered, setOffered] = useState(kept)
   const restore = (kept: IssueFields) => {
-    unsent = undefined
     setOffered(undefined)
     // Its project may have been archived since.
     setDraft({ ...kept, projectId: projects.some((project) => project.id === kept.projectId) ? kept.projectId : start.projectId })
     title.current?.focus()
   }
-  // Closed by Escape or a click outside, which may be a slip.
-  const close = () => {
-    if (typed) unsent = draft
+  // Kept as it's typed, over the one offered, which comes back once this one is created, canceled or empty.
+  useEffect(() => {
+    if (open) keep(typed ? draft : offered)
+  }, [open, typed, draft, offered])
+  const drop = () => {
+    keep(offered)
     onOpenChange(false)
   }
 
@@ -85,8 +93,7 @@ export default function NewIssueDialog({
     } finally {
       setSaving(false)
     }
-    if (unsent === draft) unsent = undefined
-    onOpenChange(false)
+    drop()
     toast(`Created ${issue.key}`, {
       description: issue.title,
       action: {
@@ -97,7 +104,7 @@ export default function NewIssueDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <form
           // Short enough to fit the window with the dialog's padding, so the fields scroll and the buttons stay in view.
@@ -165,7 +172,7 @@ export default function NewIssueDialog({
                 Restore draft
               </Button>
             )}
-            <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button onClick={drop}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!draft.title.trim() || saving || uploading(draft.description)}>
               Create issue
             </Button>

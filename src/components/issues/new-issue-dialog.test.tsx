@@ -53,6 +53,24 @@ test('a draft closed with Escape is offered back, until it’s restored', async 
   expect(button('Restore draft')).toBeNull()
 })
 
+test('a draft is kept as it’s typed, for when the page goes away under it (TCK-245)', async () => {
+  const first = render(<Shell />)
+  await press('Open')
+  type('Half an issue')
+  first.unmount()
+  render(<Shell />)
+  await press('Open')
+  // Another one made meanwhile leaves it there.
+  type('Something else')
+  await press('Create issue')
+  await press('Open')
+  await press('Restore draft')
+  expect(title().value).toBe('Half an issue')
+  await press('Create issue')
+  await press('Open')
+  expect(button('Restore draft')).toBeNull()
+})
+
 test('Cancel drops the draft', async () => {
   render(<Shell />)
   await press('Open')

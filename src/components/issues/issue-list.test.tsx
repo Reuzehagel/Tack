@@ -208,3 +208,14 @@ test('a board card says its priority and a calendar item its status', async () =
   await show({ layout: 'calendar' })
   expect(link(1)!.textContent).toContain('Todo')
 })
+
+test('after a priority that moves the row, focus is back on its Priority button (TCK-193)', async () => {
+  server!.issues = [issue(1, { priority: 'urgent' }), issue(2, { priority: 'high' }), issue(3, { priority: 'medium' })]
+  await show({ ordering: 'priority' })
+  const [first] = screen.getAllByRole('button', { name: 'Priority: Urgent' })
+  first!.focus()
+  fireEvent.click(first!)
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: /Low/, hidden: true })))
+  expect(screen.getAllByRole('link').map((one) => one.textContent)).toEqual(['Issue 2', 'Issue 3', 'Issue 1'])
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Priority: Low' })))
+})

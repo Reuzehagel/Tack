@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { type Issue, updateIssue, useIssues, withSubIssues } from '@/data/issues'
 import type { Ordering } from '@/data/view'
+import { altKeyName } from '@/design-system/shortcuts'
 import { ordered } from './list-view'
 import { type DropSide, type Side, dropInto, step } from './manual-order'
 import type { NewIssueDefaults } from './new-issue'
@@ -78,7 +79,7 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     const parent = onOther ? all.find((one) => one.number === over.row) : undefined
     if (parent && over.alt) {
       if (moving.some((one) => withSubIssues(all, one.number).has(parent.number))) {
-        return { says: `Can't add ${moving.length > 1 ? 'an issue' : issue.key} under its own sub-issue` }
+        return { says: `Can’t add ${moving.length > 1 ? 'an issue' : issue.key} under its own sub-issue` }
       }
       return {
         says: moving.length > 1 ? `Add ${moving.length} issues as sub-issues of ${parent.key}` : `Add as sub-issue of ${parent.key}`,
@@ -152,7 +153,7 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
         >
           {current.says && <span className="font-medium text-fg">{current.says}</span>}
           {current.note && <span className="text-fg-muted">{current.note}</span>}
-          {altHint && <span className="text-fg-muted">Hold Alt to add as sub-issue</span>}
+          {altHint && <span className="text-fg-muted">Hold {altKeyName()} to add as sub-issue</span>}
         </div>,
         document.body,
       ),

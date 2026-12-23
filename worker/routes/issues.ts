@@ -1,5 +1,6 @@
 // Issues: the list the app loads, creating and changing one (with its activity), how issues relate, and an issue's
 // activity feed. Comments are comments.ts, its pull requests and commits pull-requests.ts.
+import { checkBase } from '../base-text'
 import { editProblem, editSql } from '../edit'
 import type { EventKind } from '../events'
 import { type IssueInput, type IssuePatch, parseIssuePatch, parseNewIssue } from '../issue-input'
@@ -149,6 +150,9 @@ async function patchIssue({ request, db, user, params }: Context) {
   const number = Number(params[0])
   const missing = await referenceProblem(db, parsed.value, number)
   if (missing) return error(400, missing)
+  const texts = { title: patch.title, description: patch.description }
+  const base = await checkBase(db, request, 'issues WHERE number', number, texts)
+  if (base.answer) return base.answer
   // The edit goes first, on its own: one that can't apply (old not there once, or too long) changes nothing else.
   if (edit) {
     const sql = editSql('description', edit, maxDescription)
@@ -225,9 +229,10 @@ async function patchIssue({ request, db, user, params }: Context) {
             .prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?')
             .bind(projectId, number, projectId),
         ]
-  // The checks above that another request can break before the batch: two issues made each other's parent at once, or
-  // labels added side by side.
+  // The checks above that another request can break before the batch: two issues made each other's parent at once, labels
+  // added side by side, or a text saved over one that just changed.
   const guards = [
+    ...base.guards,
     ...(patch.parentNumber ? [refuseWhen(db, `EXISTS (${ancestors} SELECT 1 FROM up WHERE number = ?2)`, patch.parentNumber, number)] : []),
     ...(addLabels ? [refuseWhen(db, tooManyLabels, number, JSON.stringify(addLabels), JSON.stringify(removeLabels ?? []))] : []),
   ]
@@ -268,6 +273,8 @@ async function patchIssue({ request, db, user, params }: Context) {
     ])
   } catch (cause) {
     if (!wasRefused(cause)) throw cause
+    const { answer } = await checkBase(db, request, 'issues WHERE number', number, texts)
+    if (answer) return answer
     const problem = await referenceProblem(db, parsed.value, number)
     return problem ? error(400, problem) : error(409, 'The issue changed meanwhile. Try again.')
   }
