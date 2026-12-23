@@ -15,9 +15,12 @@ export const isLocalHost = (host: string) => host === 'localhost' || host.endsWi
 export function parseWebhookUrl(body: unknown, localDev: boolean): Parsed<{ url: string }> {
   const raw = typeof body === 'object' && body !== null ? (body as { url?: unknown }).url : undefined
   const problem = 'The webhook URL must start with https://'
-  if (typeof raw !== 'string' || raw.length > maxUrl || !URL.canParse(raw)) return { ok: false, error: problem }
+  if (typeof raw !== 'string' || !URL.canParse(raw)) return { ok: false, error: problem }
+  if (raw.length > maxUrl) return { ok: false, error: `The webhook URL can be up to ${maxUrl} characters` }
   const url = new URL(raw)
   if (url.protocol !== 'https:' && !(localDev && url.protocol === 'http:' && isLocalHost(url.hostname))) return { ok: false, error: problem }
+  // fetch sends neither, or refuses the address: a receiver checks Tack-Signature instead.
+  if (url.username || url.password) return { ok: false, error: "The webhook URL can't hold a user name or password" }
   return { ok: true, value: { url: url.href } }
 }
 

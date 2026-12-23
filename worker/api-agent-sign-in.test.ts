@@ -83,12 +83,30 @@ describe('agent sign-in links', () => {
   test('?to= goes to a path on this site and refuses any other, keeping the code', async () => {
     await addAgent()
     const path = await link()
-    for (const to of ['//evil.example', '/\\evil.example', 'https://evil.example/issues', 'javascript:alert(1)']) {
+    for (const to of [
+      '//evil.example',
+      '/\\evil.example',
+      '/.//evil.example/x',
+      '/a/..//evil.example',
+      'https://evil.example/issues',
+      'javascript:alert(1)',
+      'http://',
+    ]) {
       expect((await send('GET', `${path}?to=${encodeURIComponent(to)}`)).status).toBe(400)
     }
     const opened = await send('GET', `${path}?to=${encodeURIComponent('/issues/tck-3?view=board#c1')}`)
     expect(opened.status).toBe(303)
     expect(opened.headers.get('location')).toBe('/issues/tck-3?view=board#c1')
+  })
+
+  test("signing out other devices gives an agent another day, not a person's 30", async () => {
+    await addAgent()
+    const cookie = cookieOf(await send('GET', await link()))
+    const answer = await call('POST', '/api/account/sign-out-others', undefined, { cookie })
+    expect(answer.headers.get('set-cookie')).toMatch(/; Max-Age=86400$/)
+    expect(await verifySession(cookieOf(answer).split('=')[1], SECRET, Date.now() + 86_401_000)).toBeUndefined()
+    const person = await call('POST', '/api/account/sign-out-others')
+    expect(person.headers.get('set-cookie')).toMatch(/; Max-Age=2592000$/)
   })
 
   test('revoking or replacing the token, or deleting the agent, signs its browser out and voids its links', async () => {

@@ -14,7 +14,8 @@ const commentPath = /^\/api\/issues\/(\d+)\/comments\/(\d+)$/
 
 export const commentRoutes: Route[] = [
   // The newest comments and replies holding ?q= anywhere in their Markdown, for ⌘K, which checks their words itself.
-  // shortcut: LIKE ignores case for ASCII only and scans every comment; move to an FTS5 table if search gets slow.
+  // shortcut: lower() knows only ASCII and this scans every comment; move to an FTS5 table if search gets slow. Not LIKE,
+  // whose pattern D1 limits to 50 bytes.
   [
     'GET',
     '/api/comments',
@@ -23,9 +24,9 @@ export const commentRoutes: Route[] = [
       if (!query) return Response.json([])
       const { results } = await db
         .prepare(
-          "SELECT issue_number AS issueNumber, body FROM issue_events WHERE kind = 'comment' AND body LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 50",
+          "SELECT issue_number AS issueNumber, body FROM issue_events WHERE kind = 'comment' AND instr(lower(body), lower(?)) > 0 ORDER BY id DESC LIMIT 50",
         )
-        .bind(`%${query.replace(/[\\%_]/g, '\\$&')}%`)
+        .bind(query)
         .all()
       return Response.json(results)
     },
@@ -52,7 +53,15 @@ export const commentRoutes: Route[] = [
         )
         .bind(user.id, body, parentId, await mentionsIn(db, body), Number(params[0]), parentId, parentId)
         .first<EventRow>()
-      return created ? Response.json(toEvent(created), { status: 201 }) : error(404, parentId ? 'No such comment to reply to' : 'No such issue')
+      if (created) return Response.json(toEvent(created), { status: 201 })
+      if (!parentId) return error(404, 'No such issue')
+      const reply = await db
+        .prepare("SELECT parent_id AS parentId FROM issue_events WHERE id = ? AND issue_number = ? AND kind = 'comment'")
+        .bind(parentId, Number(params[0]))
+        .first<{ parentId: number }>()
+      return reply
+        ? error(400, `Replies go one level deep: reply to comment ${reply.parentId}, which that one answers`)
+        : error(404, 'No such comment to reply to')
     },
   ],
 

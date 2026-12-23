@@ -18,7 +18,8 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 - ⌘K searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
   Comments stay on the server: the palette hands its text to `searchComments` (`src/data/comment-search.ts`), which fetches matches for `searchIssues` to rank after descriptions.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
-  It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project.
+  It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project, and made on My issues it's assigned to you.
+  Closed by Escape or a click outside, it keeps what was typed and offers it back (Restore draft) the next time it opens, until the tab closes; Cancel drops it.
 
 ## Issues (`src/components/issues`)
 
@@ -67,6 +68,9 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
   The `documents` table, `GET`/`POST /api/documents` and `GET`/`PATCH`/`DELETE /api/documents/:id` (the `GET` is the MCP server's `get_document`), validated by `worker/document-input.ts`; the author is the signed-in user.
   `src/data/documents.ts` is their store, built like the issues one.
 - A new document starts as "Untitled".
+- Documents and issue descriptions are edited in `RichTextEditor`, which stores only what a person changed: a passage nobody touched keeps its own Markdown, and what the editor has no block for (HTML tags, footnotes) shows as text.
+  Someone else's change shows at once and merges line by line with what you're typing; when both changed the same lines, a note under the text asks which to keep.
+  Text that couldn't be stored stays on screen with "Try again", and in the tab's sessionStorage through a reload (`src/design-system/text-sync.ts`).
 - Each has an icon and color picked from `document-icons.ts` (the name is stored; an unknown name shows the plain page), and the Worker records who saved it last (`last_edited_by`), shown in the "Updated 2m ago" popover under the title.
 - The document list (`document-list.tsx`): each row shows who saved the document last and when.
   Above it, the page's view (TCK-145, `document-view.ts`, kept in memory until a reload): a search box over titles and text as you type (`searchDocuments`, title matches first, a text match with its words after the title), and in the header a Filter menu (Last edited by; Issues: linked to an issue or not, read from the issues' `documents`) and a Display popover with Ordering (Last updated, Created, which shows the created date, or Title), both built like the issue list's (`document-controls.tsx`).
@@ -121,7 +125,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - **Admins** (`users.is_admin`, migration 0041; `getMe().admin`, from `GET /api/session`).
   The first account is one, and every person who could sign in before 0041 became one; an agent never is.
   Only admins invite, manage members (the role, reset links, deleting) and agents, and change the GitHub link; anyone else sees Members without Invite or row menus, and Agents and GitHub as "Only admins …" (`forAdmins` in `-settings-parts.tsx`).
-  A member's row menu has Make admin / Remove admin; the last admin can't lose it ("Make someone else an admin first").
+  A member's row menu has Make admin / Remove admin; the last admin who can sign in can't lose it ("Make someone else who can sign in an admin first").
 - **Reset links.** A forgotten password: an admin picks Make reset link on that person's row, and the dialog shows `/reset/<code>` once, good for a day, to send on (`src/routes/reset.$code.tsx`).
   The person picks a new password there and is signed in, and signed out everywhere else; the link then stops working.
   `pnpm add-user` still sets a password from a terminal, and `--admin` makes an admin when none can sign in.
@@ -130,6 +134,8 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id and their session version (`users.session_version`), valid for 30 days.
   The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (in Preferences or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets.
   Changing the `SESSION_SECRET` secret signs everyone out.
+- Opening a page signed out, or a session ending there, goes to `/login?to=<page>`, and signing in goes back to it (`afterSignIn` in `src/data/session.ts`, pages of this app only); `ended` makes the login page say the session ended.
+  Only a 401 means signed out: when the server can't be reached the page says that instead (`SessionError` in `src/routes/-auth-card.tsx`).
 - Agents are users too, with a token instead of a password (Agents and MCP in `docs/data.md`), added, given or stripped of tokens and deleted in Settings → Agents (`/settings/agents`) or added with `pnpm add-agent`.
   A new token shows once, in the `claude mcp add` command.
   An agent's menu there sets its webhook (`-agent-webhook-dialog.tsx`; Agent webhooks in `docs/data.md`), whose signing secret also shows once, and changes or removes its picture.

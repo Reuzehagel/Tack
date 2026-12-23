@@ -3,6 +3,7 @@
 import { parseAccountPatch } from '../account-input'
 import { newWebhookSecret, parseWebhookUrl } from '../agent-webhooks'
 import { hashToken, newToken } from '../auth'
+import { oneLine } from '../text'
 import { localDev } from './dev'
 import { type Context, type Route, error, readJson } from './table'
 import { storeUpload } from './uploads'
@@ -88,7 +89,7 @@ export const agentRoutes: Route[] = [
           `INSERT INTO users (id, email, name, is_agent, token_hash) VALUES (?, ?, ?, 1, ?)
            RETURNING ${agentColumns}`,
         )
-        .bind(id, `${id}@agents.invalid`, parsed.value.name, await hashToken(token))
+        .bind(id, `${id}@agents.invalid`, oneLine(parsed.value.name!), await hashToken(token))
         .first<AgentRow>()
       return Response.json({ agent: toAgent(agent!), token }, { status: 201 })
     },

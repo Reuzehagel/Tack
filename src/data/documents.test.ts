@@ -23,7 +23,7 @@ test('a refused save puts the server’s copy back, even when a load was already
   await answer(0)
   window.dispatchEvent(new Event('focus'))
   let update!: Promise<boolean>
-  act(() => void (update = updateDocument(1, { title: 'Refused' })))
+  await act(async () => void (update = updateDocument(1, { title: 'Refused' })))
   expect(result.current[0]!.title).toBe('Refused')
   await answer(2)
   await answer(1)
@@ -31,5 +31,33 @@ test('a refused save puts the server’s copy back, even when a load was already
 
   expect(await update).toBe(false)
   expect(result.current[0]!.title).toBe('Saved')
+  unmount()
+})
+
+test('two quick saves go in order, and the newer text stays (TCK-278)', async () => {
+  const answers: (() => void)[] = []
+  vi.stubGlobal('fetch', (_: string, init?: RequestInit) => {
+    const sent = init?.body ? JSON.parse(init.body as string) : undefined
+    const response = Response.json(sent ? { id: 1, updatedAt: '2026-12-21T10:00:00.000Z', ...sent } : [{ id: 1, content: 'old', updatedAt: '' }])
+    return new Promise((resolve) => answers.push(() => resolve(response)))
+  })
+  const answer = (index: number) =>
+    act(async () => {
+      answers[index]!()
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+
+  const { result, unmount } = renderHook(useDocuments)
+  await answer(0)
+  await act(async () => {
+    void updateDocument(1, { content: 'first' })
+    void updateDocument(1, { content: 'second' })
+  })
+  // The second waits for the first one's answer, which doesn't show over it.
+  expect(answers).toHaveLength(2)
+  await answer(1)
+  expect(result.current[0]!.content).toBe('second')
+  await answer(2)
+  expect(result.current[0]!.content).toBe('second')
   unmount()
 })

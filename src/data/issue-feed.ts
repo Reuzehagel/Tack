@@ -9,17 +9,31 @@ export function issueFeed<T>(fetchFeed: (number: number) => Promise<T>, failed: 
   const feeds = new Map<number, T>()
   const { notify, subscribe } = createListeners()
 
+  // The newest load on its way for each issue. Only its answer shows: an older one may predate what's on screen.
+  const loading = new Map<number, symbol>()
+
   const get = (number: number) => feeds.get(number)
-  const set = (number: number, feed: T) => {
+  const show = (number: number, feed: T) => {
     feeds.set(number, feed)
     notify()
   }
   const load = async (number: number) => {
+    const turn = Symbol()
+    loading.set(number, turn)
+    const newest = () => loading.get(number) === turn
     try {
-      set(number, await fetchFeed(number))
+      const feed = await fetchFeed(number)
+      if (newest()) show(number, feed)
     } catch (error) {
-      toast(failed, { description: (error as Error).message })
+      if (newest()) toast(failed, { description: (error as Error).message })
+    } finally {
+      if (newest()) loading.delete(number)
     }
+  }
+  // Shows a change made here. A load already on its way was read before it, so it's asked for again.
+  const set = (number: number, feed: T) => {
+    show(number, feed)
+    if (loading.has(number)) load(number)
   }
   const preload = (number: number) => {
     if (!feeds.has(number)) load(number)

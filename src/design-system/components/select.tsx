@@ -11,7 +11,7 @@ import {
 } from '@ui-sdk/react/select'
 import type { ReactNode } from 'react'
 import { cn } from '../cn'
-import { fieldTrigger, ghostTrigger, popup, popupItem } from '../styles'
+import { fieldTrigger, ghostTrigger, popup, popupItem, popupScroll } from '../styles'
 
 export type SelectOption = { value: string; label: string; icon?: ReactNode }
 
@@ -42,7 +42,7 @@ export default function Select({ label, items, value, defaultValue, onValueChang
         <SelectValue className="truncate" />
         {variant === 'field' && <ChevronUpDownIcon aria-hidden="true" className="ml-auto" />}
       </SelectTrigger>
-      <SelectContent sideOffset={4} className={cn(popup, 'min-w-(--anchor-width) p-1')}>
+      <SelectContent sideOffset={4} className={cn(popup, popupScroll, 'min-w-(--anchor-width) p-1')}>
         {items.map((item) => (
           <SelectItem key={item.value} value={item.value} className={popupItem}>
             {item.icon && <SelectItemIcon className="flex">{item.icon}</SelectItemIcon>}

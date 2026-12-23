@@ -3,6 +3,7 @@
 import { makeSignInLink } from './agent-sign-in'
 import { deliverWebhooks } from './agent-webhooks'
 import { changesOf, notify } from './changes'
+import { fromAnotherOrigin } from './cross-origin'
 import { deliverEmails } from './notification-email'
 import { githubWebhook } from './github-webhook'
 import { publicOrigin } from './links'
@@ -34,6 +35,8 @@ async function handleApi(request: Request, env: Env, path: string, ctx: Executio
 
   // GitHub's deliveries carry no session: the signature over their exact bytes shows they came from GitHub.
   if (path === '/api/github/webhook' && request.method === 'POST') return githubWebhook(request, env)
+
+  if (fromAnotherOrigin(request)) return error(403, 'This came from another site, so Tack refused it')
 
   // Fails closed: without the secret nobody can sign in, and every other route stays locked.
   if (!env.SESSION_SECRET) return error(503, "Sign-in isn't set up on this server")

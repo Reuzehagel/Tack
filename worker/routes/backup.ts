@@ -100,6 +100,8 @@ async function parseBackup(db: D1Database, body: unknown) {
     if (!checked.ok) return `An image in the file isn't one Tack takes: ${checked.error}`
     images.push({ id, bytes, type: checked.type })
   }
+  // New issues need an open project to go to, and import takes this Tack's own away.
+  if (!rows.some(([table, list]) => table === 'projects' && list.some((row) => !row.archived))) return 'The file has no open project'
   return { rows, images }
 }
 
@@ -120,8 +122,10 @@ async function importAll({ request, db, env, user }: Context) {
   if (taken) return error(409, `${taken.email} already has an account on this Tack`)
 
   // You become the person in the file with your email: its row goes over yours, so what the file leaves out (your
-  // password or token, session, admin role) stays.
+  // password or token, session, admin role) stays. So does being a person or an agent, whatever the file says: an agent
+  // can import, and mustn't make itself a person.
   const you = people.find((person) => String(person.email).toLowerCase() === user.email.toLowerCase())
+  const { is_agent: _, ...yours } = you ?? {}
 
   const insert = (table: string, row: Row) => {
     const columns = Object.keys(row)
@@ -136,11 +140,11 @@ async function importAll({ request, db, env, user }: Context) {
       ? [
           db
             .prepare(
-              `UPDATE users SET ${Object.keys(you)
+              `UPDATE users SET ${Object.keys(yours)
                 .map((column) => `${column} = ?`)
                 .join(', ')} WHERE id = ?`,
             )
-            .bind(...Object.values(you), user.id),
+            .bind(...Object.values(yours), user.id),
         ]
       : []),
     ...rows.flatMap(([table, list]) => list.filter((row) => row !== you).map((row) => insert(table, row))),
@@ -153,7 +157,8 @@ async function importAll({ request, db, env, user }: Context) {
   try {
     await db.batch(statements)
   } catch (cause) {
-    return error(400, `Couldn't import the file: ${(cause as Error).message}`)
+    console.error('Import failed', cause)
+    return error(400, "Couldn't import the file: its rows don't fit together. It's damaged, or was changed after the export.")
   }
   // After the rows, so a file never exists without its row (Uploads in docs/data.md).
   for (const image of images) await env.UPLOADS.put(image.id, image.bytes, { httpMetadata: { contentType: image.type } })

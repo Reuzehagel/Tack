@@ -14,7 +14,7 @@ export function tiptapAdapter(editor: Editor): TextEditorAdapter {
       const start = Math.max($from.start(), from - length)
       const text = editor.state.doc.textBetween(start, from, '\n', '￼')
       // At the paragraph's start, a newline stands for the paragraph break, so `/` there counts as at a line start.
-      if (start === $from.start() && start > 1 && text.length < length) return { text: `\n${text}`, offset: start - 1 }
+      if (start === $from.start() && text.length < length) return { text: `\n${text}`, offset: start - 1 }
       return { text, offset: from - text.length }
     },
     selection() {

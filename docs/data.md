@@ -8,6 +8,8 @@ The client keeps a copy in the stores in `src/data/`, which call the Worker thro
 `worker/index.ts` answers health, the GitHub webhook and the routes that need no session (`signInRoutes` and `githubCallbacks`), signs the request in (`authenticate`), answers the MCP server and the push channel, then hands every other route to `route()`.
 That runs `refusal` in `worker/routes/table.ts`, the agent 403 on `/api/agents`, `/api/invites`, `/api/members/:id` and `/api/github` and the admin 403 ("Only admins can …") on what `restricted` says, then the route table: each area's routes in `worker/routes/`, a list of `[method, path or pattern, handler]` (a pattern's groups are the handler's `params`).
 Those prefixes start closed: a new route under one is for admins until `restricted` opens it.
+Before any of that but health and the webhook, `fromAnotherOrigin` (`worker/cross-origin.ts`) answers 403 to a write from a page on another origin, by `Sec-Fetch-Site` or else `Origin`: `SameSite=Strict` still sends the session cookie from another address under the same domain.
+A request with a token, or with neither header (a script), goes through.
 No two routes match the same method and path, so their order doesn't matter.
 A new route goes in its area's list:
 
@@ -44,6 +46,7 @@ A new route goes in its area's list:
   Instead of the whole value, `edit` (`{ old, new }`) changes one passage of the description, and `addLabels` / `removeLabels` single labels (both: removed); `PATCH /api/documents/:id` takes the same `edit` for its content.
   The Worker applies them in SQL (`worker/edit.ts`), so a change saved meanwhile is kept: `old` must occur exactly once (overlaps counted), `{ new }` alone adds a paragraph at the end, and the result must fit the field's limit, or it's a 400 and nothing changes.
   An issue's edit runs before the rest of its patch.
+  Added labels count with those the issue has: more than 20 is a 400, unless the issue ends up with no more than it had.
 - `POST /api/projects`: a new project, a name and a key (2 to 5 letters or digits, stored uppercase); a key already taken is a 409.
   A key is taken when another project has it or had it (`project_former_keys`), or an issue once had a key under it (`issue_former_keys`, like WEB-3 after WEB was deleted); a project may take its own old key back.
 - `PATCH /api/projects/:id`: any of `name`, `key` and `archived` (true or false).
@@ -54,12 +57,13 @@ A new route goes in its area's list:
 - `PUT` and `DELETE /api/issues/:number/relations/:other`: set or remove how two issues relate.
   A pair has one relation in `issue_relations`, stored once and read from either end by `worker/relations.ts`; both issues record the change.
 - `POST /api/labels`: a new label takes the least-used color unless one is given.
-  `PATCH /api/labels/:name` renames it (another label's name in any case is a 409) or changes its color; `labels.name` is the key `issue_labels` points at with no `ON UPDATE`, so a rename adds the new label, moves the links and drops the old one in one batch.
+  A name `.` or `..` is a 400, since a URL's path drops it.
+  `PATCH /api/labels/:name` renames it (another label's name in any case, accents included, is a 409) or changes its color; `labels.name` is the key `issue_labels` points at with no `ON UPDATE`, so a rename adds the new label, moves the links and drops the old one in one batch.
   Past `labels` events keep the old name.
   `DELETE /api/labels/:name` takes it off every issue.
   The Labels page (`/settings/labels`) manages them; `updateLabel` and `deleteLabel` in `src/data/issues.ts` follow the change in the issues and the list's label filter.
 - `GET /api/issues/:number/activity`, `POST /api/issues/:number/comments`, and `PATCH` and `DELETE /api/issues/:number/comments/:id` (your own only; deleting one deletes its replies).
-  `GET /api/comments?q=` is ⌘K's comment search: the 50 newest comments and replies whose Markdown holds the text (`LIKE`, so case is ignored for ASCII only), as `{ issueNumber, body }`; `src/data/comment-search.ts` asks it 150 ms after typing pauses, and `searchIssues` keeps those whose words hold it.
+  `GET /api/comments?q=` is ⌘K's comment search: the 50 newest comments and replies whose Markdown holds the text (case is ignored for ASCII only; not `LIKE`, whose pattern D1 limits to 50 bytes), as `{ issueNumber, body }`; `src/data/comment-search.ts` asks it 150 ms after typing pauses, and `searchIssues` keeps those whose words hold it.
 - Questions (Questions below): `POST /api/issues/:number/questions` asks one, `POST /api/issues/:number/questions/:id/answer` answers it, `POST /api/issues/:number/questions/:id/relay` records an answer given in a chat, `DELETE /api/issues/:number/questions/:id` withdraws it, and `GET /api/questions` lists them.
 - `POST /api/issues/:number/comments/:id/reactions`: toggles your emoji on any comment (`comment_reactions`).
   The picker's emoji and names are in `src/components/issues/emoji.ts`.
@@ -76,14 +80,16 @@ A new route goes in its area's list:
   `POST /api/account/avatar` stores a file the same way (`storeUpload` in `worker/routes/uploads.ts`) and makes it your picture, answering with you; `PATCH /api/account`'s `avatarUrl` stays an https link or null.
 - `GET /api/export` and `POST /api/import` (`worker/routes/backup.ts`): the whole Tack as one JSON file, `{ tack: 1, exportedAt, tables, uploads }`, the rows of each table that holds work (people without passwords, tokens or webhooks; no Inbox, invites, sign-in codes, GitHub App or checks) and each upload's bytes in base64.
   Import takes it only while the Tack has no issues and no documents (409), and no one else here has an email in the file: it checks every table and column against this Tack's (a file from a newer Tack names the column), and every image as `POST /api/uploads` would, then empties those tables (a new Tack's first project) and loads the file in one batch.
-  You become the person in the file with your email, keeping what the file leaves out (your password or token, admin role and email choices), and a cookie keeps you signed in; done issues keep their `completedAt`, and the notifications the Inbox triggers made for old events are deleted.
+  A file with no open project is refused.
+  You become the person in the file with your email, keeping what the file leaves out (your password or token, admin role and email choices) and whether you're an agent, and a cookie keeps you signed in; done issues keep their `completedAt`, and the notifications the Inbox triggers made for old events are deleted.
   Agents can call both (`pnpm backup` runs on a token).
   New tables that hold work go in `tables` in that file; `worker/schema.test.ts` fails until a table is there or left out by name.
 - `POST /api/import/linear` `{ project, csv }` and `POST /api/import/github` `{ project, repo, token? }` (`worker/routes/import-issues.ts`): another tracker's issues into one open project, named by id or key, on any Tack, beside what's there.
   Each source becomes a list of issues that `importIssues` adds in one batch, oldest first, with numbers it gives so parents and comments can point at them: fresh keys in the project, labels merged by name (any case), and the source's created, completed and comment dates.
+  An issue over Tack's own limits is made to fit, so it can still be edited: a longer title or label is cut with "…", the full title and the labels past 20 go in the description, and a longer description or comment goes on in comments after it.
   People match accounts by GitHub login, email or name; anyone else is named in the text, and their issue or comment is the importer's.
   Each description ends with where it came from (Linear's ID, or a link to the GitHub issue), and the notifications and agent webhooks the triggers queued for the imported events are deleted.
-  Linear: its CSV export's columns by name (ID and Title required), a team's status names mapped, and others by their Completed, Canceled and Started dates; a parent in the same file.
+  Linear: its CSV export's columns by name (ID and Title required), a team's status names mapped, and others by their Completed, Canceled and Started dates; a parent in the same file, unless the parents lead back to the issue; an ID missing or there twice refuses the file.
   GitHub: every page of the repository's issues and comments, without its pull requests; closed is Done, or Canceled when closed as not planned.
   It reads with the token given, else the GitHub App's when the repository is linked, else none (public repositories, 60 requests an hour); the token is not kept.
 - `PATCH /api/account`: your own `name` (1–80 characters, something visible) and `avatarUrl` (`users.avatar_url`, an https URL up to 2000 characters, or null for the name's gradient).
@@ -99,13 +105,15 @@ A new route goes in its area's list:
 - `GET /api/setup` answers `{ needed }`, true while no user has a password.
   `POST /api/setup` (`email`, `name`, `password`) makes that first account in one statement that checks it's still needed, so two at once can't both get in (409 after), and answers like `/api/login`, with a cookie.
   It and `POST /api/join` need no session and share sign-in's 5 tries a minute per IP.
-- Invites (migration 0026, `invites`): `GET /api/invites`, `POST /api/invites` (`email`; answered once with the token and `sent`, whether it was emailed, with `emailError` when the provider refused, in which case the invite stands; which only its SHA-256 is kept of, like an agent's; the same email again replaces it; an email whose account can sign in, or an agent's, is a 409), `DELETE /api/invites/:id`.
+- Invites (migration 0026, `invites`): `GET /api/invites`, `POST /api/invites` (`email`; answered once with the token and `sent`, whether it was emailed, with `emailError` when the provider refused, in which case the invite stands; which only its SHA-256 is kept of, like an agent's; the same email again replaces it; an email whose account can sign in, or an agent's, is a 409; one with a comma, bracket or the like, which no mail could reach, a 400), `DELETE /api/invites/:id`.
   Admins only; an agent's token gets a 403 on all three.
   `GET /api/join/:token` answers the invite's `{ email }`, or 404 once it's expired (7 days), revoked or used.
   `POST /api/join` (`token`, `name`, `password`) makes the account, or takes over one at that email that can't sign in yet (no password, not an agent), deletes the invite and signs it in.
+  The invite to an email also goes when that account gets a password through a reset link, or is deleted.
+  Names are saved as one line (`oneLine` in `worker/text.ts`): line breaks, control characters and right-to-left overrides go, since a name reaches an email's subject.
   `parseEmail` and `parseNewAccount` in `worker/account-input.ts` check these bodies, held by `worker/sign-up-input.oracle.test.ts`: an email is trimmed, one @ with something on each side, every character visible (no U+200B making a lookalike of another address), at most 254 code points; a name and password follow the account rules.
 - Admins (migration 0041, `users.is_admin`): `GET /api/session` and `GET /api/members` answer `admin`.
-  `PATCH /api/members/:id` (`{ admin }`) grants or takes the role: 400 for an agent, 409 when it would leave no admin, checked in the same UPDATE.
+  `PATCH /api/members/:id` (`{ admin }`) grants or takes the role: 400 for an agent, 409 when it would leave no admin who can sign in, checked in the same UPDATE; `DELETE /api/members/:id` refuses the same way.
 - Reset links: `POST /api/members/:id/reset-link` (admins) answers `{ code }`, 400 for an agent.
   There is no table: the code is `<user id>.<session version>.<expires>.<signature>`, signed like a session cookie for a day (`createResetCode` in `worker/auth.ts`).
   `GET /api/reset/:code` answers `{ email }`; `POST /api/reset` (`code`, `password`, sign-in's rate limit) sets the password and bumps the session version in one UPDATE that checks the version, signing the browser in.
@@ -128,11 +136,13 @@ A pull request or commit that mentions an issue's key shows on that issue, with 
   Refresh repositories (`POST /api/github/sync`) does the same.
   A repository GitHub no longer lists goes.
 - **The way back.** GitHub's redirects are cross-site navigations, which carry no `SameSite=Strict` session cookie, so those three routes take no session: a state signed with `SESSION_SECRET` (`createState` in `worker/auth.ts`, 10 minutes, one purpose each) says who started the trip, and after an install the app's own JWT asks GitHub which installations are real.
-  They answer with a redirect to the app, with `?error=` when something failed.
+  They answer with a redirect to the app, with `?error=` when something failed, and the same text in a one-minute cookie: the app drops an `error` the cookie doesn't hold (`withoutForgedError` in `src/data/session.ts`), since anyone can write a link.
   `publicOrigin` builds the addresses GitHub sends people to, https behind a proxy that says so (`X-Forwarded-Proto`).
 - **Repositories.** A repository belongs to no project: its pull requests reach whichever issues their keys name (migration 0033 dropped `github_repos.project_id`, TCK-3).
   `GET /api/pull-requests` lists the 300 pull requests GitHub changed last, from every repository, with the issues each mentions, for the Reviews page.
+  Everything GitHub sent is kept by the repository's name, so when a delivery brings a known repository id under a new name, `settleRepo` moves the rows of the old one (TCK-222); `github_repo_names` keeps each id's name now, and a late delivery with the old name doesn't rename it back.
 - **People.** Preferences → Connections links your GitHub account through the app's sign-in (`POST /api/github/user` answers GitHub's authorize address; GitHub returns to `GET /api/github/user/callback`), storing `users.github_id` and `github_login`; the user token isn't kept.
+  The answer also sets the state as a `SameSite=Lax` cookie, and the way back needs both to match, so a link sent to someone else can't attach their GitHub account to yours.
   One GitHub account links to one Tack account.
   A pull request's `authorId` is the Tack person whose login wrote it, shown by their picture.
 - **Settings.** `GET /api/github` answers the app (without secrets), its installations, the repositories and your own login; `PATCH /api/github` (`autoStatus`) turns moving issues off and on; `DELETE /api/github` forgets the app, its installations and their repositories (stored pull requests stay; the app stays on GitHub until deleted there).
@@ -145,7 +155,7 @@ A pull request or commit that mentions an issue's key shows on that issue, with 
   - It reads `pull_request`, `pull_request_review`, `check_run`, `status`, `push`, `installation` and `installation_repositories`; a ping or another event gets a 204.
     Each body goes through its parser in `worker/github.ts`, a trust boundary held by oracles (`worker/github.oracle.test.ts` for pull requests, `worker/github-events.oracle.test.ts` for the rest): an action an event doesn't read is a 204, a signed body it can't read a 400.
 - **Pull requests.** The actions opened, edited, reopened, closed, ready_for_review, converted_to_draft, review_requested and synchronize are read.
-  `storePullRequest` keeps each PR as its latest delivery described it in `pull_requests` (repo and its id, number, title, URL, state open, closed or merged, draft, head commit, author login and id) and replaces its links in `issue_pull_requests` with the issues it mentions now, so editing a key out of the title unlinks that issue.
+  `storePullRequest` keeps each PR as its newest delivery described it in `pull_requests` (repo and its id, number, title, URL, state open, closed or merged, draft, head commit, author login and id) and replaces its links in `issue_pull_requests` with the issues it mentions now, so editing a key out of the title unlinks that issue.
   Each link's `moves` (migration 0030) says whether the PR moves that issue or only mentions it; links from before 0030 read as moving.
   - **Finding keys.** From the PR's title, body and branch name, in any case (`TCK-12`, `tck-12-fix-login`).
     Only keys of existing projects count, current or former.
@@ -162,7 +172,12 @@ A pull request or commit that mentions an issue's key shows on that issue, with 
   - **Moving issues**, unless Settings → GitHub turned it off (`github_app.auto_status`), only the ones it moves (above): a draft moves them from Backlog or Todo to In Progress, an open one that isn't a draft from those or In Progress to In Review (`pr-moved`, its `to_value` with the new `status`), and a merge any that isn't Done or Canceled to Done (`pr-merged`).
     Never backwards.
     An open PR moves its issues only when it changes stage (opened, reopened, ready_for_review, converted_to_draft, review_requested) or moves one for the first time (a new key, or an edit that adds a closing word), so an edit or a new commit leaves an issue moved back by hand.
-    A redelivery changes nothing.
+  - **Late and repeated deliveries** (TCK-216).
+    GitHub resends deliveries, and they can arrive out of order, so what the payload says about when decides, never the delivery's own id: a late one has its own.
+    A pull request delivery whose `updated_at` is older than the newest stored (`pull_requests.changed_at`, migration 0043) changes nothing, and neither does one that says a merged PR isn't merged; one that repeats what's stored moves and records nothing again.
+    A stage whose own delivery is late or lost counts when the next delivery shows it.
+    A review older than the reviewer's last, by its id (`pull_request_reviews.review_id`), changes nothing, and a dismissed one doesn't come back; a finished check run stays finished when its start arrives after; a commit status older by its id is dropped.
+    `worker/api-github-order.test.ts` holds each.
   - `GET /api/issues/:number/pull-requests` and `GET /api/pull-requests` carry `draft`, `review` and `checks`, shown as a Draft badge and icons on the PR rows (`pull-request-signals.tsx` in issues; on the issue page a checks bar replaces the checks icon), and `reviewers`: each review that stands (not dismissed) with its login, state, `bot` and the Tack person whose linked GitHub account it is.
     The issue page lists an open PR's reviewers under it, People and Agents apart, by their Tack name once their GitHub account is linked.
     `bot` is GitHub's own `review.user.type` (exactly `Bot`), kept in `pull_request_reviews.reviewer_bot` (migration 0031, which read reviews stored before it from a `[bot]` login).
@@ -179,7 +194,7 @@ A pull request or commit that mentions an issue's key shows on that issue, with 
     A pull request delivery checks too, for checks that finished before the PR moved to their commit.
     Once per change: nothing when the issue's last `pr-checks` for that PR and commit says the same, so a redelivery, another check finishing, or a rerun that ends as before records nothing (running in between isn't a change).
     `recordChecks` in `worker/github-webhook.ts`; the state is `checksOf` in `worker/sql.ts`.
-- **Commits.** A push to a branch keeps each commit whose message mentions an issue in `commits` (its title, the message's first line, URL and author's GitHub name) and links it in `issue_commits`; `GET /api/issues/:number/commits` lists them on the issue page.
+- **Commits.** A push to a branch keeps each commit whose message mentions an issue in `commits` (its title, the message's first line, URL and author's GitHub name) and links it in `issue_commits`; `GET /api/issues/:number/commits` lists them on the issue page, newest first, also within one push.
   A commit new to the repository (GitHub's `distinct`) also mentions the keys its branch name does, by the same rule (TCK-13), so every new commit on `tck-4-fix-the-redirect` links to TCK-4; main's commits that a merge from main brings in were pushed before and keep only their messages' keys.
 - **Installations.** `installation_repositories` adds and removes repositories in `github_repos`, and an `installation` deleted forgets the installation and its repositories.
 - **Merging** (TCK-63).
@@ -211,11 +226,12 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
   A token can't sign in on `/api/login`, and the same name again in `pnpm add-agent` replaces it.
   Deleting the user's `token_hash` takes it back.
 - **The MCP server.** `/api/mcp` (`worker/mcp.ts`, the official SDK's stateless Streamable HTTP transport) serves tools in toolsets: `issues` (`list_issues`, `get_issue` with the issue's questions and its newest 50 comments, and with `changes` its field changes and pull request events, `create_issue`, `update_issue`, `comment`, `ask`, `record_answer`, `questions`, `edit_comment`, `delete_comment`, `react`, `relate`, `inbox`, `mark_inbox`, `wait`), `documents` (`list_documents`, `get_document`, `create_document`, `update_document`, `delete_document`), `github` (`list_pull_requests`, shown once `pull_requests` has a row) and `admin` (`create_label`, `update_label`, `delete_label`, `create_project`, `update_project` and `set_my_picture`: the calling agent's own picture, as base64 up to 1 MB, through `POST /api/account/avatar`, or none through `PATCH /api/account`).
-  The URL narrows them: by default every toolset but `admin`, `?toolsets=issues,admin` or `?toolsets=all` picks, and `?read_only=true` keeps only the tools that change nothing; that only narrows what a client sees, since a token can call every route either way.
+  The URL narrows them: by default every toolset but `admin`, `?toolsets=issues,admin` or `?toolsets=all` picks, and `?read_only=true` (or `1`) keeps only the tools that change nothing, and a value that is neither true nor false is a 400; that only narrows what a client sees, since a token can call every route either way.
   The server's instructions, sent on `initialize`, are built for the tools shown and carry who you are and the workspace's projects, labels and people.
   Every tool's annotations say whether it reads, writes or destroys (deletes, or overwrites text that keeps no history: `update_issue`, `update_document`, `edit_comment`), its input is a strict object, so an unknown argument fails the SDK's validation before any route runs, and one result is compact JSON cut at 80,000 characters.
+  `get_document` never reaches the cut: a long document comes in parts, each with the `nextOffset` to read on from.
   Members, invites, agents, GitHub settings and the rest of the account stay with people.
-  They name issues by key (TCK-12), projects by key and people by name (or "me"), and every write calls the app's own routes through `route()`, so it meets the same parsers and checks and records the same activity.
+  They name issues by key (TCK-12), projects by key and people by name (or "me"), in an issue's changes too, and every write calls the app's own routes through `route()`, so it meets the same parsers and checks and records the same activity.
   `worker/mcp-lookup.ts` looks up only the names and issues a call uses, and `list_issues`.
   Answers are short by default, since an agent pays for every character: commits as `git log --oneline` shows them, a pull request's state, review, checks and failing checks, `list_pull_requests` only the open ones, the Inbox by issue with long comments cut, and a field left out when it's empty or the priority is none.
   A test in `worker/api-mcp-tool-list.test.ts` holds each tool to a budget, on a busy tracker, for what it reads from the database and what it answers.
@@ -243,7 +259,7 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
   Deleting one is `DELETE /api/members/:id`, as for a person (Accounts in `docs/app.md`); `GET /api/members` lists everyone, with no email for an agent (its stored one is a placeholder).
 - **In a browser.** An agent sees the live app by trading its token for a session of its own (`worker/agent-sign-in.ts`, migration 0036): `POST /api/agent-sign-in` with the token alone (a cookie, even an agent's, or a person's token is a 403) answers `{ url }`, a link to `GET /api/sign-in/<code>`.
   The code is good once and for a minute, kept only as its SHA-256 in `agent_sign_in_codes` with the agent's session version, and deleted as it's used.
-  Opening it sets the agent's session cookie, good for a day rather than a person's 30, and redirects to `/issues` or a `?to=` path on the same site (another origin is a 400).
+  Opening it sets the agent's session cookie, good for a day rather than a person's 30, and redirects to `/issues` or a `?to=` path on the same site (`localPath` in `worker/local-path.ts`; anything else is a 400).
   It's under `/api/` so the Worker sees it before the SPA's assets do.
   Revoking or replacing the token (Settings → Agents or `pnpm add-agent`) bumps the agent's session version, which signs those sessions out and voids unused codes; deleting the agent does too.
   `pnpm tack signin-link [--to /issues/tck-3]` prints a link, for the Browser pane's `navigate`; with `--local`, set `TACK_TOKEN` to a local agent's token.
@@ -255,7 +271,7 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
 
 An agent can have a webhook (migration 0029, `worker/agent-webhooks.ts`): Tack POSTs to it when the agent is assigned an issue, mentioned, or answered a question it asked, so a Claude Code routine or a GitHub Action can wake up, work the issue and report back over MCP.
 
-- **Setting it.** Settings → Agents, an agent's menu → Add webhook… calls `PUT /api/agents/:id/webhook` (`url`: https, up to 2000 characters; `http://localhost`, `127.0.0.1` or `[::1]` too, only under `pnpm dev` on localhost, as `DEV_AUTO_SIGN_IN` decides).
+- **Setting it.** Settings → Agents, an agent's menu → Add webhook… calls `PUT /api/agents/:id/webhook` (`url`: https, up to 2000 characters, with no user name or password, which `fetch` wouldn't send; `http://localhost`, `127.0.0.1` or `[::1]` too, only under `pnpm dev` on localhost, as `DEV_AUTO_SIGN_IN` decides).
   It answers `{ webhookUrl, secret }`, the secret once: every save makes a new one.
   `DELETE` removes both.
   `GET /api/agents` lists `webhookUrl`, never the secret.
@@ -312,10 +328,11 @@ The `worker/api-*.test.ts` files call every route against a real local D1, one f
 `pnpm check` runs them twice at once: on the self-hosted server's bindings (`server/platform.ts`: node:sqlite, a folder for uploads, an in-memory limit), and with `pnpm test:workerd` on Miniflare, the engine `cf dev` runs, as on Cloudflare.
 A test that passes on one and fails on the other is a difference between D1 and the self-hosted bindings to fix in `server/platform.ts`.
 A new route gets a test in its area's file.
+A check that another request can undo before the write goes in the batch too, with `refuseWhen` (`worker/refuse.ts`), which fails the batch, and `retryRefused` runs the route's check again to say why.
 To show a route closes a race, `pauseAt(/SQL/)` holds the next statement matching it until `release()`, so another request runs in between (on both engines; the MCP edit test in `worker/api-mcp-issues.test.ts` does it).
 An error a route doesn't handle is logged and answered as a JSON 500, like every other failure.
 
-`worker/issue-input.ts` validates every issue, label, project, comment, reaction, question and answer body (`worker/text.ts`: limits count code points, as SQLite does, so 😀 is one, and a title needs something visible; a reaction is one emoji on Unicode's recommended list).
+`worker/issue-input.ts` validates every issue, label, project, comment, reaction, question and answer body (`worker/text.ts`: limits count code points, as SQLite does, so 😀 is one, and a title needs something visible, and its route refuses one that starts with a NUL character, where SQLite's `length()` stops; a reaction is one emoji on Unicode's recommended list).
 `worker/document-input.ts` does the same for documents and `worker/relations.ts` for relations.
 Each has an oracle (`worker/*.oracle.test.ts`) that holds it to that.
 Limits the app, a script or an edit's SQL hold too are in `worker/limits.ts`, which imports nothing, so all of them can import it.
@@ -422,8 +439,11 @@ Uploads from before migration 0019 have no row and are never swept: nothing was 
 `src/data/issues.ts`: `useIssues`, `useIssueByKey` and `useProjectByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `usePersonName` (a name by user id), `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `updateProject`, `deleteProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy, and one that answers while a change is still saving waits for its answer and reads again.
 While anything shows the issues, the store also loads again on window focus and every 15 seconds while the tab is visible (TCK-4), the fallback for when the push below is down.
 `src/data/documents.ts` does the same for documents, and drops a load that a local change started or finished during, so it can't undo that change on screen (TCK-176).
+Both send one issue's or document's changes one at a time, in order (TCK-278).
+`api()` marks saves up to 20,000 characters `keepalive`, so one sent as the page closes still arrives (TCK-275).
 `src/data/store.ts` holds what the stores share, their listeners and loading while something shows them (`whileShown` and `polling`: at once, on window focus, on a timer and, for all but the issues, on the push); each store keeps its own `load()` and its own rule for a stale answer.
-`src/data/issue-feed.ts` holds what an open issue's activity and pull requests share: one feed per issue number.
+`src/data/issue-feed.ts` holds what an open issue's activity and pull requests share: one feed per issue number, showing only its newest load's answer, and loading again when a change made here lands while a load is on its way.
+`src/data/drafts.ts` holds comments, replies and answers typed and not sent, until the tab closes.
 Links preload their page's code on hover or focus (`defaultPreload: 'intent'` in `src/main.tsx`), and pointing at an issue row, board card or Inbox row also fetches that issue's activity and pull requests not yet loaded (`preloadIssue` in `src/data/activity.ts`), so its page opens with them.
 
 **Push** (TCK-177): other people's, agents' and GitHub's changes reach an open tab within a second, as a note of what changed; the stores then load it with their own `load()`, so no data goes over the socket.
@@ -432,6 +452,7 @@ The Worker answers `/api/changes` after signing the request in, by handing it to
 After every request that isn't a GET, `fetch` hands `notify` to `ctx.waitUntil` with the paths of the writes that succeeded: the request's own, each route an MCP tool called, or any issue for a GitHub delivery.
 `topicsOf` in `worker/topics.ts` turns each path into topics: an issue's number (its fields, comments, questions, relations), `issues` (the list, labels, projects, people, GitHub), `documents` or `inbox`; sign-in, uploads, invites and the rest of Settings send nothing.
 Each tab sends `x-tack-tab` with its requests (`api()` in `src/data/api.ts`), and the message carries it back, so the tab that made a change doesn't load it again.
+It also sends `x-tack-user`, the person it shows; when another tab signed in as someone else since, `authenticate` answers 401 rather than record the change as theirs, and the tab loads again as the new person.
 A topic loads: the issue list on anything but `documents` and `inbox`, the Inbox on anything but `documents`, questions on an issue or `issues`, documents on `documents`, and an open issue's activity and pull requests on its number or `issues`.
 The issue list's 15-second poll stays as it is, since the oracle in `src/data/issues.oracle.test.ts` holds it to that law, and the documents' with it; the Inbox and questions still poll every minute.
 `usePeople()` comes with the issues, each with `avatarUrl`; `src/data/account.ts` saves your own name and picture, sets `getMe()` from the answer and reloads the issues so the people list shows them.

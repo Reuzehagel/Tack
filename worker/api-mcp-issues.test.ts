@@ -283,4 +283,51 @@ describe('MCP', () => {
       commits: ['abcdef1 Fix it'],
     })
   })
+
+  test('list_issues finds words in any order, and no part of one (TCK-215)', async () => {
+    const tool = await connect()
+    await newIssue({ title: 'Users cannot reset password' })
+    await newIssue({ title: 'Better onion icons' })
+    const found = async (query: string) => (await tool('list_issues', { query })).issues.map((issue: { key: string }) => issue.key)
+    expect(await found(' password\t reset ')).toEqual(['TCK-1'])
+    expect(await found('session')).toEqual([])
+  })
+
+  test('changes name the parent, related issues and projects by key (TCK-219)', async () => {
+    const tool = await connect()
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await call('POST', '/api/projects', { name: 'Gone', key: 'GONE' })
+    for (const projectId of [2, 1, 1]) await newIssue({ projectId })
+    await call('PATCH', '/api/issues/3', { assigneeId: 'claude' })
+    const { cursor } = await tool('wait', { seconds: 0 })
+    await call('PATCH', '/api/issues/3', { parentNumber: 1 })
+    await call('PUT', '/api/issues/3/relations/2', { type: 'blocks' })
+    await call('PATCH', '/api/issues/3', { projectId: 3 })
+    await call('PATCH', '/api/issues/3', { projectId: 2, parentNumber: null })
+    await call('DELETE', '/api/projects/3')
+    const expected = [
+      { kind: 'parent', to: 'WEB-1' },
+      { kind: 'relation', to: { type: 'blocks', key: 'TCK-1' } },
+      { kind: 'project', from: 'TCK', to: 'a deleted project' },
+      { kind: 'project', from: 'a deleted project', to: 'WEB' },
+      { kind: 'parent', from: 'WEB-1' },
+    ]
+    expect((await tool('get_issue', { key: 'WEB-2', changes: true })).activity.slice(2)).toMatchObject(expected)
+    expect((await tool('wait', { cursor, seconds: 0 })).happened).toMatchObject(expected)
+  })
+
+  test('ask needs a person, and a reply to a reply says which comment to answer (TCK-228)', async () => {
+    const tool = await connect()
+    await newIssue()
+    const options = [
+      { label: 'A', reason: 'a' },
+      { label: 'B', reason: 'b' },
+    ]
+    for (const askedOf of ['nobody', ' ']) {
+      expect((await tool('ask', { key: 'TCK-1', question: 'Which?', options, askedOf })).error).toMatch(/^askedOf must name a person\. People: Ada/)
+    }
+    const { id } = await comment(1, 'First')
+    const reply = await tool('comment', { key: 'TCK-1', body: 'Second', replyTo: id })
+    expect((await tool('comment', { key: 'TCK-1', body: 'Third', replyTo: reply.id })).error).toMatch(`reply to comment ${id}`)
+  })
 })
