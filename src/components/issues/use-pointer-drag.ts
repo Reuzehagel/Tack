@@ -4,7 +4,7 @@ import { scrollNearEdges } from './edge-scroll'
 // An item being dragged: where it started, where the pointer went down, what it's over, and whether a finger drags it.
 export type PointerDrag<I, T> = { item: I; from: DOMRect; start: { x: number; y: number }; over: T | undefined; touch: boolean }
 
-// Dragging with pointer events, shared by the board's cards and the list's rows. `find` names the drop target under the
+// Dragging with pointer events, shared by the board's cards, the list's rows and the calendar's issues. `find` names the drop target under the
 // pointer (alt: whether Alt is held; y: the pointer's height, to tell which half of an item it's over), and is asked
 // again when Alt is pressed or let go mid-drag. Spread `handlers(item, onDrop)` on the item: `onDrop` gets what the
 // release was over. Give `follow` as the ref of anything that moves with the pointer, placed where the drag started:

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { priorities, statuses } from '../../worker/issue-input'
 import { createListeners } from './store'
 
-export type Layout = 'list' | 'board'
+export type Layout = 'list' | 'board' | 'calendar'
 export type Grouping = 'status' | 'priority' | 'assignee' | 'project' | 'none'
 export type Ordering = 'manual' | 'priority' | 'due' | 'updated' | 'created'
 export type DisplayProperty = 'priority' | 'id' | 'status' | 'labels' | 'project' | 'due' | 'assignee' | 'created' | 'updated'
@@ -12,7 +12,8 @@ export type Completed = 'all' | 'week' | 'none'
 export type DueFilter = 'overdue' | 'today'
 
 export type ViewOptions = {
-  // The board always groups by status, so it ignores grouping, subGrouping, showEmptyGroups and collapsed.
+  // The board always groups by status and the calendar by due date, so both ignore grouping, subGrouping,
+  // showEmptyGroups and collapsed; the calendar ignores properties too.
   layout: Layout
   grouping: Grouping
   // Groups inside each group. 'none', or the same field as grouping, nests nothing.

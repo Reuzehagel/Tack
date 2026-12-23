@@ -6,7 +6,9 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-syst
 import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssues, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
 import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
+import { byDueDate } from './calendar'
 import IssueBoard from './issue-board'
+import IssueCalendar from './issue-calendar'
 import IssueRow from './issue-row'
 import { byColumn, groupedProjects, nest, ordered, priorityOrder, visible } from './list-view'
 import { type DropGroup, useListDrag } from './list-drag'
@@ -58,10 +60,13 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const people = usePeople()
   const projects = useProjects()
   const counts = subIssueCounts(useIssues())
-  const shown = ordered(visible(issues, view), view.ordering)
+  const matching = ordered(visible(issues, view), view.ordering)
   const board = view.layout === 'board'
-  // The board's columns are its grouping, and no column folds.
-  const flat = board || view.grouping === 'none'
+  const calendar = view.layout === 'calendar'
+  // The calendar holds only issues with a due date, so a selection made in the list can't move ones it doesn't show.
+  const shown = calendar ? byDueDate(matching.filter((issue) => issue.dueDate !== null)) : matching
+  // The board's columns and the calendar's days are their grouping, and none folds.
+  const flat = board || calendar || view.grouping === 'none'
   const nested = view.subGrouping !== 'none' && view.subGrouping !== view.grouping
   // An empty group shows only when asked for, and never a done or canceled one while completed issues are hidden.
   const keep = (group: Group) =>
@@ -74,7 +79,9 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     .map((group) => ({ ...group, subgroups: group.subgroups.filter(keep) }))
   const rowsOf = (group: (typeof grouped)[number], open: (id: string) => boolean = () => true) =>
     nested ? group.subgroups.filter((sub) => open(sub.id)).flatMap((sub) => inOrder(sub.issues)) : inOrder(group.issues)
-  const order = (board ? byColumn(shown) : flat ? inOrder(shown) : grouped.flatMap((group) => rowsOf(group))).map((issue) => issue.number)
+  const order = (board ? byColumn(shown) : calendar ? shown : flat ? inOrder(shown) : grouped.flatMap((group) => rowsOf(group))).map(
+    (issue) => issue.number,
+  )
   const orderKey = order.join(',')
   useEffect(() => rememberListOrder(orderKey ? orderKey.split(',').map(Number) : []), [orderKey])
 
@@ -137,6 +144,15 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   // An empty list only means "no issues" once the server has answered.
   if (status === 'loading') return null
   if (status === 'error') return <EmptyState>Couldn’t load issues. Reload to try again.</EmptyState>
+
+  // A month with nothing due still shows its days, to add to.
+  if (calendar) {
+    return (
+      <IssueCalendar issues={shown} undated={matching.length - shown.length} picked={picked} selection={selection}>
+        {bar}
+      </IssueCalendar>
+    )
+  }
 
   if (shown.length === 0) {
     return <EmptyState>{issues.length === 0 ? emptyText : 'No issues match these filters.'}</EmptyState>
