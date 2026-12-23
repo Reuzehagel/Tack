@@ -12,7 +12,7 @@ import PageHeader from '@/components/issues/page-header'
 import PullRequests from '@/components/issues/pull-requests'
 import SubIssues from '@/components/issues/sub-issues'
 import { WaitingOnLine } from '@/components/issues/waiting-on'
-import { markRead, useInbox } from '@/data/inbox'
+import { useReadWhileOpen } from '@/data/inbox'
 import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
 import { uploadImage } from '@/data/uploads'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
@@ -41,10 +41,7 @@ export default function IssuePage({
   useShortcut(issue ? copyBranchKeys : undefined, () => issue && copy(branchName(issue), 'branch name'))
   const project = useProjects().find((one) => one.id === issue?.projectId)
   const status = useIssuesStatus()
-  const unread = useInbox()?.some((item) => item.issue.number === issue?.number && !item.readAt)
-  useEffect(() => {
-    if (unread && issue) markRead([issue.number], true)
-  }, [unread, issue])
+  useReadWhileOpen(issue?.number)
   useEffect(() => {
     if (issue && issue.key !== key) moved(issue.key)
   }, [issue, key, moved])
@@ -70,6 +67,7 @@ export default function IssuePage({
     <>
       <PageHeader
         pageTitle={`${issue.key} ${issue.title}`}
+        titled
         title={
           <>
             {project ? (
@@ -107,11 +105,15 @@ export default function IssuePage({
           </Tooltip>
         )}
       </PageHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. */}
-        <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 md:flex-row md:gap-12 md:px-10 md:py-12">
+      <div className="@container min-h-0 flex-1 overflow-y-auto">
+        {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. By the page's
+            own width, not the window's: beside the Inbox or the sidebar it gets only part of that. */}
+        <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 @2xl:flex-row @3xl:gap-12 @3xl:px-10 @3xl:py-12">
           <article className="flex min-w-0 flex-1 flex-col gap-3">
-            <EditableText label="Title" maxLength={maxTitle} value={issue.title} onSave={(title) => updateIssue(issue.number, { title })} />
+            {/* Named by the title alone: some screen readers skip a text field inside a heading. */}
+            <h1 tabIndex={-1} aria-label={issue.title} className="flex outline-none">
+              <EditableText label="Title" maxLength={maxTitle} value={issue.title} onSave={(title) => updateIssue(issue.number, { title })} />
+            </h1>
             <WaitingOnLine issue={issue.number} />
             <RichTextEditor
               key={issue.number}
@@ -127,7 +129,7 @@ export default function IssuePage({
               <IssueActivity issue={issue} />
             </div>
           </article>
-          <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 md:w-56">
+          <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 @2xl:w-56">
             <IssueProperties issue={issue} />
             <IssueRelations key={issue.number} issue={issue} />
             <PullRequests issue={issue} />

@@ -1,11 +1,11 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { IssueEvent } from './activity'
 import { today } from '@/design-system/day'
 import { api } from './api'
 import { onChange } from './live'
 import { createListeners, polling, whileShown } from './store'
-import type { Status } from './issues'
+import { type Issue, type Status, useIssues } from './issues'
 
 // Why you were told: mentioned in a comment, a reply to your comment, the issue assigned to you, or anything else
 // on an issue assigned to you.
@@ -36,11 +36,23 @@ export function inboxEntries(notifications: Notification[]): InboxEntry[] {
   return [...entries.values()]
 }
 
+// The issues as the list has them now: a notification's own copy of its issue is as old as the last load, and the push
+// skips the tab that renamed or moved it.
+export function withIssues(notifications: Notification[], issues: Issue[]): Notification[] {
+  const current = new Map(issues.map((issue) => [issue.number, issue]))
+  return notifications.map((item) => {
+    const issue = current.get(item.issue.number)
+    return issue ? { ...item, issue: { number: issue.number, key: issue.key, title: issue.title, status: issue.status } } : item
+  })
+}
+
 let notifications: Notification[] | undefined
+let failed = false
 const listeners = createListeners()
 
 const set = (next: Notification[]) => {
   notifications = next
+  failed = false
   listeners.notify()
 }
 
@@ -56,6 +68,8 @@ async function load() {
     if (seen === changes) set(loaded)
   } catch (error) {
     toast('Couldn’t load your inbox', { description: (error as Error).message })
+    failed = true
+    listeners.notify()
   }
 }
 
@@ -71,7 +85,28 @@ export const reloadInbox = async () => {
 }
 
 // Your notifications, newest first. undefined until the first load finishes.
-export const useInbox = () => useSyncExternalStore(subscribe, () => notifications)
+export function useInbox() {
+  const loaded = useSyncExternalStore(subscribe, () => notifications)
+  const issues = useIssues()
+  return useMemo(() => loaded && withIssues(loaded, issues), [loaded, issues])
+}
+
+// Whether loading failed with nothing loaded before to show instead.
+export const useInboxFailed = () => useSyncExternalStore(subscribe, () => failed && !notifications)
+
+// Marks an issue read as its page opens, and again when something new arrives while it's open; marked unread by hand,
+// it stays unread.
+export function useReadWhileOpen(issue: number | undefined) {
+  const about = useInbox()?.filter((item) => item.issue.number === issue)
+  const newest = about?.[0]?.id
+  const unread = about?.some((item) => !item.readAt)
+  const seen = useRef<number>(undefined)
+  useEffect(() => {
+    if (issue === undefined || newest === undefined || seen.current === newest) return
+    seen.current = newest
+    if (unread) markRead([issue], true)
+  }, [issue, newest, unread])
+}
 
 // Changes the notifications on these issues at once, then on the server. If the server refuses, says so and loads
 // the inbox again.
@@ -100,7 +135,7 @@ export function markRead(issues: number[], read: boolean) {
   )
 }
 
-// Archives issues in your inbox, marking them read, or brings them back. Anything new on one brings it back too.
+// Archives issues in your inbox, marking them read, or brings them back, still read. Anything new on one brings it back too.
 export function archive(issues: number[], archived: boolean) {
   const now = new Date().toISOString()
   return change(
@@ -110,4 +145,16 @@ export function archive(issues: number[], archived: boolean) {
     () => Promise.all(issues.map((issue) => api<null>(`/api/inbox/archived/${issue}`, { method: archived ? 'PUT' : 'DELETE' }))),
     archived ? "Couldn't archive it" : "Couldn't move it back to the inbox",
   )
+}
+
+// Archives every one of these at once, and returns what undoes it: the unread ones come back unread.
+export function archiveAll(entries: InboxEntry[]) {
+  const issues = entries.map((entry) => entry.latest.issue.number)
+  const unread = entries.filter((entry) => entry.unread).map((entry) => entry.latest.issue.number)
+  const archived = archive(issues, true)
+  // After the archiving is saved, so it can't land on top of the undo.
+  return async () => {
+    await archived
+    await Promise.all([archive(issues, false), markRead(unread, false)])
+  }
 }

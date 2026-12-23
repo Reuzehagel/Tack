@@ -1,17 +1,19 @@
 import { ArchiveBoxArrowDownIcon, EnvelopeIcon, EnvelopeOpenIcon, InboxArrowDownIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { preloadIssue } from '@/data/activity'
 import { type InboxEntry, type Notification, markRead } from '@/data/inbox'
-import { usePersonName } from '@/data/issues'
+import { useIssueByKey, usePersonName } from '@/data/issues'
 import { cn } from '@/design-system/cn'
 import PersonAvatar from './person-avatar'
 import Button from '@/design-system/components/button'
 import { markdownText } from '@/design-system/markdown'
+import { focusBeside } from '@/design-system/page-focus'
 import { useShortcut } from '@/design-system/shortcuts'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { ChangeIcon, ChangeText, Time, Value } from './describe-event'
 import type { Name } from './event-text'
+import { statusLabels } from './options'
 import StatusIcon from './status-icon'
 
 // What happened, after the name of who did it.
@@ -26,6 +28,7 @@ function whatHappened({ reason, event }: Notification, name: Name): ReactNode {
 }
 
 const ARCHIVE_KEY = 'e'
+const ROW = '[data-inbox-issue]'
 
 type RowProps = { entry: InboxEntry; name: Name; open: boolean; onArchive: (issue: number) => void }
 
@@ -61,6 +64,7 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
         >
           {unread && <span className="sr-only">Unread:</span>}
           <StatusIcon status={issue.status} />
+          <span className="sr-only">{statusLabels[issue.status]}</span>
           <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issue.key}</span>
           <span className={cn('truncate text-fg', unread && 'font-medium')}>{issue.title}</span>
         </Link>
@@ -88,7 +92,21 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
             <TooltipContent>{toggle}</TooltipContent>
           </Tooltip>
           <Tooltip shortcut={ARCHIVE_KEY}>
-            <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label={move} onClick={() => onArchive(issue.number)} />}>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={move}
+                  onClick={(event) => {
+                    // Only from the keyboard (detail 0): after a mouse click E should take the row under the pointer.
+                    const row = event.currentTarget.closest(ROW)
+                    if (row && event.detail === 0) focusBeside(row, ROW)
+                    onArchive(issue.number)
+                  }}
+                />
+              }
+            >
               {archived ? <InboxArrowDownIcon aria-hidden="true" /> : <ArchiveBoxArrowDownIcon aria-hidden="true" />}
             </TooltipTrigger>
             <TooltipContent>
@@ -106,15 +124,32 @@ function InboxRow({ entry: { latest, unread, archived }, name, open, onArchive }
 // if it's about one; open is the key of the one showing.
 export default function InboxList({ entries, open, onArchive }: { entries: InboxEntry[]; open?: string; onArchive: (issue: number) => void }) {
   const name = usePersonName()
+  const list = useRef<HTMLUListElement>(null)
+  // By number, so moving the open issue to another project, which changes its key, isn't opening another one.
+  const issue = useIssueByKey(open ?? '')?.number
+  // Focus follows what J, K or archiving opens, so E takes the issue on screen; closing it returns to its row. null: open
+  // since the page loaded.
+  const shown = useRef<number | null | undefined>(open ? null : undefined)
+  useEffect(() => {
+    if (open && issue === undefined) return
+    const before = shown.current
+    shown.current = issue
+    if (before === null || before === issue) return
+    // A row or question opened from the list has it already.
+    if (document.activeElement?.closest('main [aria-current=page]')) return
+    list.current?.querySelector<HTMLElement>(`[data-inbox-issue="${issue ?? before}"] a`)?.focus()
+  }, [open, issue])
   // E archives the row with focus, or else the one under the pointer, or else the one open, as in Linear.
   useShortcut(ARCHIVE_KEY, () => {
-    const row = document.activeElement?.closest('[data-inbox-issue]') ?? document.querySelector('[data-inbox-issue]:hover')
-    const issue =
-      row instanceof HTMLElement ? Number(row.dataset.inboxIssue) : entries.find((entry) => entry.latest.issue.key === open)?.latest.issue.number
-    if (issue !== undefined) onArchive(issue)
+    const row = document.activeElement?.closest(ROW) ?? document.querySelector(`${ROW}:hover`)
+    const target =
+      row instanceof HTMLElement ? Number(row.dataset.inboxIssue) : entries.find((entry) => entry.latest.issue.number === issue)?.latest.issue.number
+    if (target === undefined) return
+    if (row) focusBeside(row, ROW)
+    onArchive(target)
   })
   return (
-    <ul className="flex flex-col gap-0.5 p-2">
+    <ul ref={list} className="flex flex-col gap-0.5 p-2">
       {entries.map((entry) => (
         <InboxRow key={entry.latest.issue.number} entry={entry} name={name} open={entry.latest.issue.key === open} onArchive={onArchive} />
       ))}

@@ -1,6 +1,6 @@
 import { ChevronLeftIcon } from '@heroicons/react/16/solid'
 import type { LinkProps } from '@tanstack/react-router'
-import { useId } from 'react'
+import { type ReactNode, useId } from 'react'
 import { cn } from '@/design-system/cn'
 import NavItem from '@/design-system/components/nav-item'
 import { type Destination, developerPages, workspacePages } from './destinations'
@@ -19,13 +19,22 @@ function Group({ label, pages }: { label: string; pages: Destination[] }) {
   )
 }
 
+export type AppPage = { path: string; search: object }
+
 // The workspace's settings sidebar, in the app sidebar's place; your own preferences are a dialog over the app instead.
-// `back` is the app page settings were opened from.
-export default function SettingsNav({ back, className }: { back: string; className: string }) {
+// `back` is the app page settings were opened from, with its search, like /reviews?all=true; `children` is the command
+// palette.
+export default function SettingsNav({ back, className, children }: { back: AppPage; className: string; children: ReactNode }) {
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-3', className)}>
       {/* The router types `to` as its known paths; back is one of them, read from the location. */}
-      <NavItem to={back as LinkProps['to']} icon={<ChevronLeftIcon aria-hidden="true" />} label="Back to app" />
+      <NavItem
+        to={back.path as LinkProps['to']}
+        search={back.search as LinkProps['search']}
+        icon={<ChevronLeftIcon aria-hidden="true" />}
+        label="Back to app"
+      />
+      {children}
       <Group label="Workspace" pages={workspacePages} />
       <Group label="Developer" pages={developerPages} />
     </aside>

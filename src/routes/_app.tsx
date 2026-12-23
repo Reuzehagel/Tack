@@ -1,5 +1,5 @@
 import { Bars3Icon } from '@heroicons/react/16/solid'
-import { Outlet, createFileRoute, redirect, useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Outlet, createFileRoute, redirect, useMatch, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useIssueByKey, useIssues, useProjectByKey } from '@/data/issues'
 import { useLiveIssues } from '@/data/live'
 import { hasSession } from '@/data/session'
@@ -8,14 +8,16 @@ import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import { toast } from '@/design-system/components/toast'
 import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/dialog'
+import { focusNewPage, focusPage } from '@/design-system/page-focus'
 import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
 import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-issue'
 import NewIssueDialog from '@/components/issues/new-issue-dialog'
 import { matchDetail, searchIssues } from '@/components/issues/search-issues'
 import StatusIcon from '@/components/issues/status-icon'
+import AppPalette from '@/components/shell/app-palette'
 import AppSidebar from '@/components/shell/app-sidebar'
 import { destinations } from '@/components/shell/destinations'
-import SettingsNav from '@/components/shell/settings-nav'
+import SettingsNav, { type AppPage } from '@/components/shell/settings-nav'
 import PreferencesDialog from './_app/-preferences-dialog'
 import DocumentIcon from '@/components/documents/document-icon'
 import { searchDocuments } from '@/components/documents/search-documents'
@@ -31,22 +33,39 @@ export const Route = createFileRoute('/_app')({
 
 function useCurrentProjectId() {
   const projectKey = useMatch({ from: '/_app/projects/$key', shouldThrow: false })?.params.key
-  const issueKey = useMatch({ from: '/_app/issues/$key', shouldThrow: false })?.params.key
+  const issuePage = useMatch({ from: '/_app/issues/$key', shouldThrow: false })
+  const inboxIssue = useMatch({ from: '/_app/inbox/$key', shouldThrow: false })
   const project = useProjectByKey(projectKey ?? '')
-  const issue = useIssueByKey(issueKey ?? '')
+  const issue = useIssueByKey((issuePage ?? inboxIssue)?.params.key ?? '')
   return project?.id ?? issue?.projectId
 }
 
 // The last app page outside settings, where settings' "Back to app" goes.
-let lastAppPage = '/issues'
+let lastAppPage: AppPage = { path: '/issues', search: {} }
+
+// Moves focus to each new page as it shows, and returns the page's name to announce when focus had a reason to stay.
+function usePageFocus() {
+  const router = useRouter()
+  const [announcement, setAnnouncement] = useState('')
+  useEffect(
+    () =>
+      router.subscribe('onRendered', ({ fromLocation, pathChanged }) => {
+        // A frame later, once the page has named itself and placed any focus of its own.
+        if (fromLocation && pathChanged) requestAnimationFrame(() => setAnnouncement(focusNewPage()))
+      }),
+    [router],
+  )
+  return announcement
+}
 
 function AppLayout() {
   const navigate = useNavigate()
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const { pathname, search: pageSearch } = useRouterState({ select: (state) => state.location })
   const inSettings = pathname.startsWith('/settings')
   useEffect(() => {
-    if (!inSettings) lastAppPage = pathname
-  }, [inSettings, pathname])
+    if (!inSettings) lastAppPage = { path: pathname, search: pageSearch }
+  }, [inSettings, pathname, pageSearch])
+  const announcement = usePageFocus()
   // The key remounts the dialog on each open, so its draft starts from that open's defaults.
   const [dialog, setDialog] = useState({ open: false, key: 0, defaults: {} as NewIssueDefaults })
   const projectId = useCurrentProjectId()
@@ -96,24 +115,42 @@ function AppLayout() {
     ].filter((group) => group.items.length > 0)
   }
 
-  useShortcut('c', () => openNewIssue(), { description: 'Create issue' })
+  useShortcut('c', () => openNewIssue(), { description: 'New issue' })
   useKeySequences(Object.fromEntries(destinations.flatMap(({ key, to }) => (key ? [[`g ${key}`, () => navigate({ to })]] : []))))
+
+  // Closing the navigation dialog first, which holds it on a phone; closed already, that does nothing.
+  const palette = (
+    <AppPalette
+      onNewIssue={() => {
+        setNavOpen(false)
+        openNewIssue()
+      }}
+      onOpenPreferences={openPreferences}
+      search={search}
+      onSearchChange={searchComments}
+      projectId={projectId}
+      className="w-full"
+    />
+  )
 
   return (
     <NewIssueContext.Provider value={openNewIssue}>
       {/* Only the panels scroll: anything sticking out of them is cut off rather than scrolling the whole page. */}
       <div className="relative flex h-dvh overflow-clip">
+        <Button onClick={focusPage} className="absolute top-2 left-2 z-50 not-focus:sr-only">
+          Skip to content
+        </Button>
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
         {inSettings ? (
-          <SettingsNav back={lastAppPage} className="hidden md:flex" />
+          <SettingsNav back={lastAppPage} className="hidden md:flex">
+            {palette}
+          </SettingsNav>
         ) : (
-          <AppSidebar
-            onNewIssue={() => openNewIssue()}
-            onOpenPreferences={openPreferences}
-            search={search}
-            onSearchChange={searchComments}
-            projectId={projectId}
-            className="hidden md:flex"
-          />
+          <AppSidebar onNewIssue={() => openNewIssue()} onOpenPreferences={openPreferences} className="hidden md:flex">
+            {palette}
+          </AppSidebar>
         )}
         <Card variant="panel" padding="none" className="my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col md:ml-0">
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2 font-semibold md:hidden">
@@ -132,7 +169,9 @@ function AppLayout() {
             {/* Following a link inside closes the dialog, so the new page isn't left behind it. */}
             <div onClickCapture={(event) => (event.target as Element).closest('a') && setNavOpen(false)}>
               {inSettings ? (
-                <SettingsNav back={lastAppPage} className="w-full p-0" />
+                <SettingsNav back={lastAppPage} className="w-full p-0">
+                  {palette}
+                </SettingsNav>
               ) : (
                 <AppSidebar
                   onNewIssue={() => {
@@ -140,11 +179,10 @@ function AppLayout() {
                     openNewIssue()
                   }}
                   onOpenPreferences={openPreferences}
-                  search={search}
-                  onSearchChange={searchComments}
-                  projectId={projectId}
                   className="w-full p-0"
-                />
+                >
+                  {palette}
+                </AppSidebar>
               )}
             </div>
           </DialogContent>

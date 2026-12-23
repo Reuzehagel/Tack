@@ -1,27 +1,17 @@
 import {
-  ArchiveBoxArrowDownIcon,
-  ArchiveBoxIcon,
-  ArchiveBoxXMarkIcon,
   ArrowRightStartOnRectangleIcon,
   ChevronDownIcon,
   Cog6ToothIcon,
-  DocumentPlusIcon,
   FolderIcon,
-  FolderPlusIcon,
-  MoonIcon,
-  PencilIcon,
   PencilSquareIcon,
   PlusIcon,
-  SunIcon,
-  TrashIcon,
   UserIcon,
 } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import Avatar from '@/design-system/components/avatar'
 import NavItem from '@/design-system/components/nav-item'
 import Button from '@/design-system/components/button'
-import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
 import {
   Menu,
   MenuContent,
@@ -34,17 +24,14 @@ import {
 } from '@/design-system/components/menu'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { cn } from '@/design-system/cn'
-import { colorScheme } from '@/design-system/color-scheme'
 import { inboxEntries, useInbox } from '@/data/inbox'
 import { useMyQuestions } from '@/data/questions'
 import { isCompleted, useIssues, useProjects } from '@/data/issues'
 import { getMe, signOut } from '@/data/session'
-import { archiveProject } from './archive-project'
-import { type Destination, appPages, destinations } from './destinations'
+import { type Destination, appPages } from './destinations'
 import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from './project-actions'
 import ProjectDialog from './project-dialog'
 import ProjectMeter from './project-meter'
-import { useNewDocument } from './use-new-document'
 
 // You, by picture and name: opens the menu for your own preferences, the workspace's settings and signing out.
 function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void }) {
@@ -84,27 +71,19 @@ function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void })
 }
 
 // className places it: the shell hides it below md and shows it in a dialog instead.
-// `search` lists results under the palette's actions; the route builds them, as the sidebar holds no issue parts.
-// `projectId` is the project of the page shown, which the palette offers to edit, archive or delete.
+// `children` is the command palette, which the settings sidebar holds too.
 // The shell owns the preferences dialog, as it does the new-issue one.
 export default function AppSidebar({
   onNewIssue,
   onOpenPreferences,
-  search,
-  onSearchChange,
-  projectId,
   className,
+  children,
 }: {
   onNewIssue: () => void
   onOpenPreferences: () => void
-  search: (query: string) => CommandPaletteGroup[]
-  // The search text as it changes, for results the route fetches.
-  onSearchChange: (query: string) => void
-  projectId: number | undefined
   className: string
+  children: ReactNode
 }) {
-  const navigate = useNavigate()
-  const newDocument = useNewDocument()
   const issues = useIssues()
   const open = issues.filter((issue) => !isCompleted(issue))
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
@@ -112,7 +91,6 @@ export default function AppSidebar({
   const [newProject, setNewProject] = useState(false)
   // Archived projects leave the list; ⌘K still goes to them.
   const openProjects = projects.filter((project) => !project.archived)
-  const current = projects.find((project) => project.id === projectId)
   const [projectDialog, setProjectDialog] = useState<{ id?: number; dialog: ProjectAction }>({ dialog: null })
   const notifications = useInbox()
   const questions = useMyQuestions()
@@ -139,87 +117,7 @@ export default function AppSidebar({
         </Tooltip>
       </div>
 
-      <CommandPalette
-        search={search}
-        onQueryChange={onSearchChange}
-        className="w-full"
-        groups={[
-          {
-            label: 'Navigation',
-            items: destinations.map(({ to, label, name = label.toLowerCase(), icon, key, keywords }) => ({
-              value: to,
-              label: `Go to ${name}`,
-              icon,
-              keywords,
-              keys: key ? ['G', key.toUpperCase()] : undefined,
-              onSelect: () => navigate({ to }),
-            })),
-          },
-          {
-            label: 'Projects',
-            items: [
-              ...projects.map((project) => ({
-                value: project.key,
-                label: `Go to ${project.name}`,
-                ...(project.archived && { prefix: 'Archived', keywords: ['archived'] }),
-                icon: project.archived ? <ArchiveBoxIcon /> : <FolderIcon />,
-                onSelect: () => navigate({ to: '/projects/$key', params: { key: project.key } }),
-              })),
-              { value: 'create-project', label: 'Create project', icon: <FolderPlusIcon />, onSelect: () => setNewProject(true) },
-              ...(current
-                ? [
-                    {
-                      value: 'edit-project',
-                      label: `Edit ${current.name}'s name and key`,
-                      icon: <PencilIcon />,
-                      onSelect: () => setProjectDialog({ id: current.id, dialog: 'edit' }),
-                    },
-                    {
-                      value: 'archive-project',
-                      label: `${current.archived ? 'Unarchive' : 'Archive'} ${current.name}`,
-                      icon: current.archived ? <ArchiveBoxXMarkIcon /> : <ArchiveBoxArrowDownIcon />,
-                      onSelect: () => archiveProject(current, !current.archived),
-                    },
-                    {
-                      value: 'delete-project',
-                      label: `Delete ${current.name}`,
-                      icon: <TrashIcon />,
-                      onSelect: () => setProjectDialog({ id: current.id, dialog: 'delete' }),
-                    },
-                  ]
-                : []),
-            ],
-          },
-          {
-            label: 'Issues',
-            items: [{ value: 'create', label: 'Create issue', icon: <PlusIcon />, keys: ['C'], onSelect: onNewIssue }],
-          },
-          {
-            label: 'Documents',
-            items: [{ value: 'create-document', label: 'Create document', icon: <DocumentPlusIcon />, onSelect: newDocument }],
-          },
-          {
-            label: 'Preferences',
-            items: [
-              { value: 'light', label: 'Switch to light theme', icon: <SunIcon />, onSelect: () => colorScheme.set('light') },
-              { value: 'dark', label: 'Switch to dark theme', icon: <MoonIcon />, onSelect: () => colorScheme.set('dark') },
-            ],
-          },
-          {
-            label: 'Account',
-            items: [
-              {
-                value: 'preferences',
-                label: 'Open preferences',
-                icon: <UserIcon />,
-                keywords: ['account', 'profile', 'password', 'theme'],
-                onSelect: onOpenPreferences,
-              },
-              { value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon />, onSelect: signOut },
-            ],
-          },
-        ]}
-      />
+      {children}
 
       <nav aria-label="Workspace" className="flex flex-col gap-0.5">
         {appPages.map((page) => (

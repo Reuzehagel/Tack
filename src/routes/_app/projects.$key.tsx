@@ -46,7 +46,15 @@ function ProjectIssues() {
     <IssueListPage
       title={project.name}
       issues={issues}
-      emptyText={project.archived ? `No issues in ${project.name}.` : `No issues in ${project.name} yet. Press C to create one.`}
+      emptyText={
+        project.archived ? (
+          `No issues in ${project.name}.`
+        ) : (
+          <>
+            No issues in {project.name} yet. <span className="pointer-coarse:hidden">Press C to create one.</span>
+          </>
+        )
+      }
       actions={
         <Menu>
           <MenuTrigger render={<Button variant="ghost" aria-label="Project actions" />}>
