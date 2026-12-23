@@ -1,6 +1,7 @@
-/* An issue set done, on its list row: the status icon pops, a line draws through the title and the row is washed in the
-   success color. All transitions, so an undo halfway turns back from where it is. The row has data-just-done while the
-   moment peaks (just-done.ts); @starting-style plays it for a row that moved to the Done group, which is a new element. */
+/* An issue set done, on its list row or board card: the status icon pops (a card has none), a line draws through the
+   title and the row is washed in the success color. All transitions, so an undo halfway turns back from where it is.
+   The row has data-just-done while the moment peaks (just-done.ts); @starting-style plays it for a row that moved to the
+   Done group or column, which is a new element. */
 .issue-row::after {
   content: '';
   position: absolute;

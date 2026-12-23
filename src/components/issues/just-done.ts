@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { Issue, Status } from '@/data/issues'
 
-// The status each row on screen last showed. Grouped by status, an issue set done leaves one group's list and mounts
-// again in Done's: the new row renders while the old one is still here, and learns from it that the issue just moved.
+// The status each row or board card on screen last showed. Grouped by status, or on the board, an issue set done leaves
+// one group or column and mounts again in Done's: the new row renders while the old one is still here, and learns from it
+// that the issue just moved.
 const onScreen = new Map<number, Status>()
 
 // How long the row holds the peak of its done moment, before issue-done.css eases it back.

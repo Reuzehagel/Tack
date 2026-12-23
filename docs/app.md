@@ -6,7 +6,7 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 ## Shell and pages
 
 - An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues.
-  Keys are lowercase in URLs and either case opens the page (`keyParams` in `src/routes/_app/-key-params.ts`).
+  Keys are lowercase in URLs, and an address with capitals opens the same page and turns lowercase (`src/routes/_app/-key-params.ts`).
 - The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette (`app-palette.tsx`, which the settings sidebar holds too, so ⌘K is the same on every page) and the Projects section.
   Its top row is you, by picture and name, opening a menu of Preferences, Settings and Sign out.
   Below `md` it hides and a menu button opens it in a dialog.
@@ -43,6 +43,7 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 - A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
   A done or canceled issue's title is struck through.
   Setting an issue on screen done, by anyone, pops its status icon, draws the line through its title and washes its row in the success color for a moment (`just-done.ts` says when, `issue-done.css` how); reduced motion keeps only the wash's fade.
+  A board card does the same, less the icon, which it doesn't show.
 - The stepper to the issue above or below, with `J` and `K`.
 - Status, priority, assignee, label and project names and icons come from `options.tsx`, for the pickers, the filters and the list's groups.
 - Status and priority icons, labels with a colored dot, properties, sub-issues under the description, and in the sidebar relations (the parent issue first, set from Add relation) and the GitHub pull requests and commits that mention the issue, a pull request that only mentions it marked Mentions (`pull-requests.tsx`).
