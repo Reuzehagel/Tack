@@ -11,6 +11,10 @@ const wordings: [pattern: RegExp, words: (...groups: string[]) => string | undef
   [/^name must be 1 to (\d+) characters$/, (max) => `Use a name of 1 to ${max} characters.`],
   [/^key must be (.+)$/, (rule) => `Use a key of ${rule}.`],
   [/^(label|document)s must be a list of up to (\d+) /, (thing, max) => `An issue holds up to ${max} ${thing}s. Take one off first.`],
+  [/^No such (document|issue|project|question)$/, (thing) => `This ${thing} was deleted.`],
+  [/^No such comment( of yours| to reply to)?$/, () => 'This comment was deleted.'],
+  [/^The last open project can't be (?:archived|deleted)$/, () => 'This is the only open project. Create another one first.'],
+  [/^This invite has expired or was taken back\. (.+)$/, (next) => `This invite has expired or was revoked. ${next}`],
   [/^repo must be a GitHub repository/, () => 'Enter the repository as owner/name, like utilo/tack.'],
 ]
 

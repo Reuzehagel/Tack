@@ -12,6 +12,7 @@ import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest'
 import { SESSION_COOKIE, createSession, hashPassword } from './auth'
 import worker from './index'
+import { baseHeader } from './text-version'
 import { bucket, d1, limiter, migrate } from '../server/platform'
 
 export const SECRET = 'test-secret'
@@ -169,12 +170,13 @@ export async function call(
   method: string,
   path: string,
   body?: unknown,
-  { as = 'ada' as string | null, cookie = '', ip = '' } = {},
+  { as = 'ada' as string | null, cookie = '', ip = '', base = '' } = {},
 ): Promise<Answer> {
   const headers = new Headers({ 'content-type': 'application/json' })
   const session = cookie || (as && (await signedIn(as)))
   if (session) headers.set('cookie', session)
   if (ip) headers.set('cf-connecting-ip', ip)
+  if (base) headers.set(baseHeader, base)
   const request = new Request(`https://tack.test${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
   // An incoming request carries Cloudflare's cf properties; the Worker reads none of them.
   const response = await worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env, context)

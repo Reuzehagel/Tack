@@ -1,3 +1,4 @@
+import { announce } from '@/design-system/announce'
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
 import { issueFeed } from './issue-feed'
@@ -87,6 +88,7 @@ export async function addComment(number: number, body: string, parentId: number 
     const comment = await api<IssueEvent>(`/api/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body, parentId }) })
     // A load that answered first may have brought it already.
     activity.set(number, [...events(number).filter((event) => event.id !== comment.id), comment])
+    announce(parentId === null ? 'Comment posted' : 'Reply posted')
     return true
   } catch (error) {
     toast('Couldn’t post the comment', { description: plainWords((error as Error).message) })
@@ -125,7 +127,7 @@ export async function toggleReaction(number: number, id: number, emoji: string, 
     const saved = await api<Reaction[]>(`/api/issues/${number}/comments/${id}/reactions`, { method: 'POST', body: JSON.stringify({ emoji }) })
     withReactions(() => saved)
   } catch (error) {
-    toast('Couldn’t react', { description: (error as Error).message })
+    toast('Couldn’t react', { description: plainWords((error as Error).message) })
     await activity.load(number)
   }
 }
@@ -140,7 +142,7 @@ export async function deleteComment(number: number, id: number) {
   try {
     await api<null>(`/api/issues/${number}/comments/${id}`, { method: 'DELETE' })
   } catch (error) {
-    toast('Couldn’t delete the comment', { description: (error as Error).message })
+    toast('Couldn’t delete the comment', { description: plainWords((error as Error).message) })
   }
   await activity.load(number)
 }

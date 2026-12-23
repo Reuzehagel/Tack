@@ -44,7 +44,7 @@ export default function QuestionOptions({
       items={answerable && onWriteOwn ? [...items, { value: OWN, label: 'Write your own…', marker: <PencilIcon aria-hidden="true" /> }] : items}
       value={question.answer?.option == null ? null : String(question.answer.option)}
       suggested="0"
-      suggestedNote={`${asker}'s pick`}
+      suggestedNote={`${asker}’s pick`}
       chosenNote={answered}
       onChoose={answerable ? choose : undefined}
     />

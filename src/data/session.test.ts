@@ -65,6 +65,29 @@ test('requests say who the tab shows, once it knows', async () => {
   expect(sent).toEqual([undefined, undefined, 'ada'])
 })
 
+test('drafts wait for the same person to sign in again; someone else, or signing out, drops them (TCK-245)', async () => {
+  vi.stubGlobal('location', { assign: () => {} })
+  const { readDraft, writeDraft } = await import('@/design-system/kept-drafts')
+  const signedInAs = async (user: object) => {
+    answers(() => Response.json(user))
+    // As a page load does after the login page.
+    await session.signIn('', '')
+    await session.hasSession()
+  }
+  await signedInAs(ada)
+  writeDraft('comment-1', 'Half a thought')
+  await signedInAs(ada)
+  expect(readDraft('comment-1')).toBe('Half a thought')
+  await signedInAs({ ...ada, id: 'grace' })
+  expect(readDraft('comment-1')).toBeUndefined()
+  writeDraft('comment-1', 'Hers')
+  await session.signOut()
+  // The closing page's last save.
+  writeDraft('comment-1', 'Hers')
+  expect(sessionStorage).toHaveLength(0)
+  vi.unstubAllGlobals()
+})
+
 test('signing in goes back to a page of this app only', () => {
   expect(session.afterSignIn('/issues/tck-3?view=board#comment-4')).toBe('/issues/tck-3?view=board#comment-4')
   for (const to of [

@@ -1,5 +1,7 @@
+import { draftsBelongTo, endDrafts } from '@/design-system/kept-drafts'
 import { problemCookie } from '../../worker/links'
 import { localPath } from '../../worker/local-path'
+import { plainWords } from './plain-words'
 import { bodyOf, failureOf, request, setShownUser } from './request'
 
 // The session lives in an HttpOnly cookie the Worker sets; the app only asks who it belongs to.
@@ -10,6 +12,7 @@ let user: SignedInUser | undefined
 function setUser(next: SignedInUser | undefined) {
   user = next
   setShownUser(next?.id)
+  if (next) draftsBelongTo(next.id)
 }
 
 // Couldn't tell whether anyone is signed in, with a message to show: not the same as nobody (src/routes/-auth-card.tsx).
@@ -53,7 +56,7 @@ async function startSession(path: string, body: object): Promise<string | undefi
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
-    if (!response.ok) return await failureOf(response)
+    if (!response.ok) return plainWords(await failureOf(response))
     // Signed in: hasSession() then asks /api/session, the one answer that says whether you're an admin.
     setUser(undefined)
     return undefined
@@ -93,6 +96,7 @@ function leave(to: string) {
 
 export async function signOut() {
   await fetch('/api/logout', { method: 'POST' }).catch(() => undefined)
+  endDrafts()
   leave('/login')
 }
 

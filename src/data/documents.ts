@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { documentColors } from '../../worker/document-input'
-import { api } from './api'
+import type { Saved } from '@/design-system/text-sync'
+import { TextChanged, api, startedFrom } from './api'
 import { onChange } from './live'
 import { plainWords } from './plain-words'
 import { createListeners, polling, whileShown } from './store'
@@ -82,18 +83,36 @@ const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
 
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
 // Resolves to whether the server saved it.
-export function updateDocument(id: number, patch: Partial<DocumentFields>) {
+export const updateDocument = async (id: number, patch: Partial<DocumentFields>) => (await change(id, patch)) === true
+
+// Saves a title or content someone wrote starting from `base`. When it was changed meanwhile, it stays as that made it
+// and this resolves to it, for the editor to merge with or ask about.
+export const saveDocumentText = (id: number, field: 'title' | 'content', text: string, base: string) => change(id, { [field]: text }, { field, base })
+
+function change(id: number, patch: Partial<DocumentFields>, from?: { field: 'title' | 'content'; base: string }): Promise<Saved> {
   changes++
   commit({ documents: state.documents.map((document) => (document.id === id ? { ...document, ...patch } : document)) })
   const queue = queues.get(id) ?? { tail: Promise.resolve(), waiting: 0 }
   queue.waiting++
-  const run = queue.tail.then(async () => {
+  const run = queue.tail.then(async (): Promise<Saved> => {
     try {
-      const saved = await api<Document>(`/api/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }).finally(() => changes++)
+      const saved = await api<Document>(`/api/documents/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+        headers: from && startedFrom(from.field, from.base),
+      }).finally(() => changes++)
       // An older answer would undo changes still on their way, so only the last one in line is shown.
       if (queue.waiting === 1) commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
       return true
     } catch (error) {
+      if (from && error instanceof TextChanged) {
+        const { current } = error
+        if (queue.waiting === 1) {
+          commit({ documents: state.documents.map((document) => (document.id === id ? { ...document, [from.field]: current } : document)) })
+        }
+        void load()
+        return { current }
+      }
       toast('Couldn’t save the document', { description: plainWords((error as Error).message) })
       // A load already on its way is dropped, since it may predate this answer: joining it would leave the refused edit up.
       await loading

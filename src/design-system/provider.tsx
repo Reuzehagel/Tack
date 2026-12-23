@@ -1,5 +1,6 @@
 import { Preferences } from '@ui-sdk/react/preferences'
 import { type ReactNode, useEffect } from 'react'
+import { useAnnouncement } from './announce'
 import { colorScheme, useColorScheme } from './color-scheme'
 import Toaster from './components/toast'
 
@@ -26,13 +27,21 @@ function ThemeColor() {
   return null
 }
 
-// Wraps the app once: applies the color scheme and hosts the toasts.
+// Always there, since a new region's first words go unread.
+const Announcer = () => (
+  <p role="status" className="sr-only">
+    {useAnnouncement()}
+  </p>
+)
+
+// Wraps the app once: applies the color scheme and hosts the toasts and what announce() says.
 export default function DesignSystemProvider({ children }: { children: ReactNode }) {
   return (
     <Preferences preferences={[colorScheme]}>
       <ThemeColor />
       {children}
       <Toaster />
+      <Announcer />
     </Preferences>
   )
 }

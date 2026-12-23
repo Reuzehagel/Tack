@@ -11,7 +11,7 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from '@ui-sdk/react/combobox'
-import { type ComponentProps, type ReactNode, useState } from 'react'
+import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from '../cn'
 import { useShortcut, useShortcutHint } from '../shortcuts'
 import { fieldTrigger, ghostTrigger, iconTrigger, popup, popupItem } from '../styles'
@@ -35,9 +35,17 @@ export type ComboboxProps = {
 }
 
 // The search field leaves with the list, so focus would drop to the page after a pick or Escape: send it back to the
-// button then. A click outside that put focus somewhere else, like another popup, keeps it there.
-function returnFocus(button: HTMLButtonElement | null) {
-  if (!document.activeElement || document.activeElement === document.body) button?.focus()
+// button then. A click outside that put focus somewhere else, like another popup, keeps it there. Run as the list's
+// content unmounts, not on ui-sdk's onOpenChangeComplete: a pick that moves the button's row down the page takes the list
+// away with no closing to complete (TCK-193).
+function ReturnFocus({ to }: { to: HTMLButtonElement | null }) {
+  useEffect(
+    () => () => {
+      if (!document.activeElement || document.activeElement === document.body) to?.focus()
+    },
+    [to],
+  )
+  return null
 }
 
 // What both pickers hold: the trigger, the search text (cleared as the list opens) and whether the list is open.
@@ -55,9 +63,6 @@ function usePicker(defaultOpen = false) {
       setOpen(next)
       if (next) setQuery('')
     },
-    onOpenChangeComplete: (isOpen: boolean) => {
-      if (!isOpen) returnFocus(button)
-    },
   }
   return { button, setButton, query, setOpen, state }
 }
@@ -65,6 +70,7 @@ function usePicker(defaultOpen = false) {
 type SearchListProps = Omit<ComponentProps<typeof ComboboxContent>, 'children' | 'className'> & {
   label: string
   items: ComboboxOption[]
+  button: HTMLButtonElement | null
   placeholder?: string
   // Without it, a search that finds nothing says nothing.
   emptyText?: string
@@ -83,7 +89,7 @@ function exactFirst(items: ComboboxOption[], query: string) {
 }
 
 // The popup both pickers open: the search field over the options it filters.
-function SearchList({ label, items, placeholder = `${label}…`, emptyText, onShortcut, query, children, ...placement }: SearchListProps) {
+function SearchList({ label, items, button, placeholder = `${label}…`, emptyText, onShortcut, query, children, ...placement }: SearchListProps) {
   return (
     <ComboboxContent
       {...placement}
@@ -100,6 +106,7 @@ function SearchList({ label, items, placeholder = `${label}…`, emptyText, onSh
       // Only the list scrolls, so the search stays in view.
       className={cn(popup, 'flex max-h-(--available-height) w-64 flex-col overflow-hidden')}
     >
+      <ReturnFocus to={button} />
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-edge px-3">
         <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
         <ComboboxInput
@@ -212,6 +219,7 @@ export function MultiCombobox({
       <SearchList
         label={label}
         items={items}
+        button={button}
         query={query}
         emptyText={canCreate ? undefined : emptyText}
         anchor={anchor ?? button}
@@ -274,6 +282,7 @@ export default function Combobox({
       <SearchList
         label={label}
         items={items}
+        button={button}
         query={query}
         placeholder={variant === 'icon' ? `Change ${label.toLowerCase()} to…` : undefined}
         emptyText={emptyText}

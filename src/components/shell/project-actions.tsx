@@ -75,7 +75,7 @@ function DeleteProjectDialog({ project, open, onClose }: { project: Project; ope
               <DialogClose render={<Button />}>Cancel</DialogClose>
               {!project.archived && (
                 <DialogClose render={<Button variant="primary" />} onClick={() => archiveProject(project, true)}>
-                  Archive
+                  Archive project
                 </DialogClose>
               )}
             </div>
@@ -83,11 +83,11 @@ function DeleteProjectDialog({ project, open, onClose }: { project: Project; ope
         ) : (
           <>
             <DialogTitle>Delete {project.name}?</DialogTitle>
-            <DialogDescription>It has no issues, so nothing else is lost.</DialogDescription>
+            <DialogDescription>It has no issues. It’s deleted for everyone and can’t be restored.</DialogDescription>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button />}>Cancel</DialogClose>
               <DialogClose render={<Button variant="danger" />} onClick={remove}>
-                Delete
+                Delete project
               </DialogClose>
             </div>
           </>

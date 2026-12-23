@@ -39,6 +39,12 @@ test('an unsent comment stays with its issue', () => {
   expect(box().value).toBe('Half a thought')
 })
 
+test('one kept through a reload comes without the image the reload cut off', () => {
+  sessionStorage.setItem('tack-draft:comment-5-null', JSON.stringify('Look: ![Uploading shot…]()'))
+  show(5)
+  expect(box().value).toBe('Look: ')
+})
+
 test('what’s typed while a comment posts stays in the box', async () => {
   let posted!: (saved: boolean) => void
   addComment.mockReturnValueOnce(new Promise((resolve) => (posted = resolve)))

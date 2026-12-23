@@ -24,6 +24,13 @@ test('what the Worker refuses reads as an instruction, with no field names', () 
   expect(plainWords('repo must be a GitHub repository, like owner/name')).toBe('Enter the repository as owner/name, like utilo/tack.')
 })
 
+test('what an agent reads as missing, a person reads as deleted, and the last project says what to do (TCK-214)', () => {
+  expect(plainWords('No such document')).toBe('This document was deleted.')
+  expect(plainWords('No such comment of yours')).toBe('This comment was deleted.')
+  expect(plainWords("The last open project can't be archived")).toBe('This is the only open project. Create another one first.')
+  expect(plainWords('No such pull request')).toBe('No such pull request')
+})
+
 test('every other message stays as it is', () => {
   for (const message of ['WEB is taken', 'edit.new must be at most 10000 characters', 'color must be at most 3 characters']) {
     expect(plainWords(message)).toBe(message)

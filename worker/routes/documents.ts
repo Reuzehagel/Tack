@@ -1,7 +1,9 @@
 // Documents: listing, creating, editing (a passage at a time with edit) and deleting them.
 import { parseDocumentPatch, parseNewDocument } from '../document-input'
+import { checkBase } from '../base-text'
 import { editProblem, editSql } from '../edit'
 import { maxContent } from '../limits'
+import { retryRefused } from '../refuse'
 import { now } from '../sql'
 import { nulProblem } from '../text'
 import { type Route, error, readJson } from './table'
@@ -62,14 +64,18 @@ export const documentRoutes: Route[] = [
       const sql = edit && editSql('content', edit, maxContent)
       const set = [...fields.map(([field], i) => `${field} = ?${i + 3}`), ...(sql ? [`content = ${sql.text}`] : [])]
       const id = Number(params[0])
-      const updated = await db
+      const update = db
         .prepare(
           `UPDATE documents SET ${set.join(', ')}, last_edited_by = ?${fields.length + 3}, updated_at = ${now}
            WHERE id = ?${fields.length + 4}${sql ? ` AND ${sql.applies}` : ''} RETURNING ${documentColumns}`,
         )
         .bind(edit?.old ?? null, edit?.new ?? null, ...fields.map(([, value]) => value), user.id, id)
-        .first()
-      if (updated) return Response.json(updated)
+      const saved = await retryRefused(async () => {
+        const base = await checkBase(db, request, 'documents WHERE id', id, { title: change.title, content: change.content })
+        return base.answer ?? (await db.batch([...base.guards, update])).at(-1)!.results[0]
+      })
+      if (saved instanceof Response) return saved
+      if (saved) return Response.json(saved)
       const problem = edit && (await editProblem(db, 'documents WHERE id', 'content', id, edit, maxContent))
       return problem ? error(400, problem) : error(404, 'No such document')
     },

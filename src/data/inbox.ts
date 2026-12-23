@@ -109,18 +109,20 @@ export function useReadWhileOpen(issue: number | undefined) {
 }
 
 // Changes the notifications on these issues at once, then on the server. If the server refuses, says so and loads
-// the inbox again.
+// the inbox again. Resolves to whether the server saved it.
 async function change(issues: number[], update: (item: Notification) => Notification, request: () => Promise<unknown>, failed: string) {
-  if (!notifications || issues.length === 0) return
+  if (!notifications || issues.length === 0) return false
   changes++
   set(notifications.map((item) => (issues.includes(item.issue.number) ? update(item) : item)))
   try {
     await request()
     changes++
+    return true
   } catch (error) {
     changes++
     toast(failed, { description: (error as Error).message })
     await load()
+    return false
   }
 }
 
@@ -131,7 +133,7 @@ export function markRead(issues: number[], read: boolean) {
     issues,
     (item) => ({ ...item, readAt: read ? (item.readAt ?? now) : null }),
     () => api<null>('/api/inbox', { method: 'PATCH', body: JSON.stringify({ issues, read }) }),
-    read ? "Couldn't mark it read" : "Couldn't mark it unread",
+    read ? 'Couldn’t mark it read' : 'Couldn’t mark it unread',
   )
 }
 
@@ -143,7 +145,7 @@ export function archive(issues: number[], archived: boolean) {
     (item) => (archived ? { ...item, archivedAt: item.archivedAt ?? now, readAt: item.readAt ?? now } : { ...item, archivedAt: null }),
     // shortcut: one request per issue, as the MCP's mark_inbox does; a bulk route if inboxes grow to hundreds.
     () => Promise.all(issues.map((issue) => api<null>(`/api/inbox/archived/${issue}`, { method: archived ? 'PUT' : 'DELETE' }))),
-    archived ? "Couldn't archive it" : "Couldn't move it back to the inbox",
+    archived ? 'Couldn’t archive it' : 'Couldn’t move it back to the inbox',
   )
 }
 

@@ -39,7 +39,7 @@ import { altText, imageFiles, linkAddress, parseMarkdown, pastedImages, safeHref
 import { changes } from '../merge-text'
 import { richTextNodes } from '../rich-text-nodes'
 import { popup, popupItem } from '../styles'
-import { type SyncState, type TextSync, createTextSync } from '../text-sync'
+import { type Saved, type SyncState, type TextSync, createTextSync } from '../text-sync'
 import { tiptapAdapter } from '../tiptap-adapter'
 import { writeMarkdown } from '../write-markdown'
 import Button from './button'
@@ -87,7 +87,7 @@ const textStyles = [
 ] as const
 
 const toolbarButton =
-  'inline-flex h-7 min-w-7 cursor-default items-center justify-center gap-0.5 rounded-md px-1.5 text-fg-muted outline-none transition-[color,background-color,scale] duration-150 ease-out not-data-disabled:active:scale-96 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring data-pressed:bg-selected data-pressed:text-fg data-open:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg+svg]:size-4'
+  'inline-flex h-7 min-w-7 cursor-default items-center justify-center gap-0.5 rounded-md px-1.5 text-fg-muted outline-none transition-[color,background-color,scale] duration-150 ease-out motion-safe:not-data-disabled:active:scale-96 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring data-pressed:bg-selected data-pressed:text-fg data-open:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg+svg]:size-4'
 
 export type RichTextEditorProps = {
   label: string
@@ -95,9 +95,10 @@ export type RichTextEditorProps = {
   // the editor keeps what's on screen and asks which to keep.
   value: string
   // Runs with the Markdown once typing pauses for 3 seconds, or focus leaves, and the text changed.
-  // Resolve to true once it's stored to show "Saved"; false means it failed and says why itself, and the editor keeps
-  // the text and offers to try again.
-  onCommit: (markdown: string) => Promise<boolean>
+  // base: the stored text it grew from. Resolve to true once it's stored to show "Saved"; false means it failed and says
+  // why itself, and the editor keeps the text and offers to try again. When the stored text is no longer `base`, resolve
+  // to it as { current }: the editor merges and saves again, or asks.
+  onCommit: (markdown: string, base: string) => Promise<Saved>
   placeholder?: string
   // Stores a pasted or dropped image and resolves to its URL, which goes into the text as ![name](url).
   // Without it, pasting an image does nothing.
@@ -315,7 +316,7 @@ export default function RichTextEditor({ label, value, onCommit, placeholder, up
         read: (base) => writeMarkdown(editor.state.doc, base),
         write: (markdown, { undoable = false } = {}) =>
           dispatch(editor, showMarkdown(editor.state, markdown, !undoable && editor.isFocused).setMeta('addToHistory', undoable)),
-        commit: (markdown) => latest.current.onCommit(markdown),
+        commit: (markdown, base) => latest.current.onCommit(markdown, base),
         onState: setSyncState,
       },
       draftKey,

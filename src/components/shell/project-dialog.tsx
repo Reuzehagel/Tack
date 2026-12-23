@@ -3,8 +3,9 @@ import { useId, useState } from 'react'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
+import { fitField } from '@/design-system/fit-text'
 import { type Project, createProject, updateProject } from '@/data/issues'
-import { projectKey } from '../../../worker/limits'
+import { maxLabel, projectKey } from '../../../worker/limits'
 
 const inKeyCharacters = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
@@ -66,7 +67,7 @@ export default function ProjectDialog({ project, open, onOpenChange }: { project
           <DialogDescription>
             {project && rekeyed && validKey
               ? `${project.key}-1 becomes ${key}-1, and so on. Links to ${project.key} keys keep working.`
-              : "Its key starts each of its issues' IDs, like WEB-1."}
+              : 'Its key starts each of its issues’ IDs, like WEB-1.'}
           </DialogDescription>
           <div className="flex gap-2">
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-fg-muted">
@@ -75,8 +76,8 @@ export default function ProjectDialog({ project, open, onOpenChange }: { project
                 autoFocus
                 placeholder={project ? undefined : 'Website'}
                 value={name}
-                onValueChange={(value) => {
-                  setName(value)
+                onChange={({ currentTarget }) => {
+                  setName(fitField(currentTarget, name, maxLabel))
                   setError('')
                 }}
                 className="w-full"

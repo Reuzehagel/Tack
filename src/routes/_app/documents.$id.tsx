@@ -6,7 +6,8 @@ import DocumentMeta from '@/components/documents/document-meta'
 import EditableText from '@/components/issues/editable-text'
 import LinkedIssues from '@/components/issues/linked-issues'
 import PageHeader from '@/components/issues/page-header'
-import { deleteDocument, updateDocument, useDocument, useDocumentsStatus } from '@/data/documents'
+import { plainWords } from '@/data/plain-words'
+import { deleteDocument, saveDocumentText, useDocument, useDocumentsStatus } from '@/data/documents'
 import { uploadImage } from '@/data/uploads'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/design-system/components/dialog'
@@ -51,9 +52,9 @@ function DocumentPage() {
     try {
       await deleteDocument(document.id)
       navigate({ to: '/documents' })
-      toast(`Deleted "${document.title}"`)
+      toast(`${document.title} deleted`)
     } catch (error) {
-      toast('Couldn’t delete the document', { description: (error as Error).message })
+      toast('Couldn’t delete the document', { description: plainWords((error as Error).message) })
     }
   }
 
@@ -78,7 +79,7 @@ function DocumentPage() {
             <TooltipContent>Delete document</TooltipContent>
           </Tooltip>
           <DialogContent size="sm" className="flex flex-col gap-4">
-            <DialogTitle>Delete "{document.title}"?</DialogTitle>
+            <DialogTitle>Delete “{document.title}”?</DialogTitle>
             <DialogDescription>It’s deleted for everyone and can’t be restored.</DialogDescription>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button />}>Cancel</DialogClose>
@@ -95,7 +96,7 @@ function DocumentPage() {
             label="Title"
             maxLength={maxTitle}
             value={document.title}
-            onSave={(title) => updateDocument(document.id, { title })}
+            onSave={(title, base) => saveDocumentText(document.id, 'title', title, base)}
           />
           <DocumentMeta document={document} />
           <LinkedIssues documentId={document.id} />
@@ -104,7 +105,7 @@ function DocumentPage() {
             label="Content"
             placeholder="Write something, or type / for commands…"
             value={document.content}
-            onCommit={(content) => updateDocument(document.id, { content })}
+            onCommit={(content, base) => saveDocumentText(document.id, 'content', content, base)}
             uploadImage={uploadImage}
             draftKey={`document-${document.id}`}
             className="w-full"

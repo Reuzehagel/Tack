@@ -19,7 +19,7 @@ function useNow() {
   return now
 }
 
-// "Updated 2m ago" under a document's title; it opens who owns the document and who edited it last.
+// "Updated 2m ago" under a document's title; it opens who created the document and who edited it last.
 export default function DocumentMeta({ document }: { document: Document }) {
   const now = useNow()
   const people = usePeople()
@@ -38,12 +38,12 @@ export default function DocumentMeta({ document }: { document: Document }) {
       <PopoverContent align="start" className="w-auto">
         <PopoverTitle className="sr-only">Document details</PopoverTitle>
         <dl className="grid grid-cols-[auto_auto_auto] items-center gap-x-4 gap-y-2.5 text-base">
-          <dt className="text-fg-muted">Owned by</dt>
+          <dt className="text-fg-muted">Created by</dt>
           <dd className="col-span-2 flex items-center gap-2">
             <Avatar name={owner.name} src={owner.avatarUrl} agent={owner.agent} size="sm" />
             {owner.name}
           </dd>
-          <dt className="text-fg-muted">Last edit by</dt>
+          <dt className="text-fg-muted">Last edited by</dt>
           <dd className="flex items-center gap-2">
             <Avatar name={editor.name} src={editor.avatarUrl} agent={editor.agent} size="sm" />
             {editor.name}

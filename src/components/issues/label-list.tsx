@@ -7,7 +7,7 @@ import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
-import { fitText } from './fit-text'
+import { fitField } from '@/design-system/fit-text'
 import { labelColorOptions } from './options'
 import { maxLabel } from '../../../worker/limits'
 
@@ -75,16 +75,9 @@ export function LabelDialog({ label, open, onOpenChange }: { label?: Label; open
     setName(label?.name ?? '')
     setColor(label?.color ?? labelColorOptions.map((option) => option.value).sort((a, b) => uses(a) - uses(b))[0]!)
   }
-  // Not maxLength, which counts an emoji as two characters or more where the Worker counts code points.
-  const changeName = ({ currentTarget: field }: ChangeEvent<HTMLInputElement>) => {
-    const next = fitText(name, field.value, field.selectionEnd ?? field.value.length, maxLabel)
-    // Set here, or React would set it and move the caret to the end.
-    if (next.text !== field.value) {
-      field.value = next.text
-      field.setSelectionRange(next.caret, next.caret)
-    }
+  const changeName = ({ currentTarget }: ChangeEvent<HTMLInputElement>) => {
     setError('')
-    setName(next.text)
+    setName(fitField(currentTarget, name, maxLabel))
   }
   const ready = name.trim() !== '' && !saving
 

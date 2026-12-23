@@ -13,7 +13,7 @@ import PullRequests from '@/components/issues/pull-requests'
 import SubIssues from '@/components/issues/sub-issues'
 import { WaitingOnLine } from '@/components/issues/waiting-on'
 import { useReadWhileOpen } from '@/data/inbox'
-import { issueKey, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
+import { issueKey, saveIssueText, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
 import { uploadImage } from '@/data/uploads'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 import EmptyState from '@/design-system/components/empty-state'
@@ -117,7 +117,7 @@ export default function IssuePage({
                 label="Title"
                 maxLength={maxTitle}
                 value={issue.title}
-                onSave={(title) => updateIssue(issue.number, { title })}
+                onSave={(title, base) => saveIssueText(issue.number, 'title', title, base)}
               />
             </h1>
             <WaitingOnLine issue={issue.number} />
@@ -126,7 +126,7 @@ export default function IssuePage({
               label="Description"
               placeholder="Add a description, or type / for commands…"
               value={issue.description}
-              onCommit={(description) => updateIssue(issue.number, { description })}
+              onCommit={(description, base) => saveIssueText(issue.number, 'description', description, base)}
               uploadImage={uploadImage}
               draftKey={`issue-${issue.number}`}
               className="w-full"

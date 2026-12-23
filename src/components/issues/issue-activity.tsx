@@ -105,7 +105,7 @@ function ChangeLine({ event, name }: { event: Change; name: Name }) {
         />
       </IconSlot>
       {/* A div, not a p: the time's tooltip renders its popup in place, and a div can't sit inside a p. */}
-      <div className="min-w-0 py-px text-pretty">
+      <div className="min-w-0 py-px text-pretty wrap-anywhere">
         {event.userId ? (
           <>
             <Value>{name(event.userId)}</Value> <ChangeText event={event} name={name} links />
@@ -277,9 +277,11 @@ function CommentEntry({
       id={`comment-${comment.id}`}
       className="flex scroll-mt-4 flex-col gap-1.5 rounded-lg px-3 py-2.5 outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-1000 ease-out data-highlighted:outline-accent data-highlighted:duration-150"
     >
-      <div className="flex h-5 items-center gap-2 text-sm">
+      <div className="flex h-5 items-center gap-2 text-sm whitespace-nowrap">
         <PersonAvatar id={comment.userId} />
-        <span className="font-medium text-fg">{author}</span>
+        <span title={author} className="min-w-0 truncate font-medium text-fg">
+          {author}
+        </span>
         <span className="text-fg-muted">
           <Time iso={comment.createdAt} />
           {comment.editedAt && (
@@ -292,7 +294,7 @@ function CommentEntry({
             </>
           )}
         </span>
-        <span className="ml-auto flex">
+        <span className="ml-auto flex shrink-0">
           <ReactionPicker comment={comment} number={number} name={name} />
           <Menu>
             <MenuTrigger ref={actions} render={<Button variant="ghost" size="sm" aria-label={`Comment actions for ${commentName(comment, name)}`} />}>
@@ -384,13 +386,15 @@ function CommentEntry({
       ) : (
         <>
           {question && (
-            <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+            <div className="flex items-start gap-2 text-sm text-fg-muted">
               {/* An avatar's room, so the icon and text sit under the author's picture and name. */}
-              <QuestionMarkCircleIcon aria-hidden="true" className="mx-0.5 size-4" />
-              <span>
-                Question for <Value>{name(question.askedOf)}</Value>
+              <QuestionMarkCircleIcon aria-hidden="true" className="mx-0.5 my-px size-4 shrink-0" />
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="min-w-0 wrap-anywhere">
+                  Question for <Value>{name(question.askedOf)}</Value>
+                </span>
+                {question.blocking && !question.answer && !question.withdrawnAt && <Badge tone="warning">Blocking</Badge>}
               </span>
-              {question.blocking && !question.answer && !question.withdrawnAt && <Badge tone="warning">Blocking</Badge>}
             </div>
           )}
           <Markdown highlight={comment.mentions.map((id) => `@${name(id)}`)}>{comment.body}</Markdown>
@@ -407,7 +411,7 @@ function CommentEntry({
             onWriteOwn={onWriteOwn}
           />
           {(question.withdrawnAt || question.answer?.option === null) && (
-            <div className="text-sm text-pretty text-fg-muted">
+            <div className="text-sm text-pretty wrap-anywhere text-fg-muted">
               {question.withdrawnAt ? (
                 <Done what="Withdrawn by" who={question.withdrawnBy} at={question.withdrawnAt} name={name} />
               ) : (
@@ -423,7 +427,7 @@ function CommentEntry({
           <DialogTitle>Delete this comment?</DialogTitle>
           <DialogDescription>
             {replies > 0
-              ? `It's deleted for everyone with its ${replies === 1 ? 'reply' : `${replies} replies`}, and can't be restored.`
+              ? `It’s deleted for everyone with its ${replies === 1 ? 'reply' : `${replies} replies`}, and can’t be restored.`
               : 'It’s deleted for everyone and can’t be restored.'}
           </DialogDescription>
           <div className="flex justify-end gap-2">

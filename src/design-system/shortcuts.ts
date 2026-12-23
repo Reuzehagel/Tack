@@ -1,8 +1,12 @@
+import { isApple } from '@ui-sdk/core/renderer'
 import { registerShortcut } from '@ui-sdk/core/shortcuts'
 import { useShortcut as useShortcutBase } from '@ui-sdk/react/shortcuts'
 import { useEffect, useRef } from 'react'
 
 export { useShortcutHint } from '@ui-sdk/react/shortcuts'
+
+// What this device's keyboard calls Alt, for a sentence.
+export const altKeyName = () => (isApple() ? 'Option' : 'Alt')
 
 // ui-sdk holds the page's shortcuts only under a dialog. An open menu, picker or popover acts on what the page shows, so
 // they wait for it to close too: J under a status picker would move to the next issue, and the pick would change that

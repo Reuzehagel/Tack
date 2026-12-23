@@ -5,6 +5,7 @@ import PageHeader from '@/components/issues/page-header'
 import QuestionList from '@/components/issues/question-list'
 import { archive, archiveAll, inboxEntries, markRead, useInbox, useInboxFailed } from '@/data/inbox'
 import { useMyQuestions } from '@/data/questions'
+import { announce } from '@/design-system/announce'
 import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
@@ -33,8 +34,9 @@ function Inbox() {
   // Archiving or restoring the open issue moves on to the next one in the list, as in a mail client.
   const move = (issue: number) => {
     const index = entries?.findIndex((entry) => entry.latest.issue.number === issue) ?? -1
-    const opened = entries?.[index]?.latest.issue.key === open
-    archive([issue], !archived)
+    const key = entries?.[index]?.latest.issue.key
+    const opened = key === open
+    void archive([issue], !archived).then((saved) => saved && announce(archived ? `${key} moved to the inbox` : `${key} archived`))
     if (!opened) return
     const next = entries?.[index + 1] ?? entries?.[index - 1]
     if (next) navigate({ to: '/inbox/$key', params: { key: next.latest.issue.key }, search: true })
