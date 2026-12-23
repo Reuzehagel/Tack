@@ -7,7 +7,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+
+// Starting a process takes ten times as long while other work fills every core, and one hook starts up to four.
+vi.setConfig({ testTimeout: 60_000 })
 
 // Run inside the pre-commit hook of a worktree, git's GIT_DIR would make the `git init` below re-initialise Tack's own
 // repository as bare, and point the hooks' git calls at it.
@@ -30,9 +33,7 @@ const hook = (name: string, input: object) => {
 }
 const session = () => `test${Math.random().toString(36).slice(2)}`
 
-// Each test is three node processes (the hook, oxfmt, oxlint); beside `pnpm check`'s 68 files each start takes up to a
-// second, and the first test, loading oxfmt and oxlint cold, took 6 s, so these get the workerd run's 30 s (TCK-157).
-describe('lint-edit', { timeout: 30_000 }, () => {
+describe('lint-edit', () => {
   let project: string
   let bare: string
   beforeAll(() => {

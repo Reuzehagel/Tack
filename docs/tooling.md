@@ -7,7 +7,8 @@ AGENTS.md lists the commands; this is how they work.
 
 `pnpm check` runs typecheck, lint (warnings fail it), format (`oxfmt --check`; `pnpm format` fixes it, as set in `.oxfmtrc.json`) and tests (Vitest, `*.test.ts(x)` under `src/`, `worker/`, `server/` and `scripts/`), with the API tests again on Miniflare (`pnpm test:workerd`), all at the same time.
 Its typecheck first regenerates the Worker types (`cf workers types`) and the route tree (`scripts/routes.ts`, with the Vite plugin's options), so a new page typechecks without the dev server.
-It takes about 25 s on an idle machine and up to 90 s beside parallel sessions.
+One check runs at a time across the worktrees, since several at once time out: another says it's waiting and starts when the first ends, or after 10 minutes.
+Its own run takes about 35 s on an idle machine and about 90 s beside other heavy work, such as a gap check.
 A step that fails prints its output.
 Vitest hides what a passing test logs: `pnpm exec vitest run --silent=false <file>` shows it.
 Before the steps it fails on any tracked file with CRLF endings on disk, naming them: a checkout older than `.gitattributes`, or a worktree the desktop app made, can have CRLF, and then format and snapshot diffs look identical.

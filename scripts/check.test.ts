@@ -1,9 +1,13 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, onTestFinished, test } from 'vitest'
-import { crlfFiles, fixCrlf } from './check.ts'
+import { expect, onTestFinished, test, vi } from 'vitest'
+import { crlfFiles, fixCrlf, takeTurn } from './check.ts'
+
+// Starting a process takes ten times as long while other work fills every core, and the CRLF test starts seven.
+vi.setConfig({ testTimeout: 60_000 })
 
 test('names the tracked files whose copy on disk has CRLF, and only those', () => {
   const eol = [
@@ -36,4 +40,36 @@ test('CRLF files get LF, except those with uncommitted changes', () => {
   expect(read('é.md')).toBe('one\ntwo\n')
   expect(read('edited.md')).toBe('one\r\nmine\r\n')
   expect(read('staged.md')).toBe('one\r\nmine\r\n')
+})
+
+test('a check waits while another holds the turn, goes ahead at the cap, and gets it once the other is killed', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'check-turn-'))
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }))
+  const file = join(folder, 'gate', 'check.lock')
+  const said: string[] = []
+  const options = { poll: 10, log: (line: string) => said.push(line) }
+
+  const script = `const { takeTurn } = await import(${JSON.stringify(new URL('./check.ts', import.meta.url).href)})
+await takeTurn(${JSON.stringify(file)})
+console.log('mine')
+setInterval(() => {}, 1000)`
+  const other = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] })
+  onTestFinished(() => void other.kill())
+  await once(other.stdout, 'data')
+
+  const beside = await takeTurn(file, { ...options, cap: 50 })
+  expect(said).toEqual([expect.stringContaining('waiting for the check'), expect.stringContaining('starting beside it')])
+  beside()
+
+  const waiting = takeTurn(file, options)
+  other.kill()
+  const endTurn = await waiting
+  expect(said.at(-1)).toContain('my turn')
+
+  // Ending the turn lets the next one in at once.
+  endTurn()
+  said.length = 0
+  const next = await takeTurn(file, options)
+  next()
+  expect(said).toEqual([])
 })

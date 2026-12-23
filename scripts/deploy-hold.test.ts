@@ -2,8 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, onTestFinished, test } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { placeHold, readHold, refusal, releaseHold } from './deploy-hold.ts'
+
+// Starting a process takes ten times as long while other work fills every core, and the first test starts about 20.
+vi.setConfig({ testTimeout: 60_000 })
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
 
@@ -26,8 +29,7 @@ function checkout(root: string, name: string) {
 }
 const commit = (cwd: string, subject: string) => git(cwd, 'commit', '-q', '--allow-empty', '-m', subject)
 
-// About 20 git processes, so more time than the default when the gate's other steps run beside it.
-test('a hold placed on one machine stops the other, keeps its reason, and lasts until either releases it', { timeout: 60_000 }, () => {
+test('a hold placed on one machine stops the other, keeps its reason, and lasts until either releases it', () => {
   const root = folder()
   git(root, 'init', '-q', '--bare', 'origin.git')
   const [desktop, laptop] = [checkout(root, 'desktop'), checkout(root, 'laptop')]
