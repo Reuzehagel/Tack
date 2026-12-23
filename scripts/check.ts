@@ -1,10 +1,13 @@
 // pnpm check: typecheck, lint, format, the tests, and the API tests again on Miniflare (workerd), all at the same time,
 // so the check takes as long as its slowest step instead of their sum. Each step prints one line; a failing step also
 // prints its whole output, and fails the check. A pass stamps the tree on disk (scripts/gate-stamp.ts), so the
-// pre-commit hook after it skips the check.
+// pre-commit hook after it skips the check. One check runs at a time in this repository's worktrees (takeTurn).
 import { execFileSync, spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
+import { dirname, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { diskTree, stamp } from './gate-stamp.ts'
 
 // The tracked files whose copy on disk has CRLF line endings, from `git ls-files --eol`. .gitattributes asks for LF,
@@ -33,12 +36,44 @@ export function fixCrlf(cwd: string) {
   return { fixed, skipped: files.filter((file) => changed.includes(file)) }
 }
 
+// Waits until no other check holds `file`, then holds it until the returned function runs. One check already fills every
+// core, so four at once end no sooner than four in turn, and each failed on test timeouts. The
+// hold is SQLite's lock on the file, which the system drops when the process ends, however it ends. After `cap` it goes
+// ahead anyway, so a check that hangs can't stop the others.
+export async function takeTurn(file: string, { cap = 10 * 60_000, poll = 500, log = console.log } = {}) {
+  mkdirSync(dirname(file), { recursive: true })
+  const lock = new DatabaseSync(file, { timeout: 0 })
+  const started = Date.now()
+  const waited = () => `${Math.round((Date.now() - started) / 1000)}s`
+  for (let tries = 0; ; tries++) {
+    try {
+      lock.exec('BEGIN EXCLUSIVE')
+      if (tries) log(`my turn, after ${waited()}`)
+      break
+    } catch (error) {
+      const SQLITE_BUSY = 5
+      if ((error as { errcode?: number }).errcode !== SQLITE_BUSY) throw error
+    }
+    if (Date.now() - started >= cap) {
+      log(`another check still runs after ${waited()}; starting beside it`)
+      break
+    }
+    if (!tries) log('waiting for the check in another worktree to finish, since several at once time out')
+    await sleep(poll)
+  }
+  return () => lock.close()
+}
+
+// Each test step gets two fifths of the cores. Vitest's own default, nearly all of them for each, finishes no sooner, and
+// a git process in a test then takes ten times as long.
+const workers = Math.ceil(availableParallelism() * 0.4)
+
 const steps = [
   ['typecheck', 'pnpm --silent typecheck'],
   ['lint', 'pnpm --silent lint'],
   ['format', 'oxfmt --check'],
-  ['tests', 'pnpm --silent test'],
-  ['workerd', 'pnpm --silent test:workerd'],
+  ['tests', `pnpm --silent test --maxWorkers=${workers}`],
+  ['workerd', `pnpm --silent test:workerd --maxWorkers=${workers}`],
 ] as const
 
 const run = ([name, command]: (typeof steps)[number]) =>
@@ -65,8 +100,12 @@ if (import.meta.main) {
     )
     process.exit(1)
   }
+  // The git dir every worktree shares, beside the gate stamps.
+  const shared = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim()
+  const endTurn = await takeTurn(resolve(shared, 'tack-gate', 'check.lock'))
   const tree = diskTree(cwd)
   const passed = (await Promise.all(steps.map(run))).every(Boolean)
+  endTurn()
   // A file edited while the steps ran means they may not have checked the tree read before them.
   if (passed && diskTree(cwd) === tree) stamp(cwd, 'check', tree)
   process.exit(passed ? 0 : 1)
