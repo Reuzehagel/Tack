@@ -253,9 +253,12 @@ function CommentEntry({
   const question = comment.question
   const withdrawable = question && !question.answer && !question.withdrawnAt && [question.askedBy, question.askedOf].includes(getMe().id)
   const newIssue = useNewIssue()
-  const [editing, setEditing] = useState(false)
   const mentionable = useMentionable()
-  const [draft, setText] = useState(comment.body)
+  // An edit left unsaved, by a reload or a session that ended, opens again with its text but doesn't take the focus.
+  const key = `edit-comment-${comment.id}`
+  const kept = useDraft(key)
+  const [editing, setEditing] = useState<false | 'picked' | 'kept'>(mine && kept !== '' && 'kept')
+  const [draft, setText] = useState(kept || comment.body)
   const [confirming, setConfirming] = useState(false)
 
   const form = useRef<HTMLFormElement>(null)
@@ -265,6 +268,7 @@ function CommentEntry({
   // Focus goes back to the menu that Edit was picked from, unless it has moved on.
   const stopEditing = () => {
     if (form.current?.contains(document.activeElement)) actions.current?.focus()
+    setDraft(key, '')
     setEditing(false)
   }
   const save = async () => {
@@ -304,8 +308,8 @@ function CommentEntry({
               {mine && (
                 <MenuItem
                   onSelect={() => {
-                    setText(comment.body)
-                    setEditing(true)
+                    setText(kept || comment.body)
+                    setEditing('picked')
                   }}
                 >
                   <PencilIcon aria-hidden="true" />
@@ -360,9 +364,12 @@ function CommentEntry({
             aria-label="Edit comment"
             mentions={mentionable}
             uploadImage={uploadImage}
-            autoFocus
+            autoFocus={editing === 'picked'}
             value={draft}
-            onValueChange={setText}
+            onValueChange={(text) => {
+              setText(text)
+              setDraft(key, text === comment.body ? '' : text)
+            }}
             onKeyDown={(event) => {
               // Escape with the @ list open only closes the list.
               if (event.key === 'Escape' && event.currentTarget.dataset.open === undefined) {
