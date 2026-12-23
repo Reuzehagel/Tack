@@ -1,5 +1,6 @@
 // Where scripts reach Tack: this checkout's dev server (the port `pnpm worktree:setup` chose, in .dev-port, else 5173;
 // TACK_URL overrides it), or the instance that tracks this repository's issues.
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -9,6 +10,19 @@ export const devPortFile = resolve(import.meta.dirname, '../.dev-port')
 
 // The ports worktrees choose from; the main checkout keeps 5173. Each has a `tack-<port>` entry in .claude/launch.json.
 export const worktreePorts = Array.from({ length: 26 }, (_, i) => 5174 + i)
+
+// Every checkout of this repository, the main one first.
+export const listCheckouts = () =>
+  execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: import.meta.dirname, encoding: 'utf8' })
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => resolve(line.slice('worktree '.length)))
+
+// The port in a checkout's .dev-port, or undefined when it has none.
+export function portOf(checkout: string) {
+  const port = read(resolve(checkout, '.dev-port'))
+  return port ? Number(port.trim()) : undefined
+}
 
 export function devUrl() {
   if (process.env.TACK_URL) return process.env.TACK_URL

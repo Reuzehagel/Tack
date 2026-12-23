@@ -13,260 +13,234 @@
     },
     {
       "name": "tack-5174",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5174"
       ],
       "port": 5174
     },
     {
       "name": "tack-5175",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5175"
       ],
       "port": 5175
     },
     {
       "name": "tack-5176",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5176"
       ],
       "port": 5176
     },
     {
       "name": "tack-5177",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5177"
       ],
       "port": 5177
     },
     {
       "name": "tack-5178",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5178"
       ],
       "port": 5178
     },
     {
       "name": "tack-5179",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5179"
       ],
       "port": 5179
     },
     {
       "name": "tack-5180",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5180"
       ],
       "port": 5180
     },
     {
       "name": "tack-5181",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5181"
       ],
       "port": 5181
     },
     {
       "name": "tack-5182",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5182"
       ],
       "port": 5182
     },
     {
       "name": "tack-5183",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5183"
       ],
       "port": 5183
     },
     {
       "name": "tack-5184",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5184"
       ],
       "port": 5184
     },
     {
       "name": "tack-5185",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5185"
       ],
       "port": 5185
     },
     {
       "name": "tack-5186",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5186"
       ],
       "port": 5186
     },
     {
       "name": "tack-5187",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5187"
       ],
       "port": 5187
     },
     {
       "name": "tack-5188",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5188"
       ],
       "port": 5188
     },
     {
       "name": "tack-5189",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5189"
       ],
       "port": 5189
     },
     {
       "name": "tack-5190",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5190"
       ],
       "port": 5190
     },
     {
       "name": "tack-5191",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5191"
       ],
       "port": 5191
     },
     {
       "name": "tack-5192",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5192"
       ],
       "port": 5192
     },
     {
       "name": "tack-5193",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5193"
       ],
       "port": 5193
     },
     {
       "name": "tack-5194",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5194"
       ],
       "port": 5194
     },
     {
       "name": "tack-5195",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5195"
       ],
       "port": 5195
     },
     {
       "name": "tack-5196",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5196"
       ],
       "port": 5196
     },
     {
       "name": "tack-5197",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5197"
       ],
       "port": 5197
     },
     {
       "name": "tack-5198",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5198"
       ],
       "port": 5198
     },
     {
       "name": "tack-5199",
-      "runtimeExecutable": "pnpm",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "dev",
-        "--port",
+        "scripts/dev-worktree.ts",
         "5199"
       ],
       "port": 5199
