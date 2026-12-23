@@ -91,6 +91,48 @@ const snapshot = async () =>
     )
   ).map(({ results }) => results)
 
+// A tracker with a year behind it: 100 issues with long descriptions, an Inbox of long comments, and merged pull requests
+// and commits with long messages.
+async function busyWorkspace() {
+  await workspaceWith(true)
+  const long = "printf('%.*c', 2000, 'x')"
+  const upTo = (count: number) => `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})`
+  await env.DB.batch(
+    [
+      `${upTo(100)} INSERT INTO issues (title, description, status, priority, project_id) SELECT 'Issue ' || i, ${long}, 'todo', 'none', 1 FROM n`,
+      "UPDATE issues SET assignee_id = 'claude' WHERE number = 2",
+      `${upTo(30)} INSERT INTO issue_events (issue_number, user_id, kind, body) SELECT 2, 'ada', 'comment', ${long} FROM n`,
+      `${upTo(100)} INSERT INTO pull_requests (repo, number, title, url, state, author) SELECT 'o/r', i + 1, 'Pull request ' || i, 'https://github.com/o/r/pull/' || i, 'merged', 'x' FROM n`,
+      `${upTo(20)} INSERT INTO commits (repo, sha, message, url) SELECT 'o/r', 'abcdef' || i, 'Fix' || char(10) || ${long}, 'u' FROM n`,
+      'INSERT INTO issue_commits (issue_number, repo, sha) SELECT 1, repo, sha FROM commits',
+    ].map((sql) => env.DB.prepare(sql)),
+  )
+}
+
+// A database that adds up the characters it hands back.
+function metered(db: D1Database) {
+  let read = 0
+  const count = <T>(result: T) => ((read += JSON.stringify(result)?.length ?? 0), result)
+  const raw = new WeakMap<object, D1PreparedStatement>()
+  const meter = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const wrapped = {
+      bind: (...values: unknown[]) => meter(statement.bind(...values)),
+      first: async (column?: string) => count(await statement.first(column!)),
+      run: async () => count(await statement.run()),
+      all: async () => count(await statement.all()),
+    } as unknown as D1PreparedStatement
+    raw.set(wrapped, statement)
+    return wrapped
+  }
+  return {
+    db: {
+      prepare: (sql: string) => meter(db.prepare(sql)),
+      batch: async (list: D1PreparedStatement[]) => count(await db.batch(list.map((statement) => raw.get(statement)!))),
+    } as D1Database,
+    take: () => [read, (read = 0)][0]!,
+  }
+}
+
 describe('tool list', () => {
   test.each(modes)('"%s" with GitHub %s shows exactly its tools, each covered and working end to end', async (query, github, expected) => {
     await workspaceWith(github)
@@ -130,6 +172,27 @@ describe('tool list', () => {
         false,
       ])
     }
+  })
+
+  // Every issue's description alone is 200,000 characters here. Raise a budget only for a tool that has to read or say more.
+  test('on a busy tracker no tool reads every issue, and every answer stays short', async () => {
+    await busyWorkspace()
+    const tool = await connect('?toolsets=all')
+    const { DB } = env
+    const { db, take } = metered(DB)
+    const over: [string, string, number][] = []
+    for (const name of everything) {
+      // A query has to read the descriptions; every other call of list_issues doesn't.
+      const args = name === 'list_issues' ? { includeClosed: true } : await cases[name]!()
+      take()
+      env.DB = db
+      const answer = await tool(name, args).finally(() => (env.DB = DB))
+      expect([name, answer]).not.toEqual([name, { error: expect.anything() }])
+      const [read, said] = [take(), JSON.stringify(answer).length]
+      if (read > 100_000) over.push([name, 'read', read])
+      if (said > 25_000) over.push([name, 'answered', said])
+    }
+    expect(over).toEqual([])
   })
 
   test('an unknown argument fails every tool before anything changes', async () => {

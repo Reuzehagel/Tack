@@ -216,8 +216,9 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
   Every tool's annotations say whether it reads, writes or destroys (deletes, or overwrites text that keeps no history: `update_issue`, `update_document`, `edit_comment`), its input is a strict object, so an unknown argument fails the SDK's validation before any route runs, and one result is compact JSON cut at 80,000 characters.
   Members, invites, agents, GitHub settings and the rest of the account stay with people.
   They name issues by key (TCK-12), projects by key and people by name (or "me"), and every write calls the app's own routes through `route()`, so it meets the same parsers and checks and records the same activity.
-  `worker/mcp-lookup.ts` looks up only the names and issues a call uses, and `list_issues`; never load `GET /api/issues` in a tool, which reads every issue with its description (TCK-189).
+  `worker/mcp-lookup.ts` looks up only the names and issues a call uses, and `list_issues`.
   Answers are short by default, since an agent pays for every character: commits as `git log --oneline` shows them, a pull request's state, review, checks and failing checks, `list_pull_requests` only the open ones, the Inbox by issue with long comments cut, and a field left out when it's empty or the priority is none.
+  A test in `worker/api-mcp-tool-list.test.ts` holds each tool to a budget, on a busy tracker, for what it reads from the database and what it answers.
   `edit` on `update_issue` and `update_document` (one passage that occurs once, or a paragraph at the end) and `addLabels`/`removeLabels` go to the routes as they are, which apply them to what's saved.
   A mistake the agent can fix (an unknown key, label or person) comes back as a tool error listing what exists, and so does any text holding `\n` typed as two characters with no real line break, an escaping slip that would otherwise be stored as is.
   A person's session cookie works on `/api/mcp` too.
