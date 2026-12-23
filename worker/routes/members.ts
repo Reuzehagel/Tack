@@ -4,9 +4,17 @@ import { createResetCode, hashToken, newToken } from '../auth'
 import { canEmail, sendEmail } from '../email'
 import { publicOrigin } from '../links'
 import { withdrawAskedOf } from '../questions'
+import { oneLine } from '../text'
 import { type Route, error, readJson } from './table'
 
 const inviteColumns = 'id, email, invited_by AS invitedBy, created_at AS createdAt, expires_at AS expiresAt'
+
+// Commas, brackets and the like end or split an address in an email's To header, so mail to one couldn't arrive.
+const mailable = (email: string) => !/[()<>[\]:;,\\"]/.test(email)
+
+// Another admin than the one bound here, who can sign in: one without a password couldn't invite or help anyone.
+const anotherAdmin = 'EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND password_hash IS NOT NULL AND id != ?)'
+const lastAdmin = () => error(409, 'Make someone else who can sign in an admin first')
 
 export const memberRoutes: Route[] = [
   [
@@ -25,6 +33,7 @@ export const memberRoutes: Route[] = [
       const parsed = parseEmail(await readJson(request))
       if (!parsed.ok) return error(400, parsed.error)
       const { email } = parsed.value
+      if (!mailable(email)) return error(400, "That doesn't look like an email address.")
       const taken = await db.prepare('SELECT 1 FROM users WHERE email = ? AND (password_hash IS NOT NULL OR is_agent = 1)').bind(email).first()
       if (taken) return error(409, `${email} already has an account`)
       const token = newToken()
@@ -42,7 +51,7 @@ export const memberRoutes: Route[] = [
       try {
         await sendEmail(env, {
           to: email,
-          subject: `${user.name} invited you to Tack`,
+          subject: `${oneLine(user.name)} invited you to Tack`,
           text: `${user.name} invited you to Tack. Pick your name and password here:\n\n${url}\n\nThe link works for 7 days.\n`,
         })
         return Response.json({ invite, token, sent: true }, { status: 201 })
@@ -81,7 +90,7 @@ export const memberRoutes: Route[] = [
     },
   ],
 
-  // Grants the admin role ({ admin: true }) or takes it away. Never to an agent, and never from the last admin.
+  // Grants the admin role ({ admin: true }) or takes it away. Never to an agent, and never from the last admin who can sign in.
   [
     'PATCH',
     /^\/api\/members\/([^/]+)$/,
@@ -93,10 +102,10 @@ export const memberRoutes: Route[] = [
       if (target.agent) return error(400, "An agent can't be an admin")
       // One statement, so two admins taking the role from each other at once can't leave none.
       const changed = await db
-        .prepare('UPDATE users SET is_admin = ? WHERE id = ? AND (? = 1 OR EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND id != ?)) RETURNING id')
+        .prepare(`UPDATE users SET is_admin = ? WHERE id = ? AND (? = 1 OR ${anotherAdmin}) RETURNING id`)
         .bind(Number(admin), id, Number(admin), id)
         .first()
-      return changed ? new Response(null, { status: 204 }) : error(409, 'Make someone else an admin first')
+      return changed ? new Response(null, { status: 204 }) : lastAdmin()
     },
   ],
 
@@ -117,21 +126,30 @@ export const memberRoutes: Route[] = [
   ],
 
   // Deletes an account: it's signed out at once, its issues go unassigned and its Inbox and reactions go with it.
-  // Its comments, activity and documents stay, shown as by "Someone". Not yourself: whoever deletes is an admin, so one stays.
+  // Its comments, activity and documents stay, shown as by "Someone". A pending invite to its email goes too, or it would bring them back.
   [
     'DELETE',
     /^\/api\/members\/([^/]+)$/,
     async ({ db, user, params }) => {
       const id = params[0]!
       if (id === user.id) return error(400, "You can't delete your own account")
-      const results = await db.batch([
+      const target = await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first()
+      if (!target) return error(404, 'No such account')
+      // Whoever deletes is an admin, but two may delete each other at once. Taking the role first, in one statement, lets
+      // only one of them through.
+      const removable = await db
+        .prepare(`UPDATE users SET is_admin = 0 WHERE id = ? AND (is_admin = 0 OR ${anotherAdmin}) RETURNING id`)
+        .bind(id, id)
+        .first()
+      if (!removable) return lastAdmin()
+      await db.batch([
+        db.prepare('DELETE FROM invites WHERE email = (SELECT email FROM users WHERE id = ?)').bind(id),
         db.prepare('UPDATE issues SET assignee_id = NULL WHERE assignee_id = ?').bind(id),
         db.prepare('DELETE FROM notifications WHERE user_id = ?').bind(id),
         db.prepare('DELETE FROM comment_reactions WHERE user_id = ?').bind(id),
-        db.prepare('DELETE FROM users WHERE id = ? RETURNING id').bind(id),
+        db.prepare('DELETE FROM users WHERE id = ?').bind(id),
         withdrawAskedOf(db, id, user.id),
       ])
-      if (results[3]!.results.length === 0) return error(404, 'No such account')
       return new Response(null, { status: 204 })
     },
   ],

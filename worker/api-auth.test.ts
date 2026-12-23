@@ -1,6 +1,6 @@
 // Signing in, your account, and failures, against a real local D1 (worker/api-harness.ts).
 import { describe, expect, test, vi } from 'vitest'
-import { PASSWORD, passwordHash, env, signedIn, cookieFrom, call, rows, inOneMinute } from './api-harness'
+import { PASSWORD, passwordHash, env, signedIn, cookieFrom, call, pauseAt, rows, inOneMinute } from './api-harness'
 import { SESSION_COOKIE } from './auth'
 
 describe('signing in', () => {
@@ -73,6 +73,19 @@ describe('your account', () => {
     // A field left out keeps its value; null takes the picture away.
     expect((await call('PATCH', '/api/account', { avatarUrl: null })).body).toMatchObject({ name: 'Ada King', avatarUrl: null })
     expect(await rows("SELECT name FROM users WHERE id = 'grace'")).toEqual([{ name: 'Grace Hopper' }])
+  })
+
+  test('a name and a picture saved at the same moment both stay', async () => {
+    const pause = pauseAt(/^UPDATE users SET name/)
+    const first = call('PATCH', '/api/account', { name: 'Ada King' })
+    await pause.reached
+    await call('PATCH', '/api/account', { avatarUrl: 'https://example.com/ada.png' })
+    pause.release()
+    expect((await first).body).toMatchObject({ name: 'Ada King', avatarUrl: 'https://example.com/ada.png' })
+  })
+
+  test('a name is saved as one line that reads in order', async () => {
+    expect((await call('PATCH', '/api/account', { name: 'Ada\r\nBcc: x\u0000 \u202egnik\u2069 👨‍👩‍👧' })).body.name).toBe('Ada Bcc: x  gnik 👨‍👩‍👧')
   })
 
   test('PATCH /api/account refuses a bad body with a 400 and saves none of it', async () => {
@@ -169,7 +182,7 @@ describe('signing up', () => {
   })
 
   test('an invite link makes one account, once, and signs it in', async () => {
-    expect((await call('POST', '/api/invites', { email: 'nope' })).status).toBe(400)
+    for (const email of ['nope', 'a,b@c.d', 'a@b<x>']) expect((await call('POST', '/api/invites', { email })).status, email).toBe(400)
     expect(await call('POST', '/api/invites', { email: 'ADA@tack.test' })).toMatchObject({ status: 409 })
 
     const invited = await call('POST', '/api/invites', { email: ' new@tack.test ' })
@@ -195,6 +208,25 @@ describe('signing up', () => {
     const { token } = (await call('POST', '/api/invites', { email: 'grace@tack.test' })).body
     const joined = await call('POST', '/api/join', { token, ...account }, { as: null, ip: 'join-2' })
     expect(joined).toMatchObject({ status: 201, body: { id: 'grace', name: 'New Person' } })
+  })
+
+  test('an invite ends when its email gets in another way, or its account is deleted', async () => {
+    const pending = async () => (await call('GET', '/api/invites')).body.length
+    const invited = (await call('POST', '/api/invites', { email: 'GRACE@tack.test' })).body.token
+    const { code } = (await call('POST', '/api/members/grace/reset-link')).body
+    expect((await call('POST', '/api/reset', { code, password: account.password }, { as: null, ip: 'ends-1' })).status).toBe(200)
+    expect(await pending()).toBe(0)
+    expect((await call('GET', `/api/join/${invited}`, undefined, { as: null })).status).toBe(404)
+
+    const { token } = (await call('POST', '/api/invites', { email: 'alan@tack.test' })).body
+    expect((await call('DELETE', '/api/members/alan')).status).toBe(204)
+    expect(await pending()).toBe(0)
+    expect((await call('POST', '/api/join', { token, ...account }, { as: null, ip: 'ends-1' })).status).toBe(404)
+  })
+
+  test("a link that isn't valid percent-encoding is a dead one", async () => {
+    expect((await call('GET', '/api/join/%ZZ', undefined, { as: null })).status).toBe(404)
+    expect((await call('GET', '/api/reset/%ZZ', undefined, { as: null })).status).toBe(404)
   })
 
   test('inviting again replaces the link; an expired or revoked one stops working', async () => {
@@ -281,10 +313,13 @@ describe('admins', () => {
     expect((await call('PATCH', '/api/members/nobody', { admin: true })).status).toBe(404)
     expect(await call('PATCH', '/api/members/ada', { admin: false })).toMatchObject({
       status: 409,
-      body: { error: 'Make someone else an admin first' },
+      body: { error: 'Make someone else who can sign in an admin first' },
     })
 
     expect((await call('PATCH', '/api/members/grace', { admin: true })).status).toBe(204)
+    // Grace has no password yet, so Ada is still the only admin who can do anything.
+    expect((await call('PATCH', '/api/members/ada', { admin: false })).status).toBe(409)
+    await rows("UPDATE users SET password_hash = ? WHERE id = 'grace'", await passwordHash)
     const admins = (await call('GET', '/api/members')).body.filter((member: { admin: boolean }) => member.admin)
     expect(admins.map((member: { id: string }) => member.id)).toEqual(['ada', 'grace'])
     expect((await call('GET', '/api/agents', undefined, asGrace)).status).toBe(200)
@@ -292,6 +327,18 @@ describe('admins', () => {
     expect((await call('PATCH', '/api/members/ada', { admin: false })).status).toBe(204)
     expect((await call('GET', '/api/agents')).status).toBe(403)
     expect((await call('PATCH', '/api/members/grace', { admin: false }, asGrace)).status).toBe(409)
+  })
+
+  test('two admins deleting each other at the same moment leave one', async () => {
+    await rows("UPDATE users SET password_hash = ?, is_admin = 1 WHERE id = 'grace'", await passwordHash)
+    const pause = pauseAt(/^UPDATE users SET is_admin = 0/)
+    const first = call('DELETE', '/api/members/grace')
+    await pause.reached
+    expect((await call('DELETE', '/api/members/ada', undefined, asGrace)).status).toBe(204)
+    pause.release()
+    expect((await first).status).toBe(409)
+    expect(await rows('SELECT id FROM users WHERE is_admin = 1')).toEqual([{ id: 'grace' }])
+    expect((await call('DELETE', '/api/members/nobody', undefined, asGrace)).status).toBe(404)
   })
 
   test("an agent's token gets the agents' 403 on members, whatever its role", async () => {

@@ -237,6 +237,31 @@ describe('GitHub App', () => {
     expect(await rows('SELECT * FROM github_app')).toEqual([])
   })
 
+  test("linking a GitHub account works only in the browser that started it, whatever the link's state says", async () => {
+    await connect()
+    const start = await call('POST', '/api/github/user')
+    const setCookie = start.headers.get('set-cookie')!
+    expect(setCookie).toMatch(/; HttpOnly; Secure; SameSite=Lax; /)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/user') ? Response.json({ id: 9, login: 'octocat' }) : Response.json({ access_token: 't' }),
+    )
+    const path = `/api/github/user/callback?code=abc&state=${new URL(start.body.url).searchParams.get('state')}`
+    const linked = () => rows("SELECT github_login AS login FROM users WHERE id = 'ada'")
+
+    // Someone else's browser: no cookie, or the one of a link they started themselves.
+    const theirs = (await call('POST', '/api/github/user', undefined, { as: 'grace' })).headers.get('set-cookie')!.split(';')[0]!
+    for (const cookie of ['', theirs]) {
+      const refused = await call('GET', path, undefined, { as: null, cookie })
+      expect(refused.headers.get('location')).toMatch(/^\/issues\?preferences=connections&error=/)
+      expect(refused.headers.get('set-cookie')).toMatch(/^__Host-tack_github_problem=That%20link%20expired/)
+    }
+    expect(await linked()).toEqual([{ login: null }])
+
+    const done = await call('GET', path, undefined, { as: null, cookie: setCookie.split(';')[0]! })
+    expect(done.headers.get('location')).toBe('/issues?preferences=connections')
+    expect(await linked()).toEqual([{ login: 'octocat' }])
+  })
+
   test('the settings list every repository the app sees', async () => {
     await connect()
     await addRepos()
