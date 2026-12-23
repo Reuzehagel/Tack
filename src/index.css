@@ -4,6 +4,7 @@
 @import './design-system/tokens.css';
 @import './design-system/components/toast.css';
 @import './design-system/components/rich-text-editor.css';
+@import './components/issues/issue-done.css';
 
 @layer base {
   /* Phones: a tap flashes the hover tint instead of the browser's gray box, and fires without waiting for a double-tap

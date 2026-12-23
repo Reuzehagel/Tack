@@ -9,10 +9,11 @@ import SubIssueChip from './sub-issue-chip'
 import { AgentHeard } from './agent-heard'
 import { WaitingOnChip } from './waiting-on'
 import IssueMenu from './issue-menu'
+import { useJustDone } from './just-done'
 import type { RowDrag } from './list-drag'
 import Combobox from '@/design-system/components/combobox'
 import { preloadIssue } from '@/data/activity'
-import { type Issue, type Priority, type Status, issueKey, updateIssue, usePeople, useProjects } from '@/data/issues'
+import { type Issue, type Priority, type Status, isCompleted, issueKey, updateIssue, usePeople, useProjects } from '@/data/issues'
 import type { DisplayProperty } from '@/data/view'
 import { priorityOptions, statusOptions } from './options'
 
@@ -38,6 +39,7 @@ type IssueRowProps = {
 export default function IssueRow({ issue, properties, selected, selection, selecting, onSelect, drag, rails, subIssues }: IssueRowProps) {
   const assignee = usePeople().find((person) => person.id === issue.assigneeId)
   const project = useProjects().find((one) => one.id === issue.projectId)
+  const justDone = useJustDone(issue)
   const show = (property: DisplayProperty) => properties.includes(property)
 
   // The pickers can't sit inside the link, so the link stretches over the whole row through its ::after
@@ -48,7 +50,8 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       issues={selected ? selection : [issue]}
       selected={selected}
       {...drag}
-      className="group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-[background-color,opacity] duration-100 ease-out select-none has-[[data-open]]:bg-hover hover:bg-hover data-dragging:opacity-40 data-open:bg-hover data-selected:bg-selected data-drop:bg-accent-subtle data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-ring before:pointer-events-none before:absolute before:inset-x-1 before:hidden before:h-0.5 before:rounded-full before:bg-accent data-[drop-line=after]:before:-bottom-0.5 data-[drop-line=after]:before:block data-[drop-line=before]:before:-top-0.5 data-[drop-line=before]:before:block"
+      data-just-done={justDone || undefined}
+      className="issue-row group/row relative flex h-10 items-center gap-2 rounded-md px-1.5 text-base transition-[background-color,opacity] duration-100 ease-out select-none has-[[data-open]]:bg-hover hover:bg-hover data-dragging:opacity-40 data-open:bg-hover data-selected:bg-selected data-drop:bg-accent-subtle data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-ring before:pointer-events-none before:absolute before:inset-x-1 before:hidden before:h-0.5 before:rounded-full before:bg-accent data-[drop-line=after]:before:-bottom-0.5 data-[drop-line=after]:before:block data-[drop-line=before]:before:-top-0.5 data-[drop-line=before]:before:block"
     >
       <span
         className={cn(
@@ -97,14 +100,15 @@ export default function IssueRow({ issue, properties, selected, selection, selec
       )}
       {show('id') && <span className="w-14 shrink-0 text-sm text-fg-muted tabular-nums">{issue.key}</span>}
       {show('status') && (
-        <Combobox
-          variant="icon"
-          label="Status"
-          items={statusOptions}
-          value={issue.status}
-          onValueChange={(status) => updateIssue(issue.number, { status: status as Status })}
-          className="relative z-10"
-        />
+        <span className="issue-row-status relative z-10 flex">
+          <Combobox
+            variant="icon"
+            label="Status"
+            items={statusOptions}
+            value={issue.status}
+            onValueChange={(status) => updateIssue(issue.number, { status: status as Status })}
+          />
+        </span>
       )}
       <Link
         to="/issues/$key"
@@ -114,10 +118,13 @@ export default function IssueRow({ issue, properties, selected, selection, selec
         draggable={false}
         className={cn(
           'min-w-0 flex-1 truncate after:absolute after:inset-x-0 after:-inset-y-px after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
-          issue.status === 'canceled' ? 'text-fg-muted line-through decoration-fg-subtle' : 'text-fg',
+          isCompleted(issue) ? 'text-fg-muted' : 'text-fg',
+          issue.status === 'canceled' && 'line-through decoration-fg-subtle',
         )}
       >
-        {issue.title}
+        <span data-done={issue.status === 'done' || undefined} className="issue-row-title">
+          {issue.title}
+        </span>
         {rails.length > 0 && issue.parentNumber !== null && <span className="sr-only">, sub-issue of {issueKey(issue.parentNumber)}</span>}
       </Link>
       <AgentHeard issue={issue} className="relative z-10 hidden md:block" />
