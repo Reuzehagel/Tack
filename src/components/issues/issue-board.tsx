@@ -20,6 +20,7 @@ import { useNewIssue } from './new-issue'
 import { priorityLabels, statusOptions, statusTints } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
+import VirtualItems from './virtual-items'
 import { usePointerDrag } from './use-pointer-drag'
 
 const cardLook = 'relative flex flex-col gap-1.5 rounded-lg bg-raised p-2.5 text-base shadow-md'
@@ -149,12 +150,11 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
   }
   const current = drag && plan(drag.item, drag.over)
 
-  const card = (issue: Issue, _: number, cards: Issue[]) => {
+  const card = (issue: Issue, cards: Issue[]) => {
     const selected = picked.includes(issue.number)
     const moving = selected ? selection : [issue]
     return (
       <Card
-        key={issue.number}
         issue={issue}
         properties={view.properties}
         issues={moving}
@@ -164,7 +164,7 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
         // A line in the gap above or below this card: where a drop now would put the dragged card.
         data-drop-line={current?.line?.row === issue.number ? current.line.side : undefined}
         className={cn(
-          'shrink-0 transition-[background-color,opacity] duration-100 ease-out select-none hover:bg-control-hover data-dragging:opacity-40 data-open:bg-control-hover data-selected:bg-selected',
+          'transition-[background-color,opacity] duration-100 ease-out select-none hover:bg-control-hover data-dragging:opacity-40 data-open:bg-control-hover data-selected:bg-selected',
           'before:pointer-events-none before:absolute before:inset-x-1 before:hidden before:h-0.5 before:rounded-full before:bg-accent data-[drop-line=after]:before:-bottom-1.25 data-[drop-line=after]:before:block data-[drop-line=before]:before:-top-1.25 data-[drop-line=before]:before:block',
         )}
         {...handlers({ issue, moving }, (over) => plan({ issue, moving }, over)?.apply())}
@@ -207,7 +207,9 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
                   <PlusIcon aria-hidden="true" />
                 </Button>
               </div>
-              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pt-1 pb-2">{cards.map(card)}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-2">
+                <VirtualItems items={cards.map((issue) => ({ issue }))} draw={({ issue }) => card(issue, cards)} height={5} gap={0.5} measured />
+              </div>
             </section>
           )
         })}

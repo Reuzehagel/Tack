@@ -17,6 +17,7 @@ import { issueKey, saveIssueText, updateIssue, useIssueByKey, useIssuesStatus, u
 import { uploadImage } from '@/data/uploads'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 import EmptyState from '@/design-system/components/empty-state'
+import { cn } from '@/design-system/cn'
 import Button from '@/design-system/components/button'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { useShortcut } from '@/design-system/shortcuts'
@@ -63,6 +64,7 @@ export default function IssuePage({
     )
   }
 
+  const subIssue = issue.parentNumber !== null
   return (
     <>
       <PageHeader
@@ -70,19 +72,28 @@ export default function IssuePage({
         titled
         title={
           <>
+            {/* On a phone a sub-issue's header has room for its parent and itself. */}
             {project ? (
-              <Link to="/projects/$key" params={{ key: project.key }} className="truncate text-fg-muted hover:text-fg">
+              <Link
+                to="/projects/$key"
+                params={{ key: project.key }}
+                className={cn('truncate text-fg-muted hover:text-fg', subIssue && '@max-sm:hidden')}
+              >
                 {project.name}
               </Link>
             ) : (
-              <Link to="/issues" className="text-fg-muted hover:text-fg">
+              <Link to="/issues" className={cn('text-fg-muted hover:text-fg', subIssue && '@max-sm:hidden')}>
                 Issues
               </Link>
             )}
-            <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
+            <ChevronRightIcon aria-hidden="true" className={cn('size-4 shrink-0 text-fg-subtle', subIssue && '@max-sm:hidden')} />
             {issue.parentNumber !== null && (
               <>
-                <Link to="/issues/$key" params={{ key: issueKey(issue.parentNumber) }} className="text-fg-muted tabular-nums hover:text-fg">
+                <Link
+                  to="/issues/$key"
+                  params={{ key: issueKey(issue.parentNumber) }}
+                  className="min-w-0 truncate text-fg-muted tabular-nums hover:text-fg"
+                >
                   {issueKey(issue.parentNumber)}
                 </Link>
                 <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />

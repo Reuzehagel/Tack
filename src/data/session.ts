@@ -3,6 +3,7 @@ import { problemCookie } from '../../worker/links'
 import { localPath } from '../../worker/local-path'
 import { plainWords } from './plain-words'
 import { bodyOf, failureOf, request, setShownUser } from './request'
+import { forgetParts, rememberParts } from './saved-issues'
 
 // The session lives in an HttpOnly cookie the Worker sets; the app only asks who it belongs to.
 export type SignedInUser = { id: string; email: string; name: string; avatarUrl: string | null; admin: boolean }
@@ -12,7 +13,9 @@ let user: SignedInUser | undefined
 function setUser(next: SignedInUser | undefined) {
   user = next
   setShownUser(next?.id)
-  if (next) draftsBelongTo(next.id)
+  if (!next) return
+  draftsBelongTo(next.id)
+  rememberParts()
 }
 
 // Couldn't tell whether anyone is signed in, with a message to show: not the same as nobody (src/routes/-auth-card.tsx).
@@ -31,7 +34,10 @@ async function askWho() {
 }
 
 export async function hasSession() {
-  if (!user) setUser(await askWho())
+  if (!user) {
+    setUser(await askWho())
+    if (!user) await forgetParts()
+  }
   return user !== undefined
 }
 
@@ -97,6 +103,7 @@ function leave(to: string) {
 export async function signOut() {
   await fetch('/api/logout', { method: 'POST' }).catch(() => undefined)
   endDrafts()
+  await forgetParts()
   leave('/login')
 }
 

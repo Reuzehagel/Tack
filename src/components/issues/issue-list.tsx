@@ -15,6 +15,7 @@ import { type DropGroup, useListDrag } from './list-drag'
 import { useNewIssue } from './new-issue'
 import { UNASSIGNED, personOption, priorityOption, projectOption, statusOption, statusTints, unassignedOption } from './options'
 import SelectionBar from './selection-bar'
+import VirtualItems from './virtual-items'
 import { type Threaded, subIssueCounts, threaded } from './threaded'
 import EmptyState from '@/design-system/components/empty-state'
 import { focusPage } from '@/design-system/page-focus'
@@ -53,11 +54,20 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
 
 const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
 const inOrder = (issues: Issue[]) => threaded(issues).map((row) => row.issue)
-// The width of the widest key on the list, so every title starts in one column: capitals are wider than digits.
+// The width of the widest key on the list, so every title starts in one column: capitals are wider than digits, and M and
+// W wider still.
 function keyWidth(issues: Issue[]) {
-  const longest = (part: 0 | 1) => Math.max(0, ...issues.map((issue) => issue.key.split('-')[part]!.length))
-  return `max(3.5rem, ${(longest(0) * 1.15 + 0.7 + longest(1)).toFixed(2)}ch)`
+  let [letters, digits] = [0, 0]
+  for (const { key } of issues) {
+    const [project, number] = key.split('-') as [string, string]
+    letters = Math.max(letters, project.length * 1.25 + (project.match(/[MW]/g)?.length ?? 0) * 0.4)
+    digits = Math.max(digits, number.length)
+  }
+  return `max(3.5rem, ${(letters + 0.7 + digits).toFixed(2)}ch)`
 }
+// A row's height and the gap below it, in rem: h-10 in issue-row.tsx, whose tree lines run on over the gap.
+const ROW = 2.5
+const GAP = 0.125
 const onChevron = (target: EventTarget | null) => target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
 
 export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: ReactNode }) {
@@ -137,7 +147,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const drag = useListDrag(dropGroups, view.ordering)
 
   // list: the issues of the group the row shows in, in the list's own order, which Move up and Move down step through.
-  const rows = (list: Issue[]) => threaded(list).map((one) => row(one, list))
+  const rows = (list: Issue[]) => <VirtualItems items={threaded(list)} draw={(one) => row(one, list)} height={ROW} gap={GAP} />
   const row = ({ issue, rails, narrowRails }: Threaded, list: Issue[]) => (
     <IssueRow
       key={issue.number}
@@ -283,12 +293,12 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
                       data-over={drag.over(sub.id)}
                       className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
                     >
-                      {section(sub, <div className="flex flex-col gap-0.5 pt-1">{rows(sub.issues)}</div>, `${group.label}, ${sub.label}`)}
+                      {section(sub, <div className="pt-1">{rows(sub.issues)}</div>, `${group.label}, ${sub.label}`)}
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="flex flex-col gap-0.5 pt-1">{rows(group.issues)}</div>
+                <div className="pt-1">{rows(group.issues)}</div>
               ),
             )}
           </div>
