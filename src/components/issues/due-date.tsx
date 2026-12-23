@@ -11,20 +11,21 @@ import { dueState } from './list-view'
 
 const dueText = { today: 'text-fg-warning', overdue: 'text-fg-danger' }
 
-// The due date in a row or on a card, in warning orange when it's today and red once it's past. A row on a phone keeps
-// its width for the title: it shows the date only when it's due, as a row hides its labels.
+// The due date in a row or on a card, in warning orange when it's today and red once it's past. A row in a
+// list as narrow as a phone's keeps its width for the title: it shows the date only when it's due, as a row hides its labels.
 export function DueDate({ issue, row = false }: { issue: Issue; row?: boolean }) {
   if (issue.dueDate === null) return null
   const state = dueState(issue)
   return (
     <span
+      data-signal={row || undefined}
       className={cn(
         'flex shrink-0 items-center gap-1 text-sm tabular-nums',
         state ? dueText[state] : 'text-fg-muted',
-        row && !state && 'max-md:hidden',
+        row && !state && '@max-md:hidden',
       )}
     >
-      <CalendarIcon aria-hidden="true" className={cn('size-3.5', row && 'max-sm:hidden')} />
+      <CalendarIcon aria-hidden="true" className={cn('size-3.5', row && '@max-md:hidden')} />
       <time dateTime={issue.dueDate}>{dayLabel(issue.dueDate)}</time>
       {state && <span className="sr-only">{state === 'today' ? ', due today' : ', overdue'}</span>}
     </span>

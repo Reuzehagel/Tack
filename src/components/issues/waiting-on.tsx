@@ -32,7 +32,8 @@ function usePreview() {
 const icon = <QuestionMarkCircleIcon aria-hidden="true" className="text-fg-warning" />
 
 // A list row's or board card's marker: the icon and who it waits on, opening the oldest question; the hover card lists
-// each question. Nothing while the issue waits on no one. words also shows "Waiting on", from sm (the Reviews page).
+// each question. Nothing while the issue waits on no one. A narrow list shows only the icon, so the title keeps its room.
+// words also shows "Waiting on" in a wide one (the Reviews page).
 export function WaitingOnChip({ issue, words = false }: { issue: number; words?: boolean }) {
   const questions = useWaitingOn(issue)
   const names = useWaitingNames(questions)
@@ -47,14 +48,15 @@ export function WaitingOnChip({ issue, words = false }: { issue: number; words?:
           <Button
             variant="tag"
             size="xs"
+            data-signal
             className="relative z-10"
             render={<Link to="/issues/$key" params={{ key: first.key }} hash={`comment-${first.id}`} />}
           />
         }
       >
         {icon}
-        <span className={words ? 'truncate' : 'max-w-24 truncate'}>
-          <span className={words ? 'max-sm:sr-only' : 'sr-only'}>Waiting on </span>
+        <span className={cn('truncate', words ? 'max-w-48 @max-2xl:sr-only' : 'max-w-24 @max-4xl:sr-only')}>
+          <span className={words ? '@max-4xl:sr-only' : 'sr-only'}>Waiting on </span>
           {names}
         </span>
       </HoverCardTrigger>
@@ -90,7 +92,8 @@ export function WaitingOnLine({ issue, className }: { issue: number; className?:
       className={cn('flex min-w-0 items-center gap-2 text-sm text-fg-muted hover:text-fg [&>svg]:size-4 [&>svg]:shrink-0', className)}
     >
       {icon}
-      <span className="shrink-0 text-fg">Waiting on {names}</span>
+      {/* Long names leave the question some room, and shorten rather than run past the line. */}
+      <span className="max-w-3/5 shrink-0 truncate text-fg">Waiting on {names}</span>
       <span className="truncate">{preview(first)}</span>
     </a>
   )

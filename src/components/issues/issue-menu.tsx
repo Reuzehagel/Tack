@@ -8,7 +8,7 @@ import {
   TagIcon,
   UserCircleIcon,
 } from '@heroicons/react/16/solid'
-import { type ComponentProps, type ReactNode, useState } from 'react'
+import { type ComponentProps, type ReactNode, useRef, useState } from 'react'
 import {
   Menu,
   MenuCheckboxItem,
@@ -25,6 +25,7 @@ import {
 import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
 import { branchName, copy, copyBranchKeys } from './copy'
 import { DueDateItems } from './due-date'
+import { useFollowFocus } from './keep-focus'
 import ParentDialog from './parent-dialog'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
@@ -135,11 +136,20 @@ export default function IssueMenu({
   const [choosingParent, setChoosingParent] = useState(false)
   const [open, setOpen] = useState(false)
   if (dragging && open) setOpen(false)
+  const item = useRef<HTMLDivElement>(null)
+  useFollowFocus(item, issue.number, 'main [data-issue]')
 
   return (
     <>
       <Menu open={open} onOpenChange={setOpen}>
-        <MenuContextTrigger {...props} data-issue={issue.number} data-selected={selected || undefined} data-dragging={dragging} className={className}>
+        <MenuContextTrigger
+          {...props}
+          ref={item}
+          data-issue={issue.number}
+          data-selected={selected || undefined}
+          data-dragging={dragging}
+          className={className}
+        >
           {children}
         </MenuContextTrigger>
         {/* Closed by a drag, focus goes nowhere: returned, it lands on the next row's checkbox and rings it. */}

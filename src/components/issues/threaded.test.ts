@@ -15,6 +15,12 @@ describe('threaded', () => {
     expect(rows([issue(2, 9), issue(1)])).toEqual(['2', '1'])
   })
 
+  it('folds the levels past the third into it, and all of them into one for a narrow list', () => {
+    const chain = [issue(1), issue(2, 1), issue(3, 2), issue(4, 3), issue(5, 4), issue(6, 5), issue(7, 1)]
+    expect(rows(chain)).toEqual(['1', '2|', '3| ', '4| |', '5| |', '6|  ', '7 '])
+    expect(threaded(chain).map((row) => row.narrowRails)).toEqual([[], [true], [true], [true], [true], [true], [false]])
+  })
+
   it('still shows issues whose parents loop', () => {
     expect(rows([issue(1, 2), issue(2, 1)])).toEqual(['1', '2 '])
   })

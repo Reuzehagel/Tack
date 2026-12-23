@@ -13,6 +13,7 @@ import { DueDatePicker } from './due-date'
 import IssueMenu from './issue-menu'
 import { dueState } from './list-view'
 import { useNewIssue } from './new-issue'
+import { statusLabels } from './options'
 import StatusIcon from './status-icon'
 import { usePointerDrag } from './use-pointer-drag'
 
@@ -47,6 +48,7 @@ function IssueTitle({ issue, className }: { issue: Issue; className: string }) {
       )}
     >
       {issue.title}
+      <span className="sr-only">, {statusLabels[issue.status]}</span>
       {dueState(issue) === 'overdue' && <span className="sr-only">, overdue</span>}
     </Link>
   )
@@ -191,7 +193,7 @@ export default function IssueCalendar({ issues, undated, picked, selection, chil
               <div className="flex h-6 shrink-0 items-center justify-between">
                 {due.length > 0 ? (
                   list(
-                    <Button variant={day === now ? 'primary' : 'ghost'} size="xs" />,
+                    <Button variant={day === now ? 'primary' : 'ghost'} size="xs" className="max-sm:w-5" />,
                     <>
                       <span aria-hidden="true" className="tabular-nums">
                         {number}
@@ -207,7 +209,7 @@ export default function IssueCalendar({ issues, undated, picked, selection, chil
                     dateTime={day}
                     aria-current={day === now ? 'date' : undefined}
                     className={cn(
-                      'flex h-5 items-center rounded-md px-1.5 text-sm font-medium tabular-nums',
+                      'flex h-5 items-center rounded-md px-1.5 text-sm font-medium tabular-nums max-sm:w-5 max-sm:justify-center max-sm:px-0',
                       day === now ? 'bg-accent text-fg-on-accent' : 'text-fg-muted',
                     )}
                   >

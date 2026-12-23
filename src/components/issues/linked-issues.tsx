@@ -9,7 +9,7 @@ export default function LinkedIssues({ documentId }: { documentId: number }) {
   if (issues.length === 0) return null
 
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-1.5">
+    <section aria-labelledby={heading} className="flex max-w-full flex-col gap-1.5">
       <h2 id={heading} className="text-sm text-fg-muted">
         Linked issues
       </h2>

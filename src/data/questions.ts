@@ -29,7 +29,7 @@ async function load() {
   try {
     set(await api<Question[]>('/api/questions'))
   } catch (error) {
-    toast('Couldn’t load the questions', { description: (error as Error).message })
+    toast('Couldn’t load the questions', { id: 'load-questions', description: (error as Error).message })
     failed = true
     listeners.notify()
   }

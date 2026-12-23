@@ -50,7 +50,7 @@ function load() {
     })
     .catch((error: Error) => {
       commit({ status: 'error' })
-      toast('Couldn’t load documents', { description: error.message })
+      toast('Couldn’t load documents', { id: 'load-documents', description: error.message })
     })
     .finally(() => (loading = undefined))
   return loading

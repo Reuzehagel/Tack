@@ -60,7 +60,7 @@ export function moveActions(group: Issue[], moving: Issue[], ordering: Ordering)
 // Rows dragged with a mouse, pen or held finger (`usePointerDrag`): onto another group to take that group's value, or with Alt held
 // onto another issue to become its sub-issue. A dragged selected row moves the whole selection, in its order. In Manual
 // ordering a drop lands in the gap the pointer is nearest, in its own group or another; in the other orderings the
-// ordering decides where a row lands, so a drop in its own group changes nothing. A hint by the pointer says what the
+// ordering decides where a row lands, so a drop moves only the rows that come from another group. A hint by the pointer says what the
 // drop will do. The row's menu holds every change a drop makes but Project: Status, Priority, Assignee, Parent issue
 // and, in Manual ordering, Move up and Move down.
 export function useListDrag(groups: DropGroup[], ordering: Ordering) {
@@ -90,32 +90,35 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     const target = groups.find((group) => group.id === over.group)
     if (!target) return {}
     const inTarget = (one: Issue) => target.issues.some((other) => other.number === one.number)
-    const says = moving.every(inTarget)
-      ? moving.length > 1
-        ? `Move ${moving.length} issues here`
-        : 'Move here'
-      : moving.length > 1
-        ? `Move ${moving.length} issues to ${target.label}`
-        : `Move to ${target.label}`
+    const says = (count: number, to: string) => (count > 1 ? `Move ${count} issues ${to}` : moving.length > 1 ? `Move 1 issue ${to}` : `Move ${to}`)
     if (ordering === 'manual') {
       const drop = dropInto(target.issues, moving, over.row, over.side)
       if (!drop) return { altHint: !!parent }
       // A reorder inside the row's own group shows only the line; the group lights up when the drop changes its value.
       const group = moving.every(inTarget) ? undefined : target.id
-      return { says, altHint: !!parent, group, line: drop.line, apply: () => savePlaces(drop.changes, target.issues, target.defaults) }
+      const to = group ? `to ${target.label}` : 'here'
+      return {
+        says: says(moving.length, to),
+        altHint: !!parent,
+        group,
+        line: drop.line,
+        apply: () => savePlaces(drop.changes, target.issues, target.defaults),
+      }
     }
-    if (inTarget(issue)) return { says: `List ordered by ${orderedBy[ordering]}`, note: 'Switch to Manual ordering to reorder', altHint: !!parent }
-    // Where the row lands once it takes the group's value: the list's own ordering decides, not the pointer.
-    const landed = ordered([...target.issues, { ...issue, ...target.defaults } as Issue], ordering)
-    const at = landed.findIndex((one) => one.number === issue.number)
+    const coming = moving.filter((one) => !inTarget(one))
+    const [first] = coming.includes(issue) ? [issue] : coming
+    if (!first) return { says: `List ordered by ${orderedBy[ordering]}`, note: 'Switch to Manual ordering to reorder', altHint: !!parent }
+    // Where the first one lands once it takes the group's value: the list's own ordering decides, not the pointer.
+    const landed = ordered([...target.issues, { ...first, ...target.defaults } as Issue], ordering)
+    const at = landed.findIndex((one) => one.number === first.number)
     const next = landed[at + 1]
     const previous = landed[at - 1]
     return {
-      says,
+      says: says(coming.length, `to ${target.label}`),
       altHint: !!parent,
       group: target.id,
       line: next ? { row: next.number, side: 'before' } : previous ? { row: previous.number, side: 'after' } : undefined,
-      apply: () => moving.forEach((one) => updateIssue(one.number, target.defaults)),
+      apply: () => coming.forEach((one) => updateIssue(one.number, target.defaults)),
     }
   }
 

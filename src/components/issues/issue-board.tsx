@@ -16,7 +16,7 @@ import IssueMenu from './issue-menu'
 import { dropSide, moveActions, savePlaces } from './list-drag'
 import { type DropSide, dropInto } from './manual-order'
 import { useNewIssue } from './new-issue'
-import { statusOptions, statusTints } from './options'
+import { priorityLabels, statusOptions, statusTints } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 import { usePointerDrag } from './use-pointer-drag'
@@ -31,7 +31,12 @@ function CardBody({ issue, properties, title }: { issue: Issue; properties: Disp
   return (
     <>
       <div className="flex h-5 items-center gap-2">
-        {show('priority') && <PriorityIcon priority={issue.priority} />}
+        {show('priority') && (
+          <>
+            <PriorityIcon priority={issue.priority} />
+            <span className="sr-only">{priorityLabels[issue.priority]}</span>
+          </>
+        )}
         {show('id') && <span className="text-sm text-fg-muted tabular-nums">{issue.key}</span>}
         {show('project') && <span className="min-w-0 truncate text-sm text-fg-muted">{project?.name}</span>}
         {show('due') && <DueDate issue={issue} />}
@@ -81,12 +86,13 @@ export default function IssueBoard({ issues, picked, selection, children }: Issu
 
   // What a drop does: the column it changes the cards to (none when they're already there), the line showing where they
   // land, and the change.
-  const plan = ({ issue, moving }: Dragged, over: Over | undefined) => {
+  const plan = ({ moving }: Dragged, over: Over | undefined) => {
     if (!over) return undefined
     const status = over.column
     const cards = issues.filter((one) => one.status === status)
     if (!manual) {
-      return status === issue.status ? undefined : { column: status, apply: () => moving.forEach((one) => updateIssue(one.number, { status })) }
+      const coming = moving.filter((one) => one.status !== status)
+      return coming.length === 0 ? undefined : { column: status, apply: () => coming.forEach((one) => updateIssue(one.number, { status })) }
     }
     const drop = dropInto(cards, moving, over.card, over.side)
     if (!drop) return undefined
