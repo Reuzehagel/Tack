@@ -108,12 +108,16 @@ function load() {
       const { issues, labels, users, projects } = await api<{ issues: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }>('/api/issues')
       // A save answered meanwhile moved saves, so the loop reads again.
       if (seen === saves && pending > 0) await new Promise<void>((resolve) => (idle = resolve))
-      else if (seen === saves) commit({ status: 'ready', issues, labels, people: users, projects })
+      else if (seen === saves) {
+        followLabels(issues, labels)
+        commit({ status: 'ready', issues, labels, people: users, projects })
+      }
     }
   })()
     .catch((error: Error) => {
       commit({ status: 'error' })
-      toast('Couldn’t load issues', { description: error.message })
+      // One toast however often it fails: the id updates the one still showing.
+      toast('Couldn’t load issues', { id: 'load-issues', description: error.message })
     })
     .finally(() => (loading = undefined))
   return loading
@@ -242,6 +246,24 @@ function followLabel(name: string, label: Label | null) {
     issues: state.issues.map((issue) => (issue.labels.includes(name) ? { ...issue, labels: follow(issue.labels) } : issue)),
   })
   setView((view) => ({ ...view, filters: { ...view.filters, labels: follow(view.filters.labels) } }))
+}
+
+// Someone else's rename or delete arrives only as a new list of labels: a filter on a label that's gone follows it to
+// the new name one of its issues carries now, or drops it. Shown stale, it would match nothing.
+function followLabels(issues: Issue[], labels: Label[]) {
+  const now = new Map(issues.map((issue) => [issue.number, issue.labels]))
+  const known = (list: Label[], name: string) => list.some((label) => label.name === name)
+  const added = labels.filter((label) => !known(state.labels, label.name)).map((label) => label.name)
+  const follow = (name: string) => {
+    if (known(labels, name)) return [name]
+    const carriers = state.issues.filter((issue) => issue.labels.includes(name))
+    return added.filter((label) => carriers.some((issue) => now.get(issue.number)?.includes(label))).slice(0, 1)
+  }
+  setView((view) =>
+    view.filters.labels.every((name) => known(labels, name))
+      ? view
+      : { ...view, filters: { ...view.filters, labels: [...new Set(view.filters.labels.flatMap(follow))] } },
+  )
 }
 
 // Created on the server first, which checks the key is free. Throws the server's message, like a key already taken.

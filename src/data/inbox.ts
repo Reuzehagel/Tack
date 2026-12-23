@@ -67,7 +67,7 @@ async function load() {
     const loaded = await api<Notification[]>(`/api/inbox?today=${today()}`)
     if (seen === changes) set(loaded)
   } catch (error) {
-    toast('Couldn’t load your inbox', { description: (error as Error).message })
+    toast('Couldn’t load your inbox', { id: 'load-inbox', description: (error as Error).message })
     failed = true
     listeners.notify()
   }

@@ -2,8 +2,9 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import PageHeader from '@/components/issues/page-header'
 import PullRequestList from '@/components/issues/pull-request-list'
-import { type ListedPullRequest, listPullRequests } from '@/data/github'
+import { type ListedPullRequest, getGitHub, listPullRequests } from '@/data/github'
 import { getMe } from '@/data/session'
+import EmptyState from '@/design-system/components/empty-state'
 import { SegmentedControl, SegmentedControlItem } from '@/design-system/components/segmented-control'
 import { toast } from '@/design-system/components/toast'
 
@@ -17,8 +18,12 @@ function Reviews() {
   const { all } = Route.useSearch()
   const navigate = useNavigate()
   const [pullRequests, setPullRequests] = useState<ListedPullRequest[]>()
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
-    listPullRequests().then(setPullRequests, (error: Error) => toast('Couldn’t load the pull requests', { description: error.message }))
+    listPullRequests().then(setPullRequests, (error: Error) => {
+      setFailed(true)
+      toast('Couldn’t load the pull requests', { description: error.message })
+    })
   }, [])
   const me = getMe().id
   const shown = all ? pullRequests : pullRequests?.filter((pr) => pr.authorId === me)
@@ -36,10 +41,13 @@ function Reviews() {
         </SegmentedControl>
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {failed && <EmptyState>Couldn’t load pull requests. Reload to try again.</EmptyState>}
         <PullRequestList
           pullRequests={shown}
           empty={
-            all ? (
+            pullRequests?.length ? (
+              <NoneOfYours />
+            ) : (
               <>
                 No pull requests yet. They arrive once{' '}
                 <Link to="/settings/github" className="text-fg-accent hover:underline">
@@ -47,12 +55,32 @@ function Reviews() {
                 </Link>{' '}
                 is installed on your repositories.
               </>
-            ) : (
-              'None of your pull requests yet. Yours show here once your GitHub account is linked in Preferences → Connections.'
             )
           }
         />
       </div>
+    </>
+  )
+}
+
+// Everyone else has pull requests: either your GitHub account isn't linked, so Tack can't tell which are yours, or it is.
+function NoneOfYours() {
+  const [linked, setLinked] = useState(true)
+  useEffect(() => {
+    getGitHub().then(
+      ({ githubLogin }) => setLinked(githubLogin !== null),
+      () => {},
+    )
+  }, [])
+  if (linked) return 'None of your pull requests yet.'
+  return (
+    <>
+      To see the pull requests you opened,{' '}
+      {/* A page load: the shell reads ?preferences= as it starts, as when GitHub's sign-in sends the browser back. */}
+      <a href="/reviews?preferences=connections" className="text-fg-accent hover:underline">
+        link your GitHub account
+      </a>
+      .
     </>
   )
 }

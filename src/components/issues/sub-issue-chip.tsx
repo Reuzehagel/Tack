@@ -38,7 +38,7 @@ export default function SubIssueChip({ issue, finished, total }: { issue: Issue;
           <Button
             variant="outline"
             size="xs"
-            className="relative z-10 max-md:hidden"
+            className="relative z-10 @max-2xl:hidden"
             render={<Link to="/issues/$key" params={{ key: issue.key }} />}
           />
         }

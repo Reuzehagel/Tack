@@ -13,9 +13,9 @@ import StatusIcon from './status-icon'
 type Kind = 'blocked-by' | 'blocks'
 
 const kinds = {
-  // Holding others up matters less on a phone, where the title needs the room: that chip shows from md.
+  // Holding others up matters less where the title needs the room: in a narrow list that chip hides.
   'blocked-by': { Icon: MinusCircleIcon, color: 'text-fg-danger', label: 'Blocked by', hide: '' },
-  blocks: { Icon: NoSymbolIcon, color: 'text-fg-warning', label: 'Blocking', hide: 'max-md:hidden' },
+  blocks: { Icon: NoSymbolIcon, color: 'text-fg-warning', label: 'Blocking', hide: '@max-4xl:hidden' },
 }
 
 // An issue's open blockers and the open issues it holds up, each as an icon and a count. One issue previews on hover
@@ -55,7 +55,13 @@ function Chip({ kind, issues }: { kind: Kind; issues: Issue[] }) {
         {/* Above the row's stretched link, so the pointer and Tab reach it. */}
         <HoverCardTrigger
           render={
-            <Button variant="tag" size="xs" className={cn('relative z-10', hide)} render={<Link to="/issues/$key" params={{ key: only.key }} />} />
+            <Button
+              variant="tag"
+              size="xs"
+              data-signal={kind === 'blocked-by' || undefined}
+              className={cn('relative z-10', hide)}
+              render={<Link to="/issues/$key" params={{ key: only.key }} />}
+            />
           }
         >
           {face}
@@ -70,7 +76,13 @@ function Chip({ kind, issues }: { kind: Kind; issues: Issue[] }) {
   return (
     <Menu>
       <Tooltip>
-        <TooltipTrigger render={<MenuTrigger render={<Button variant="tag" size="xs" className={cn('relative z-10', hide)} />} />}>
+        <TooltipTrigger
+          render={
+            <MenuTrigger
+              render={<Button variant="tag" size="xs" data-signal={kind === 'blocked-by' || undefined} className={cn('relative z-10', hide)} />}
+            />
+          }
+        >
           {face}
         </TooltipTrigger>
         <TooltipContent>

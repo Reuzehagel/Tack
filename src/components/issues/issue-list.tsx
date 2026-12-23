@@ -1,10 +1,10 @@
 import { FolderIcon, PlusIcon } from '@heroicons/react/16/solid'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from '@/design-system/cn'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssues, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
-import { type ViewOptions, rememberListOrder, setView, toggleIn, useView } from '@/data/view'
+import { type ViewOptions, rememberListOrder, clearFilters, filterCount, setView, toggleIn, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
 import { byDueDate } from './calendar'
 import IssueBoard from './issue-board'
@@ -17,6 +17,8 @@ import { UNASSIGNED, personOption, priorityOption, projectOption, statusOption, 
 import SelectionBar from './selection-bar'
 import { type Threaded, subIssueCounts, threaded } from './threaded'
 import EmptyState from '@/design-system/components/empty-state'
+import { focusPage } from '@/design-system/page-focus'
+import { focusFilterButton } from './keep-focus'
 
 type Group = DropGroup & { icon: ReactNode; tint?: string }
 type GroupedField = 'status' | 'priority' | 'assigneeId' | 'projectId'
@@ -51,6 +53,11 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
 
 const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
 const inOrder = (issues: Issue[]) => threaded(issues).map((row) => row.issue)
+// The width of the widest key on the list, so every title starts in one column: capitals are wider than digits.
+function keyWidth(issues: Issue[]) {
+  const longest = (part: 0 | 1) => Math.max(0, ...issues.map((issue) => issue.key.split('-')[part]!.length))
+  return `max(3.5rem, ${(longest(0) * 1.15 + 0.7 + longest(1)).toFixed(2)}ch)`
+}
 const onChevron = (target: EventTarget | null) => target instanceof Element && target.closest('[data-slot=collapsible-chevron]') !== null
 
 export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: ReactNode }) {
@@ -111,7 +118,17 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     const row = document.activeElement?.closest('[data-issue]') ?? document.querySelector('[data-issue]:hover')
     if (row instanceof HTMLElement) select(Number(row.dataset.issue), false)
   })
-  useShortcut(selection.length > 0 ? 'Escape' : undefined, () => setPicked([]))
+  // Focus in the selection bar goes back to the row picked last, as the bar leaves with the selection.
+  const clearSelection = () => {
+    if (document.activeElement?.closest('[data-selection-bar]')) {
+      const row = document.querySelector(`main [data-issue="${anchor.current}"]`) ?? document.querySelector('main [data-issue][data-selected]')
+      const link = row?.querySelector('a')
+      if (link) link.focus()
+      else focusPage()
+    }
+    setPicked([])
+  }
+  useShortcut(selection.length > 0 ? 'Escape' : undefined, clearSelection)
   // Where rows can be dropped: each group, and each subgroup with its group's value too. Ungrouped, the whole list.
   const dropGroups: DropGroup[] =
     view.grouping === 'none'
@@ -121,11 +138,12 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
 
   // list: the issues of the group the row shows in, in the list's own order, which Move up and Move down step through.
   const rows = (list: Issue[]) => threaded(list).map((one) => row(one, list))
-  const row = ({ issue, rails }: Threaded, list: Issue[]) => (
+  const row = ({ issue, rails, narrowRails }: Threaded, list: Issue[]) => (
     <IssueRow
       key={issue.number}
       issue={issue}
       rails={rails}
+      narrowRails={narrowRails}
       subIssues={counts.get(issue.number)}
       properties={view.properties}
       selected={picked.includes(issue.number)}
@@ -135,127 +153,159 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       drag={drag.row(issue, picked.includes(issue.number) ? selection : [issue], list)}
     />
   )
+  // Rows size by the list's own width, not the window's.
+  const rowStyle = { '--key-width': keyWidth(shown) } as CSSProperties
   const bar = selection.length > 0 && (
-    <div className="sticky bottom-4 z-20 flex justify-center pt-2">
-      <SelectionBar issues={selection} onClear={() => setPicked([])} />
+    <div data-selection-bar className="sticky bottom-4 z-20 flex justify-center pt-2">
+      <SelectionBar issues={selection} onClear={clearSelection} />
     </div>
   )
 
-  // An empty list only means "no issues" once the server has answered.
-  if (status === 'loading') return null
-  if (status === 'error') return <EmptyState>Couldn’t load issues. Reload to try again.</EmptyState>
+  const body = () => {
+    // An empty list only means "no issues" once the server has answered.
+    if (status === 'loading') return null
+    // Once loaded, the issues stay through a failed refresh, which says so in a toast. People always hold at least you.
+    if (status === 'error' && people.length === 0) return <EmptyState>Couldn’t load issues. Reload to try again.</EmptyState>
 
-  // A month with nothing due still shows its days, to add to.
-  if (calendar) {
+    // A month with nothing due still shows its days, to add to.
+    if (calendar) {
+      return (
+        <IssueCalendar issues={shown} undated={matching.length - shown.length} picked={picked} selection={selection}>
+          {bar}
+        </IssueCalendar>
+      )
+    }
+
+    if (shown.length === 0) {
+      if (issues.length === 0) return <EmptyState>{emptyText}</EmptyState>
+      const filtered = filterCount(view) > 0
+      const showAll = () => {
+        setView((current) => (filtered ? clearFilters(current) : { ...current, completed: 'all', showSubIssues: true }))
+        // The button leaves with the message.
+        if (filtered) focusFilterButton()
+        else focusPage()
+      }
+      return (
+        <EmptyState>
+          {filtered ? 'No issues match these filters.' : 'The Display options hide every issue here.'}
+          <span className="mt-3 flex justify-center">
+            <Button size="sm" onClick={showAll}>
+              {filtered ? 'Clear filters' : 'Show all issues'}
+            </Button>
+          </span>
+        </EmptyState>
+      )
+    }
+
+    if (board) {
+      return (
+        <IssueBoard issues={shown} picked={picked} selection={selection}>
+          {bar}
+        </IssueBoard>
+      )
+    }
+
+    if (view.grouping === 'none') {
+      return (
+        <div data-group="all" style={rowStyle} className="@container flex flex-col gap-0.5 p-2">
+          {rows(shown)}
+          {bar}
+          {drag.hint}
+        </div>
+      )
+    }
+
+    // A group's band and rows. A subgroup's band sits inside its group's, plain and indented; sub is its full name, "Group, Sub".
+    const section = (group: Group, body: ReactNode, sub?: string) => {
+      const Heading = sub ? 'h3' : 'h2'
+      return (
+        <Collapsible
+          key={group.id}
+          open={!view.collapsed.includes(group.id)}
+          onOpenChange={(_, details) => {
+            // A mouse click folds the group only on the chevron, every click however fast (the panel's height transition
+            // reverses mid-way); the rest of the band takes a double-click. Keyboard and assistive tech clicks have
+            // detail 0 and always fold.
+            const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
+            if (click && !onChevron(click.target)) return
+            toggleGroup(group.id)
+          }}
+        >
+          <div
+            // A row dropped on the band goes to the top of the group, in Manual ordering.
+            data-band
+            onDoubleClick={(event) => {
+              const target = event.target as Element
+              if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
+              toggleGroup(group.id)
+            }}
+            className={cn(
+              'flex items-center gap-2 rounded-md pr-1.5 text-sm font-medium text-fg select-none',
+              sub ? 'h-8 pl-4' : 'h-9 bg-sunken pl-2',
+              !sub && group.tint && 'bg-linear-to-r to-60%',
+              !sub && group.tint,
+            )}
+          >
+            <Heading className="flex min-w-0 flex-1">
+              <CollapsibleTrigger className="flex-1">
+                {group.icon}
+                {group.label}
+                <span className="font-normal text-fg-muted tabular-nums">{group.issues.length}</span>
+              </CollapsibleTrigger>
+            </Heading>
+            <Button variant="ghost" size="sm" aria-label={`New issue in ${sub ?? group.label}`} onClick={() => newIssue(group.defaults)}>
+              <PlusIcon aria-hidden="true" />
+            </Button>
+          </div>
+          <CollapsiblePanel>{body}</CollapsiblePanel>
+        </Collapsible>
+      )
+    }
+
     return (
-      <IssueCalendar issues={shown} undated={matching.length - shown.length} picked={picked} selection={selection}>
-        {bar}
-      </IssueCalendar>
-    )
-  }
-
-  if (shown.length === 0) {
-    return <EmptyState>{issues.length === 0 ? emptyText : 'No issues match these filters.'}</EmptyState>
-  }
-
-  if (board) {
-    return (
-      <IssueBoard issues={shown} picked={picked} selection={selection}>
-        {bar}
-      </IssueBoard>
-    )
-  }
-
-  if (view.grouping === 'none') {
-    return (
-      <div data-group="all" className="flex flex-col gap-0.5 p-2">
-        {rows(shown)}
+      <div style={rowStyle} className="@container flex flex-col gap-3 p-2">
+        {grouped.map((group) => (
+          // A drop target for dragged rows: dropping here sets the field the list is grouped by.
+          <div
+            key={group.id}
+            data-group={group.id}
+            data-over={drag.over(group.id)}
+            className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
+          >
+            {section(
+              group,
+              nested ? (
+                <div className="flex flex-col gap-1 pt-1">
+                  {group.subgroups.map((sub) => (
+                    <div
+                      key={sub.id}
+                      data-group={sub.id}
+                      data-over={drag.over(sub.id)}
+                      className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
+                    >
+                      {section(sub, <div className="flex flex-col gap-0.5 pt-1">{rows(sub.issues)}</div>, `${group.label}, ${sub.label}`)}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-0.5 pt-1">{rows(group.issues)}</div>
+              ),
+            )}
+          </div>
+        ))}
         {bar}
         {drag.hint}
       </div>
     )
   }
 
-  // A group's band and rows. A subgroup's band sits inside its group's, plain and indented; sub is its full name, "Group, Sub".
-  const section = (group: Group, body: ReactNode, sub?: string) => {
-    const Heading = sub ? 'h3' : 'h2'
-    return (
-      <Collapsible
-        key={group.id}
-        open={!view.collapsed.includes(group.id)}
-        onOpenChange={(_, details) => {
-          // A mouse click folds the group only on the chevron, every click however fast (the panel's height transition
-          // reverses mid-way); the rest of the band takes a double-click. Keyboard and assistive tech clicks have
-          // detail 0 and always fold.
-          const click = details.event instanceof MouseEvent && details.event.detail > 0 ? details.event : null
-          if (click && !onChevron(click.target)) return
-          toggleGroup(group.id)
-        }}
-      >
-        <div
-          // A row dropped on the band goes to the top of the group, in Manual ordering.
-          data-band
-          onDoubleClick={(event) => {
-            const target = event.target as Element
-            if (onChevron(target) || target.closest('button:not([data-slot=collapsible-trigger])')) return
-            toggleGroup(group.id)
-          }}
-          className={cn(
-            'flex items-center gap-2 rounded-md pr-1.5 text-sm font-medium text-fg select-none',
-            sub ? 'h-8 pl-4' : 'h-9 bg-sunken pl-2',
-            !sub && group.tint && 'bg-linear-to-r to-60%',
-            !sub && group.tint,
-          )}
-        >
-          <Heading className="flex min-w-0 flex-1">
-            <CollapsibleTrigger className="flex-1">
-              {group.icon}
-              {group.label}
-              <span className="font-normal text-fg-muted tabular-nums">{group.issues.length}</span>
-            </CollapsibleTrigger>
-          </Heading>
-          <Button variant="ghost" size="sm" aria-label={`New issue in ${sub ?? group.label}`} onClick={() => newIssue(group.defaults)}>
-            <PlusIcon aria-hidden="true" />
-          </Button>
-        </div>
-        <CollapsiblePanel>{body}</CollapsiblePanel>
-      </Collapsible>
-    )
-  }
-
   return (
-    <div className="flex flex-col gap-3 p-2">
-      {grouped.map((group) => (
-        // A drop target for dragged rows: dropping here sets the field the list is grouped by.
-        <div
-          key={group.id}
-          data-group={group.id}
-          data-over={drag.over(group.id)}
-          className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
-        >
-          {section(
-            group,
-            nested ? (
-              <div className="flex flex-col gap-1 pt-1">
-                {group.subgroups.map((sub) => (
-                  <div
-                    key={sub.id}
-                    data-group={sub.id}
-                    data-over={drag.over(sub.id)}
-                    className="rounded-md transition-colors duration-100 ease-out data-over:bg-accent-subtle"
-                  >
-                    {section(sub, <div className="flex flex-col gap-0.5 pt-1">{rows(sub.issues)}</div>, `${group.label}, ${sub.label}`)}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-0.5 pt-1">{rows(group.issues)}</div>
-            ),
-          )}
-        </div>
-      ))}
-      {bar}
-      {drag.hint}
-    </div>
+    <>
+      {/* Always there, so a screen reader hears each change of it. */}
+      <p role="status" className="sr-only">
+        {selection.length > 0 && `${selection.length} selected`}
+      </p>
+      {body()}
+    </>
   )
 }

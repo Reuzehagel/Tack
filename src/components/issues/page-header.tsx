@@ -20,16 +20,18 @@ export default function PageHeader({
 
   const Heading = titled ? 'div' : pageTitle === null ? 'h2' : 'h1'
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-edge px-4">
-      {/* One line in a 48px bar: a long title shortens with an ellipsis instead of wrapping under its controls. */}
+    // A container, so controls size by the bar's own width: beside the sidebar it gets only part of the window's.
+    <header className="@container flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 border-b border-edge px-4">
+      {/* One line in a 48px bar: a long title shortens with an ellipsis instead of wrapping under its controls. Where the
+          controls would leave it no room, they take a second line. */}
       <Heading
         // The shell moves focus here as the page opens (page-focus in the design system).
         tabIndex={Heading === 'h1' ? -1 : undefined}
-        className="flex min-w-0 items-center gap-2 font-medium whitespace-nowrap outline-none"
+        className="flex h-12 min-w-14 flex-1 items-center gap-2 font-medium whitespace-nowrap outline-none"
       >
         {typeof title === 'string' ? <span className="truncate">{title}</span> : title}
       </Heading>
-      <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>
+      <div className="ml-auto flex h-12 shrink-0 items-center gap-1 @md:gap-2">{children}</div>
     </header>
   )
 }

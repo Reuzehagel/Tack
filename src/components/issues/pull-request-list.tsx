@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { useIssues } from '@/data/issues'
+import { type Issue, useIssues } from '@/data/issues'
 import { useOpenQuestions, waitingOn } from '@/data/questions'
 import type { ListedPullRequest } from '@/data/github'
+import { cn } from '@/design-system/cn'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import EmptyState from '@/design-system/components/empty-state'
 import PullRequestIcon from '@/design-system/components/pull-request-icon'
@@ -26,6 +27,31 @@ const groups: { id: string; label: string; icon: ReactNode; open: boolean; holds
   { id: 'closed', label: 'Closed', icon: <PullRequestIcon state="closed" />, open: false, holds: (pr) => pr.state === 'closed' },
 ]
 
+// The first two issues a pull request mentions, then how many more: one that fixes a batch names a dozen.
+function MentionedIssues({ issues }: { issues: Issue[] }) {
+  const more = issues.slice(2)
+  return (
+    <span className="flex shrink-0 gap-2 text-sm text-fg-muted tabular-nums @max-md:hidden">
+      {issues.slice(0, 2).map((issue, index) => (
+        <Link
+          key={issue.number}
+          to="/issues/$key"
+          params={{ key: issue.key }}
+          className={cn('relative z-10 hover:text-fg', index > 0 && '@max-2xl:hidden')}
+        >
+          {issue.key}
+        </Link>
+      ))}
+      {more.length > 0 && (
+        <Tooltip type="label">
+          <TooltipTrigger render={<span className="relative z-10 @max-2xl:hidden" />}>+{more.length}</TooltipTrigger>
+          <TooltipContent>{more.map((issue) => issue.key).join(', ')}</TooltipContent>
+        </Tooltip>
+      )}
+    </span>
+  )
+}
+
 // Pull requests by what they wait on, each opening on GitHub, with the issues it mentions and who opened it: their Tack
 // picture once they've linked their GitHub account, else their GitHub name.
 export default function PullRequestList({ pullRequests, empty }: { pullRequests: ListedPullRequest[] | undefined; empty: ReactNode }) {
@@ -35,7 +61,8 @@ export default function PullRequestList({ pullRequests, empty }: { pullRequests:
   if (!pullRequests) return null
   if (!pullRequests.length) return <EmptyState>{empty}</EmptyState>
   return (
-    <div className="flex flex-col gap-3 p-2">
+    // A container: a row drops its least needed parts by the list's own width, so the title keeps its room.
+    <div className="@container flex flex-col gap-3 p-2">
       {groups.map((group) => {
         const rows = pullRequests.filter((pr) => group.holds(pr, held(pr)))
         if (!rows.length) return null
@@ -53,7 +80,7 @@ export default function PullRequestList({ pullRequests, empty }: { pullRequests:
                 {rows.map((pr) => (
                   <li
                     key={`${pr.repo}#${pr.number}`}
-                    className="relative flex h-9 items-center gap-2 rounded-md px-2 hover:bg-hover before:absolute before:inset-x-0 before:-inset-y-px"
+                    className="relative flex h-9 items-center gap-2 rounded-md px-2 hover:bg-hover before:absolute before:inset-x-0 before:-inset-y-px @max-md:[&_[data-signal]~[data-signal]]:hidden"
                   >
                     <PullRequestIcon state={pr.state} />
                     <span className="w-12 shrink-0 text-sm text-fg-muted tabular-nums">#{pr.number}</span>
@@ -65,21 +92,7 @@ export default function PullRequestList({ pullRequests, empty }: { pullRequests:
                     >
                       {pr.title}
                     </a>
-                    {pr.issues.map((number) => {
-                      const issue = issues.find((one) => one.number === number)
-                      return (
-                        issue && (
-                          <Link
-                            key={number}
-                            to="/issues/$key"
-                            params={{ key: issue.key }}
-                            className="relative z-10 shrink-0 text-sm text-fg-muted tabular-nums hover:text-fg max-sm:hidden"
-                          >
-                            {issue.key}
-                          </Link>
-                        )
-                      )
-                    })}
+                    <MentionedIssues issues={pr.issues.flatMap((number) => issues.find((one) => one.number === number) ?? [])} />
                     {pr.state === 'open' && pr.issues.map((number) => <WaitingOnChip key={number} issue={number} words />)}
                     {/* Ready to merge already says approved and passing; elsewhere the icons get their names on hover. */}
                     {group.id !== 'ready' && signalText(pr) && (
@@ -90,14 +103,14 @@ export default function PullRequestList({ pullRequests, empty }: { pullRequests:
                         <TooltipContent>{signalText(pr).replace(/^./, (first) => first.toUpperCase())}</TooltipContent>
                       </Tooltip>
                     )}
-                    <span className="w-36 shrink-0 truncate text-right text-sm text-fg-muted max-md:hidden">{pr.repo}</span>
+                    <span className="w-36 shrink-0 truncate text-right text-sm text-fg-muted @max-4xl:hidden">{pr.repo}</span>
                     <Tooltip type="label">
-                      <TooltipTrigger render={<span className="relative z-10 flex w-24 shrink-0 justify-end max-sm:hidden" />}>
+                      <TooltipTrigger render={<span className="relative z-10 flex w-24 shrink-0 justify-end @max-xl:hidden" />}>
                         {pr.authorId ? <PersonAvatar id={pr.authorId} /> : <span className="truncate text-sm text-fg-muted">{pr.author}</span>}
                       </TooltipTrigger>
                       <TooltipContent>Opened by {pr.author}</TooltipContent>
                     </Tooltip>
-                    <span className="w-16 shrink-0 text-right text-sm text-fg-muted tabular-nums">{timeAgo(pr.updatedAt)}</span>
+                    <span className="w-16 shrink-0 text-right text-sm text-fg-muted tabular-nums @max-xs:hidden">{timeAgo(pr.updatedAt)}</span>
                   </li>
                 ))}
               </ul>

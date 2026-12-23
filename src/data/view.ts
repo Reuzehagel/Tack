@@ -79,7 +79,9 @@ const { notify, subscribe } = createListeners()
 export const useView = () => useSyncExternalStore(subscribe, () => view)
 
 export function setView(update: (current: ViewOptions) => ViewOptions) {
-  view = update(view)
+  const next = update(view)
+  if (next === view) return
+  view = next
   localStorage.setItem(KEY, JSON.stringify(view))
   notify()
 }

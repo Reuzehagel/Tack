@@ -12,7 +12,7 @@ import {
   ViewColumnsIcon,
   XMarkIcon,
 } from '@heroicons/react/16/solid'
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import Input from '@/design-system/components/input'
@@ -55,6 +55,7 @@ import {
   useView,
 } from '@/data/view'
 import { type FilterValue, countBy, priorityOrder } from './list-view'
+import { filterButton, focusFilterButton } from './keep-focus'
 import { useNewIssue } from './new-issue'
 import { personOption, priorityOption, projectOption, statusOptions, unassignedOption, useLabelOptions } from './options'
 import PriorityIcon from './priority-icon'
@@ -149,6 +150,9 @@ function keepTypingInSearch(event: KeyboardEvent, search: HTMLInputElement | nul
   }
 }
 
+// A menu's w-60 and its gap to the menu beside it.
+const MENU_WIDTH = 248
+
 // One item per field, each opening its values with how many issues each would show. The search finds fields and values.
 function FilterMenu({ issues }: { issues: Issue[] }) {
   const view = useView()
@@ -157,13 +161,17 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [touch, setTouch] = useState(false)
+  // Whether a submenu fits beside the menu, on either side; without room the values drop down over it.
+  const [roomBeside, setRoomBeside] = useState(true)
   const search = useRef<HTMLInputElement>(null)
-  // shortcut: read as the menu renders, so a window resized past sm while it's open keeps the old placement until it reopens.
-  const narrow = window.matchMedia('(width < 40rem)').matches
-  useShortcut('f', () => {
-    setTouch(false)
+  // shortcut: measured as the menu opens, so a window resized while it's open keeps the old placement until it reopens.
+  const show = (byTouch: boolean) => {
+    const end = filterButton()?.getBoundingClientRect().right ?? 0
+    setRoomBeside(end >= 2 * MENU_WIDTH || window.innerWidth - end >= MENU_WIDTH)
+    setTouch(byTouch)
     setOpen(true)
-  })
+  }
+  useShortcut('f', () => show(false))
   // ui-sdk focuses the menu's first item as it opens; the search takes it after, except on touch, where it would raise the keyboard.
   useEffect(() => {
     if (!open || touch) return
@@ -183,8 +191,8 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
           {field.label}
           {picked > 0 && <span className="text-sm text-fg-muted tabular-nums">{picked}</span>}
         </MenuSubTrigger>
-        {/* A phone has no room beside the menu, so the values drop down over it, its items in line with the menu's. */}
-        <MenuSubContent className="w-60" {...(narrow && { side: 'bottom', align: 'start' })}>
+        {/* Dropped down over the menu, its items are in line with the menu's. */}
+        <MenuSubContent className="w-60" {...(!roomBeside && { side: 'bottom', align: 'start' })}>
           {field.values.map((value) => checkbox(field, value, counts))}
         </MenuSubContent>
       </MenuSub>
@@ -209,15 +217,15 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
     <Menu
       open={open}
       onOpenChange={(next, details) => {
-        setTouch(details.event instanceof PointerEvent && details.event.pointerType === 'touch')
-        setOpen(next)
-        if (!next) setQuery('')
+        if (next) return show(details.event instanceof PointerEvent && details.event.pointerType === 'touch')
+        setOpen(false)
+        setQuery('')
       }}
     >
       <Tooltip shortcut="f">
-        <TooltipTrigger render={<MenuTrigger render={<Button size="sm" />} />}>
+        <TooltipTrigger render={<MenuTrigger render={<Button size="sm" data-filter-button />} />}>
           <FunnelIcon aria-hidden="true" />
-          <span className="max-sm:sr-only">Filter</span>
+          <span className="@max-2xl:sr-only">Filter</span>
           {count > 0 && <Badge tone="accent">{count}</Badge>}
         </TooltipTrigger>
         <TooltipContent>
@@ -261,8 +269,23 @@ function FilterChip({ field, issues }: { field: Field; issues: Issue[] }) {
   // A value no longer listed (a deleted person, say) still counts, so the chip names how many there are.
   const count = view.filters[field.key].length
   const counts = countBy(issues, view, field.key)
+  // Removed with focus in it, a chip hands it to the one beside it, or the Filter button after the last.
+  const chip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(
+    () => () => {
+      if (!chip.current?.contains(document.activeElement)) return
+      const beside = chip.current.nextElementSibling?.matches('[role=group]') ? chip.current.nextElementSibling : chip.current.previousElementSibling
+      const button = beside?.querySelector<HTMLElement>(':scope > button:last-of-type')
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body) return
+        if (button?.isConnected) button.focus()
+        else focusFilterButton()
+      })
+    },
+    [],
+  )
   return (
-    <div role="group" aria-label={`${field.label} filter`} className="flex h-6 items-center rounded-md bg-sunken px-0.5">
+    <div ref={chip} role="group" aria-label={`${field.label} filter`} className="flex h-6 items-center rounded-md bg-sunken px-0.5">
       <span className="flex items-center gap-1 px-1.5 text-sm text-fg-muted [&_svg]:size-4">
         {field.icon}
         {field.label}
@@ -310,7 +333,14 @@ export function FilterBar({ issues }: { issues: Issue[] }) {
       {active.map((field) => (
         <FilterChip key={field.key} field={field} issues={issues} />
       ))}
-      <Button variant="ghost" size="xs" onClick={() => setView(clearFilters)}>
+      <Button
+        variant="ghost"
+        size="xs"
+        onClick={() => {
+          setView(clearFilters)
+          focusFilterButton()
+        }}
+      >
         Clear
       </Button>
     </div>
@@ -373,7 +403,7 @@ function DisplayPopover() {
     <Popover>
       <PopoverTrigger render={<Button size="sm" />}>
         <AdjustmentsHorizontalIcon aria-hidden="true" />
-        <span className="max-sm:sr-only">Display</span>
+        <span className="@max-2xl:sr-only">Display</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex flex-col gap-3">
         <PopoverTitle className="sr-only">Display options</PopoverTitle>
@@ -451,7 +481,8 @@ function DisplayPopover() {
   )
 }
 
-// issues: the ones the page lists, before filters, for the counts in the filter menu.
+// issues: the ones the page lists, before filters, for the counts in the filter menu. The buttons are icons alone while
+// the page header, their container, is too narrow for the words beside a title.
 export default function ViewControls({ issues }: { issues: Issue[] }) {
   const newIssue = useNewIssue()
   const view = useView()
@@ -464,22 +495,22 @@ export default function ViewControls({ issues }: { issues: Issue[] }) {
       >
         <SegmentedControlItem value="list">
           <ListBulletIcon aria-hidden="true" />
-          <span className="max-sm:sr-only">List</span>
+          <span className="@max-2xl:sr-only">List</span>
         </SegmentedControlItem>
         <SegmentedControlItem value="board">
           <ViewColumnsIcon aria-hidden="true" />
-          <span className="max-sm:sr-only">Board</span>
+          <span className="@max-2xl:sr-only">Board</span>
         </SegmentedControlItem>
         <SegmentedControlItem value="calendar">
           <CalendarDaysIcon aria-hidden="true" />
-          <span className="max-sm:sr-only">Calendar</span>
+          <span className="@max-2xl:sr-only">Calendar</span>
         </SegmentedControlItem>
       </SegmentedControl>
       <FilterMenu issues={issues} />
       <DisplayPopover />
       <Button size="sm" variant="ghost" onClick={() => newIssue()}>
         <PlusIcon aria-hidden="true" />
-        <span className="max-sm:sr-only">New issue</span>
+        <span className="@max-2xl:sr-only">New issue</span>
       </Button>
     </>
   )
