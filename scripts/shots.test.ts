@@ -1,7 +1,7 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { oddOnes } from './align.ts'
 import { routeOf } from './dev-port.ts'
-import { describe, keyPress } from './shots.ts'
+import { describe, keyPress, MissingControl, shootAll } from './shots.ts'
 
 test('a match is described by tag, collapsed and shortened text, size and position', () => {
   const box = { x: 120.4, y: 300.6, width: 64, height: 23.5 }
@@ -42,4 +42,26 @@ test('a key press carries its modifiers and what it types', () => {
 test('an unknown key or modifier is refused, not silently ignored', () => {
   expect(() => keyPress('Return')).toThrow('No key "Return"')
   expect(() => keyPress('Ctrl+k')).toThrow('No key "Ctrl+k"')
+})
+
+test('a width that hides a control is skipped, and the other is still shot', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const shot: string[] = []
+  await shootAll(async (width, theme) => {
+    if (width === 1280) throw new MissingControl('no "Open navigation"')
+    shot.push(`${width}-${theme}`)
+  })
+  expect(shot).toEqual(['390-light', '390-dark'])
+  expect(log.mock.calls).toEqual([['Skipped 1280 wide: no "Open navigation"']])
+  log.mockRestore()
+})
+
+test('a control missing at every width, or in one theme only, fails, as does any other error', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const missing = new MissingControl('no "Hihg"')
+  await expect(shootAll(() => Promise.reject(missing))).rejects.toBe(missing)
+  await expect(shootAll((_, theme) => (theme === 'dark' ? Promise.reject(missing) : Promise.resolve()))).rejects.toBe(missing)
+  const other = new Error('the browser went away')
+  await expect(shootAll((width) => (width === 1280 ? Promise.reject(other) : Promise.resolve()))).rejects.toBe(other)
+  log.mockRestore()
 })
