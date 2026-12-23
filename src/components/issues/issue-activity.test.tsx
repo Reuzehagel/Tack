@@ -77,3 +77,30 @@ test('Save waits for text, and focus goes back to the comment’s menu', async (
   expect(editComment).toHaveBeenCalledWith(4, 1, 'Changed')
   expect(document.activeElement).toBe(actions)
 })
+
+test('an unsaved edit opens again after a reload, without taking the focus, and Cancel or Save drops it', async () => {
+  const edit = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Comment actions for/ }))
+    await act(async () => screen.getByRole('menuitem', { name: 'Edit', hidden: true }).click())
+  }
+  const first = show(6)
+  await edit()
+  type('Half an edit', 'Edit comment')
+  first.unmount()
+
+  const second = show(6)
+  expect(box('Edit comment').value).toBe('Half an edit')
+  expect(document.activeElement).toBe(document.body)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  second.unmount()
+
+  const third = show(6)
+  expect(screen.queryByRole('textbox', { name: 'Edit comment' })).toBeNull()
+  await edit()
+  expect(box('Edit comment').value).toBe('First')
+  type('Whole edit', 'Edit comment')
+  await act(async () => screen.getByRole('button', { name: 'Save' }).click())
+  third.unmount()
+  show(6)
+  expect(screen.queryByRole('textbox', { name: 'Edit comment' })).toBeNull()
+})

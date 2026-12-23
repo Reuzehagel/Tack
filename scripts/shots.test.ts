@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { oddOnes } from './align.ts'
 import { routeOf } from './dev-port.ts'
-import { describe } from './shots.ts'
+import { describe, keyPress } from './shots.ts'
 
 test('a match is described by tag, collapsed and shortened text, size and position', () => {
   const box = { x: 120.4, y: 300.6, width: 64, height: 23.5 }
@@ -28,4 +28,18 @@ test('rows off the most common icon or text position are flagged', () => {
   const { common, odd } = oddOnes([row('a', 24, 44), row('b', 24, 44), row('c', 24.3, 44), row('d', 24, 48), row('e', 24, 44, 2)])
   expect(common).toEqual({ iconX: 24, textX: 44, dy: 0 })
   expect(odd.map((r) => r.name)).toEqual(['d', 'e'])
+})
+
+test('a key press carries its modifiers and what it types', () => {
+  expect(keyPress('Control+k')).toEqual({ key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, modifiers: 2, text: undefined })
+  expect(keyPress('Shift+Tab')).toEqual({ key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8, text: undefined })
+  expect(keyPress('Shift+c')).toMatchObject({ key: 'C', code: 'KeyC', text: 'C' })
+  expect(keyPress('Enter').text).toBe('\r')
+  expect(keyPress('End').windowsVirtualKeyCode).toBe(35)
+  expect(keyPress('+')).toMatchObject({ key: '+', text: '+' })
+})
+
+test('an unknown key or modifier is refused, not silently ignored', () => {
+  expect(() => keyPress('Return')).toThrow('No key "Return"')
+  expect(() => keyPress('Ctrl+k')).toThrow('No key "Ctrl+k"')
 })

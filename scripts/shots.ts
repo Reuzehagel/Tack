@@ -8,7 +8,7 @@
 //   await page.shot('shots/01-assignee-picker-1280-dark.png')
 //   await page.close()
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -37,6 +37,72 @@ type Match = { tag: string; text: string; x: number; y: number; width: number; h
 export function describe({ tag, text, x, y, width, height }: Match) {
   const label = text.replace(/\s+/g, ' ').trim()
   return `<${tag}> "${label.length > 40 ? `${label.slice(0, 40)}…` : label}" ${Math.round(width)}×${Math.round(height)} at ${Math.round(x)},${Math.round(y)}`
+}
+
+const modifiers: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
+// Windows' key codes, for the keys whose code isn't their character's.
+const named: Record<string, number> = {
+  Backspace: 8,
+  Tab: 9,
+  Enter: 13,
+  Escape: 27,
+  Space: 32,
+  PageUp: 33,
+  PageDown: 34,
+  End: 35,
+  Home: 36,
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
+  Delete: 46,
+}
+const marks: Record<string, [string, number]> = {
+  ',': ['Comma', 188],
+  '.': ['Period', 190],
+  '/': ['Slash', 191],
+  '?': ['Slash', 191],
+  '[': ['BracketLeft', 219],
+  ']': ['BracketRight', 221],
+}
+
+// What the browser is sent for a key by its DOM name, with any modifiers before it: 'Enter', 'c', 'Control+k'. `text` is
+// what it types, if anything: Enter without its line break presses no button and sends no form.
+export function keyPress(combo: string) {
+  const parts = combo.split(/\+(?=.)/)
+  const name = parts.pop()!
+  const held = parts.map((part) => modifiers[part])
+  const single = name.length === 1
+  if (held.includes(undefined) || (!single && !named[name])) {
+    throw new Error(
+      `No key ${JSON.stringify(combo)}: a character or ${Object.keys(named).join(', ')}, after any of ${Object.keys(modifiers).join('+, ')}+`,
+    )
+  }
+  const mask = held.reduce<number>((sum, bit) => sum + bit!, 0)
+  const key = name === 'Space' ? ' ' : single && mask & 8 ? name.toUpperCase() : name
+  const letter = /^[a-z]$/i.test(name)
+  const [code, windowsVirtualKeyCode] = marks[name] ?? [
+    letter ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : single ? '' : name,
+    named[name] ?? (letter || /^\d$/.test(name) ? name.toUpperCase().charCodeAt(0) : 0),
+  ]
+  const types = !(mask & 7) && (single || name === 'Space' || name === 'Enter')
+  return { key, code, windowsVirtualKeyCode, modifiers: mask, text: types ? (name === 'Enter' ? '\r' : key) : undefined }
+}
+
+// Browser profiles that runs before today couldn't remove, a few at a time.
+function removeOldProfiles() {
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000
+  const old = readdirSync(tmpdir())
+    .filter((name) => /^shots-\w{6}$/.test(name))
+    .map((name) => join(tmpdir(), name))
+    .filter((path) => ['Default', 'Local State'].some((file) => existsSync(join(path, file))) && statSync(path).mtimeMs < dayAgo)
+  for (const path of old.slice(0, 10)) {
+    try {
+      rmSync(path, { recursive: true, force: true })
+    } catch {
+      // Another run's turn.
+    }
+  }
 }
 
 type Options = { width?: number; height?: number; theme?: 'light' | 'dark'; scale?: number }
@@ -142,7 +208,6 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
   }
   const mouse = (type: string, point: { x: number; y: number }, button = 'left') =>
     send('Input.dispatchMouseEvent', { type, ...point, button, clickCount: 1 })
-  const keyCodes: Record<string, number> = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
 
   return {
     send,
@@ -182,14 +247,12 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       await send('Input.insertText', { text })
       await sleep(settle)
     },
-    // A key by its DOM name: 'Enter', 'Escape', 'ArrowRight', 'c'…
-    async key(key: string, settle = 300) {
-      const single = key.length === 1
-      const code = single ? `Key${key.toUpperCase()}` : key
-      const windowsVirtualKeyCode = keyCodes[key] ?? key.toUpperCase().charCodeAt(0)
-      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode })
-      if (single) await send('Input.dispatchKeyEvent', { type: 'char', key, text: key })
-      await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode })
+    // A key by its DOM name, with any modifiers: 'Enter', 'ArrowRight', 'c', 'Control+k', 'Shift+Tab'…
+    async key(combo: string, settle = 300) {
+      const { text, ...press } = keyPress(combo)
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...press })
+      if (text) await send('Input.dispatchKeyEvent', { type: 'char', ...press, text })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...press })
       await sleep(settle)
     },
     // A PNG of the viewport, of the whole document with fullPage, or of the first element matching the CSS selector
@@ -232,11 +295,18 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
       await Promise.race([closed, sleep(5000)])
       socket.close()
       browser.kill()
-      try {
-        rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
-      } catch (error) {
-        console.warn(`Could not remove ${profile}: ${(error as Error).message}`)
+      // The browser's processes hold their files a while after it closes, longer on a busy computer.
+      for (const started = Date.now(); ; await sleep(250)) {
+        try {
+          rmSync(profile, { recursive: true, force: true })
+          break
+        } catch (error) {
+          if (Date.now() - started < 15_000) continue
+          console.warn(`Could not remove ${profile}, so a run after today will: ${(error as Error).message}`)
+          break
+        }
       }
+      removeOldProfiles()
     },
   }
 }
