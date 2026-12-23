@@ -17,7 +17,8 @@ test('a view saved before status and project filters keeps its filters and gains
 
 test('a view saved before due dates shows them; nothing saved or unreadable gives the defaults', () => {
   expect(load(JSON.stringify({ filters: { priority: [], assignee: [], labels: [] }, properties: ['id'] })).properties).toEqual(['id', 'due'])
-  expect(load(null).completed).toBe('all')
+  expect(load(null).completed).toBe('week')
+  expect(load(JSON.stringify({ completed: 'all' })).completed).toBe('all')
   expect(load('{').layout).toBe('list')
   expect(load(JSON.stringify({ layout: 'board' })).layout).toBe('board')
   expect(load(JSON.stringify({ layout: 'calendar' })).layout).toBe('calendar')

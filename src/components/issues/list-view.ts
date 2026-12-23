@@ -88,8 +88,22 @@ function byKey(a: Issue, b: Issue, ordering: ViewOptions['ordering']) {
   return b.updatedAt.localeCompare(a.updatedAt)
 }
 
+// Priority and Due date rank what to do next, which says nothing about a finished issue: under them, finished issues come
+// after every open one, last finished first.
+export const ordersByFinish = (issue: Pick<Issue, 'status'>, ordering: ViewOptions['ordering']) =>
+  (ordering === 'priority' || ordering === 'due') && isCompleted(issue)
+
+function compare(a: Issue, b: Issue, ordering: ViewOptions['ordering']) {
+  const [aFinished, bFinished] = [ordersByFinish(a, ordering), ordersByFinish(b, ordering)]
+  if (aFinished !== bFinished) return aFinished ? 1 : -1
+  if (!aFinished) return byKey(a, b, ordering)
+  // completedAt is null until the save returns it: that's just now, so before any time.
+  if (a.completedAt === null || b.completedAt === null) return Number(a.completedAt !== null) - Number(b.completedAt !== null)
+  return b.completedAt.localeCompare(a.completedAt)
+}
+
 export const ordered = (issues: Issue[], ordering: ViewOptions['ordering']) =>
-  [...issues].sort((a, b) => byKey(a, b, ordering) || b.number - a.number)
+  [...issues].sort((a, b) => compare(a, b, ordering) || b.number - a.number)
 
 // The board's columns run in workflow order, left to right.
 export const byColumn = (issues: Issue[]) => statusOptions.flatMap(({ value }) => issues.filter((issue) => issue.status === value))

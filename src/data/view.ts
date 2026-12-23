@@ -46,7 +46,7 @@ const defaults: ViewOptions = {
   grouping: 'status',
   subGrouping: 'none',
   ordering: 'priority',
-  completed: 'all',
+  completed: 'week',
   showSubIssues: true,
   showEmptyGroups: false,
   properties: ['priority', 'id', 'status', 'labels', 'due', 'assignee', 'updated'],

@@ -130,6 +130,22 @@ test('filters that match nothing are cleared on the spot, and Display options th
   expect(link(3)).toBeTruthy()
 })
 
+test.each(['list', 'board', 'calendar'])('the %s says how many older completed issues Past week hides, and shows them', async (layout) => {
+  const { today } = await import('@/design-system/day')
+  const old = { status: 'done' as const, completedAt: '2020-01-01T00:00:00.000Z' }
+  server!.issues = [issue(1, { dueDate: today() }), issue(2, { ...old, dueDate: today() }), issue(3, old)]
+  await show({ layout })
+  expect(link(2)).toBeNull()
+  // The calendar leaves out issues with no due date whatever the setting.
+  expect(screen.getByText(/older completed/).textContent).toBe(
+    layout === 'calendar' ? '1 older completed issue hidden' : '2 older completed issues hidden',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+  expect(link(2)).toBeTruthy()
+  expect(screen.queryByText(/older completed/)).toBeNull()
+  expect(document.activeElement?.textContent).toBe('All issues')
+})
+
 test('selecting says how many, and clearing the selection returns focus to the row picked last', async () => {
   await show()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select TCK-1' }))
