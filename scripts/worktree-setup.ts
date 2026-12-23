@@ -1,12 +1,13 @@
 // pnpm worktree:setup: makes a git worktree of Tack ready to run on its own, as the main checkout is: installs, applies
 // the migrations and the sample data to this worktree's own local database, gives Ada a password (dev-login), and picks
-// a dev server port no other checkout holds (5174-5199; the main checkout keeps 5173), and sets git's merge settings. The
-// port goes in .dev-port, which fake-github and `pnpm tack --local` read, and has its own config in .claude/launch.json
-// (`tack-<port>`).
+// a dev server port no other checkout holds (5174-5199; the main checkout keeps 5173), sets git's merge settings, and
+// gives files checked out with CRLF their LF endings. The port goes in .dev-port, which fake-github and
+// `pnpm tack --local` read, and has its own config in .claude/launch.json (`tack-<port>`).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { resolve } from 'node:path'
+import { fixCrlf } from './check.ts'
 import { claimPort, devPortFile, worktreePorts } from './dev-port.ts'
 
 // Free when nothing answers on it over IPv4 or IPv6: `cf dev` may listen on either, so binding one proves nothing.
@@ -54,6 +55,11 @@ if (!port) {
 // config, so every checkout gets them.
 execFileSync('git', ['config', 'merge.conflictStyle', 'zdiff3'])
 execFileSync('git', ['config', 'rerere.enabled', 'true'])
+
+// The desktop app can check a worktree out with CRLF, which fails `pnpm check` at its line endings step.
+const { fixed, skipped } = fixCrlf(root)
+if (fixed.length) console.log(`Rewrote ${fixed.length} file(s) from CRLF to LF.`)
+if (skipped.length) console.log(`Left with CRLF, because they have uncommitted changes:\n${skipped.join('\n')}`)
 
 // Safe to run again: migrations and seeds apply only what's new, and an existing .dev.vars keeps its password.
 const steps = ['install', 'db:migrate', 'db:seed', ...(existsSync('.dev.vars') ? [] : ['dev-login'])]

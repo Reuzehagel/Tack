@@ -3,6 +3,8 @@
 // prints its whole output, and fails the check. A pass stamps the tree on disk (scripts/gate-stamp.ts), so the
 // pre-commit hook after it skips the check.
 import { execFileSync, spawn } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { diskTree, stamp } from './gate-stamp.ts'
 
 // The tracked files whose copy on disk has CRLF line endings, from `git ls-files --eol`. .gitattributes asks for LF,
@@ -13,6 +15,23 @@ export const crlfFiles = (eol: string) =>
     .split('\n')
     .filter((line) => line.split(/\s+/)[1] === 'w/crlf')
     .map((line) => line.slice(line.indexOf('\t') + 1))
+
+const listCrlf = (cwd: string) => crlfFiles(execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--eol'], { cwd, encoding: 'utf8' }))
+
+// Rewrites the tracked CRLF files in the checkout at `cwd` with LF, except those with uncommitted changes, staged or
+// not, which it leaves as they are. It converts the file on disk instead of checking it out again, so an edit saved
+// meanwhile isn't undone.
+export function fixCrlf(cwd: string) {
+  const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', 'HEAD'], { cwd, encoding: 'utf8' }).split('\0')
+  const files = listCrlf(cwd)
+  const fixed = files.filter((file) => !changed.includes(file))
+  for (const file of fixed) {
+    const path = resolve(cwd, file)
+    // latin1 keeps every byte as it is, whatever the file's encoding.
+    writeFileSync(path, readFileSync(path, 'latin1').replaceAll('\r\n', '\n'), 'latin1')
+  }
+  return { fixed, skipped: files.filter((file) => changed.includes(file)) }
+}
 
 const steps = [
   ['typecheck', 'pnpm --silent typecheck'],
@@ -39,7 +58,7 @@ const run = ([name, command]: (typeof steps)[number]) =>
 
 if (import.meta.main) {
   const cwd = process.cwd()
-  const crlf = crlfFiles(execFileSync('git', ['ls-files', '--eol'], { cwd, encoding: 'utf8' }))
+  const crlf = listCrlf(cwd)
   if (crlf.length) {
     console.log(
       `FAILED line endings: ${crlf.length} tracked file(s) have CRLF on disk, from a checkout older than .gitattributes:\n${crlf.slice(0, 10).join('\n')}${crlf.length > 10 ? '\n…' : ''}\nFor each one you haven't changed, delete it and run \`git checkout -- <file>\`, which writes it back with LF.`,

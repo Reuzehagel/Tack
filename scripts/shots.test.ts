@@ -15,6 +15,7 @@ test('a route keeps its leading slash, gains it when missing, and survives Git B
   expect(routeOf('issues/tck-1')).toBe('/issues/tck-1')
   expect(routeOf('C:/Program Files/Git/issues/tck-1')).toBe('/issues/tck-1')
   expect(routeOf('C:\\Users\\Nick\\AppData\\Local\\Programs\\Git\\issues\\tck-1')).toBe('/issues/tck-1')
+  expect(routeOf('C:/Program Files/Git/issues')).toBe('/issues')
   expect(routeOf('C:/Program Files/Git/')).toBe('/')
 })
 

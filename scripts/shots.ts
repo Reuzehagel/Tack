@@ -241,9 +241,11 @@ export async function open({ width = 1280, height = width < 768 ? 844 : 900, the
   }
 }
 
+const baseOf = (port?: string) => (port ? `http://localhost:${port}` : devUrl())
+
 // Goes to a command-line path on this checkout's dev server, or the one on `port`, which signs in by itself.
 export async function visit(page: Awaited<ReturnType<typeof open>>, path: string, port?: string) {
-  const base = port ? `http://localhost:${port}` : devUrl()
+  const base = baseOf(port)
   await page.goto(base + routeOf(path))
   if ((await page.evaluate<string>('location.pathname')) === '/login') {
     throw new Error(`${base} showed its login page: run pnpm dev-login, then restart the dev server`)
@@ -267,6 +269,8 @@ if (import.meta.main) {
   const [arg] = positionals
   if (!arg || positionals.length > 1) throw new Error('Usage: pnpm shots <path> [--click <text>]… [--hover <text>] [--clip <selector>] [--port <n>]')
   const path = routeOf(arg)
+  // Under Git Bash, pnpm's own line above this one shows the rewritten path, C:/Program Files/Git/issues.
+  console.log(`Shooting ${baseOf(values.port)}${path}`)
   const words = (text: string) =>
     text
       .toLowerCase()
