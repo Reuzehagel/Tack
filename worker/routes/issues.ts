@@ -4,6 +4,7 @@ import { checkBase } from '../base-text'
 import { editProblem, editSql } from '../edit'
 import type { EventKind } from '../events'
 import { type IssueInput, type IssuePatch, parseIssuePatch, parseNewIssue } from '../issue-input'
+import { partsHeader, partsToSend } from '../issue-parts'
 import { maxDescription } from '../limits'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from '../relations'
 import { refuseWhen, wasRefused } from '../refuse'
@@ -331,7 +332,7 @@ export const issueRoutes: Route[] = [
   [
     'GET',
     '/api/issues',
-    async ({ db }) => {
+    async ({ request, db }) => {
       const [issues, labels, users, relations, projects] = await db.batch<unknown>([
         db.prepare(`${selectIssues} ORDER BY number`),
         db.prepare('SELECT name, color FROM labels'),
@@ -339,9 +340,14 @@ export const issueRoutes: Route[] = [
         db.prepare(selectRelations),
         db.prepare(`${selectProjects} ORDER BY id`),
       ])
-      const rows = relations!.results as RelationRow[]
+      const related = new Map<number, RelationRow[]>()
+      for (const row of relations!.results as RelationRow[]) {
+        for (const number of [row.issueNumber, row.relatedNumber]) related.set(number, [...(related.get(number) ?? []), row])
+      }
+      const all = (issues!.results as IssueRow[]).map((row) => toIssue(row, related.get(row.number) ?? []))
+      const held = request.headers.get(partsHeader)
       return Response.json({
-        issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)),
+        ...(held === null ? { issues: all } : { parts: partsToSend(all, held) }),
         // As the app sorts them after an edit; SQLite's order puts Zed before apple.
         labels: (labels!.results as { name: string }[]).toSorted((a, b) => a.name.localeCompare(b.name)),
         users: (users!.results as { agent: number }[]).map((user) => ({ ...user, agent: user.agent === 1 })),

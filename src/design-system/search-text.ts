@@ -3,7 +3,7 @@ import { markdownText } from './markdown'
 // Markdown read as its words is slow to redo on every keystroke over every issue, so each text is read once. Edited
 // texts leave old entries behind; past the limit the cache starts over.
 const read = new Map<string, string>()
-const limit = 2000
+const limit = 50_000
 
 // A Markdown text's words, as search reads it: what people see, not `**` or a link's address.
 export function searchableText(markdown: string): string {

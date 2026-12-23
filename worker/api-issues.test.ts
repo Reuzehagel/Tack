@@ -1,5 +1,6 @@
 // Issues: creating, changing, relations and activity, against a real local D1 (worker/api-harness.ts).
 import { describe, expect, test } from 'vitest'
+import { heldParts } from './issue-parts'
 import { call, rows, notifications, newIssue, comment, activity, pauseAt } from './api-harness'
 
 describe('issues', () => {
@@ -13,6 +14,24 @@ describe('issues', () => {
     expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', assigneeId: 'nobody' })).status).toBe(400)
     expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', labels: ['Nope'] })).status).toBe(400)
     expect((await call('POST', '/api/issues', { title: 'x', status: 'todo', priority: 'none', parentNumber: 99 })).status).toBe(400)
+  })
+
+  test('GET /api/issues with the parts a tab holds sends only the parts that changed', async () => {
+    await newIssue({ title: 'First' })
+    await newIssue({ title: 'Second' })
+    const { issues, ...lists } = (await call('GET', '/api/issues')).body
+    const first = (await call('GET', '/api/issues', undefined, { parts: 'none' })).body
+    expect(first).toEqual({ ...lists, parts: [{ id: 0, version: expect.any(String), issues }] })
+
+    const parts = heldParts(first.parts)
+    expect((await call('GET', '/api/issues', undefined, { parts })).body.parts).toEqual([{ id: 0, version: first.parts[0].version }])
+    // A relation is on both issues and in neither one's row.
+    await call('PUT', '/api/issues/1/relations/2', { type: 'blocks' })
+    const [part] = (await call('GET', '/api/issues', undefined, { parts })).body.parts
+    expect(part.issues.map((issue: { relations: unknown }) => issue.relations)).toEqual([
+      [{ type: 'blocks', number: 2 }],
+      [{ type: 'blocked-by', number: 1 }],
+    ])
   })
 
   test('GET /api/issues lists every issue with the labels and the people, agents marked', async () => {

@@ -3,6 +3,7 @@ import { focusPage } from '@/design-system/page-focus'
 
 // The item that just left the screen with focus in it, while the change that took it away draws.
 let left: number | string | undefined
+export const focusLeaving = () => left
 
 const linkIn = (element: Element | null | undefined) => element?.querySelector('a')
 

@@ -23,6 +23,7 @@ A new route goes in its area's list:
 - `labels.ts`, `projects.ts`, `documents.ts`, `uploads.ts` (`storeUpload` and the dev sweep too).
 
 - `GET /api/issues`: every issue with its labels, documents, relations, `key` and `formerKeys`, plus the labels, the users and the projects.
+  With the `x-tack-parts` header (`worker/issue-parts.ts`), which the app sends, it answers `parts` instead of `issues`: 100 issue numbers each, with a version hashed from what the answer says, and no issues in a part whose version the tab already holds.
 - `GET /api/issues/:number`: one issue, shaped like an entry of that list.
 - `POST /api/issues`: a new issue; it takes `labels`, `documents`, `parentNumber` and `projectId` too.
   Without `projectId` it goes to the first open (unarchived) project.

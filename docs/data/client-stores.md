@@ -2,6 +2,8 @@
 
 `src/data/issues.ts`: `useIssues`, `useIssueByKey` and `useProjectByKey` (a current or former key), `useIssuesStatus`, `useLabels`, `useProjects`, `usePersonName` (a name by user id), `issueKey(number)`, `createIssue`, `createLabel`, `createProject`, `updateProject`, `deleteProject`, `setRelation`, and `updateIssue`, which applies a change at once, sends one issue's changes one at a time in order, and reloads from the server if one fails; a reload that was on its way while a save came back reads again, so it never shows an older copy, and one that answers while a change is still saving waits for its answer and reads again.
 While anything shows the issues, the store also loads again on window focus and every 15 seconds while the tab is visible (TCK-4), the fallback for when the push below is down.
+A load downloads only the parts of the list that changed and keeps the other issues the same objects, and one that finds nothing new redraws nothing.
+`src/data/saved-issues.ts` keeps those parts in the browser's IndexedDB between visits, so the first load is as small as the others; they show only once the server has answered which still hold, and go when nobody is signed in.
 `src/data/documents.ts` does the same for documents, and drops a load that a local change started or finished during, so it can't undo that change on screen (TCK-176).
 Both send one issue's or document's changes one at a time, in order (TCK-278).
 `api()` marks saves up to 20,000 characters `keepalive`, so one sent as the page closes still arrives (TCK-275).

@@ -27,6 +27,8 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   A row dragged with a mouse, pen or held finger (a long press opens its menu, and moving on drags) onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`).
   A sub-issue whose parent is in the same group sits under it, indented with a tree line, and a parent row has an outlined chip of its finished and total sub-issues that lists them on hover, as in Linear (`threaded.ts`, `sub-issue-chip.tsx`); the list's ordering, Manual ordering's places and Move up and Move down still treat every row as a row of the group.
   Indentation stops at three levels, one in a narrow list.
+  It draws only the rows near the screen, plus any focused, dragged or with a menu open (`virtual-items.tsx`, on TanStack Virtual), so the browser's own Ctrl+F finds only those: ⌘K searches every issue.
+  Every row is one line and one height, which `ROW` in `issue-list.tsx` must match.
   A row shows two labels and "+N", and drops its other parts by the list's own width, so the title always keeps some room (`issue-row.tsx`).
   Keyboard focus follows an issue that a change moves to another group or column, or goes to its neighbor when it leaves the list (`keep-focus.ts`).
   In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
@@ -36,6 +38,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 - Upcoming deadlines (`upcoming-list.tsx`), above the list or board on My issues, not its calendar: your open issues due Today, Tomorrow and This week, each group with its count, side by side and stacked on a phone.
   The week ends on Sunday (`upcoming.ts`), empty groups are left out, the page's filters don't narrow it, and with nothing due it isn't there.
 - The board (`issue-board.tsx`), the List/Board/Calendar switch's second layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
+  A column draws only the cards near the screen, as the list does, measuring each as it's drawn.
 - The calendar (`issue-calendar.tsx`), its third layout: a month of due dates in weeks from Monday (`calendar.ts` has the month logic), where dragging an issue to another day makes it due then and a day's "+" opens the new-issue dialog with that date.
   A day shows three issues, then "+N more"; that and the day's number open its whole list, with a date field per issue, the way to any day without dragging (the issue's menu has the near ones).
   The page's filters and ordering apply, grouping and display properties don't, and the header counts the issues left out for having no due date.

@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { labelColors, priorities, statuses } from '../../worker/issue-input'
+import { type Part, type SentPart, heldParts, mergeParts, partsHeader } from '../../worker/issue-parts'
 import type { RelationType } from '../../worker/relations'
 import type { Saved } from '@/design-system/text-sync'
 import { TextChanged, api, startedFrom } from './api'
 import { inPlainWords } from './plain-words'
+import { canSave, saveParts, savedParts } from './saved-issues'
 import { createListeners, polling, whileShown } from './store'
 import { setView } from './view'
 
@@ -102,16 +104,37 @@ async function send<T>(path: string, init: Parameters<typeof api>[1]) {
   }
 }
 
+// The parts of the issue list as the server last sent them (worker/issue-parts.ts), which a load sends back the versions
+// of. An issue changed here is a new object in the store, so the next load still puts the server's copy back.
+let held: Part<Issue>[] = []
+// Whether the parts this browser kept from the last visit have been read, once a page.
+let restored = !canSave
+type Answer = { parts?: SentPart<Issue>[]; issues?: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }
+
+const sameItems = (a: Issue[], b: Issue[]) => a.length === b.length && a.every((issue, index) => issue === b[index])
+const sameLists = (a: State, b: State) => JSON.stringify([a.labels, a.people, a.projects]) === JSON.stringify([b.labels, b.people, b.projects])
+
 function load() {
   loading ??= (async () => {
+    if (!restored) {
+      held = await savedParts<Issue>()
+      restored = true
+    }
     for (let seen = -1; seen !== saves;) {
       seen = saves
-      const { issues, labels, users, projects } = await api<{ issues: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }>('/api/issues')
+      const { parts, issues: sent, labels, users, projects } = await api<Answer>('/api/issues', { headers: { [partsHeader]: heldParts(held) } })
       // A save answered meanwhile moved saves, so the loop reads again.
       if (seen === saves && pending > 0) await new Promise<void>((resolve) => (idle = resolve))
       else if (seen === saves) {
+        const before = held
+        held = parts ? mergeParts(held, parts) : []
+        saveParts(before, held)
+        const issues = sent ?? held.flatMap((part) => part.issues)
+        const next = { status: 'ready' as const, issues: sameItems(state.issues, issues) ? state.issues : issues, labels, people: users, projects }
+        // Most loads find nothing new, and then nothing redraws.
+        if (state.status === 'ready' && next.issues === state.issues && sameLists(state, next)) continue
         followLabels(issues, labels)
-        commit({ status: 'ready', issues, labels, people: users, projects })
+        commit(next)
       }
     }
   })()
