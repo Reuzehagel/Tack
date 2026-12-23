@@ -49,9 +49,8 @@ async function handleApi(request: Request, env: Env, path: string, ctx: Executio
     return changes.getByName('all').fetch(request)
   }
   if (path === '/api/mcp') {
-    // The pull-request tool shows once GitHub has sent Tack a pull request.
-    const github = !!(await env.DB.prepare('SELECT 1 FROM pull_requests LIMIT 1').first())
-    return handleMcp(request, user, env.DB, (call) => tracked(call, route(call, env, new URL(call.url).pathname, user), changed), github)
+    const hasGitHub = async () => !!(await env.DB.prepare('SELECT 1 FROM pull_requests LIMIT 1').first())
+    return handleMcp(request, user, env.DB, (call) => tracked(call, route(call, env, new URL(call.url).pathname, user), changed), hasGitHub)
   }
   return tracked(request, route(request, env, path, user), changed)
 }

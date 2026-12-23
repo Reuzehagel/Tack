@@ -1,6 +1,6 @@
 // The MCP server at /api/mcp: an agent reads and changes issues, comments and documents as the user its token belongs
-// to (migration 0023). Every tool calls the app's own routes, so it meets the same checks and records the same
-// activity as a person in the app. Stateless: each request gets its own server and transport.
+// to (migration 0023). Every write goes through the app's own routes, so it meets the same checks and records the
+// same activity as a person in the app; names and keys are looked up in mcp-lookup.ts. Stateless: each request gets its own server and transport.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { z } from 'zod'
@@ -8,6 +8,7 @@ import { fromBase64 } from './bytes'
 import { documentColors } from './document-input'
 import { type QuestionOption, labelColors, priorities, statuses } from './issue-input'
 import { issueUrl, publicOrigin } from './links'
+import { type Brief, type Names, briefsOf, familyOf, issueNumbers, listIssues, readNames } from './mcp-lookup'
 import { relationTypes } from './relations'
 import { keyOf as issueKeySql, now } from './sql'
 import { checkUpload } from './uploads'
@@ -15,7 +16,6 @@ import { checkUpload } from './uploads'
 type Issue = {
   number: number
   key: string
-  formerKeys: string[]
   title: string
   description: string
   status: string
@@ -27,13 +27,6 @@ type Issue = {
   labels: string[]
   documents: number[]
   relations: { type: string; number: number }[]
-  updatedAt: string
-}
-type Workspace = {
-  issues: Issue[]
-  users: { id: string; name: string }[]
-  projects: { id: number; key: string; name: string; archived: boolean; formerKeys: string[] }[]
-  labels: { name: string }[]
 }
 type Event = {
   id: number
@@ -48,7 +41,18 @@ type Event = {
 }
 type Document = { id: number; title: string; content: string; icon: string | null; color: string | null; updatedAt: string }
 type Project = { key: string; name: string; archived: boolean }
-type PullRequest = { authorId: string | null; state: string; issues: number[] }
+type PullRequest = {
+  number: number
+  title: string
+  url: string
+  state: string
+  draft: boolean
+  review: string | null
+  checks: string | null
+  author: string | null
+  authorId: string | null
+}
+type Commit = { sha: string; message: string }
 type Question = {
   id: number
   key: string
@@ -81,6 +85,8 @@ const MAX_PICTURE_BYTES = 1024 * 1024
 
 // One result past this is cut, so a single call can't flood the agent's context (about 20k tokens).
 const MAX_RESULT_CHARS = 80_000
+// One Inbox item's text past this is cut: get_issue has the whole comment.
+const MAX_INBOX_BODY = 500
 // get_issue shows the newest events of a long issue.
 const MAX_ACTIVITY = 50
 
@@ -88,7 +94,6 @@ const MAX_ACTIVITY = 50
 const MAX_WAIT_SECONDS = 50
 const WAIT_POLL_MS = 2000
 
-const closed = ['done', 'canceled']
 // Tool sets an agent picks with ?toolsets= on the server's URL; without it, the default ones.
 const toolsets = ['issues', 'documents', 'github', 'admin'] as const
 type Toolset = (typeof toolsets)[number]
@@ -104,7 +109,7 @@ export async function handleMcp(
   me: { id: string; name: string },
   db: D1Database,
   route: (request: Request) => Promise<Response>,
-  github: boolean,
+  hasGitHub: () => Promise<boolean>,
 ) {
   const params = new URL(request.url).searchParams
   const readOnly = params.get('read_only') === 'true'
@@ -116,7 +121,16 @@ export async function handleMcp(
   const unknown = asked?.filter((name) => name !== 'all' && !toolsets.includes(name as Toolset))
   if (unknown?.length) return Response.json({ error: `No toolset ${unknown.join(', ')}. Toolsets: ${toolsets.join(', ')}, all` }, { status: 400 })
   const enabled = new Set<Toolset>(!asked ? defaultToolsets : asked.includes('all') ? toolsets : (asked as Toolset[]))
-  if (!github) enabled.delete('github')
+  const messages = [
+    await request
+      .clone()
+      .json()
+      .catch(() => null),
+  ].flat() as ({ method?: string; params?: { name?: string } } | null)[]
+  const starts = messages.some((message) => message?.method === 'initialize')
+  // The pull request tool shows once GitHub has sent Tack one: asked only when the answer turns on it.
+  const asksGitHub = starts || messages.some((message) => message?.method === 'tools/list' || message?.params?.name === 'list_pull_requests')
+  if (enabled.has('github') && asksGitHub && !(await hasGitHub())) enabled.delete('github')
 
   const api = async <T>(method: string, path: string, body?: unknown, type = 'application/json'): Promise<T> => {
     const init = { method, headers: { 'content-type': type }, body: body === undefined || body instanceof Uint8Array ? body : JSON.stringify(body) }
@@ -145,12 +159,13 @@ export async function handleMcp(
         : []),
     ])
 
-  const workspace = () => api<Workspace>('GET', '/api/issues')
-  const issueIn = (ws: Workspace, key: string) => {
-    const wanted = key.trim().toUpperCase()
-    return ws.issues.find((issue) => issue.key === wanted || issue.formerKeys.includes(wanted)) ?? fail(`No issue ${key}`)
+  const names = () => readNames(db)
+  const numbersIn = async (keys: string[]) => {
+    const found = await issueNumbers(db, keys)
+    return keys.map((key) => found.get(key) ?? fail(`No issue ${key}`))
   }
-  const projectIn = (ws: Workspace, key: string) => {
+  const numberIn = async (key: string) => (await numbersIn([key]))[0]!
+  const projectIn = (ws: Names, key: string) => {
     const wanted = key.trim().toUpperCase()
     return (
       ws.projects.find((project) => project.key === wanted || project.formerKeys.includes(wanted)) ??
@@ -158,7 +173,7 @@ export async function handleMcp(
     )
   }
   // "me", "nobody", a full name or the start of one (a first name), in any case.
-  const personIn = (ws: Workspace, who: string | null) => {
+  const personIn = (ws: Names, who: string | null) => {
     const wanted = who?.trim().toLowerCase()
     if (!wanted || wanted === 'nobody') return null
     if (wanted === 'me') return me.id
@@ -168,19 +183,18 @@ export async function handleMcp(
       fail(`${found.length ? 'More than one person' : 'Nobody'} matches ${who}. People: ${ws.users.map((user) => user.name).join(', ')}`)
     return found[0]!.id
   }
-  const labelsIn = (ws: Workspace, names: string[]) =>
+  const labelsIn = (ws: Names, names: string[]) =>
     names.map(
       (name) =>
         ws.labels.find((label) => label.name.toLowerCase() === name.trim().toLowerCase())?.name ??
         fail(`No label ${name}. Labels: ${ws.labels.map((label) => label.name).join(', ')}`),
     )
 
-  const nameOf = (ws: Workspace, id: string | null) => (id ? (ws.users.find((user) => user.id === id)?.name ?? id) : undefined)
-  const keyOf = (ws: Workspace, number: number | null) => (number ? ws.issues.find((issue) => issue.number === number)?.key : undefined)
-  const reactionsBy = (ws: Workspace, reactions: Event['reactions']) =>
+  const nameOf = (ws: Names, id: string | null) => (id ? (ws.users.find((user) => user.id === id)?.name ?? id) : undefined)
+  const reactionsBy = (ws: Names, reactions: Event['reactions']) =>
     reactions?.length ? reactions.map(({ emoji, userId }) => ({ emoji, by: nameOf(ws, userId) })) : undefined
   // A question as an agent reads it: names for ids, and its state as answer or withdrawn.
-  const questionFor = (ws: Workspace, question: Question) => ({
+  const questionFor = (ws: Names, question: Question) => ({
     id: question.id,
     issue: question.key,
     question: question.body,
@@ -200,21 +214,38 @@ export async function handleMcp(
     withdrawn: question.withdrawnAt ? { by: nameOf(ws, question.withdrawnBy), at: question.withdrawnAt } : undefined,
   })
   // An activity event as an agent reads it: names for ids; a comment with its id, reply and reactions.
-  const eventFor = (ws: Workspace, { id, kind, userId, body, from, to, createdAt, parentId, reactions }: Event) =>
+  const eventFor = (ws: Names, { id, kind, userId, body, from, to, createdAt, parentId, reactions }: Event) =>
     kind === 'comment'
       ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
       : kind === 'assignee'
         ? { kind, by: nameOf(ws, userId), at: createdAt, from: nameOf(ws, from as string | null), to: nameOf(ws, to as string | null) }
         : { kind, by: nameOf(ws, userId), at: createdAt, from: from ?? undefined, to: to ?? undefined }
-  const summary = (ws: Workspace, issue: Issue) => ({
+  // An issue in a list or as a write answers it. No priority is left out like any other field that says nothing.
+  const summary = (
+    ws: Names,
+    issue: Pick<Issue, 'key' | 'title' | 'status' | 'priority' | 'assigneeId' | 'labels' | 'dueDate'>,
+    parent?: string | null,
+  ) => ({
     key: issue.key,
     title: issue.title,
     status: issue.status,
-    priority: issue.priority,
+    priority: issue.priority === 'none' ? undefined : issue.priority,
     assignee: nameOf(ws, issue.assigneeId),
-    labels: issue.labels.length ? issue.labels : undefined,
+    labels: some(issue.labels),
     dueDate: issue.dueDate ?? undefined,
-    parent: keyOf(ws, issue.parentNumber),
+    parent: parent ?? undefined,
+  })
+  const saved = async (ws: Names, issue: Issue) =>
+    summary(ws, issue, issue.parentNumber === null ? null : (await briefsOf(db, [issue.parentNumber]))[0]?.key)
+  // A pull request as an agent reads it: what decides its next step. The url names the repository.
+  const pullRequestFor = ({ number, title, url, state, draft, review, checks }: PullRequest) => ({
+    number,
+    title,
+    url,
+    state,
+    draft: draft || undefined,
+    review: review ?? undefined,
+    checks: checks ?? undefined,
   })
 
   // The tools this caller gets: their toolset is enabled and, with read_only, they change nothing. Registered on the
@@ -238,8 +269,11 @@ export async function handleMcp(
         server.registerTool(name, { description, inputSchema, annotations }, (async (args: z.infer<z.ZodObject<Shape>>) => {
           try {
             if (escapedNewlines(args)) fail('A text holds "\\n" typed as two characters and no line breaks: send real line breaks instead.')
-            await heard((args as { key?: unknown }).key)
-            const text = JSON.stringify(await run(args)) ?? 'null'
+            // Side by side; both settle before the answer, so the stamp is written even when the tool fails.
+            const [stamped, ran] = await Promise.allSettled([heard((args as { key?: unknown }).key), run(args)])
+            if (ran.status === 'rejected') throw ran.reason
+            if (stamped.status === 'rejected') throw stamped.reason
+            const text = JSON.stringify(ran.value) ?? 'null'
             return {
               content: [
                 {
@@ -286,25 +320,18 @@ export async function handleMcp(
       limit: z.number().int().min(1).max(200).default(50),
     },
     async ({ project, status, assignee, label, query, includeClosed, dueBefore, parent, limit }) => {
-      const ws = await workspace()
-      const projectId = project === undefined ? undefined : projectIn(ws, project).id
-      const parentNumber = parent === undefined ? undefined : issueIn(ws, parent).number
-      const assigneeId = assignee === undefined ? undefined : personIn(ws, assignee)
-      const [labelName] = label === undefined ? [] : labelsIn(ws, [label])
-      const words = query?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
-      const found = ws.issues
-        .filter(
-          (issue) =>
-            (projectId === undefined || issue.projectId === projectId) &&
-            (status ? status.includes(issue.status as (typeof statuses)[number]) : includeClosed || !closed.includes(issue.status)) &&
-            (assigneeId === undefined || issue.assigneeId === assigneeId) &&
-            (labelName === undefined || issue.labels.includes(labelName)) &&
-            (dueBefore === undefined || (issue.dueDate !== null && issue.dueDate < dueBefore)) &&
-            (parentNumber === undefined || issue.parentNumber === parentNumber) &&
-            words.every((word) => `${issue.title}\n${issue.description}`.toLowerCase().includes(word)),
-        )
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      return { total: found.length, issues: found.slice(0, limit).map((issue) => summary(ws, issue)) }
+      const [ws, parentNumber] = await Promise.all([names(), parent === undefined ? undefined : numberIn(parent)])
+      const found = await listIssues(db, {
+        projectId: project === undefined ? undefined : projectIn(ws, project).id,
+        parentNumber,
+        assigneeId: assignee === undefined ? undefined : personIn(ws, assignee),
+        label: label === undefined ? undefined : labelsIn(ws, [label])[0],
+        dueBefore,
+        status,
+        includeClosed,
+        words: query?.toLowerCase().split(/s+/).filter(Boolean) ?? [],
+      })
+      return { total: found.length, issues: found.slice(0, limit).map((issue) => summary(ws, issue, issue.parent)) }
     },
   )
 
@@ -312,34 +339,53 @@ export async function handleMcp(
     'issues',
     'read',
     'get_issue',
-    `One issue in full: description, sub-issues, relations, linked document ids, pull requests, commits, questions, and its newest ${MAX_ACTIVITY} activity events with comments.`,
-    { key, activity: z.boolean().optional().describe('false leaves out the activity and comments, when you only need its state') },
-    async ({ key, activity = true }) => {
-      const ws = await workspace()
-      const issue = issueIn(ws, key)
-      const [events, pullRequests, commits, questions] = await Promise.all([
-        activity ? api<Event[]>('GET', `/api/issues/${issue.number}/activity`) : undefined,
-        api<{ authorId?: string | null }[]>('GET', `/api/issues/${issue.number}/pull-requests`),
-        api<{ authorId?: string | null }[]>('GET', `/api/issues/${issue.number}/commits`),
-        api<Question[]>('GET', `/api/questions?all&issue=${issue.number}`),
+    `One issue: description, sub-issues, relations, linked document ids, pull requests, commits, questions and its newest ${MAX_ACTIVITY} comments.`,
+    {
+      key,
+      activity: z.boolean().optional().describe('false leaves out the comments, when you only need its state'),
+      changes: z.boolean().optional().describe('true adds who changed which field when, and pull request events, among the comments'),
+    },
+    async ({ key, activity = true, changes = false }) => {
+      const number = await numberIn(key)
+      const [ws, issue, family, events, pullRequests, commits, questions] = await Promise.all([
+        names(),
+        api<Issue>('GET', `/api/issues/${number}`),
+        familyOf(db, number),
+        activity || changes ? api<Event[]>('GET', `/api/issues/${number}/activity`) : undefined,
+        api<(PullRequest & { fixes: boolean; checkList: { name: string; state: string; url: string }[] })[]>(
+          'GET',
+          `/api/issues/${number}/pull-requests`,
+        ),
+        api<Commit[]>('GET', `/api/issues/${number}/commits`),
+        api<Question[]>('GET', `/api/questions?all&issue=${number}`),
       ])
-      const brief = (number: number) => {
-        const other = ws.issues.find((candidate) => candidate.number === number)
-        return other && { key: other.key, title: other.title, status: other.status }
-      }
+      const brief = ({ key, title, status }: Brief) => ({ key, title, status })
+      const relative = (number: number | null) => family.find((other) => other.number === number)
+      const wanted = events?.filter((event) => (event.kind === 'comment' ? activity : changes))
       return {
-        ...summary(ws, issue),
+        ...summary(ws, issue, relative(issue.parentNumber)?.key),
         project: ws.projects.find((project) => project.id === issue.projectId)?.key,
         description: issue.description,
-        subIssues: some(ws.issues.filter((child) => child.parentNumber === issue.number).map((child) => brief(child.number))),
-        relations: some(issue.relations.map((relation) => ({ type: relation.type, ...brief(relation.number) }))),
+        subIssues: some(family.filter((other) => other.parentNumber === number).map(brief)),
+        relations: some(
+          issue.relations.flatMap(({ type, number }) => {
+            const other = relative(number)
+            return other ? [{ type, ...brief(other) }] : []
+          }),
+        ),
         documents: some(issue.documents),
-        // authorId is a Tack user id, which means nothing to an agent; author is the GitHub login.
-        pullRequests: some(pullRequests.map((pr) => ({ ...pr, authorId: undefined }))),
-        commits: some(commits.map((commit) => ({ ...commit, authorId: undefined }))),
+        pullRequests: some(
+          pullRequests.map((pr) => ({
+            ...pullRequestFor(pr),
+            fixes: pr.fixes || undefined,
+            failing: some(pr.checkList.filter((check) => check.state === 'failing').map(({ name, url }) => ({ name, url }))),
+          })),
+        ),
+        // As git log --oneline shows them.
+        commits: some(commits.map(({ sha, message }) => `${sha.slice(0, 7)} ${message.split('\n')[0]}`)),
         questions: some(questions.map((question) => questionFor(ws, question))),
-        olderActivity: events && events.length > MAX_ACTIVITY ? events.length - MAX_ACTIVITY : undefined,
-        activity: events?.slice(-MAX_ACTIVITY).map((event) => eventFor(ws, event)),
+        olderActivity: wanted && wanted.length > MAX_ACTIVITY ? wanted.length - MAX_ACTIVITY : undefined,
+        activity: wanted?.slice(-MAX_ACTIVITY).map((event) => eventFor(ws, event)),
       }
     },
   )
@@ -357,13 +403,13 @@ export async function handleMcp(
     project: z.string().optional().describe('A project key'),
   }
   // The route's body for the fields given: names become ids, keys numbers.
-  const bodyFor = (ws: Workspace, args: { [field in keyof typeof fields]?: z.infer<(typeof fields)[field]> }) => {
+  const bodyFor = async (ws: Names, args: { [field in keyof typeof fields]?: z.infer<(typeof fields)[field]> }) => {
     const { assignee, labels, parent, project, ...rest } = args
     return {
       ...rest,
       ...(assignee !== undefined && { assigneeId: personIn(ws, assignee) }),
       ...(labels !== undefined && { labels: labelsIn(ws, labels) }),
-      ...(parent !== undefined && { parentNumber: parent === null ? null : issueIn(ws, parent).number }),
+      ...(parent !== undefined && { parentNumber: parent === null ? null : await numberIn(parent) }),
       ...(project !== undefined && { projectId: projectIn(ws, project).id }),
     }
   }
@@ -375,9 +421,8 @@ export async function handleMcp(
     'Creates an issue. Without a project it goes in the first open one; status defaults to todo, priority to none.',
     { ...fields, title: z.string() },
     async (args) => {
-      const ws = await workspace()
-      const created = await api<Issue>('POST', '/api/issues', { status: 'todo', priority: 'none', ...bodyFor(ws, args) })
-      return summary({ ...ws, issues: [...ws.issues, created] }, created)
+      const ws = await names()
+      return saved(ws, await api<Issue>('POST', '/api/issues', { status: 'todo', priority: 'none', ...(await bodyFor(ws, args)) }))
     },
   )
 
@@ -394,15 +439,15 @@ export async function handleMcp(
       removeLabels: z.array(z.string()).optional().describe('Label names to take off, keeping the others'),
     },
     async ({ key, edit, addLabels, removeLabels, ...args }) => {
-      const ws = await workspace()
+      const [ws, number] = await Promise.all([names(), numberIn(key)])
       // The route applies edit, addLabels and removeLabels to what's saved, so a change landing meanwhile is kept.
-      const updated = await api<Issue>('PATCH', `/api/issues/${issueIn(ws, key).number}`, {
-        ...bodyFor(ws, args),
+      const updated = await api<Issue>('PATCH', `/api/issues/${number}`, {
+        ...(await bodyFor(ws, args)),
         edit,
         addLabels: addLabels && labelsIn(ws, addLabels),
         removeLabels: removeLabels && labelsIn(ws, removeLabels),
       })
-      return summary(ws, updated)
+      return saved(ws, updated)
     },
   )
 
@@ -413,8 +458,7 @@ export async function handleMcp(
     'Adds a Markdown comment to an issue, or a reply to one of its comments.',
     { key, body: z.string(), replyTo: z.number().int().optional().describe('The id of a comment, from get_issue') },
     async ({ key, body, replyTo }) => {
-      const ws = await workspace()
-      const created = await api<Event>('POST', `/api/issues/${issueIn(ws, key).number}/comments`, { body, parentId: replyTo })
+      const created = await api<Event>('POST', `/api/issues/${await numberIn(key)}/comments`, { body, parentId: replyTo })
       return { id: created.id }
     },
   )
@@ -436,15 +480,14 @@ export async function handleMcp(
       blocking: z.boolean().optional().describe('Whether the issue waits on the answer; true by default'),
     },
     async ({ key, question, options, askedOf, blocking }) => {
-      const ws = await workspace()
-      const issue = issueIn(ws, key)
-      const asked = await api<Question>('POST', `/api/issues/${issue.number}/questions`, {
+      const [ws, number] = await Promise.all([names(), numberIn(key)])
+      const asked = await api<Question>('POST', `/api/issues/${number}/questions`, {
         body: question,
         options,
         askedOf: personIn(ws, askedOf),
         blocking,
       })
-      return { id: asked.id, url: issueUrl(publicOrigin(request), issue.key, asked.id) }
+      return { id: asked.id, url: issueUrl(publicOrigin(request), asked.key, asked.id) }
     },
   )
 
@@ -461,16 +504,15 @@ export async function handleMcp(
     },
     async ({ key, question, option, words }) => {
       if ((option === undefined) === (words === undefined)) fail('Give exactly one of option or words')
-      const ws = await workspace()
-      const issue = issueIn(ws, key)
+      const [ws, number] = await Promise.all([names(), numberIn(key)])
       const asked =
-        (await api<Question[]>('GET', `/api/questions?all&issue=${issue.number}`)).find((found) => found.id === question) ??
-        fail(`No question ${question} on ${issue.key}`)
+        (await api<Question[]>('GET', `/api/questions?all&issue=${number}`)).find((found) => found.id === question) ??
+        fail(`No question ${question} on ${key}`)
       const index = asked.options.findIndex((found) => found.label.toLowerCase() === option?.trim().toLowerCase())
       if (option !== undefined && index < 0) fail(`No option ${option}. Options: ${asked.options.map((found) => found.label).join(', ')}`)
       const answered = await api<Question>(
         'POST',
-        `/api/issues/${issue.number}/questions/${question}/relay`,
+        `/api/issues/${number}/questions/${question}/relay`,
         option === undefined ? { body: words } : { option: index },
       )
       return questionFor(ws, answered)
@@ -489,10 +531,10 @@ export async function handleMcp(
       includeClosed: z.boolean().optional().describe('Answered and withdrawn ones too'),
     },
     async ({ key, askedOfMe, askedByMe, includeClosed }) => {
-      const ws = await workspace()
+      const [ws, number] = await Promise.all([names(), key === undefined ? undefined : numberIn(key)])
       const params = new URLSearchParams()
       if (includeClosed) params.set('all', '')
-      if (key !== undefined) params.set('issue', String(issueIn(ws, key).number))
+      if (number !== undefined) params.set('issue', String(number))
       if (askedOfMe) params.set('askedOf', 'me')
       if (askedByMe) params.set('askedBy', 'me')
       return (await api<Question[]>('GET', `/api/questions?${params}`)).map((question) => questionFor(ws, question))
@@ -507,7 +549,7 @@ export async function handleMcp(
     'Replaces the text of one of your own comments; the old text is gone.',
     { key, id: commentId, body: z.string() },
     async ({ key, id, body }) => {
-      await api('PATCH', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`, { body })
+      await api('PATCH', `/api/issues/${await numberIn(key)}/comments/${id}`, { body })
       return { ok: true }
     },
   )
@@ -519,7 +561,7 @@ export async function handleMcp(
     'Deletes one of your own comments, and its replies with it.',
     { key, id: commentId },
     async ({ key, id }) => {
-      await api('DELETE', `/api/issues/${issueIn(await workspace(), key).number}/comments/${id}`)
+      await api('DELETE', `/api/issues/${await numberIn(key)}/comments/${id}`)
       return { ok: true }
     },
   )
@@ -531,8 +573,8 @@ export async function handleMcp(
     "Adds your emoji reaction to anyone's comment, or takes it back if it's already there. Answers the comment's reactions.",
     { key, id: commentId, emoji: z.string().describe('One emoji') },
     async ({ key, id, emoji }) => {
-      const ws = await workspace()
-      const reactions = await api<Event['reactions']>('POST', `/api/issues/${issueIn(ws, key).number}/comments/${id}/reactions`, { emoji })
+      const [ws, number] = await Promise.all([names(), numberIn(key)])
+      const reactions = await api<Event['reactions']>('POST', `/api/issues/${number}/comments/${id}/reactions`, { emoji })
       return reactionsBy(ws, reactions) ?? []
     },
   )
@@ -544,8 +586,8 @@ export async function handleMcp(
     'Sets how two issues relate, read from the first ("TCK-1 blocked-by TCK-2"), or removes their relation with type none.',
     { key, type: z.enum([...relationTypes, 'none']), other: key },
     async ({ key, type, other }) => {
-      const ws = await workspace()
-      const path = `/api/issues/${issueIn(ws, key).number}/relations/${issueIn(ws, other).number}`
+      const [number, related] = await numbersIn([key, other])
+      const path = `/api/issues/${number}/relations/${related}`
       await (type === 'none' ? api('DELETE', path) : api('PUT', path, { type }))
       return { ok: true }
     },
@@ -555,7 +597,7 @@ export async function handleMcp(
     'issues',
     'read',
     'inbox',
-    'What you were told about: mentions, replies, and changes to issues assigned to you, newest 50. Unread only unless all is true. mark_inbox marks them read.',
+    'What you were told about: mentions, replies, and changes to issues assigned to you, newest 50, by issue. Unread only unless all is true. mark_inbox marks them read.',
     { all: z.boolean().optional() },
     async ({ all }) => {
       const today = new Date().toISOString().slice(0, 10)
@@ -566,20 +608,27 @@ export async function handleMcp(
         issue: { number: number; key: string; title: string; status: string }
         event: Event
       }
-      const items = (await api<Item[]>('GET', `/api/inbox?today=${today}`)).filter((item) => all || !item.readAt).slice(0, 50)
-      const ws = await workspace()
-      return items.map(({ reason, readAt, archivedAt, issue, event }) => ({
-        key: issue.key,
-        title: issue.title,
-        status: issue.status,
-        reason,
-        read: !!readAt,
-        archived: archivedAt ? true : undefined,
-        what: event.kind,
-        by: nameOf(ws, event.userId),
-        at: event.createdAt,
-        body: event.body ?? undefined,
-      }))
+      const [found, ws] = await Promise.all([api<Item[]>('GET', `/api/inbox?today=${today}`), names()])
+      const items = found.filter((item) => all || !item.readAt).slice(0, 50)
+      const clip = (body: string) => (body.length > MAX_INBOX_BODY ? `${body.slice(0, MAX_INBOX_BODY)}… [cut: get_issue has the rest]` : body)
+      return [...new Set(items.map(({ issue }) => issue.key))].map((key) => {
+        const mine = items.filter(({ issue }) => issue.key === key)
+        const { title, status } = mine[0]!.issue
+        return {
+          key,
+          title,
+          status,
+          events: mine.map(({ reason, readAt, archivedAt, event }) => ({
+            reason,
+            read: all ? !!readAt : undefined,
+            archived: archivedAt ? true : undefined,
+            what: event.kind,
+            by: nameOf(ws, event.userId),
+            at: event.createdAt,
+            body: event.body ? clip(event.body) : undefined,
+          })),
+        }
+      })
     },
   )
 
@@ -591,8 +640,7 @@ export async function handleMcp(
     { keys: z.array(key).min(1), read: z.boolean().optional(), archived: z.boolean().optional() },
     async ({ keys, read, archived }) => {
       if (read === undefined && archived === undefined) fail('Give read, archived or both')
-      const ws = await workspace()
-      const numbers = [...new Set(keys.map((key) => issueIn(ws, key).number))]
+      const numbers = [...new Set(await numbersIn(keys))]
       if (archived !== undefined) await Promise.all(numbers.map((number) => api(archived ? 'PUT' : 'DELETE', `/api/inbox/archived/${number}`)))
       if (read !== undefined) await api('PATCH', '/api/inbox', { issues: numbers, read })
       return { ok: true }
@@ -612,7 +660,7 @@ export async function handleMcp(
     async ({ key, cursor, seconds }) => {
       type Item = { reason: string; issue: { number: number; key: string; title: string; status: string }; event: Event }
       type New = { items: Item[]; closed: Question[]; cursor: string }
-      const issue = key === undefined ? undefined : issueIn(await workspace(), key).number
+      const issue = key === undefined ? undefined : await numberIn(key)
       const deadline = Date.now() + seconds * 1000
       for (let after = cursor; ;) {
         const params = new URLSearchParams()
@@ -620,7 +668,7 @@ export async function handleMcp(
         if (issue !== undefined) params.set('issue', String(issue))
         const found = await api<New>('GET', `/api/inbox/new?${params}`)
         if (found.items.length || found.closed.length) {
-          const ws = await workspace()
+          const ws = await names()
           return {
             happened: [
               ...found.items.map(({ reason, issue, event }) => ({ key: issue.key, title: issue.title, reason, ...eventFor(ws, event) })),
@@ -708,18 +756,25 @@ export async function handleMcp(
     'github',
     'read',
     'list_pull_requests',
-    'Pull requests from every linked GitHub repository, most recently changed first, with the issues each mentions.',
+    'Open pull requests from every linked GitHub repository, or those in another state, most recently changed first, with the issues each mentions.',
     {
       mine: z.boolean().optional().describe('Only the ones you wrote, through the GitHub account linked to you in Tack'),
-      state: z.enum(['open', 'closed', 'merged']).optional(),
+      state: z.enum(['open', 'closed', 'merged', 'all']).default('open'),
       limit: z.number().int().min(1).max(300).default(50),
     },
     async ({ mine, state, limit }) => {
-      const [pullRequests, ws] = await Promise.all([api<PullRequest[]>('GET', '/api/pull-requests'), workspace()])
-      const found = pullRequests.filter((pr) => (!mine || pr.authorId === me.id) && (!state || pr.state === state))
+      const pullRequests = await api<(PullRequest & { issues: number[]; updatedAt: string })[]>('GET', '/api/pull-requests')
+      const found = pullRequests.filter((pr) => (!mine || pr.authorId === me.id) && (state === 'all' || pr.state === state))
+      const listed = found.slice(0, limit)
+      const keys = new Map((await briefsOf(db, [...new Set(listed.flatMap((pr) => pr.issues))])).map(({ number, key }) => [number, key]))
       return {
         total: found.length,
-        pullRequests: found.slice(0, limit).map((pr) => ({ ...pr, authorId: undefined, issues: pr.issues.map((number) => keyOf(ws, number)) })),
+        pullRequests: listed.map((pr) => ({
+          ...pullRequestFor(pr),
+          author: pr.author ?? undefined,
+          updatedAt: pr.updatedAt,
+          issues: some(pr.issues.map((number) => keys.get(number))),
+        })),
       }
     },
   )
@@ -735,7 +790,7 @@ export async function handleMcp(
   )
 
   // A label's route names it in the case it was created with.
-  const labelPath = async (name: string) => `/api/labels/${encodeURIComponent(labelsIn(await workspace(), [name])[0]!)}`
+  const labelPath = async (name: string) => `/api/labels/${encodeURIComponent(labelsIn(await names(), [name])[0]!)}`
   tool(
     'admin',
     'write',
@@ -769,7 +824,7 @@ export async function handleMcp(
     'Renames a project, or archives it (its issues stay, new ones go elsewhere) or brings it back.',
     { key: z.string().describe('A project key'), name: z.string().optional(), archived: z.boolean().optional() },
     async ({ key, ...change }) => {
-      const saved = await api<Project>('PATCH', `/api/projects/${projectIn(await workspace(), key).id}`, change)
+      const saved = await api<Project>('PATCH', `/api/projects/${projectIn(await names(), key).id}`, change)
       return { key: saved.key, name: saved.name, archived: saved.archived }
     },
   )
@@ -801,17 +856,8 @@ export async function handleMcp(
     },
   )
 
-  const names = new Set(shown.map((tool) => tool.name))
-  // Instructions only go out on initialize, so only then is the workspace read for them.
-  const messages = [
-    await request
-      .clone()
-      .json()
-      .catch(() => null),
-  ].flat() as ({ method?: string } | null)[]
-  const instructions = messages.some((message) => message?.method === 'initialize')
-    ? instructionsFor(await workspace(), me.name, names, enabled)
-    : undefined
+  // Instructions only go out on initialize, so only then are the names read for them.
+  const instructions = starts ? instructionsFor(await names(), me.name, new Set(shown.map((tool) => tool.name)), enabled) : undefined
   const server = new McpServer({ name: 'tack', version: '1.0.0' }, { instructions })
   for (const { register } of shown) register(server)
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
@@ -820,7 +866,7 @@ export async function handleMcp(
 }
 
 // The server's instructions for these tools only: a line whose tools are hidden is left out, so it never names one.
-function instructionsFor(ws: Workspace, you: string, names: Set<string>, enabled: Set<Toolset>) {
+function instructionsFor(ws: Names, you: string, names: Set<string>, enabled: Set<Toolset>) {
   const has = (...tools: string[]) => tools.every((name) => names.has(name))
   const editable = ['update_issue', 'update_document'].filter((name) => names.has(name))
   const steps = [
