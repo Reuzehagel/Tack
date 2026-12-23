@@ -66,6 +66,8 @@ Setup notes, how you probed something, retries and dead ends belong in the PR bo
 ## Checking your work
 
 - In a git worktree, run `pnpm worktree:setup` first: its own install, local database, sample data, dev port and git merge settings, 1–2 minutes (read meanwhile, edit once it ends), then `preview_start` the `tack-<port>` it prints.
+  That entry runs the checkout holding the port, whichever one the session began in, and fails when none does.
+  When `EnterWorktree` with a `name` refuses ("git metadata could not be resolved"), it has still made the worktree: call it again with that worktree's `path`.
   Port 5173 belongs to the main checkout (Nick's, or another session's): there, open http://localhost:5173 in the Browser pane rather than starting a second one, which Vite's lock refuses.
 - After a visual change, `pnpm shots <path> [--click <text>]… [--hover <text>] [--clip <selector>]` (e.g. `pnpm shots /issues/tck-1`; `--click` matches a control's text, or its aria-label or title when it has none; `--hover` points at one after the clicks, for a tooltip or hover card; `--clip` shoots only the first element a CSS selector matches, and any popup open, for a review's close-up): the page on this checkout's dev server at 390 and 1280 wide, light and dark, in `shots/`; open each PNG it prints (the leading slash survives Git Bash).
 - `pnpm align <path> <row selector> [--click <text>]…` (e.g. `pnpm align /issues "main .h-10"`): at 390 and 1280 wide, each matching row's icon center, text left edge and icon-to-text offset, and the rows that differ from most; exits 1 when any do.

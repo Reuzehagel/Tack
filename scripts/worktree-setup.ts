@@ -2,13 +2,14 @@
 // the migrations and the sample data to this worktree's own local database, gives Ada a password (dev-login), and picks
 // a dev server port no other checkout holds (5174-5199; the main checkout keeps 5173), sets git's merge settings, and
 // gives files checked out with CRLF their LF endings. The port goes in .dev-port, which fake-github and
-// `pnpm tack --local` read, and has its own config in .claude/launch.json (`tack-<port>`).
+// `pnpm tack --local` read, and has its own config in .claude/launch.json (`tack-<port>`), which
+// runs scripts/dev-worktree.ts.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { resolve } from 'node:path'
 import { fixCrlf } from './check.ts'
-import { claimPort, devPortFile, worktreePorts } from './dev-port.ts'
+import { claimPort, devPortFile, listCheckouts, portOf, worktreePorts } from './dev-port.ts'
 
 // Free when nothing answers on it over IPv4 or IPv6: `cf dev` may listen on either, so binding one proves nothing.
 const answers = (port: number, host: string) =>
@@ -23,20 +24,13 @@ const answers = (port: number, host: string) =>
 const free = async (port: number) => !(await answers(port, '127.0.0.1')) && !(await answers(port, '::1'))
 
 const root = resolve(import.meta.dirname, '..')
-const checkouts = execFileSync('git', ['worktree', 'list', '--porcelain'], { encoding: 'utf8' })
-  .split('\n')
-  .filter((line) => line.startsWith('worktree '))
-  .map((line) => resolve(line.slice('worktree '.length)))
-
-const taken = checkouts
-  .map((checkout) => resolve(checkout, '.dev-port'))
-  .filter((file) => existsSync(file) && file !== devPortFile)
-  .map((file) => Number(readFileSync(file, 'utf8').trim()))
+const checkouts = listCheckouts()
+const taken = checkouts.filter((checkout) => checkout !== root).map(portOf)
 
 const locks = resolve(execFileSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim())
 
 // Chosen before the slow steps below, so a setup running alongside sees the claim.
-let port = existsSync(devPortFile) ? Number(readFileSync(devPortFile, 'utf8').trim()) : undefined
+let port = portOf(root)
 if (!port) {
   for (const candidate of worktreePorts) {
     if (!taken.includes(candidate) && (await free(candidate)) && claimPort(locks, root, checkouts, candidate)) {

@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { claimPort, worktreePorts } from './dev-port.ts'
+import { checkoutOn } from './dev-worktree.ts'
 
 let locks: string
 beforeEach(() => (locks = mkdtempSync(join(tmpdir(), 'dev-port-'))))
@@ -43,6 +44,23 @@ test('a stale lock another setup is taking over is left to it', () => {
 
 test('every worktree port has its launch config', () => {
   const launch = JSON.parse(readFileSync(new URL('../.claude/launch.json', import.meta.url), 'utf8'))
-  const names = launch.configurations.map((config: { name: string }) => config.name)
-  for (const port of worktreePorts) expect(names).toContain(`tack-${port}`)
+  for (const port of worktreePorts)
+    expect(launch.configurations).toContainEqual({
+      name: `tack-${port}`,
+      runtimeExecutable: 'node',
+      runtimeArgs: ['scripts/dev-worktree.ts', String(port)],
+      port,
+    })
+})
+
+test("a port's server runs in the checkout whose .dev-port holds it", () => {
+  const [main, a, b] = ['main', 'a', 'b'].map((name) => join(locks, name)) as [string, string, string]
+  for (const checkout of [main, a, b]) mkdirSync(checkout)
+  writeFileSync(join(a, '.dev-port'), '5174\n')
+  writeFileSync(join(b, '.dev-port'), '5175\n')
+  expect(checkoutOn(5175, [main, a, b])).toBe(b)
+})
+
+test('a port no checkout holds is refused, not run from the main checkout', () => {
+  expect(() => checkoutOn(5174, [locks, join(locks, 'removed')])).toThrow('No checkout holds port 5174')
 })
