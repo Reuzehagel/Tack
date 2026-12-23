@@ -18,7 +18,8 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
 - ⌘K searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
   Comments stay on the server: the palette hands its text to `searchComments` (`src/data/comment-search.ts`), which fetches matches for `searchIssues` to rank after descriptions.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
-  It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project.
+  It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project, and made on My issues it's assigned to you.
+  Closed by Escape or a click outside, it keeps what was typed and offers it back (Restore draft) the next time it opens, until the tab closes; Cancel drops it.
 
 ## Issues (`src/components/issues`)
 

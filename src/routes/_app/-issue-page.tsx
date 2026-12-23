@@ -111,8 +111,14 @@ export default function IssuePage({
         <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 @2xl:flex-row @3xl:gap-12 @3xl:px-10 @3xl:py-12">
           <article className="flex min-w-0 flex-1 flex-col gap-3">
             {/* Named by the title alone: some screen readers skip a text field inside a heading. */}
-            <h1 tabIndex={-1} aria-label={issue.title} className="flex outline-none">
-              <EditableText label="Title" maxLength={maxTitle} value={issue.title} onSave={(title) => updateIssue(issue.number, { title })} />
+            <h1 tabIndex={-1} aria-label={issue.title} className="flex flex-col gap-3 outline-none">
+              <EditableText
+                key={`title-${issue.number}`}
+                label="Title"
+                maxLength={maxTitle}
+                value={issue.title}
+                onSave={(title) => updateIssue(issue.number, { title })}
+              />
             </h1>
             <WaitingOnLine issue={issue.number} />
             <RichTextEditor
@@ -126,7 +132,7 @@ export default function IssuePage({
             />
             <SubIssues issue={issue} />
             <div className="mt-8">
-              <IssueActivity issue={issue} />
+              <IssueActivity key={issue.number} issue={issue} />
             </div>
           </article>
           <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 @2xl:w-56">

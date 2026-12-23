@@ -84,7 +84,8 @@ export const reloadActivity = activity.load
 export async function addComment(number: number, body: string, parentId: number | null = null) {
   try {
     const comment = await api<IssueEvent>(`/api/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body, parentId }) })
-    activity.set(number, [...events(number), comment])
+    // A load that answered first may have brought it already.
+    activity.set(number, [...events(number).filter((event) => event.id !== comment.id), comment])
     return true
   } catch (error) {
     toast('Couldn’t post the comment', { description: (error as Error).message })
@@ -128,7 +129,8 @@ export async function toggleReaction(number: number, id: number, emoji: string, 
   }
 }
 
-// Removes it and its replies at once; if the server refuses, says so and reloads the feed.
+// Removes it and its replies at once, then loads the feed as the server has it: back with the comment if it refused (and
+// says so), or with a question open again because its answer is gone.
 export async function deleteComment(number: number, id: number) {
   activity.set(
     number,
@@ -138,8 +140,8 @@ export async function deleteComment(number: number, id: number) {
     await api<null>(`/api/issues/${number}/comments/${id}`, { method: 'DELETE' })
   } catch (error) {
     toast('Couldn’t delete the comment', { description: (error as Error).message })
-    await activity.load(number)
   }
+  await activity.load(number)
 }
 
 // Loads what an issue's page fetches and hasn't yet, its feed and pull requests, when a link to it is pointed at, so
