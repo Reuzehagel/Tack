@@ -46,3 +46,32 @@ test('a search with no match offers to create it, else says so; keys never pick 
   expect(screen.queryByText('Create “New”')).toBeNull()
   expect(screen.getByText('No results')).toBeTruthy()
 })
+
+test('a shortcut key picks while focus is on an option, where a screen reader click puts it', () => {
+  const pick = vi.fn()
+  render(<Combobox variant="icon" label="Priority" items={items} value="low" onValueChange={pick} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Priority: Low' }))
+  fireEvent.keyDown(screen.getByRole('option', { name: /Low/, hidden: true }), { key: '2' })
+  expect(pick.mock.calls).toEqual([['high']])
+})
+
+test.each([
+  ['feat', 'Feature'],
+  ['bu', 'Debug'],
+  ['bug', 'Bug'],
+])('Enter after typing "%s" picks %s: the first match, or the option whose whole label was typed', async (typed, picked) => {
+  const labels = ['Debug', 'Bug', 'Feature'].map((label) => ({ value: label, label }))
+  const change = vi.fn()
+  const create = vi.fn()
+  render(
+    <MultiCombobox label="Labels" items={labels} value={[]} onValueChange={change} onCreate={create} defaultOpen>
+      Add label
+    </MultiCombobox>,
+  )
+  fireEvent.change(search('Search labels'), { target: { value: typed } })
+  // The highlight follows the filtered list a microtask later; waiting longer lets jsdom drop focus and close the list.
+  await Promise.resolve()
+  fireEvent.keyDown(search('Search labels'), { key: 'Enter' })
+  expect(change.mock.calls).toEqual([[[picked]]])
+  expect(create).not.toHaveBeenCalled()
+})

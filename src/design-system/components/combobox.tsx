@@ -41,12 +41,13 @@ function returnFocus(button: HTMLButtonElement | null) {
 }
 
 // What both pickers hold: the trigger, the search text (cleared as the list opens) and whether the list is open.
-// `state` goes on the ui-sdk Combobox.
+// `state` goes on the ui-sdk Combobox, where autoHighlight has Enter pick the first match of a search.
 function usePicker(defaultOpen = false) {
   const [button, setButton] = useState<HTMLButtonElement | null>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(defaultOpen)
   const state = {
+    autoHighlight: true,
     query,
     onQueryChange: setQuery,
     open,
@@ -74,22 +75,31 @@ type SearchListProps = Omit<ComponentProps<typeof ComboboxContent>, 'children' |
   children?: ReactNode
 }
 
+// Puts the option whose whole label was typed first, so Enter picks "Bug" and not a "Debug" listed above it.
+function exactFirst(items: ComboboxOption[], query: string) {
+  const typed = query.trim().toLowerCase()
+  const exact = typed && items.find((item) => item.label.toLowerCase() === typed)
+  return exact ? [exact, ...items.filter((item) => item !== exact)] : items
+}
+
 // The popup both pickers open: the search field over the options it filters.
 function SearchList({ label, items, placeholder = `${label}…`, emptyText, onShortcut, query, children, ...placement }: SearchListProps) {
   return (
-    <ComboboxContent {...placement} className={cn(popup, 'w-64')}>
-      {/* Captured here so a shortcut key runs before ComboboxInput's own key handling types it. */}
-      <div
-        onKeyDownCapture={(event) => {
-          if (!onShortcut || query || event.metaKey || event.ctrlKey || event.altKey) return
-          const picked = items.find((item) => item.shortcut === event.key)
-          if (!picked) return
-          event.preventDefault()
-          event.stopPropagation()
-          onShortcut(picked.value)
-        }}
-        className="flex h-9 items-center gap-2 border-b border-edge px-3"
-      >
+    <ComboboxContent
+      {...placement}
+      // Captured so a shortcut key runs before ui-sdk types it, and on the whole popup because a screen reader's click
+      // on the trigger focuses an option instead of the search field.
+      onKeyDownCapture={(event) => {
+        if (!onShortcut || query || event.metaKey || event.ctrlKey || event.altKey) return
+        const picked = items.find((item) => item.shortcut === event.key)
+        if (!picked) return
+        event.preventDefault()
+        event.stopPropagation()
+        onShortcut(picked.value)
+      }}
+      className={cn(popup, 'w-64')}
+    >
+      <div className="flex h-9 items-center gap-2 border-b border-edge px-3">
         <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
         <ComboboxInput
           autoFocus
@@ -100,7 +110,7 @@ function SearchList({ label, items, placeholder = `${label}…`, emptyText, onSh
       </div>
       {emptyText && <ComboboxEmpty className="px-3 py-2 text-fg-muted not-data-empty:hidden">{emptyText}</ComboboxEmpty>}
       <ComboboxList className="max-h-64 overflow-y-auto overscroll-contain p-1">
-        {items.map((item) => {
+        {exactFirst(items, query).map((item) => {
           const check = (
             <ComboboxItemIndicator className="ml-auto flex">
               <CheckIcon aria-hidden="true" />
