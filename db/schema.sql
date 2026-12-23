@@ -30,7 +30,7 @@ CREATE TABLE commit_statuses (
   sha TEXT NOT NULL,
   context TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('pending', 'success', 'failure', 'error')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), url TEXT,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), url TEXT, status_id INTEGER,
   PRIMARY KEY (repo, sha, context)
 );
 
@@ -81,6 +81,12 @@ CREATE TABLE github_installations (
   account TEXT NOT NULL,
   account_type TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE github_repo_names (
+  repo_id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  seen_at TEXT
 );
 
 CREATE TABLE github_repos (
@@ -305,7 +311,7 @@ CREATE TABLE pull_request_reviews (
   reviewer_id INTEGER NOT NULL,
   reviewer TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('approved', 'changes_requested', 'commented', 'dismissed')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), reviewer_bot INTEGER NOT NULL DEFAULT 0 CHECK (reviewer_bot IN (0, 1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), reviewer_bot INTEGER NOT NULL DEFAULT 0 CHECK (reviewer_bot IN (0, 1)), review_id INTEGER,
   PRIMARY KEY (repo, pr_number, reviewer_id)
 );
 
@@ -316,7 +322,7 @@ CREATE TABLE pull_requests (
   url TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('open', 'closed', 'merged')),
   author TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), repo_id INTEGER, draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1)), head_sha TEXT, author_id INTEGER,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), repo_id INTEGER, draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1)), head_sha TEXT, author_id INTEGER, changed_at TEXT,
   PRIMARY KEY (repo, number)
 );
 

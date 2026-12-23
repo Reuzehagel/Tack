@@ -13,7 +13,7 @@ import {
   manifest,
   syncInstallations,
 } from '../github-app'
-import { projectKeys, storePullRequest } from '../github-webhook'
+import { projectKeys, settleRepo, storePullRequest, timeAt } from '../github-webhook'
 import { publicOrigin } from '../links'
 import { type OpenRoute, type Route, error, readJson } from './table'
 
@@ -129,6 +129,7 @@ async function backfill(db: D1Database, app: GitHubApp, repo: { id: number; full
   const token = await installationToken(app, repo.installationId)
   const pulls = await github<Record<string, unknown>[]>(`/repos/${repo.fullName}/pulls?state=all&sort=updated&direction=desc&per_page=100`, { token })
   const keys = await projectKeys(db)
+  await settleRepo(db, repo.fullName, repo.id, null)
   let count = 0
   for (const pr of pulls) {
     const parsed = parsePullRequestEvent(
@@ -140,7 +141,7 @@ async function backfill(db: D1Database, app: GitHubApp, repo: { id: number; full
       keys,
     )
     if (parsed.ok && parsed.value) {
-      await storePullRequest(db, parsed.value, { record: false, autoStatus: false })
+      await storePullRequest(db, parsed.value, { record: false, autoStatus: false, changedAt: timeAt(pr, 'updated_at') })
       count++
     }
   }
