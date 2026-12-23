@@ -13,7 +13,8 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
   A new schema change is a new numbered file in `migrations/` (`pnpm db:next` prints the next number free on every branch), never an edit to an applied one; then `pnpm exec vitest run worker/schema.test.ts -u` rewrites `db/schema.sql`.
 - `pnpm db:sql "<SQL>" [--remote]`: runs one statement on the local database (or Cloudflare's) and prints its rows.
 - `pnpm logs <from> <to>`: the live Worker's requests between two times (`2026-12-23T18:00Z`): time, method, path, status and Worker version, with codes in links left out.
-- `pnpm check`: the commit gate (typecheck, lint, format and tests), 25 to 90 s; a pass stamps the tree, so the commit right after it skips the check.
+- `pnpm check`: the commit gate (typecheck, lint, format and tests), about 35 s on a quiet machine and 90 s beside other heavy work; a pass stamps the tree, so the commit right after it skips the check.
+  It first waits its turn behind a check in another worktree, so with other sessions working run it in the background, and `git commit` too, whose hook runs it: the wait can outlast a 2-minute command limit.
   `pnpm format` fixes formatting.
   `pnpm oracles`: the oracle gap check, over the files `scripts/oracles.json` lists.
   What the gate, the pre-commit and commit-msg hooks and CI each run: `docs/tooling.md`.
