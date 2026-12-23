@@ -10,6 +10,7 @@ import {
   updateAccount,
   uploadAvatar,
 } from '@/data/account'
+import { setShowProgress, useShowProgress } from '@/data/progress-setting'
 import { getMe } from '@/data/session'
 import { cn } from '@/design-system/cn'
 import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
@@ -233,7 +234,9 @@ const themes = [
 ]
 
 function Appearance() {
+  const ids = useId()
   const scheme = useColorScheme()
+  const showProgress = useShowProgress()
   return (
     <Section
       rows={[
@@ -245,6 +248,9 @@ function Appearance() {
             onValueChange={(value) => colorScheme.set(value as 'light' | 'dark' | 'system')}
             className="w-32"
           />
+        </Row>,
+        <Row key="progress" label="Project progress" hint="The bars in the sidebar and on a project’s page." field={`${ids}-progress`} wide={false}>
+          <Switch id={`${ids}-progress`} checked={showProgress} onCheckedChange={setShowProgress} />
         </Row>,
       ]}
     />
