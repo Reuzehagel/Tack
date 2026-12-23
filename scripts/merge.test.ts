@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { awaitCi, ciState, held, land, pick, type Pr } from './merge.ts'
+import { Refused, awaitCi, ciState, held, land, pick, type Pr, verdict } from './merge.ts'
 
 const pr = (number: string): Pr => ({ number, headRefOid: `head${number}`, title: number, url: `https://github.com/o/r/pull/${number}` })
 const [a, b, c] = [pr('1'), pr('2'), pr('3')]
@@ -128,4 +128,25 @@ test('a tree on main other than the one checked stops the rest and says deploy w
   expect(merged).toEqual(['1', '2'])
   const last = github('', { '3': 'other' })
   expect(land([a, b, c], treesOf([a, b, c]), 'm0', last.ops)).toMatch(/after #3 isn't the one checked/)
+})
+
+test('a merge that breaks off says what landed before it and what to look up', () => {
+  const { ops } = github()
+  const realMerge = ops.merge
+  ops.merge = (p) => {
+    if (p.number === '2') throw new Error('gh: HTTP 502')
+    return realMerge(p)
+  }
+  expect(land([a, b, c], treesOf([a, b, c]), 'm0', ops)).toMatch(/merging #2 broke off: gh: HTTP 502\nmerged before that: #1; .*#2 #3 landed/)
+})
+
+test('the last line is the verdict, on one line, whether it merged, refused or crashed', async () => {
+  const printed: unknown[] = []
+  const end = (merge: () => Promise<string>) => verdict(merge, (error) => printed.push(error))
+  expect(await end(async () => 'done abc1234')).toEqual({ line: 'merge: done abc1234', code: 0 })
+  expect(await end(() => Promise.reject(new Refused('#1 is a draft')))).toEqual({ line: 'merge: FAILED: #1 is a draft', code: 1 })
+  expect(printed).toEqual([])
+  const crash = new TypeError('no\n  such thing\n')
+  expect(await end(() => Promise.reject(crash))).toEqual({ line: 'merge: FAILED: no; such thing', code: 1 })
+  expect(printed).toEqual([crash])
 })

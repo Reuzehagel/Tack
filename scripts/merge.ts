@@ -2,7 +2,8 @@
 // CI (.github/workflows/ci.yml) checks each PR against the main it last ran on, not the batch squashed onto today's
 // main, and a branch's own hook judged it on the main it started from. This squashes the PRs, in the order given, onto
 // the latest origin/main in a temporary worktree, runs .githooks/pre-commit once on the result (migrations, pnpm check,
-// the gap check sized as the hook sizes it, .githooks/oracles-since), then merges each on GitHub in order. When the stack fails, it checks them one at a
+// the gap check sized as the hook sizes it, .githooks/oracles-since) and pnpm smoke, the app in a browser, then merges
+// each on GitHub in order. When the stack fails, it checks them one at a
 // time, each on main plus the ones that passed before it, merges those that pass and names the rest.
 // Each merge needs the PR's head unchanged (--match-head-commit) and main where this run left it: at the start, main
 // as checked; after each merge, exactly the commit that merge made. GitHub squashes each PR onto the main of the moment,
@@ -12,6 +13,8 @@
 // Before any of that, a PR whose issue has an open blocking question in Tack is left out, with the question named, and
 // the rest go on; when Tack can't be asked, nothing merges. Then it waits for the checks main requires on GitHub, which
 // would refuse the merge while one runs, and leaves out a PR whose check failed or is still running after CI_WAIT.
+// Its last line is the verdict, also when it crashes: `merge: done <main's new commit>` once every PR given is merged,
+// `merge: dry run passed, nothing merged`, or `merge: FAILED: <why>`. No verdict means it was killed: a failure too.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -110,9 +113,24 @@ export const land = (
       .slice(i)
       .map((p) => `#${p.number}`)
       .join(' ')
-    const now = ops.mainSha()
+    // A crash here can come after GitHub merged the PR, so what's known is said instead.
+    const broke = (doing: string, error: unknown) => {
+      const done = prs.slice(0, i).map((p) => `#${p.number}`)
+      return `${doing}: ${(error as Error).message.trim()}\nmerged before that: ${done.join(' ') || 'none'}; look on GitHub which of ${rest} landed`
+    }
+    let now: string
+    try {
+      now = ops.mainSha()
+    } catch (error) {
+      return broke("couldn't read main", error)
+    }
     if (now !== expected) return `main moved to ${now.slice(0, 7)}, a commit this run didn't make: ${rest} not merged, run this again`
-    const landed = ops.merge(pr)
+    let landed: Landed
+    try {
+      landed = ops.merge(pr)
+    } catch (error) {
+      return broke(`merging #${pr.number} broke off`, error)
+    }
     ops.log(`merged #${pr.number}`)
     const after = prs.slice(i + 1).map((p) => `#${p.number}`)
     const unmerged = after.length ? `; ${after.join(' ')} not merged` : ''
@@ -130,21 +148,32 @@ export const land = (
 // Ten minutes: the full gap check, the longest job, takes about nine on GitHub.
 const CI_WAIT = { tries: 41, seconds: 15 }
 
-if (import.meta.main) {
-  const args = process.argv.slice(2)
+// A reason not to merge, as opposed to a crash, whose stack is worth printing.
+export class Refused extends Error {}
+
+// Runs the merge and answers its last line and exit code, whatever happens in it.
+export const verdict = async (merge: () => Promise<string>, print: (error: unknown) => void) => {
+  try {
+    return { line: `merge: ${await merge()}`, code: 0 }
+  } catch (error) {
+    if (!(error instanceof Refused)) print(error)
+    // One line, so the last one always says FAILED.
+    const why = (error instanceof Error ? error.message : String(error)).trim().replace(/\s*\n\s*/g, '; ')
+    return { line: `merge: FAILED: ${why}`, code: 1 }
+  }
+}
+
+// Merges, or only checks with --dry-run, and answers how it ended; throws when any PR given isn't merged.
+async function merge(args: string[]) {
   const dryRun = args.includes('--dry-run')
   const numbers = [...new Set(args.filter((arg) => /^\d+$/.test(arg)))]
-  if (numbers.length === 0) {
-    console.error('usage: pnpm merge <pull request number>… [--dry-run]')
-    process.exit(2)
+  const refuse = (why: string): never => {
+    throw new Refused(why)
   }
+  if (numbers.length === 0) refuse('usage: pnpm merge <pull request number>… [--dry-run]')
 
   const run = (command: string, commandArgs: string[], cwd?: string) =>
     execFileSync(command, commandArgs, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-  const refuse = (why: string): never => {
-    console.error(`merge refused: ${why}`)
-    process.exit(1)
-  }
   const mainSha = () => run('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s/)[0] ?? ''
   const list = (prs: Pr[]) => prs.map((pr) => `#${pr.number}`).join(' ')
 
@@ -190,7 +219,10 @@ if (import.meta.main) {
     run('git', ['clean', '--quiet', '-fd'], dir)
     const trees: string[] = []
     for (const [i, pr] of stack.entries()) {
-      if (spawnSync('git', ['merge', '--squash', '--quiet', pr.headRefOid], { cwd: dir, stdio: 'inherit' }).status !== 0) {
+      // Without rerere, which every worktree shares: a trial merge's conflict isn't one to learn from (TCK-310).
+      if (
+        spawnSync('git', ['-c', 'rerere.enabled=false', 'merge', '--squash', '--quiet', pr.headRefOid], { cwd: dir, stdio: 'inherit' }).status !== 0
+      ) {
         const onto = i === 0 ? 'main' : `main plus ${list(stack.slice(0, i))}`
         return { ok: false, problem: `#${pr.number} conflicts with ${onto}: merge main into the branch, then run this again` }
       }
@@ -209,6 +241,10 @@ if (import.meta.main) {
     if (gate.status !== 0) {
       return { ok: false, problem: `the commit gate fails on ${list(stack)} squashed onto main (${gate.error?.message ?? 'above'})` }
     }
+    const smoke = spawnSync('sh', ['-c', 'node scripts/gate-stamp.ts smoke || pnpm --silent smoke'], { cwd: dir, stdio: 'inherit' })
+    if (smoke.status !== 0) {
+      return { ok: false, problem: `pnpm smoke fails on ${list(stack)} squashed onto main (${smoke.error?.message ?? 'above'})` }
+    }
     return { ok: true, trees }
   }
 
@@ -220,7 +256,11 @@ if (import.meta.main) {
     }
   } finally {
     spawnSync('git', ['worktree', 'remove', '--force', dir])
-    rmSync(dir, { recursive: true, force: true })
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    } catch (error) {
+      console.warn(`Could not remove ${dir}: ${(error as Error).message}`)
+    }
   }
   const { passed, trees } = picked
   const failed = [...waiting, ...unready, ...picked.failed]
@@ -233,9 +273,12 @@ if (import.meta.main) {
 
   if (dryRun) {
     if (mainSha() !== main) refuse('main moved during the check: run this again')
-    console.log(`would merge: ${list(passed)} ${passed.length === 1 ? 'passes' : 'pass'} the commit gate on main ${main.slice(0, 7)}${left}`)
-    process.exit(failed.length ? 1 : 0)
+    const passes = `${list(passed)} ${passed.length === 1 ? 'passes' : 'pass'} the commit gate and pnpm smoke on main ${main.slice(0, 7)}`
+    if (failed.length) refuse(`dry run: ${passes}${left}`)
+    console.log(`would merge: ${passes}`)
+    return 'dry run passed, nothing merged'
   }
+  let landedSha = main
   const stopped = land(passed, trees, main, {
     mainSha,
     log: console.log,
@@ -245,9 +288,17 @@ if (import.meta.main) {
       const { mergeCommit } = JSON.parse(run('gh', ['pr', 'view', pr.number, '--json', 'mergeCommit'])) as { mergeCommit: { oid: string } }
       run('git', ['fetch', '--quiet', 'origin', 'main'])
       const sha = mergeCommit.oid
+      landedSha = sha
       return { sha, parent: run('git', ['rev-parse', `${sha}^`]), tree: run('git', ['rev-parse', `${sha}^{tree}`]) }
     },
   })
   if (stopped) refuse(stopped)
-  if (failed.length) refuse(`merged ${list(passed)}${left}`)
+  if (failed.length) refuse(`merged only ${list(passed)}${left}`)
+  return `done ${landedSha.slice(0, 7)}`
+}
+
+if (import.meta.main) {
+  const { line, code } = await verdict(() => merge(process.argv.slice(2)), console.error)
+  console.log(line)
+  process.exitCode = code
 }

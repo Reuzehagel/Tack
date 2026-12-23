@@ -14,6 +14,7 @@
     "test:workerd": "vitest run --mode workerd worker/api-",
     "check": "node scripts/check.ts",
     "oracles": "node scripts/oracles.ts",
+    "smoke": "node scripts/smoke.ts",
     "preview": "vite preview",
     "start": "node server/node.ts",
     "deploy": "sh .githooks/clean-tree && (node scripts/gate-stamp.ts check || pnpm check) && sh .githooks/oracles-since deployed && node scripts/cloudflare.ts deploy && sh .githooks/live",

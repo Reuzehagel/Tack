@@ -17,6 +17,8 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
   `pnpm format` fixes formatting.
   `pnpm oracles`: the oracle gap check, over the files `scripts/oracles.json` lists.
   What the gate, the pre-commit and commit-msg hooks and CI each run: `docs/tooling.md`.
+- `pnpm smoke`: builds the app and drives it in a headless browser, on its own port and database: what once lost people's text, then every page, for script errors and sideways scrolling, about 30 s on an idle machine.
+  `pnpm merge` runs it on the merged result; run it yourself after a change to the editor, saving or navigation.
 - A script that imports a `worker/` module is named `scripts/worker-*.ts`: `tsconfig.node.json` typechecks the rest of `scripts/` as Node code, which Worker code fails (extensionless imports, Worker types), and `tsconfig.worker-node.json` checks these instead.
 - `pnpm dev-login`: after `db:seed`, gives sample user Ada a generated password and writes `.dev.vars` (that password on its first line, plus `SESSION_SECRET`); restart the dev server after.
   `pnpm dev` then signs you in as Ada with no login page (`DEV_AUTO_SIGN_IN` in `cloudflare.config.ts`, development mode and localhost only); set it to `''` to test signing in.
@@ -40,6 +42,7 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
   Before starting something, `list_issues` to see whether it's filed.
   Working on one: assign it to yourself and set it In Progress; put its key in each commit message, like `Fix the redirect (TCK-4)`, which shows the commit on the issue once pushed; hand it over with the `review` skill.
   When Nick says to merge, `pnpm merge <PR number>…`, never GitHub's button (how it checks the batch: Merging in `docs/tooling.md`).
+  Only a last line `merge: done <sha>` means it merged.
   Merging closes the issue but ships nothing, so the session that merged then runs `pnpm run deploy`, from the main checkout on the merged main, unless Nick says to hold.
   Once it's deployed, and the deploy has commented what went live (partly live on an issue still open), comment only what you didn't check.
   Unfinished work you leave and a bug you find in passing each become a Backlog issue; an open question for Nick has 2 to 4 options, your pick first.
