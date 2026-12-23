@@ -108,6 +108,11 @@ export const sessionCookie = (value: string, days = SESSION_DAYS) =>
 
 export const clearedSessionCookie = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
 
+// The state of a GitHub sign-in, kept by the browser that started it too, so a link sent to someone else can't attach
+// their GitHub account to the sender's. Lax, not Strict: the way back is a navigation from github.com.
+export const STATE_COOKIE = '__Host-tack_state'
+export const stateCookie = (state: string) => `${STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`
+
 export const readCookie = (request: Request, name: string) =>
   request.headers
     .get('cookie')

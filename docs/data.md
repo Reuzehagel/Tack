@@ -8,6 +8,8 @@ The client keeps a copy in the stores in `src/data/`, which call the Worker thro
 `worker/index.ts` answers health, the GitHub webhook and the routes that need no session (`signInRoutes` and `githubCallbacks`), signs the request in (`authenticate`), answers the MCP server and the push channel, then hands every other route to `route()`.
 That runs `refusal` in `worker/routes/table.ts`, the agent 403 on `/api/agents`, `/api/invites`, `/api/members/:id` and `/api/github` and the admin 403 ("Only admins can …") on what `restricted` says, then the route table: each area's routes in `worker/routes/`, a list of `[method, path or pattern, handler]` (a pattern's groups are the handler's `params`).
 Those prefixes start closed: a new route under one is for admins until `restricted` opens it.
+Before any of that but health and the webhook, `fromAnotherOrigin` (`worker/cross-origin.ts`) answers 403 to a write from a page on another origin, by `Sec-Fetch-Site` or else `Origin`: `SameSite=Strict` still sends the session cookie from another address under the same domain.
+A request with a token, or with neither header (a script), goes through.
 No two routes match the same method and path, so their order doesn't matter.
 A new route goes in its area's list:
 
@@ -99,13 +101,15 @@ A new route goes in its area's list:
 - `GET /api/setup` answers `{ needed }`, true while no user has a password.
   `POST /api/setup` (`email`, `name`, `password`) makes that first account in one statement that checks it's still needed, so two at once can't both get in (409 after), and answers like `/api/login`, with a cookie.
   It and `POST /api/join` need no session and share sign-in's 5 tries a minute per IP.
-- Invites (migration 0026, `invites`): `GET /api/invites`, `POST /api/invites` (`email`; answered once with the token and `sent`, whether it was emailed, with `emailError` when the provider refused, in which case the invite stands; which only its SHA-256 is kept of, like an agent's; the same email again replaces it; an email whose account can sign in, or an agent's, is a 409), `DELETE /api/invites/:id`.
+- Invites (migration 0026, `invites`): `GET /api/invites`, `POST /api/invites` (`email`; answered once with the token and `sent`, whether it was emailed, with `emailError` when the provider refused, in which case the invite stands; which only its SHA-256 is kept of, like an agent's; the same email again replaces it; an email whose account can sign in, or an agent's, is a 409; one with a comma, bracket or the like, which no mail could reach, a 400), `DELETE /api/invites/:id`.
   Admins only; an agent's token gets a 403 on all three.
   `GET /api/join/:token` answers the invite's `{ email }`, or 404 once it's expired (7 days), revoked or used.
   `POST /api/join` (`token`, `name`, `password`) makes the account, or takes over one at that email that can't sign in yet (no password, not an agent), deletes the invite and signs it in.
+  The invite to an email also goes when that account gets a password through a reset link, or is deleted.
+  Names are saved as one line (`oneLine` in `worker/text.ts`): line breaks, control characters and right-to-left overrides go, since a name reaches an email's subject.
   `parseEmail` and `parseNewAccount` in `worker/account-input.ts` check these bodies, held by `worker/sign-up-input.oracle.test.ts`: an email is trimmed, one @ with something on each side, every character visible (no U+200B making a lookalike of another address), at most 254 code points; a name and password follow the account rules.
 - Admins (migration 0041, `users.is_admin`): `GET /api/session` and `GET /api/members` answer `admin`.
-  `PATCH /api/members/:id` (`{ admin }`) grants or takes the role: 400 for an agent, 409 when it would leave no admin, checked in the same UPDATE.
+  `PATCH /api/members/:id` (`{ admin }`) grants or takes the role: 400 for an agent, 409 when it would leave no admin who can sign in, checked in the same UPDATE; `DELETE /api/members/:id` refuses the same way.
 - Reset links: `POST /api/members/:id/reset-link` (admins) answers `{ code }`, 400 for an agent.
   There is no table: the code is `<user id>.<session version>.<expires>.<signature>`, signed like a session cookie for a day (`createResetCode` in `worker/auth.ts`).
   `GET /api/reset/:code` answers `{ email }`; `POST /api/reset` (`code`, `password`, sign-in's rate limit) sets the password and bumps the session version in one UPDATE that checks the version, signing the browser in.
@@ -128,11 +132,12 @@ A pull request or commit that mentions an issue's key shows on that issue, with 
   Refresh repositories (`POST /api/github/sync`) does the same.
   A repository GitHub no longer lists goes.
 - **The way back.** GitHub's redirects are cross-site navigations, which carry no `SameSite=Strict` session cookie, so those three routes take no session: a state signed with `SESSION_SECRET` (`createState` in `worker/auth.ts`, 10 minutes, one purpose each) says who started the trip, and after an install the app's own JWT asks GitHub which installations are real.
-  They answer with a redirect to the app, with `?error=` when something failed.
+  They answer with a redirect to the app, with `?error=` when something failed, and the same text in a one-minute cookie: the app drops an `error` the cookie doesn't hold (`withoutForgedError` in `src/data/session.ts`), since anyone can write a link.
   `publicOrigin` builds the addresses GitHub sends people to, https behind a proxy that says so (`X-Forwarded-Proto`).
 - **Repositories.** A repository belongs to no project: its pull requests reach whichever issues their keys name (migration 0033 dropped `github_repos.project_id`, TCK-3).
   `GET /api/pull-requests` lists the 300 pull requests GitHub changed last, from every repository, with the issues each mentions, for the Reviews page.
 - **People.** Preferences → Connections links your GitHub account through the app's sign-in (`POST /api/github/user` answers GitHub's authorize address; GitHub returns to `GET /api/github/user/callback`), storing `users.github_id` and `github_login`; the user token isn't kept.
+  The answer also sets the state as a `SameSite=Lax` cookie, and the way back needs both to match, so a link sent to someone else can't attach their GitHub account to yours.
   One GitHub account links to one Tack account.
   A pull request's `authorId` is the Tack person whose login wrote it, shown by their picture.
 - **Settings.** `GET /api/github` answers the app (without secrets), its installations, the repositories and your own login; `PATCH /api/github` (`autoStatus`) turns moving issues off and on; `DELETE /api/github` forgets the app, its installations and their repositories (stored pull requests stay; the app stays on GitHub until deleted there).
@@ -243,7 +248,7 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
   Deleting one is `DELETE /api/members/:id`, as for a person (Accounts in `docs/app.md`); `GET /api/members` lists everyone, with no email for an agent (its stored one is a placeholder).
 - **In a browser.** An agent sees the live app by trading its token for a session of its own (`worker/agent-sign-in.ts`, migration 0036): `POST /api/agent-sign-in` with the token alone (a cookie, even an agent's, or a person's token is a 403) answers `{ url }`, a link to `GET /api/sign-in/<code>`.
   The code is good once and for a minute, kept only as its SHA-256 in `agent_sign_in_codes` with the agent's session version, and deleted as it's used.
-  Opening it sets the agent's session cookie, good for a day rather than a person's 30, and redirects to `/issues` or a `?to=` path on the same site (another origin is a 400).
+  Opening it sets the agent's session cookie, good for a day rather than a person's 30, and redirects to `/issues` or a `?to=` path on the same site (`localPath` in `worker/local-path.ts`; anything else is a 400).
   It's under `/api/` so the Worker sees it before the SPA's assets do.
   Revoking or replacing the token (Settings → Agents or `pnpm add-agent`) bumps the agent's session version, which signs those sessions out and voids unused codes; deleting the agent does too.
   `pnpm tack signin-link [--to /issues/tck-3]` prints a link, for the Browser pane's `navigate`; with `--local`, set `TACK_TOKEN` to a local agent's token.
@@ -431,6 +436,7 @@ The Worker answers `/api/changes` after signing the request in, by handing it to
 After every request that isn't a GET, `fetch` hands `notify` to `ctx.waitUntil` with the paths of the writes that succeeded: the request's own, each route an MCP tool called, or any issue for a GitHub delivery.
 `topicsOf` in `worker/topics.ts` turns each path into topics: an issue's number (its fields, comments, questions, relations), `issues` (the list, labels, projects, people, GitHub), `documents` or `inbox`; sign-in, uploads, invites and the rest of Settings send nothing.
 Each tab sends `x-tack-tab` with its requests (`api()` in `src/data/api.ts`), and the message carries it back, so the tab that made a change doesn't load it again.
+It also sends `x-tack-user`, the person it shows; when another tab signed in as someone else since, `authenticate` answers 401 rather than record the change as theirs, and the tab loads again as the new person.
 A topic loads: the issue list on anything but `documents` and `inbox`, the Inbox on anything but `documents`, questions on an issue or `issues`, documents on `documents`, and an open issue's activity and pull requests on its number or `issues`.
 The issue list's 15-second poll stays as it is, since the oracle in `src/data/issues.oracle.test.ts` holds it to that law, and the documents' with it; the Inbox and questions still poll every minute.
 `usePeople()` comes with the issues, each with `avatarUrl`; `src/data/account.ts` saves your own name and picture, sets `getMe()` from the answer and reloads the issues so the people list shows them.

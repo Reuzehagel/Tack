@@ -116,7 +116,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - **Admins** (`users.is_admin`, migration 0041; `getMe().admin`, from `GET /api/session`).
   The first account is one, and every person who could sign in before 0041 became one; an agent never is.
   Only admins invite, manage members (the role, reset links, deleting) and agents, and change the GitHub link; anyone else sees Members without Invite or row menus, and Agents and GitHub as "Only admins …" (`forAdmins` in `-settings-parts.tsx`).
-  A member's row menu has Make admin / Remove admin; the last admin can't lose it ("Make someone else an admin first").
+  A member's row menu has Make admin / Remove admin; the last admin who can sign in can't lose it ("Make someone else who can sign in an admin first").
 - **Reset links.** A forgotten password: an admin picks Make reset link on that person's row, and the dialog shows `/reset/<code>` once, good for a day, to send on (`src/routes/reset.$code.tsx`).
   The person picks a new password there and is signed in, and signed out everywhere else; the link then stops working.
   `pnpm add-user` still sets a password from a terminal, and `--admin` makes an admin when none can sign in.
@@ -125,6 +125,8 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id and their session version (`users.session_version`), valid for 30 days.
   The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (in Preferences or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets.
   Changing the `SESSION_SECRET` secret signs everyone out.
+- Opening a page signed out, or a session ending there, goes to `/login?to=<page>`, and signing in goes back to it (`afterSignIn` in `src/data/session.ts`, pages of this app only); `ended` makes the login page say the session ended.
+  Only a 401 means signed out: when the server can't be reached the page says that instead (`SessionError` in `src/routes/-auth-card.tsx`).
 - Agents are users too, with a token instead of a password (Agents and MCP in `docs/data.md`), added, given or stripped of tokens and deleted in Settings → Agents (`/settings/agents`) or added with `pnpm add-agent`.
   A new token shows once, in the `claude mcp add` command.
   An agent's menu there sets its webhook (`-agent-webhook-dialog.tsx`; Agent webhooks in `docs/data.md`), whose signing secret also shows once, and changes or removes its picture.

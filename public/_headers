@@ -1,0 +1,9 @@
+# Sent with every file of the app, by Workers Assets and by server/node.ts, which reads only this one rule.
+# script-src: the hash is index.html's inline script, which server/headers.test.ts holds in step.
+# style-src: the app positions popups and colors labels with inline styles. img-src: pictures and Markdown images may be on any site.
+# No form-action: making the GitHub App posts a form to GitHub, which may send it on to an organization's own sign-in.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-hVllSf0tIPX7KnHaqIaccO/jFywkcf9Fpg9hDYkTm48='; style-src 'self' 'unsafe-inline'; img-src * data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

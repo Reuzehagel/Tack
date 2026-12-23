@@ -74,13 +74,24 @@ const types: Record<string, string> = {
 }
 const assets = join(build, 'assets')
 
+// The build's _headers: what Workers Assets sends with every file, under its one rule, `/*`.
+const headerLines = readFileSync(join(assets, '_headers'), 'utf8').matchAll(/^ +([\w-]+): (.+)$/gm)
+const assetHeaders = Object.fromEntries([...headerLines].map(([, name, value]) => [name, value]))
+
 // A file of the build, or index.html for any other path, as Workers Assets' single-page-application mode answers.
 function asset(pathname: string) {
-  let file = resolve(assets, `.${decodeURIComponent(pathname)}`)
+  let name = pathname
+  try {
+    name = decodeURIComponent(pathname)
+  } catch {
+    // Not valid percent-encoding, like /%: no file, so index.html.
+  }
+  let file = resolve(assets, `.${name}`)
   if (!file.startsWith(assets + sep) || !existsSync(file) || !statSync(file).isFile()) file = join(assets, 'index.html')
   const hashed = file.startsWith(join(assets, 'assets') + sep)
   return new Response(readFileSync(file), {
     headers: {
+      ...assetHeaders,
       'content-type': types[extname(file)] ?? 'application/octet-stream',
       'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
     },
@@ -97,7 +108,8 @@ const context = {
 } as unknown as ExecutionContext
 
 function toRequest(req: IncomingMessage) {
-  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+  // Joined, not resolved against the host: `//` alone is no valid URL, and //x would name another host.
+  const url = new URL(`http://${req.headers.host ?? 'localhost'}${req.url}`)
   const headers = new Headers()
   for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, [value].flat().join(', '))
   // What Cloudflare sets and the Worker keys the sign-in limit on; never what the client sent.

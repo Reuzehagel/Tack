@@ -2,7 +2,7 @@ import { Bars3Icon } from '@heroicons/react/16/solid'
 import { Outlet, createFileRoute, redirect, useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useIssueByKey, useIssues, useProjectByKey } from '@/data/issues'
 import { useLiveIssues } from '@/data/live'
-import { hasSession } from '@/data/session'
+import { backTo, hasSession, withoutForgedError } from '@/data/session'
 import { useEffect, useState } from 'react'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
@@ -16,6 +16,7 @@ import StatusIcon from '@/components/issues/status-icon'
 import AppSidebar from '@/components/shell/app-sidebar'
 import { destinations } from '@/components/shell/destinations'
 import SettingsNav from '@/components/shell/settings-nav'
+import { SessionError } from './-auth-card'
 import PreferencesDialog from './_app/-preferences-dialog'
 import DocumentIcon from '@/components/documents/document-icon'
 import { searchDocuments } from '@/components/documents/search-documents'
@@ -23,9 +24,12 @@ import { useDocuments } from '@/data/documents'
 import { searchComments, useCommentMatches } from '@/data/comment-search'
 
 export const Route = createFileRoute('/_app')({
-  beforeLoad: async () => {
-    if (!(await hasSession())) throw redirect({ to: '/login' })
+  beforeLoad: async ({ location }) => {
+    if (!(await hasSession())) throw redirect({ to: '/login', search: backTo(location.href) })
+    const href = withoutForgedError(location.href)
+    if (href !== undefined) throw redirect({ href, replace: true })
   },
+  errorComponent: SessionError,
   component: AppLayout,
 })
 
