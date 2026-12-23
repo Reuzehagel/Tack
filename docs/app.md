@@ -25,9 +25,13 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
   In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
 - The filters (`view-controls.tsx`): the Filter menu picks values per field, and `FilterBar` shows the ones that are on as chips under the header of All issues, My issues and a project, each switching its field between "is" and "is not" (`excluded` in the view), changing its values or removing itself.
   `visible` in `list-view.ts` applies them.
-- Upcoming deadlines (`upcoming-list.tsx`), above the list or board on My issues: your open issues due Today, Tomorrow and This week, each group with its count, side by side and stacked on a phone.
+- Upcoming deadlines (`upcoming-list.tsx`), above the list or board on My issues, not its calendar: your open issues due Today, Tomorrow and This week, each group with its count, side by side and stacked on a phone.
   The week ends on Sunday (`upcoming.ts`), empty groups are left out, the page's filters don't narrow it, and with nothing due it isn't there.
-- The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
+- The board (`issue-board.tsx`), the List/Board/Calendar switch's second layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
+- The calendar (`issue-calendar.tsx`), its third layout: a month of due dates in weeks from Monday (`calendar.ts` has the month logic), where dragging an issue to another day makes it due then and a day's "+" opens the new-issue dialog with that date.
+  A day shows three issues, then "+N more"; that and the day's number open its whole list, with a date field per issue, the way to any day without dragging (the issue's menu has the near ones).
+  The page's filters and ordering apply, grouping and display properties don't, and the header counts the issues left out for having no due date.
+  The month last shown is kept until the page reloads.
 - A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
   A done or canceled issue's title is struck through.
   Setting an issue on screen done, by anyone, pops its status icon, draws the line through its title and washes its row in the success color for a moment (`just-done.ts` says when, `issue-done.css` how); reduced motion keeps only the wash's fade.

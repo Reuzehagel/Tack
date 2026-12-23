@@ -19,6 +19,8 @@ test('a view saved before due dates shows them; nothing saved or unreadable give
   expect(load(JSON.stringify({ filters: { priority: [], assignee: [], labels: [] }, properties: ['id'] })).properties).toEqual(['id', 'due'])
   expect(load(null).completed).toBe('all')
   expect(load('{').layout).toBe('list')
+  expect(load(JSON.stringify({ layout: 'board' })).layout).toBe('board')
+  expect(load(JSON.stringify({ layout: 'calendar' })).layout).toBe('calendar')
 })
 
 test('a field\'s first pick is "is", even after it was "is not" and emptied', () => {

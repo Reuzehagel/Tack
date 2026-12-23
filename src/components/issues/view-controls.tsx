@@ -1,5 +1,6 @@
 import {
   AdjustmentsHorizontalIcon,
+  CalendarDaysIcon,
   CalendarIcon,
   ExclamationCircleIcon,
   FolderIcon,
@@ -364,6 +365,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function DisplayPopover() {
   const view = useView()
   const board = view.layout === 'board'
+  const calendar = view.layout === 'calendar'
+  const fixed = board || calendar
   const set = (patch: Partial<ViewOptions>) => setView((current) => ({ ...current, ...patch }))
 
   return (
@@ -378,9 +381,9 @@ function DisplayPopover() {
           <Select
             label="Grouping"
             items={groupingOptions}
-            // The board's columns are its grouping, always by status.
-            disabled={board}
-            value={board ? 'status' : view.grouping}
+            // The board's columns are its grouping, always by status; the calendar's days are its own.
+            disabled={fixed}
+            value={board ? 'status' : calendar ? 'none' : view.grouping}
             onValueChange={(grouping) => set({ grouping: grouping as Grouping })}
             className="w-36"
           />
@@ -389,8 +392,8 @@ function DisplayPopover() {
           <Select
             label="Sub-grouping"
             items={subGroupingOptions.filter((option) => option.value !== view.grouping)}
-            disabled={board || view.grouping === 'none'}
-            value={board || view.subGrouping === view.grouping ? 'none' : view.subGrouping}
+            disabled={fixed || view.grouping === 'none'}
+            value={fixed || view.subGrouping === view.grouping ? 'none' : view.subGrouping}
             onValueChange={(subGrouping) => set({ subGrouping: subGrouping as Grouping })}
             className="w-36"
           />
@@ -420,7 +423,7 @@ function DisplayPopover() {
         <Row label="Show empty groups">
           <Switch
             aria-label="Show empty groups"
-            disabled={board || view.grouping === 'none'}
+            disabled={fixed || view.grouping === 'none'}
             checked={view.showEmptyGroups}
             onCheckedChange={(showEmptyGroups) => set({ showEmptyGroups })}
           />
@@ -433,6 +436,8 @@ function DisplayPopover() {
               <Button
                 key={property}
                 size="sm"
+                // A day has room for a status and a title.
+                disabled={calendar}
                 aria-pressed={view.properties.includes(property)}
                 onClick={() => set({ properties: toggleIn(view.properties, property) })}
               >
@@ -464,6 +469,10 @@ export default function ViewControls({ issues }: { issues: Issue[] }) {
         <SegmentedControlItem value="board">
           <ViewColumnsIcon aria-hidden="true" />
           <span className="max-sm:sr-only">Board</span>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="calendar">
+          <CalendarDaysIcon aria-hidden="true" />
+          <span className="max-sm:sr-only">Calendar</span>
         </SegmentedControlItem>
       </SegmentedControl>
       <FilterMenu issues={issues} />
