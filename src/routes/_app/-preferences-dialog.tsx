@@ -86,7 +86,7 @@ function Profile() {
         <Row key="email" label="Email">
           <span className="min-w-0 truncate text-fg-muted">{me.email}</span>
         </Row>,
-        <Row key="name" label="Full name" field={`${ids}-name`}>
+        <Row key="name" label="Name" field={`${ids}-name`}>
           <Input id={`${ids}-name`} required autoComplete="name" maxLength={maxName} value={name} onValueChange={setName} className="w-full" />
         </Row>,
       ]}
@@ -100,7 +100,7 @@ function Password() {
   const [next, setNext] = useState('')
   const [again, setAgain] = useState('')
   const { error, pending, submit } = useSubmit(async () => {
-    if (next !== again) throw new Error("The two new passwords don't match.")
+    if (next !== again) throw new Error('The two new passwords don’t match.')
     await changePassword(current, next)
     setCurrent('')
     setNext('')
@@ -207,16 +207,16 @@ function Connections() {
                 ? `Linked as ${github.login}`
                 : github.connected
                   ? 'Link it so the pull requests you open show as yours.'
-                  : 'Someone connects GitHub to Tack in Settings → GitHub first.'
+                  : 'An admin needs to connect GitHub to Tack first.'
           }
         >
           {github?.login ? (
-            <Button type="button" disabled={busy} onClick={() => act(unlinkGitHubAccount, "Couldn't unlink GitHub")}>
+            <Button type="button" disabled={busy} onClick={() => act(unlinkGitHubAccount, 'Couldn’t unlink GitHub')}>
               Unlink
             </Button>
           ) : (
             github?.connected && (
-              <Button type="button" disabled={busy} onClick={() => act(linkGitHubAccount, "Couldn't open GitHub")}>
+              <Button type="button" disabled={busy} onClick={() => act(linkGitHubAccount, 'Couldn’t open GitHub')}>
                 {busy ? 'Opening GitHub…' : 'Link GitHub'}
               </Button>
             )

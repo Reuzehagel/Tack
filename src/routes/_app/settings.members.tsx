@@ -33,11 +33,14 @@ export const Route = createFileRoute('/_app/settings/members')({ component: Memb
 
 const columns = [
   { label: 'Name' },
-  { label: 'Email', className: 'max-sm:hidden' },
+  { label: 'Email', className: 'max-lg:hidden' },
   { label: 'Assigned', className: 'w-24 max-sm:hidden' },
   { label: 'Joined', className: 'w-28' },
   { label: 'Actions', className: 'w-12', hidden: true },
 ]
+
+// A long address is cut short rather than taking the names' room.
+const emailWidth = 'max-w-64 truncate xl:max-w-md'
 
 function Members() {
   const ids = useId()
@@ -49,7 +52,7 @@ function Members() {
   const [inviting, setInviting] = useState(false)
   const [email, setEmail] = useState('')
   // The link just made, shown once: only its hash is kept.
-  const [link, setLink] = useState<{ email: string; url: string; emailError?: string } | null>(null)
+  const [link, setLink] = useState<{ email: string; url: string; emailError?: string; again: boolean } | null>(null)
   const [canEmail, setCanEmail] = useState(false)
   // A reset link just made, shown once like an invite's.
   const [resetLink, setResetLink] = useState<{ name: string; url: string } | null>(null)
@@ -75,15 +78,18 @@ function Members() {
     setEmail('')
   }
   // Emailed when Tack can send email; otherwise, or when the email failed, the link is shown to pass on yourself.
+  // The same email again makes a new link, and the one sent before stops working.
   const inviteTo = async (to: string) => {
+    const again = invites.some((one) => one.email.toLowerCase() === to.toLowerCase())
     const { url, sent, emailError } = await invite(to)
     load()
     if (sent) {
-      toast(`Invite sent to ${to}`)
+      if (again) toast(`New invite sent to ${to}`, { description: 'The earlier link no longer works.' })
+      else toast(`Invite sent to ${to}`)
       closeInvite()
       return
     }
-    setLink({ email: to, url, emailError })
+    setLink({ email: to, url, emailError, again })
     setInviting(true)
   }
   const { error, pending, submit } = useSubmit(() => inviteTo(email.trim()))
@@ -109,7 +115,7 @@ function Members() {
   const revoke = (pendingInvite: Invite) =>
     revokeInvite(pendingInvite.id).then(
       () => {
-        toast(`${pendingInvite.email}'s invite link no longer works`)
+        toast(`${pendingInvite.email}’s invite link no longer works`)
         load()
       },
       (failure: Error) => toast('Couldn’t revoke the invite', { description: failure.message }),
@@ -179,7 +185,7 @@ function Members() {
             <div className="flex flex-col gap-4">
               <DialogTitle>Invite link for {link.email}</DialogTitle>
               <ShownOnce
-                description={`${link.emailError ? `Couldn’t email it: ${link.emailError}. ` : ''}Send it to them yourself. It makes one account, works for 7 days, and is shown only now.`}
+                description={`${link.emailError ? `Couldn’t email it: ${link.emailError}. ` : ''}Send it to them yourself. It makes one account, works for 7 days, and is shown only now.${link.again ? ' The earlier link no longer works.' : ''}`}
                 secret={link.url}
                 what="link"
               />
@@ -236,11 +242,13 @@ function Members() {
                 {member.admin && <Badge>Admin</Badge>}
               </span>
               {!member.canSignIn && <span className="truncate text-sm text-fg-muted">{member.agent ? 'No token' : 'Can’t sign in'}</span>}
-              {member.canSignIn && member.email && <span className="truncate text-sm text-fg-muted sm:hidden">{member.email}</span>}
+              {member.canSignIn && member.email && <span className="truncate text-sm text-fg-muted lg:hidden">{member.email}</span>}
             </div>
           </div>
         </td>
-        <td className={cn(tableCell, 'text-fg-muted max-sm:hidden')}>{member.email}</td>
+        <td className={cn(tableCell, 'text-fg-muted max-lg:hidden')}>
+          <div className={emailWidth}>{member.email}</div>
+        </td>
         <td className={cn(tableCell, 'text-fg-muted tabular-nums max-sm:hidden')}>{assigned(member.id) || ''}</td>
         {/* shortcut: the day in UTC, a day off near midnight; read it as a local date if that ever matters. */}
         <td className={cn(tableCell, 'text-fg-muted')}>{dayLabel(member.createdAt.slice(0, 10))}</td>
@@ -252,7 +260,7 @@ function Members() {
               <>
                 <MenuItem onSelect={() => toggleAdmin(member)}>
                   <ShieldCheckIcon aria-hidden="true" />
-                  {member.admin ? 'Remove admin' : 'Make admin'}
+                  {member.admin ? 'Remove admin role' : 'Make admin'}
                 </MenuItem>
                 {invitable && (
                   <MenuItem onSelect={() => inviteAgain(member.email!)}>
@@ -269,7 +277,7 @@ function Members() {
                 {member.id !== getMe().id && (
                   <MenuItem onSelect={() => setDeleting(member)}>
                     <TrashIcon aria-hidden="true" />
-                    Delete…
+                    Delete member…
                   </MenuItem>
                 )}
               </>,
@@ -296,7 +304,9 @@ function Members() {
             </div>
           </div>
         </td>
-        <td className={cn(tableCell, 'text-fg-muted max-sm:hidden')}>{pendingInvite.email}</td>
+        <td className={cn(tableCell, 'text-fg-muted max-lg:hidden')}>
+          <div className={emailWidth}>{pendingInvite.email}</div>
+        </td>
         <td className={cn(tableCell, 'max-sm:hidden')} />
         <td className={tableCell} />
         <td className={cn(tableCell, 'text-right')}>
@@ -309,7 +319,7 @@ function Members() {
               </MenuItem>
               <MenuItem onSelect={() => revoke(pendingInvite)}>
                 <NoSymbolIcon aria-hidden="true" />
-                Revoke
+                Revoke invite
               </MenuItem>
             </>,
           )}

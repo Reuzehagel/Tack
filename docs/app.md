@@ -81,6 +81,7 @@ Two kinds, as in Linear:
   Workspace: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; GitHub link in `docs/data.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; Export and import in `docs/data.md`); Developer: the design system (`/settings/design-system`, `G` then `D`).
   Each page keeps its own `PageHeader`.
   `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages, and `ShownOnce` for a token, secret or link a dialog shows only once.
+  The Worker's messages name the API's fields ("body must be at most 10000 characters"), so `src/data/plain-words.ts` words them for a person: a toast or form error about something someone typed goes through `plainWords`, as every change `src/data/issues.ts` sends and every `useSubmit` form already do.
 - **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Connections (linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices), Appearance (theme, and whether project progress shows) and, only when Tack can send email, Notifications (a switch for each email: a question asked of you, a mention, an issue assigned to you; Email in the Inbox section of `docs/data.md`).
   GitHub's sign-in returns to `/issues?preferences=connections`, which `_app.tsx` opens on that page before dropping the parameters, with their nav beside them in `Tabs`.
 
@@ -121,7 +122,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - **Admins** (`users.is_admin`, migration 0041; `getMe().admin`, from `GET /api/session`).
   The first account is one, and every person who could sign in before 0041 became one; an agent never is.
   Only admins invite, manage members (the role, reset links, deleting) and agents, and change the GitHub link; anyone else sees Members without Invite or row menus, and Agents and GitHub as "Only admins …" (`forAdmins` in `-settings-parts.tsx`).
-  A member's row menu has Make admin / Remove admin; the last admin who can sign in can't lose it ("Make someone else who can sign in an admin first").
+  A member's row menu has Make admin / Remove admin role; the last admin who can sign in can't lose it ("Make someone else who can sign in an admin first").
 - **Reset links.** A forgotten password: an admin picks Make reset link on that person's row, and the dialog shows `/reset/<code>` once, good for a day, to send on (`src/routes/reset.$code.tsx`).
   The person picks a new password there and is signed in, and signed out everywhere else; the link then stops working.
   `pnpm add-user` still sets a password from a terminal, and `--admin` makes an admin when none can sign in.

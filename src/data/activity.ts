@@ -1,6 +1,7 @@
 import { toast } from '@/design-system/components/toast'
 import { api } from './api'
 import { issueFeed } from './issue-feed'
+import { plainWords } from './plain-words'
 import { preloadPullRequests } from './pull-requests'
 import type { EventKind } from '../../worker/events'
 import type { QuestionOption } from '../../worker/issue-input'
@@ -88,7 +89,7 @@ export async function addComment(number: number, body: string, parentId: number 
     activity.set(number, [...events(number).filter((event) => event.id !== comment.id), comment])
     return true
   } catch (error) {
-    toast('Couldn’t post the comment', { description: (error as Error).message })
+    toast('Couldn’t post the comment', { description: plainWords((error as Error).message) })
     return false
   }
 }
@@ -103,7 +104,7 @@ export async function editComment(number: number, id: number, body: string) {
     )
     return true
   } catch (error) {
-    toast('Couldn’t save the comment', { description: (error as Error).message })
+    toast('Couldn’t save the comment', { description: plainWords((error as Error).message) })
     return false
   }
 }

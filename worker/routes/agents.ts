@@ -20,7 +20,8 @@ async function agentToken({ request, db, params }: Context) {
   return token ? Response.json({ token }) : new Response(null, { status: 204 })
 }
 
-// An agent's webhook (migration 0029): a new URL gets a new secret, answered once; DELETE turns it off.
+// An agent's webhook (migration 0029). Setting one makes its secret, answered once; a change of address keeps it, so the
+// receiver's signature check goes on working. DELETE turns the webhook off and forgets the secret.
 async function agentWebhook({ request, env, db, params }: Context) {
   let url: string | null = null
   if (request.method === 'PUT') {
@@ -28,13 +29,16 @@ async function agentWebhook({ request, env, db, params }: Context) {
     if (!parsed.ok) return error(400, parsed.error)
     url = parsed.value.url
   }
-  const secret = url && newWebhookSecret()
+  const fresh = newWebhookSecret()
   const changed = await db
-    .prepare('UPDATE users SET webhook_url = ?, webhook_secret = ? WHERE id = ? AND is_agent = 1 RETURNING id')
-    .bind(url, secret, params[0])
-    .first()
+    .prepare(
+      `UPDATE users SET webhook_url = ?1, webhook_secret = CASE WHEN ?1 IS NOT NULL THEN coalesce(webhook_secret, ?2) END
+       WHERE id = ?3 AND is_agent = 1 RETURNING webhook_secret AS secret`,
+    )
+    .bind(url, fresh, params[0])
+    .first<{ secret: string | null }>()
   if (!changed) return error(404, 'No such agent')
-  return url ? Response.json({ webhookUrl: url, secret }) : new Response(null, { status: 204 })
+  return url ? Response.json({ webhookUrl: url, secret: changed.secret === fresh ? fresh : null }) : new Response(null, { status: 204 })
 }
 
 const agentColumns = `id, name, avatar_url AS avatarUrl, token_hash IS NOT NULL AS connected, webhook_url AS webhookUrl, created_at AS createdAt,

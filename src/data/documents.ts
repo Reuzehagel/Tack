@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import type { documentColors } from '../../worker/document-input'
 import { api } from './api'
 import { onChange } from './live'
+import { plainWords } from './plain-words'
 import { createListeners, polling, whileShown } from './store'
 
 export type DocumentColor = (typeof documentColors)[number]
@@ -93,7 +94,7 @@ export function updateDocument(id: number, patch: Partial<DocumentFields>) {
       if (queue.waiting === 1) commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
       return true
     } catch (error) {
-      toast('Couldn’t save the document', { description: (error as Error).message })
+      toast('Couldn’t save the document', { description: plainWords((error as Error).message) })
       // A load already on its way is dropped, since it may predate this answer: joining it would leave the refused edit up.
       await loading
       await load()
