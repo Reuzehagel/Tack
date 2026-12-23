@@ -1,9 +1,11 @@
 import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import type { Issue } from '@/data/issues'
 import StatusIcon from './status-icon'
 
-// One issue in a short list on a page, like its sub-issues: its status, key and title, opening the issue.
-export default function IssueLink({ issue }: { issue: Issue }) {
+// One issue in a short list on a page, like its sub-issues: its status, key and title, opening the issue. `children` end the row,
+// like its due day.
+export default function IssueLink({ issue, children }: { issue: Issue; children?: ReactNode }) {
   return (
     <Link
       to="/issues/$key"
@@ -13,6 +15,7 @@ export default function IssueLink({ issue }: { issue: Issue }) {
       <StatusIcon status={issue.status} />
       <span className="shrink-0 text-sm text-fg-muted tabular-nums">{issue.key}</span>
       <span className="truncate">{issue.title}</span>
+      {children}
     </Link>
   )
 }

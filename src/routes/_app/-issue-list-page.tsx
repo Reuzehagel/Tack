@@ -5,19 +5,22 @@ import ViewControls, { FilterBar } from '@/components/issues/view-controls'
 import type { Issue } from '@/data/issues'
 
 // A page that lists issues, like All issues or a project's: `issues` before the view's filters, which count and narrow
-// them. `actions` follow the header's controls; `children` sit between the filters and the list.
+// them. `actions` follow the header's controls; `children` sit between the filters and the list, and `lead` scrolls with
+// the list, above it.
 export default function IssueListPage({
   title,
   issues,
   emptyText,
   actions,
   children,
+  lead,
 }: {
   title: string
   issues: Issue[]
   emptyText: string
   actions?: ReactNode
   children?: ReactNode
+  lead?: ReactNode
 }) {
   return (
     <>
@@ -28,6 +31,7 @@ export default function IssueListPage({
       <FilterBar issues={issues} />
       {children}
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {lead}
         <IssueList issues={issues} emptyText={emptyText} />
       </div>
     </>

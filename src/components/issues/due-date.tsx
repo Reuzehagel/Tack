@@ -33,11 +33,14 @@ export function DueDate({ issue, row = false }: { issue: Issue; row?: boolean })
 
 const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' })
 
-// "Sun, Dec 13": the day a preset picks, shown beside it.
-function presetDay(days: number) {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
-  return `${weekday.format(date)}, ${dayLabel(fromToday(days))}`
+// "Sun, Dec 13": a day near enough that its weekday helps, like one a preset picks or one due this week.
+export function DueDay({ day }: { day: string }) {
+  const [year, month, date] = day.split('-').map(Number)
+  return (
+    <time dateTime={day} className="ml-auto shrink-0 text-sm text-fg-muted tabular-nums">
+      {weekday.format(new Date(year!, month! - 1, date))}, {dayLabel(day)}
+    </time>
+  )
 }
 
 const presets = [
@@ -99,7 +102,7 @@ export function DueDatePicker({
           {presets.map(({ label, days }) => (
             <Button key={label} variant="ghost" size="sm" onClick={() => pick(fromToday(days))} className="w-full justify-between">
               <span className="text-fg">{label}</span>
-              <span className="tabular-nums">{presetDay(days)}</span>
+              <DueDay day={fromToday(days)} />
             </Button>
           ))}
           {value && (

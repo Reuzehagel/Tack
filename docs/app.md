@@ -25,6 +25,8 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
   In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
 - The filters (`view-controls.tsx`): the Filter menu picks values per field, and `FilterBar` shows the ones that are on as chips under the header of All issues, My issues and a project, each switching its field between "is" and "is not" (`excluded` in the view), changing its values or removing itself.
   `visible` in `list-view.ts` applies them.
+- Upcoming deadlines (`upcoming-list.tsx`), above the list or board on My issues: your open issues due Today, Tomorrow and This week, each group with its count, side by side and stacked on a phone.
+  The week ends on Sunday (`upcoming.ts`), empty groups are left out, the page's filters don't narrow it, and with nothing due it isn't there.
 - The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
 - A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
 - The stepper to the issue above or below, with `J` and `K`.
