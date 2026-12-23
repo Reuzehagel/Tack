@@ -168,7 +168,8 @@ function Merge({ issue, pr }: { issue: number; pr: PullRequest }) {
   }
   return (
     <>
-      <Tooltip type="label">
+      {/* It describes the button, whose name stays the text it shows. */}
+      <Tooltip>
         <TooltipTrigger
           render={
             <Button

@@ -47,7 +47,7 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
   const group = (key: Group, label: string, picker: ReactNode, list: number[]) => (
     <div key={key} className="flex flex-col">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm text-balance text-fg-subtle">{label}</h3>
+        <h3 className="text-sm text-balance text-fg-muted">{label}</h3>
         {picker}
       </div>
       <ul className="-mx-2 flex flex-col">

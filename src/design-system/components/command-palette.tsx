@@ -59,6 +59,7 @@ export default function CommandPalette({ groups, search, onQueryChange, classNam
   const filter = (item: { value: unknown; label: string; keywords?: string[] }, text: string) =>
     results.has(String(item.value)) ||
     Math.max(fuzzyScore(item.label, text), ...(item.keywords ?? []).map((keyword) => fuzzyScore(keyword, text) * 0.95))
+  // ui-sdk's own hook, not shortcuts.ts's: it opens over a popup too, where the browser would take Ctrl+K for itself.
   // Bound here, not on the trigger: a trigger's shortcut sleeps while it's hidden, as the sidebar is below md.
   useShortcut('mod+k', () => {
     setQuery('')
@@ -88,12 +89,12 @@ export default function CommandPalette({ groups, search, onQueryChange, classNam
         container={document.body}
         className={cn(
           raisedSurface,
-          'fixed inset-x-0 top-24 mx-auto h-fit w-full max-w-xl overflow-hidden rounded-2xl p-0 transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99',
+          'fixed inset-x-0 top-24 mx-auto flex h-fit max-h-[calc(100dvh-7rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl p-0 transition-[opacity,scale] duration-150 ease-out backdrop:bg-overlay data-ending-style:opacity-0 motion-safe:data-ending-style:scale-99',
         )}
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <Command query={query} onQueryChange={setQuery} filter={filter}>
-          <div className="flex h-12 items-center gap-3 px-4">
+        <Command query={query} onQueryChange={setQuery} filter={filter} className="flex min-h-0 flex-col">
+          <div className="flex h-12 shrink-0 items-center gap-3 px-4">
             <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
             <CommandInput
               aria-label="Search commands"
@@ -102,7 +103,7 @@ export default function CommandPalette({ groups, search, onQueryChange, classNam
             />
           </div>
           <CommandEmpty className="px-4 pt-2 pb-6 text-center text-fg-muted not-data-empty:hidden">No results</CommandEmpty>
-          <CommandList className="max-h-96 overflow-y-auto px-2 pb-2">
+          <CommandList className="max-h-96 min-h-0 overflow-y-auto overscroll-contain px-2 pb-2">
             {[...groups, ...found].map((group) => (
               <CommandGroup key={group.label}>
                 <CommandGroupLabel className="px-2 pt-3 pb-1.5 text-sm text-fg-muted">{group.label}</CommandGroupLabel>
@@ -138,7 +139,7 @@ export default function CommandPalette({ groups, search, onQueryChange, classNam
               </CommandGroup>
             ))}
           </CommandList>
-          <div className="flex h-10 items-center gap-4 border-t border-edge bg-panel px-4 text-sm text-fg-muted pointer-coarse:hidden">
+          <div className="flex h-10 shrink-0 items-center gap-4 border-t border-edge bg-panel px-4 text-sm text-fg-muted pointer-coarse:hidden">
             <span className="flex items-center gap-1.5">
               <Kbd>↑</Kbd>
               <Kbd>↓</Kbd>
