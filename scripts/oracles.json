@@ -10,9 +10,6 @@
     "worker/github.ts",
     "src/components/documents/document-icon.tsx",
     "src/components/documents/document-icons.ts",
-    "src/data/issues.ts",
-    "src/data/store.ts",
-    "src/components/issues/list-view.ts",
     "worker/limits.ts"
   ],
   "auditReuse": 0.1,

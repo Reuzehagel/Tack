@@ -57,7 +57,7 @@ Merging closes the issue (through the GitHub link) but ships nothing.
 `pnpm run deploy` (bare `pnpm deploy` is pnpm's own workspace command):
 
 1. Runs `pnpm check`, unless the hook or `pnpm merge` already passed this exact tree (the gate stamp).
-2. When the oracles' code or laws changed since the `deployed` tag, runs the full gap check, about 5 minutes.
+2. When the oracles' code or laws changed since the `deployed` tag, runs the full gap check, about 3 minutes.
 3. Migrates Cloudflare's database and deploys (`scripts/cloudflare.ts`, which finds the database, bucket and custom domains by name, and creates what a fresh account lacks).
    A bare `cf deploy` would drop the domains: deploy only through this.
 4. Moves the `deployed` tag and pushes it, then checks `/api/health`.
