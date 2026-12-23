@@ -5,7 +5,7 @@ import {
 } from '@ui-sdk/react/popover'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
-import { popupWithEnter } from '../styles'
+import { popupScroll, popupWithEnter } from '../styles'
 
 export { Popover, PopoverClose, PopoverTrigger } from '@ui-sdk/react/popover'
 
@@ -21,7 +21,7 @@ export function PopoverContent({
     <PopoverContentBase
       {...props}
       sideOffset={sideOffset}
-      className={cn(popupWithEnter, 'w-72 p-3', withdrawn && 'pointer-events-none opacity-0', className)}
+      className={cn(popupWithEnter, popupScroll, 'w-72 p-3', withdrawn && 'pointer-events-none opacity-0', className)}
     />
   )
 }

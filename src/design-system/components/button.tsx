@@ -38,7 +38,7 @@ export default function Button({ variant = 'secondary', size = 'md', className, 
     <ButtonBase
       {...props}
       className={cn(
-        'inline-flex shrink-0 cursor-default items-center justify-center rounded-lg font-medium whitespace-nowrap transition-[color,background-color,scale] duration-150 ease-out select-none not-data-disabled:active:scale-96 data-disabled:opacity-50 data-pending:cursor-wait [&_svg]:shrink-0',
+        'inline-flex shrink-0 cursor-default items-center justify-center rounded-lg font-medium whitespace-nowrap transition-[color,background-color,scale] duration-150 ease-out select-none motion-safe:not-data-disabled:active:scale-96 data-disabled:opacity-50 data-pending:cursor-wait [&_svg]:shrink-0',
         sizes[size],
         // After the size, so a variant's corners (outline's pill) win over the size's.
         variants[variant],
