@@ -1,8 +1,10 @@
 import type { Issue, Project } from '@/data/issues'
+import { useShowProgress } from '@/data/progress-setting'
 import Meter from '@/design-system/components/meter'
 import { projectProgress } from './progress'
 
-// The share of a project's issues that are done; nothing while it has none that count. `issues` is every project's.
+// The share of a project's issues that are done; nothing while it has none that count, or with Project
+// progress off in Preferences. `issues` is every project's.
 export default function ProjectMeter({
   project,
   issues,
@@ -14,6 +16,8 @@ export default function ProjectMeter({
   showDetail?: boolean
   className?: string
 }) {
+  const show = useShowProgress()
+  if (!show) return null
   const progress = projectProgress(issues.filter((issue) => issue.projectId === project.id))
   if (!progress) return null
   return (
