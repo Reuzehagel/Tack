@@ -39,16 +39,16 @@ Done when every session has reported its PR, and no question in the batch is ope
 
 Check each session's result yourself: its PR diff and its hand-over comment on the issue (the screenshots, the "Not checked" list). Then `pnpm merge <PR numbers…> --dry-run` on the whole batch, and give Nick the PRs, the issues whose comments are the reviews, and the dry run's verdict.
 
-On his yes, or the one from step 1, merge and deploy as two separate commands, each read by its exit code, never through a pipe that hides it (`| tail` exits 0 when the merge failed, and a redeploy of the old main followed once):
+On his yes, or the one from step 1, merge and deploy as two separate commands, the second only after reading the first's last line (a hook refuses either in a pipe, which hides its exit code):
 
 ```sh
-pnpm merge 81 82 83; echo "merge exit $?"
-pnpm run deploy; echo "deploy exit $?"
+pnpm merge 81 82 83
+pnpm run deploy
 ```
 
 When he says to hold, run `pnpm deploy:hold "<reason>"`, then merge without deploying: any other session's deploy ships all of main.
 
-Done when the merge names every PR merged and the deploy ends with `deploy: live <sha>` and exit 0. A PR the merge left out goes back to its session with the reason.
+Done when the merge ends with `merge: done <sha>` and the deploy ends with `deploy: live <sha>` and exit 0. A PR the merge left out goes back to its session with the reason.
 
 ## 5. Close out
 

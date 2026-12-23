@@ -45,12 +45,22 @@ Both show on the PR and the issue page.
 
 ## Merging
 
-`pnpm merge <PR number>…` merges only if the commit gate passes on the PRs squashed in order onto the latest main, one check for the lot.
+`pnpm merge <PR number>…` merges only if the commit gate and `pnpm smoke` pass on the PRs squashed in order onto the latest main, one check for the lot.
 When that fails, it merges the ones that pass and names the rest.
 First it waits up to 10 minutes for the checks `main` requires on GitHub, and leaves out a PR whose check failed or still runs.
 `--dry-run` checks only.
 GitHub's merge button checks nothing about the tree main gets, so it's never used.
 Merging closes the issue (through the GitHub link) but ships nothing.
+
+Its last line is the verdict, also when it crashes: `merge: done <sha>` (every PR given is merged, and main is at that commit), `merge: dry run passed, nothing merged`, or `merge: FAILED: <why>`, which names what did merge.
+With none of these it was killed: check GitHub.
+A Claude hook (`.claude/hooks/piped-merge.mjs`) refuses `pnpm merge` and `pnpm run deploy` in a pipe, whose exit code is the last command's.
+
+`pnpm smoke` (`scripts/smoke.ts`) builds the checkout, serves it as self-hosted Tack on a free port with a database of its own in a temporary folder, and drives it in headless Edge or Chrome.
+It checks what once lost people's text (a click in a description, Back after typing a title, someone else's edit), that a comment posts, and that every page opens at 1280 and 390 wide without script errors or sideways scrolling.
+A serious bug that only a browser shows gets a check there (`behaviourChecks`), and a new page a line in `paths`.
+It runs on Node and SQLite, not on Cloudflare's runtime, which `pnpm test:workerd` covers.
+A pass stamps the tree, so the merge right after a dry run skips it.
 
 ## Deploying
 
