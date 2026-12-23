@@ -57,11 +57,21 @@ if (input.tool_name === 'Bash') {
     .map(([name]) => join(root, name))
 }
 
-const rels = files
+// A file still in conflict is left as git wrote it: oxfmt rewrites the markers in Markdown (`\=======`, `> > > >`), and
+// rerere then records that as the resolution, for every worktree. One outer marker is enough, as a file resolved in
+// several edits has. A line of `=======` alone is not: it underlines a Markdown heading.
+// git lists an untracked repository as its folder, which has no text to read.
+const inConflict = (rel) =>
+  statSync(join(root, rel)).isFile() && /^(<{7}|\|{7}|>{7})(?=\s|$)/m.test(readFileSync(join(root, rel), 'utf8'))
+
+const candidates = files
   .filter((path) => existsSync(path))
   .map((path) => relative(root, path))
   // .oxlintrc.json ignores .claude/**, so oxlint would answer "No files found to lint" there.
   .filter((rel) => !/^(\.\.|node_modules|\.claude)[\\/]/.test(rel))
+const conflicted = candidates.filter(inConflict)
+if (conflicted.length > 0) console.log(`lint-edit: conflict markers in ${conflicted.join(', ')}, so not formatted or linted`)
+const rels = candidates.filter((rel) => !conflicted.includes(rel))
 if (rels.length === 0) process.exit(0)
 
 const oxfmt = join(root, 'node_modules/oxfmt/bin/oxfmt')

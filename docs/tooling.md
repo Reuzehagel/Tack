@@ -25,7 +25,8 @@ It refuses changes to committed migrations, and a new migration whose number ano
 
 The commit-msg hook prints the issues the message and branch link, and warns about a key only the branch names (`scripts/worker-links.ts`).
 
-A Claude hook formats and lints (warnings too) every file you change, with Edit, Write or a Bash command.
+A Claude hook formats and lints (warnings too) every file you change, with Edit, Write or a Bash command, except one that still holds conflict markers.
+Run a trial merge with `git -c rerere.enabled=false merge …`: rerere remembers how each conflict was resolved, and every worktree shares what it learned.
 
 ### Changing a hook or the gate
 
