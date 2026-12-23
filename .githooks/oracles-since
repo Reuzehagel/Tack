@@ -5,7 +5,7 @@
 # - Nothing the oracles measure changed (a source in scripts/oracles.json, that file itself, or an oracle test or model,
 #   which its `laws` pattern matches): it says it skipped.
 # - The laws changed (an oracle test, a model or scripts/oracles.json), or anything did and `lines` isn't given: the full
-#   run, every mutant of every source, about 5 minutes, unless a full `pnpm oracles` already passed this tree
+#   run, every mutant of every source, about 3 minutes, unless a full `pnpm oracles` already passed this tree
 #   (scripts/oracles.ts stamps it).
 # - Only a source changed, with `lines`: the mutants on the changed lines (--diff-base, about 30 seconds), without
 #   the evidence store, which a partial run would leave out of step.
@@ -33,7 +33,7 @@ if [ -n "$lines" ]; then
   echo "oracles: the mutants on the lines changed $since"
 else
   node scripts/gate-stamp.ts oracles && exit 0
-  echo "oracles: the full gap check, about 5 minutes"
+  echo "oracles: the full gap check, about 3 minutes"
 fi
 # shellcheck disable=SC2086
 gaps=$(pnpm --silent oracles $lines 2>&1) || {
