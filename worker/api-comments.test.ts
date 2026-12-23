@@ -10,7 +10,10 @@ describe('comments', () => {
     expect(await comment(1, 'Answer', { as: 'grace', parentId: parent.id })).toMatchObject({ parentId: parent.id })
 
     const reply = (await activity(1)).at(-1)!
-    expect((await call('POST', '/api/issues/1/comments', { body: 'Deeper', parentId: reply.id })).status).toBe(404)
+    expect(await call('POST', '/api/issues/1/comments', { body: 'Deeper', parentId: reply.id })).toMatchObject({
+      status: 400,
+      body: { error: `Replies go one level deep: reply to comment ${parent.id}, which that one answers` },
+    })
     await newIssue()
     expect((await call('POST', '/api/issues/2/comments', { body: 'Elsewhere', parentId: parent.id })).status).toBe(404)
     expect((await call('POST', '/api/issues/9/comments', { body: 'Nowhere' })).status).toBe(404)
@@ -76,6 +79,10 @@ describe('comments', () => {
     ])
     expect((await call('GET', '/api/comments?q=0%25')).body).toEqual([{ issueNumber: 2, body: '100% sure' }])
     expect((await call('GET', '/api/comments?q=_')).body).toEqual([])
+    // Past the 50 bytes D1 allows a LIKE pattern (test:workerd).
+    const long = 'Ünïcödé '.repeat(20).trim()
+    await comment(1, `Before ${long} after`)
+    expect((await call('GET', `/api/comments?q=${encodeURIComponent(long)}`)).body).toEqual([{ issueNumber: 1, body: `Before ${long} after` }])
     expect((await call('GET', '/api/comments?q=%20')).body).toEqual([])
     expect((await call('GET', '/api/comments?q=cookie', undefined, { as: null })).status).toBe(401)
   })
