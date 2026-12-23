@@ -7,6 +7,7 @@ filter value, the order of each ordering, and the due state a row shows. It owns
 visible(issues, { filters: { labels: ['Bug'] }, excluded: ['labels'] }) // → the issues without Bug, unlabelled ones too
 countBy(issues, view, 'priority') // → per priority, what picking it alone would show
 ordered(issues, 'updated') // → most recently updated first, the newest issue first on a tie
+ordered(issues, 'priority') // → open issues urgent to none, then finished ones, last finished first
 dueState({ dueDate: today, status: 'done' }) // → null: a finished issue is neither due today nor overdue
 ```
 
@@ -26,10 +27,12 @@ the list's order. For every view, field and value, the count beside the value is
 value alone picked as "is" in that field and every other field as it is; values nobody holds have no count. For every
 list and ordering, the result is the same issues sorted: Manual lowest place first, Priority urgent to none, Due date
 soonest first and no due date last then by priority, Last updated and Created most recent first, and each with the
-newest issue first on a tie. For every issue and day, the due state is null with no due date, when finished or when
+newest issue first on a tie. Priority and Due date rank what to do next, so under them finished issues come after every
+open one, last finished first whatever their priority or due date, one whose save is not back yet as finished just now. For every issue and day, the due state is null with no due date, when finished or when
 due later, today when due that day, and overdue before it. The sources are the comments in `list-view.ts` and
 `src/data/view.ts`, `list-view.test.ts`, docs/app.md (the filters, Display → Ordering), and a decision by Nick (GitHub
 Reuzehagel), 2026-12-19: Last updated and Created break ties by the newest issue first, like the other orderings.
+Decision by Nick (GitHub Reuzehagel), 2026-12-23: under Priority and Due date, finished issues come last, last finished first.
 Past week includes an issue finished exactly 7 days ago, as a session stays good at its expiry instant (`worker/auth.ts`):
 decided by Claude at Nick's request (GitHub Reuzehagel), 2026-12-20.
 
@@ -244,15 +247,18 @@ const countsModel = (plan: Plan): [unknown, number][] =>
     })
     .filter(([, count]) => count > 0)
     .sort(byKey)
-// What each ordering sorts by, smaller first, before the newest-issue tiebreak.
+// What each ordering sorts by, smaller first, before the newest-issue tiebreak. Priority and Due date start with open (0)
+// or finished (1), and a finished issue's key goes on with its finish alone.
+const RANKS_OPEN_WORK: ViewOptions['ordering'][] = ['priority', 'due']
 const sortKey = (issue: Issue, ordering: ViewOptions['ordering']): (number | string)[] => {
+  if (RANKS_OPEN_WORK.includes(ordering) && isFinished(issue)) return [1, issue.completedAt === null ? -Infinity : -Date.parse(issue.completedAt)]
   switch (ordering) {
     case 'manual':
       return [issue.sortOrder]
     case 'priority':
-      return [PRIORITIES.indexOf(issue.priority)]
+      return [0, PRIORITIES.indexOf(issue.priority)]
     case 'due':
-      return [issue.dueDate === null ? 1 : 0, issue.dueDate ?? '', PRIORITIES.indexOf(issue.priority)]
+      return [0, issue.dueDate === null ? 1 : 0, issue.dueDate ?? '', PRIORITIES.indexOf(issue.priority)]
     case 'created':
       return [-Date.parse(issue.createdAt)]
     case 'updated':
@@ -534,41 +540,72 @@ oracleProperty({
   ],
 })
 
-const ORDER_LAW = 'an ordering sorts by its key, then the newest issue first'
+const ORDER_LAW = 'an ordering sorts by its key, then the newest issue first, with finished issues last where it ranks open work'
 oracleProperty({
   id: 'list-view/ordered',
   owns: ['src/components/issues/list-view.ts#ordered'],
   law: {
     statement:
-      'For every list and ordering, the result is the same issues sorted: Manual lowest place first, Priority urgent to none, Due date soonest first and no due date last then by priority, Last updated and Created most recent first, each with the newest issue first on a tie.',
+      'For every list and ordering, the result is the same issues sorted: Manual lowest place first, Priority urgent to none, Due date soonest first and no due date last then by priority, Last updated and Created most recent first, each with the newest issue first on a tie; under Priority and Due date, finished issues come after every open one, last finished first, one whose save is not back yet as finished just now.',
     authority:
-      "src/components/issues/list-view.ts ('Soonest first and no due date last, then by priority'); list-view.test.ts (the four ordering tests); docs/app.md (Display → Ordering); Decision by Nick (GitHub Reuzehagel), 2026-12-19: Last updated and Created break ties by the newest issue first, like the other orderings",
+      "src/components/issues/list-view.ts ('Soonest first and no due date last, then by priority'); list-view.test.ts (the four ordering tests); docs/app.md (Display → Ordering); Decision by Nick (GitHub Reuzehagel), 2026-12-19: Last updated and Created break ties by the newest issue first, like the other orderings; Decision by Nick (GitHub Reuzehagel), 2026-12-23: under Priority and Due date, finished issues come last, last finished first",
     limits: 'Timestamps come from three instants and places from four values, so ties are common by design.',
   },
   histories: {
     arbitrary: historyArbitrary,
     runs: 150,
     fixedSeeds: SEEDS,
-    states: [...ORDERINGS, ...ORDERINGS.map((ordering) => `${ordering}-tie`)],
-    constructed: ORDERINGS.map((ordering) => ({
-      name: `${ordering}, tied`,
-      enters: [ordering, `${ordering}-tie`],
-      build: (): History =>
-        historyOf(
-          [
-            issueAt(2, { priority: 'high', due: 1, place: 2, created: 1, updated: 1 }),
-            issueAt(5, { priority: 'high', due: 1, place: 2, created: 1, updated: 1 }),
-            issueAt(3, { priority: 'urgent', due: null, place: 0, created: 0, updated: 2 }),
-            issueAt(4, { priority: 'low', due: -1, place: 3, created: 2, updated: 0 }),
-          ],
-          { ordering },
-        ),
-    })),
+    states: [
+      ...ORDERINGS,
+      ...ORDERINGS.map((ordering) => `${ordering}-tie`),
+      ...RANKS_OPEN_WORK.flatMap((ordering) => [`${ordering}-finished`, `${ordering}-finished-unsaved`]),
+    ],
+    constructed: [
+      ...ORDERINGS.map((ordering) => ({
+        name: `${ordering}, tied`,
+        enters: [ordering, `${ordering}-tie`],
+        build: (): History =>
+          historyOf(
+            [
+              issueAt(2, { priority: 'high', due: 1, place: 2, created: 1, updated: 1 }),
+              issueAt(5, { priority: 'high', due: 1, place: 2, created: 1, updated: 1 }),
+              issueAt(3, { priority: 'urgent', due: null, place: 0, created: 0, updated: 2 }),
+              issueAt(4, { priority: 'low', due: -1, place: 3, created: 2, updated: 0 }),
+            ],
+            { ordering },
+          ),
+      })),
+      // The older the finish, the higher the priority and the sooner the due date: sorting by either turns it around.
+      ...RANKS_OPEN_WORK.map((ordering) => ({
+        name: `${ordering}, finished`,
+        enters: [`${ordering}-finished`, `${ordering}-finished-unsaved`],
+        build: (): History =>
+          historyOf(
+            [
+              issueAt(1, { status: 'done', finish: '6 days', priority: 'urgent', due: -3 }),
+              issueAt(2, { status: 'canceled', finish: 'just now', priority: 'low', due: 1 }),
+              issueAt(3),
+              issueAt(4, { status: 'done', finish: 'unsaved', priority: 'none', due: 3 }),
+              issueAt(5, { status: 'done', finish: 'just now', priority: 'low', due: 1 }),
+            ],
+            { ordering },
+          ),
+      })),
+    ],
   },
   resolve,
   model: (plan) => {
     const keys = plan.issues.map((issue) => JSON.stringify(sortKey(issue, plan.ordering)))
-    return { value: orderedModel(plan), states: [plan.ordering, ...(new Set(keys).size < keys.length ? [`${plan.ordering}-tie`] : [])] }
+    const finished = RANKS_OPEN_WORK.includes(plan.ordering) ? plan.issues.filter(isFinished) : []
+    const states = [
+      plan.ordering,
+      ...(new Set(keys).size < keys.length ? [`${plan.ordering}-tie`] : []),
+      ...(finished.length > 0 && finished.length < plan.issues.length && new Set(finished.map((one) => one.completedAt)).size > 1
+        ? [`${plan.ordering}-finished`]
+        : []),
+      ...(finished.some((one) => one.completedAt === null) ? [`${plan.ordering}-finished-unsaved`] : []),
+    ]
+    return { value: orderedModel(plan), states }
   },
   reached: (_plan, _trace, expected) => expected.states,
   driver,
@@ -585,6 +622,18 @@ oracleProperty({
       law: ORDER_LAW,
       history: { constructed: 'due, tied' },
       corrupt: (trace) => withValue(trace, 'ordered', [3, 4, 5, 2]),
+    },
+    {
+      name: 'finished issues ranked by priority among the open ones',
+      law: ORDER_LAW,
+      history: { constructed: 'priority, finished' },
+      corrupt: (trace) => withValue(trace, 'ordered', [1, 5, 2, 4, 3]),
+    },
+    {
+      name: 'an issue just set done at the end until its save is back',
+      law: ORDER_LAW,
+      history: { constructed: 'due, finished' },
+      corrupt: (trace) => withValue(trace, 'ordered', [3, 5, 2, 1, 4]),
     },
   ],
 })

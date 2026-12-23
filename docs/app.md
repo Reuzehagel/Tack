@@ -31,6 +31,8 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   Every row is one line and one height, which `ROW` in `issue-list.tsx` must match.
   A row shows two labels and "+N", and drops its other parts by the list's own width, so the title always keeps some room (`issue-row.tsx`).
   Keyboard focus follows an issue that a change moves to another group or column, or goes to its neighbor when it leaves the list (`keep-focus.ts`).
+  Under Priority (the default) and Due date ordering, finished issues come after open ones, last finished first, as neither says anything about finished work (`ordered` in `list-view.ts`).
+  Display → Completed starts at Past week, and a line at the end of the list, board or calendar counts the older finished issues it hides, with Show all.
   In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
 - The filters (`view-controls.tsx`): the Filter menu picks values per field, and `FilterBar` shows the ones that are on as chips under the header of All issues, My issues and a project, each switching its field between "is" and "is not" (`excluded` in the view), changing its values or removing itself.
   `visible` in `list-view.ts` applies them.

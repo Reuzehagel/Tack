@@ -78,6 +78,16 @@ test('due date ordering puts the soonest first and no due date last, by priority
   expect(numbers(ordered(issues, 'due'))).toEqual([5, 4, 3, 2, 1])
 })
 
+test.each(['priority', 'due'] as const)('%s ordering puts finished issues last, last finished first, one just set done before them', (ordering) => {
+  const issues = [
+    issue(1, { status: 'done', priority: 'urgent', dueDate: '2026-12-01', completedAt: '2026-12-02T00:00:00.000Z' }),
+    issue(2, { status: 'canceled', priority: 'low', dueDate: '2026-12-20', completedAt: '2026-12-10T00:00:00.000Z' }),
+    issue(3, { status: 'done' }),
+    issue(4),
+  ]
+  expect(numbers(ordered(issues, ordering))).toEqual([4, 3, 2, 1])
+})
+
 test('date orderings put the most recent first', () => {
   const issues = [issue(1), issue(3), issue(2)]
   expect(numbers(ordered(issues, 'created'))).toEqual([3, 2, 1])

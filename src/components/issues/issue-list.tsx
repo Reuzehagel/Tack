@@ -82,6 +82,11 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const calendar = view.layout === 'calendar'
   // The calendar holds only issues with a due date, so a selection made in the list can't move ones it doesn't show.
   const shown = calendar ? byDueDate(matching.filter((issue) => issue.dueDate !== null)) : matching
+  // How many issues only the Past week setting keeps out of what's shown.
+  const older =
+    view.completed === 'week'
+      ? visible(issues, { ...view, completed: 'all' }).filter((issue) => !calendar || issue.dueDate !== null).length - shown.length
+      : 0
   // The board's columns and the calendar's days are their grouping, and none folds.
   const flat = board || calendar || view.grouping === 'none'
   const nested = view.subGrouping !== 'none' && view.subGrouping !== view.grouping
@@ -171,6 +176,22 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     </div>
   )
 
+  const showOlder = () => {
+    setView((current) => ({ ...current, completed: 'all' }))
+    // The button leaves with the line.
+    focusPage()
+  }
+  const olderLine = older > 0 && (
+    <p className="flex shrink-0 items-center gap-2 px-2 text-sm text-pretty text-fg-muted">
+      <span className="tabular-nums">
+        {older} older completed {older === 1 ? 'issue' : 'issues'} hidden
+      </span>
+      <Button variant="ghost" size="sm" onClick={showOlder}>
+        Show all
+      </Button>
+    </p>
+  )
+
   const body = () => {
     // An empty list only means "no issues" once the server has answered.
     if (status === 'loading') return null
@@ -181,6 +202,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     if (calendar) {
       return (
         <IssueCalendar issues={shown} undated={matching.length - shown.length} picked={picked} selection={selection}>
+          {olderLine && <div className="px-2 py-1">{olderLine}</div>}
           {bar}
         </IssueCalendar>
       )
@@ -196,20 +218,24 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
         else focusPage()
       }
       return (
-        <EmptyState>
-          {filtered ? 'No issues match these filters.' : 'The Display options hide every issue here.'}
-          <span className="mt-3 flex justify-center">
-            <Button size="sm" onClick={showAll}>
-              {filtered ? 'Clear filters' : 'Show all issues'}
-            </Button>
-          </span>
-        </EmptyState>
+        <>
+          <EmptyState>
+            {filtered ? 'No issues match these filters.' : 'The Display options hide every issue here.'}
+            <span className="mt-3 flex justify-center">
+              <Button size="sm" onClick={showAll}>
+                {filtered ? 'Clear filters' : 'Show all issues'}
+              </Button>
+            </span>
+          </EmptyState>
+          {filtered && olderLine && <div className="flex justify-center">{olderLine}</div>}
+        </>
       )
     }
 
     if (board) {
       return (
         <IssueBoard issues={shown} picked={picked} selection={selection}>
+          {olderLine && <div className="px-2 pb-2">{olderLine}</div>}
           {bar}
         </IssueBoard>
       )
@@ -219,6 +245,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       return (
         <div data-group="all" style={rowStyle} className="@container flex flex-col gap-0.5 p-2">
           {rows(shown)}
+          {olderLine}
           {bar}
           {drag.hint}
         </div>
@@ -303,6 +330,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
             )}
           </div>
         ))}
+        {olderLine}
         {bar}
         {drag.hint}
       </div>

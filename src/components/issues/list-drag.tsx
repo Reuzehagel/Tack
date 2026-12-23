@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { type Issue, updateIssue, useIssues, withSubIssues } from '@/data/issues'
 import type { Ordering } from '@/data/view'
 import { altKeyName } from '@/design-system/shortcuts'
-import { ordered } from './list-view'
+import { ordered, ordersByFinish } from './list-view'
 import { type DropSide, type Side, dropInto, step } from './manual-order'
 import type { NewIssueDefaults } from './new-issue'
 import { usePointerDrag } from './use-pointer-drag'
@@ -108,7 +108,10 @@ export function useListDrag(groups: DropGroup[], ordering: Ordering) {
     }
     const coming = moving.filter((one) => !inTarget(one))
     const [first] = coming.includes(issue) ? [issue] : coming
-    if (!first) return { says: `List ordered by ${orderedBy[ordering]}`, note: 'Switch to Manual ordering to reorder', altHint: !!parent }
+    if (!first) {
+      const by = ordersByFinish(issue, ordering) ? 'date completed' : orderedBy[ordering]
+      return { says: `List ordered by ${by}`, note: 'Switch to Manual ordering to reorder', altHint: !!parent }
+    }
     // Where the first one lands once it takes the group's value: the list's own ordering decides, not the pointer.
     const landed = ordered([...target.issues, { ...first, ...target.defaults } as Issue], ordering)
     const at = landed.findIndex((one) => one.number === first.number)
