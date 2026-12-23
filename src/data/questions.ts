@@ -4,6 +4,7 @@ import { type QuestionState, reloadActivity } from './activity'
 import { api } from './api'
 import { reloadInbox } from './inbox'
 import { onChange } from './live'
+import { plainWords } from './plain-words'
 import { getMe } from './session'
 import { createListeners, polling, whileShown } from './store'
 
@@ -53,7 +54,7 @@ export async function answerQuestion(issue: number, id: number, answer: Answer) 
     await api(`/api/issues/${issue}/questions/${id}/answer`, { method: 'POST', body: JSON.stringify(answer) })
     return true
   } catch (error) {
-    toast('Couldn’t answer', { description: (error as Error).message })
+    toast('Couldn’t answer', { description: plainWords((error as Error).message) })
     return false
   } finally {
     await Promise.all([reloadActivity(issue), listeners.any() && load(), reloadInbox()])

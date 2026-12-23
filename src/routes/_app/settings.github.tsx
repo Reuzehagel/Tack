@@ -88,7 +88,7 @@ function GitHub() {
                 <Row
                   key="auto"
                   label="Move issues with their pull requests"
-                  hint="A draft moves the issues it mentions to In Progress, one ready for review to In Review, and a merge to Done. An issue never moves back."
+                  hint="A draft moves its issues to In progress, one ready for review to In review, and a merge to Done. Its issues are those with their key in its title or branch, or after “Fixes”. An issue never moves back."
                 >
                   <Switch
                     aria-label="Move issues with their pull requests"
@@ -118,7 +118,7 @@ function GitHub() {
               render={<Button variant="danger" />}
               onClick={() => disconnectGitHub().then(load, (failure: Error) => toast('Couldn’t disconnect GitHub', { description: failure.message }))}
             >
-              Disconnect
+              Disconnect GitHub
             </DialogClose>
           </div>
         </DialogContent>

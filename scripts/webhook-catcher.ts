@@ -1,7 +1,7 @@
 // pnpm webhook-catcher [port] [secret]: receives agent webhook deliveries (docs/data.md, Agent webhooks) and prints
 // each one's headers and body and whether its signature holds. It prints the URL to set in Settings → Agents, an
 // agent's menu → Add webhook…; the port is 8788 unless given. The secret is the one given, else the one the local
-// database holds for that URL, read on every delivery, so saving the webhook again (a new secret) needs no restart.
+// database holds for that URL, read on every delivery, so removing and adding the webhook (a new secret) needs no restart.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { querySql } from './d1.ts'

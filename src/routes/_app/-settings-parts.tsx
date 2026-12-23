@@ -2,6 +2,7 @@ import { ClipboardDocumentIcon } from '@heroicons/react/16/solid'
 import { type FormEvent, Fragment, type ReactNode, useId, useState } from 'react'
 import { copy } from '@/components/issues/copy'
 import PageHeader from '@/components/issues/page-header'
+import { plainWords } from '@/data/plain-words'
 import { getMe } from '@/data/session'
 import EmptyState from '@/design-system/components/empty-state'
 import { cn } from '@/design-system/cn'
@@ -20,6 +21,7 @@ export function Row({
   icon,
   label,
   hint,
+  error,
   field,
   wide = field !== undefined,
   children,
@@ -28,6 +30,8 @@ export function Row({
   icon?: ReactNode
   label: ReactNode
   hint?: string
+  // What went wrong with this row's own action, when the section has several.
+  error?: string
   field?: string
   wide?: boolean
   children?: ReactNode
@@ -39,6 +43,11 @@ export function Row({
         {label}
       </Name>
       {hint && <span className="text-sm text-pretty text-fg-muted">{hint}</span>}
+      {error && (
+        <span role="alert" className="text-sm text-pretty text-fg-danger">
+          {error}
+        </span>
+      )}
     </div>
   )
   return (
@@ -129,7 +138,7 @@ export function useSubmit(save: () => Promise<unknown>, done?: string) {
       await save()
       if (done) toast(done)
     } catch (failure) {
-      setError((failure as Error).message)
+      setError(plainWords((failure as Error).message))
     } finally {
       setPending(false)
     }
@@ -247,6 +256,6 @@ export const forAdmins = (title: string, what: string, Page: () => ReactNode) =>
   ) : (
     <>
       <PageHeader title={title} />
-      <EmptyState>Only admins {what}.</EmptyState>
+      <EmptyState>Only admins can {what}.</EmptyState>
     </>
   )

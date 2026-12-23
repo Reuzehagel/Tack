@@ -19,9 +19,10 @@ export const newAgentToken = (id: string) => api<{ token: string }>(`/api/agents
 
 export const revokeAgentToken = (id: string) => api<null>(`/api/agents/${id}/token`, { method: 'DELETE' })
 
-// Sets the agent's webhook: the answer's secret, which signs every delivery, comes back only here, once.
+// Sets the agent's webhook, or its new address. The secret that signs every delivery comes back once, when the webhook is
+// new; a changed address keeps it and answers null.
 export const setAgentWebhook = (id: string, url: string) =>
-  api<{ webhookUrl: string; secret: string }>(`/api/agents/${id}/webhook`, { method: 'PUT', body: JSON.stringify({ url }) })
+  api<{ webhookUrl: string; secret: string | null }>(`/api/agents/${id}/webhook`, { method: 'PUT', body: JSON.stringify({ url }) })
 
 export const removeAgentWebhook = (id: string) => api<null>(`/api/agents/${id}/webhook`, { method: 'DELETE' })
 

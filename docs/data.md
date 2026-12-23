@@ -75,7 +75,8 @@ A new route goes in its area's list:
   See Uploads below for how unused ones are deleted.
   `POST /api/account/avatar` stores a file the same way (`storeUpload` in `worker/routes/uploads.ts`) and makes it your picture, answering with you; `PATCH /api/account`'s `avatarUrl` stays an https link or null.
 - `GET /api/export` and `POST /api/import` (`worker/routes/backup.ts`): the whole Tack as one JSON file, `{ tack: 1, exportedAt, tables, uploads }`, the rows of each table that holds work (people without passwords, tokens or webhooks; no Inbox, invites, sign-in codes, GitHub App or checks) and each upload's bytes in base64.
-  Import takes it only while the Tack has no issues and no documents (409), and no one else here has an email in the file: it checks every table and column against this Tack's (a file from a newer Tack names the column), and every image as `POST /api/uploads` would, then empties those tables (a new Tack's first project) and loads the file in one batch.
+  Import takes it only while the Tack has no issues and no documents (409), and no one else here has an email in the file: it checks every table and column against this Tack's (a file from a newer Tack names the column), and every image as `POST /api/uploads` would, then empties those tables (a new Tack's first project, and any projects and labels made since) and loads the file in one batch.
+  Settings asks first when there are projects or labels someone made.
   You become the person in the file with your email, keeping what the file leaves out (your password or token, admin role and email choices), and a cookie keeps you signed in; done issues keep their `completedAt`, and the notifications the Inbox triggers made for old events are deleted.
   Agents can call both (`pnpm backup` runs on a token).
   New tables that hold work go in `tables` in that file; `worker/schema.test.ts` fails until a table is there or left out by name.
@@ -256,8 +257,8 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
 An agent can have a webhook (migration 0029, `worker/agent-webhooks.ts`): Tack POSTs to it when the agent is assigned an issue, mentioned, or answered a question it asked, so a Claude Code routine or a GitHub Action can wake up, work the issue and report back over MCP.
 
 - **Setting it.** Settings → Agents, an agent's menu → Add webhook… calls `PUT /api/agents/:id/webhook` (`url`: https, up to 2000 characters; `http://localhost`, `127.0.0.1` or `[::1]` too, only under `pnpm dev` on localhost, as `DEV_AUTO_SIGN_IN` decides).
-  It answers `{ webhookUrl, secret }`, the secret once: every save makes a new one.
-  `DELETE` removes both.
+  It answers `{ webhookUrl, secret }`, the secret only when the webhook is new: a changed address keeps it, and answers null.
+  `DELETE` removes both, so removing the webhook and adding it again makes a new secret.
   `GET /api/agents` lists `webhookUrl`, never the secret.
   Like the rest of `/api/agents`, only an admin can set one, and an agent's token gets a 403.
 - **What sends one.** The Inbox triggers already decide who an event tells and why.

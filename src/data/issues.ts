@@ -3,6 +3,7 @@ import { toast } from '@/design-system/components/toast'
 import type { labelColors, priorities, statuses } from '../../worker/issue-input'
 import type { RelationType } from '../../worker/relations'
 import { api } from './api'
+import { inPlainWords } from './plain-words'
 import { createListeners, polling, whileShown } from './store'
 import { setView } from './view'
 
@@ -92,7 +93,7 @@ const commit = (patch: Partial<State>) => {
 async function send<T>(path: string, init: RequestInit) {
   pending++
   try {
-    return await api<T>(path, init)
+    return await api<T>(path, init).catch(inPlainWords)
   } finally {
     pending--
     saves++

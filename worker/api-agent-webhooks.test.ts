@@ -43,18 +43,23 @@ const verified = ({ headers, body }: Received) =>
   headers['tack-signature'] === `sha256=${createHmac('sha256', SECRET).update(`${headers['tack-timestamp']}.${body}`).digest('hex')}`
 
 describe('setting a webhook', () => {
-  test('PUT takes an https URL and answers a new secret once; GET lists the URL; DELETE removes it', async () => {
+  test('PUT takes an https URL and answers a new webhook’s secret once; GET lists the URL; DELETE removes it', async () => {
+    await call('DELETE', '/api/agents/claude/webhook')
     const set = await call('PUT', '/api/agents/claude/webhook', { url: 'https://example.com/hook' })
     expect(set.status).toBe(200)
     expect(set.body.webhookUrl).toBe('https://example.com/hook')
     expect(set.body.secret).toMatch(/^whsec_[0-9a-f]{64}$/)
-    const again = await call('PUT', '/api/agents/claude/webhook', { url: 'https://example.com/hook' })
-    expect(again.body.secret).not.toBe(set.body.secret)
-    expect((await call('GET', '/api/agents')).body).toEqual([expect.objectContaining({ id: 'claude', webhookUrl: 'https://example.com/hook' })])
+    const moved = await call('PUT', '/api/agents/claude/webhook', { url: 'https://example.com/moved' })
+    expect(moved.body).toEqual({ webhookUrl: 'https://example.com/moved', secret: null })
+    expect(await rows("SELECT webhook_secret FROM users WHERE id = 'claude'")).toEqual([{ webhook_secret: set.body.secret }])
+    expect((await call('GET', '/api/agents')).body).toEqual([expect.objectContaining({ id: 'claude', webhookUrl: 'https://example.com/moved' })])
     expect(JSON.stringify((await call('GET', '/api/agents')).body)).not.toContain('whsec_')
 
     expect((await call('DELETE', '/api/agents/claude/webhook')).status).toBe(204)
     expect(await rows("SELECT webhook_url, webhook_secret FROM users WHERE id = 'claude'")).toEqual([{ webhook_url: null, webhook_secret: null }])
+    const back = await call('PUT', '/api/agents/claude/webhook', { url: 'https://example.com/hook' })
+    expect(back.body.secret).toMatch(/^whsec_/)
+    expect(back.body.secret).not.toBe(set.body.secret)
   })
 
   test('only https, only for an agent, and never by an agent', async () => {

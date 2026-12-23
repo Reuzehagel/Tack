@@ -75,7 +75,7 @@ function Agents() {
                 key={agent.id}
                 icon={<Avatar name={agent.name} src={agent.avatarUrl} size="sm" />}
                 label={agent.name}
-                hint={agent.connected ? 'Has a token' : "No token: it can't use Tack"}
+                hint={agent.connected ? 'Has a token' : 'No token: it can’t use Tack'}
               >
                 {/* An agent with no token has nothing to lose, so it gets one without asking. */}
                 <Button type="button" onClick={() => (agent.connected ? setConfirming({ agent, action: 'replace' }) : giveToken(agent))}>
@@ -139,7 +139,7 @@ function Agents() {
       <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
         <DialogContent size="sm" className="flex flex-col gap-4">
           <DialogTitle>
-            {confirming?.action === 'revoke' ? `Revoke ${confirming.agent.name}'s token?` : `New token for ${confirming?.agent.name}?`}
+            {confirming?.action === 'revoke' ? `Revoke ${confirming.agent.name}’s token?` : `New token for ${confirming?.agent.name}?`}
           </DialogTitle>
           <DialogDescription>
             {confirming?.action === 'revoke'
@@ -152,13 +152,13 @@ function Agents() {
               render={<Button variant={confirming?.action === 'revoke' ? 'danger' : 'primary'} />}
               onClick={() => confirming && (confirming.action === 'revoke' ? revoke : giveToken)(confirming.agent)}
             >
-              {confirming?.action === 'revoke' ? 'Revoke' : 'Make new token'}
+              {confirming?.action === 'revoke' ? 'Revoke token' : 'Make new token'}
             </DialogClose>
           </div>
         </DialogContent>
       </Dialog>
 
-      <DeleteMemberDialog member={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
+      <DeleteMemberDialog agent member={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
 
       <AgentWebhookDialog agent={webhookFor} onClose={() => setWebhookFor(null)} onChanged={load} />
 
