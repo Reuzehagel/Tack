@@ -1,6 +1,6 @@
 // The MCP server's issue tools, driven by a real MCP client: issues, comments, questions, relations and the inbox.
 import { describe, expect, test } from 'vitest'
-import { activity, call, comment, newIssue, notifications, pauseAt } from './api-harness'
+import { activity, call, comment, env, newIssue, notifications, pauseAt } from './api-harness'
 import { connect } from './api-mcp-client'
 
 describe('MCP', () => {
@@ -8,7 +8,8 @@ describe('MCP', () => {
     const tool = await connect()
     await call('POST', '/api/labels', { name: 'Bug' })
     const created = await tool('create_issue', { title: 'Fix login', labels: ['bug'], assignee: 'ada' })
-    expect(created).toMatchObject({ key: 'TCK-1', status: 'todo', priority: 'none', assignee: 'Ada Lovelace', labels: ['Bug'] })
+    expect(created).toMatchObject({ key: 'TCK-1', status: 'todo', assignee: 'Ada Lovelace', labels: ['Bug'] })
+    expect(created).not.toHaveProperty('priority')
 
     const updated = await tool('update_issue', { key: 'tck-1', status: 'in-progress', priority: 'high', dueDate: '2026-12-31' })
     expect(updated).toMatchObject({ status: 'in-progress', priority: 'high', dueDate: '2026-12-31' })
@@ -30,7 +31,10 @@ describe('MCP', () => {
     expect(issue.activity.at(-1)).toMatchObject({ kind: 'comment', by: 'Claude', body: 'On it, @Ada Lovelace' })
 
     const { activity: left, ...rest } = issue
-    expect(left).toHaveLength(5)
+    expect(left).toHaveLength(1)
+    const kinds = async (args: object) => (await tool('get_issue', { key: 'TCK-1', ...args })).activity.map((event: { kind: string }) => event.kind)
+    expect(await kinds({ changes: true })).toEqual(['created', 'status', 'priority', 'due-date', 'comment'])
+    expect(await kinds({ changes: true, activity: false })).toEqual(['created', 'status', 'priority', 'due-date'])
     expect(await tool('get_issue', { key: 'TCK-1', activity: false })).toEqual(rest)
   })
 
@@ -108,11 +112,19 @@ describe('MCP', () => {
     await call('PATCH', '/api/issues/1', { assigneeId: 'claude' })
     await comment(1, 'Can you take this?')
     const inbox = await tool('inbox')
-    expect(inbox.map((item: { key: string; reason: string; by: string }) => [item.key, item.reason, item.by])).toEqual([
-      ['TCK-1', 'activity', 'Ada Lovelace'],
-      ['TCK-1', 'assigned', 'Ada Lovelace'],
+    expect(inbox).toEqual([
+      {
+        key: 'TCK-1',
+        title: 'One',
+        status: 'todo',
+        events: [
+          { reason: 'activity', what: 'comment', by: 'Ada Lovelace', at: expect.any(String), body: 'Can you take this?' },
+          { reason: 'assigned', what: 'assignee', by: 'Ada Lovelace', at: expect.any(String) },
+        ],
+      },
     ])
-    expect(await tool('inbox')).toHaveLength(2)
+    await comment(1, 'x'.repeat(600))
+    expect((await tool('inbox'))[0].events[0].body).toBe(`${'x'.repeat(500)}… [cut: get_issue has the rest]`)
     await tool('mark_inbox', { keys: ['TCK-1'], read: true })
     expect(await tool('inbox')).toEqual([])
   })
@@ -203,9 +215,11 @@ describe('MCP', () => {
 
     await tool('mark_inbox', { keys: ['TCK-2'], archived: true })
     expect(await unread()).toEqual(['TCK-1'])
-    expect(
-      (await tool('inbox', { all: true })).filter((item: { archived?: boolean }) => item.archived).map((item: { key: string }) => item.key),
-    ).toEqual(['TCK-2', 'TCK-2'])
+    const all = (await tool('inbox', { all: true })) as { key: string; events: { archived?: boolean }[] }[]
+    expect(all.map(({ key, events }) => [key, events.map((event) => !!event.archived)])).toEqual([
+      ['TCK-2', [true, true]],
+      ['TCK-1', [false, false]],
+    ])
     await tool('mark_inbox', { keys: ['TCK-2'], archived: false, read: false })
     expect(await unread()).toEqual(['TCK-2', 'TCK-1'])
     expect((await tool('mark_inbox', { keys: ['TCK-1'] })).error).toBe('Give read, archived or both')
@@ -216,8 +230,57 @@ describe('MCP', () => {
     await newIssue()
     for (let index = 0; index < 55; index++) await comment(1, `Comment ${index}`)
     const issue = await tool('get_issue', { key: 'TCK-1' })
-    expect(issue.olderActivity).toBe(6)
+    expect(issue.olderActivity).toBe(5)
     expect(issue.activity).toHaveLength(50)
     expect(issue.activity.at(-1)).toMatchObject({ body: 'Comment 54' })
+  })
+
+  test('a key names one issue exactly, in any case, and so does one it used to have', async () => {
+    const tool = await connect()
+    await newIssue({ title: 'Moves' })
+    await newIssue({ title: 'Stays' })
+    const { id } = (await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })).body
+    await call('PATCH', '/api/issues/1', { projectId: id })
+    for (const key of ['WEB-1', ' web-1 ', 'TCK-1']) expect((await tool('get_issue', { key })).title).toBe('Moves')
+    for (const key of ['TCK-2x', 'TCK-02', 'TCK', '2', 'WEB-2', '']) expect(await tool('get_issue', { key })).toEqual({ error: `No issue ${key}` })
+    expect(await tool('relate', { key: 'TCK-1', type: 'blocks', other: 'TCK-9' })).toEqual({ error: 'No issue TCK-9' })
+  })
+
+  test('list_issues matches words in any case and alphabet, and gives each issue its parent and labels', async () => {
+    const tool = await connect()
+    await call('POST', '/api/labels', { name: 'Bug' })
+    await newIssue({ title: 'Élan', labels: ['Bug'] })
+    await newIssue({ title: 'Child', description: 'CAFÉ', parentNumber: 1 })
+    expect((await tool('list_issues', { query: 'élan' })).issues).toEqual([{ key: 'TCK-1', title: 'Élan', status: 'todo', labels: ['Bug'] }])
+    expect((await tool('list_issues', { query: 'café' })).issues).toEqual([{ key: 'TCK-2', title: 'Child', status: 'todo', parent: 'TCK-1' }])
+    expect((await tool('list_issues', { label: 'bug', project: 'tck', status: ['todo'] })).total).toBe(1)
+  })
+
+  test('get_issue shows commits and pull requests in short, with the checks that fail', async () => {
+    const tool = await connect()
+    await newIssue()
+    await env.DB.batch(
+      [
+        "INSERT INTO pull_requests (repo, number, title, url, state, author, updated_at, head_sha) VALUES ('o/r', 1, 'Fix', 'https://x/1', 'open', 'x', '2026-12-01', 'abcdef1234')",
+        "INSERT INTO issue_pull_requests (issue_number, repo, pr_number, moves) VALUES (1, 'o/r', 1, 1)",
+        "INSERT INTO commit_statuses (repo, sha, context, state, url, updated_at) VALUES ('o/r', 'abcdef1234', 'ci', 'failure', 'https://x/ci', '2026-12-01'), ('o/r', 'abcdef1234', 'lint', 'success', 'https://x/lint', '2026-12-01')",
+        "INSERT INTO commits (repo, sha, message, url, pushed_at) VALUES ('o/r', 'abcdef1234', 'Fix it' || char(10) || 'At length', 'u', '2026-12-01')",
+        "INSERT INTO issue_commits (issue_number, repo, sha) VALUES (1, 'o/r', 'abcdef1234')",
+      ].map((sql) => env.DB.prepare(sql)),
+    )
+    expect(await tool('get_issue', { key: 'TCK-1' })).toMatchObject({
+      pullRequests: [
+        {
+          number: 1,
+          title: 'Fix',
+          url: 'https://x/1',
+          state: 'open',
+          checks: 'failing',
+          fixes: true,
+          failing: [{ name: 'ci', url: 'https://x/ci' }],
+        },
+      ],
+      commits: ['abcdef1 Fix it'],
+    })
   })
 })

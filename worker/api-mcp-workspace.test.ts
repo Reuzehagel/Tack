@@ -65,10 +65,10 @@ describe('MCP', () => {
       pr.bind(2, 'Docs', 'merged', 'ada-gh', '2026-12-01'),
       env.DB.prepare("INSERT INTO issue_pull_requests (issue_number, repo, pr_number) VALUES (1, 'o/r', 1)"),
     ])
-    const listed = await tool('list_pull_requests')
+    expect((await tool('list_pull_requests')).pullRequests.map((pr: { number: number }) => pr.number)).toEqual([1])
+    const listed = await tool('list_pull_requests', { state: 'all' })
     expect(listed.total).toBe(2)
     expect(listed.pullRequests[0]).toMatchObject({
-      repo: 'o/r',
       number: 1,
       title: 'Fix TCK-1',
       state: 'open',
