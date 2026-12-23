@@ -57,6 +57,9 @@ The proxy must pass WebSocket upgrades on `/api/changes` (Caddy and Tailscale Se
 
 Behind a proxy every request comes from the proxy's address, and the sign-in limit (five a minute) is kept per address, so all sign-ins share one limit.
 
+`public/_headers` holds the security headers sent with the app's files, on Cloudflare and here: a Content-Security-Policy that runs no script but Tack's own, and no framing by other sites.
+A proxy that adds its own script to pages needs that script allowed there.
+
 ### Updating and backups
 
 Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses.

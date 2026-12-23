@@ -2,6 +2,7 @@
 import { parseAccountPatch, parsePasswordChange } from '../account-input'
 import { checkPassword, hashPassword } from '../auth'
 import { canEmail } from '../email'
+import { oneLine } from '../text'
 import { emailSettingsOf, parseEmailSettings } from '../notification-email'
 import { limited, sessionCookieFor } from './sign-in'
 import { type Route, type User, error, readJson, userColumns } from './table'
@@ -35,10 +36,13 @@ export const accountRoutes: Route[] = [
     async ({ request, db, user }) => {
       const parsed = parseAccountPatch(await readJson(request))
       if (!parsed.ok) return error(400, parsed.error)
-      const { name = user.name, avatarUrl = user.avatarUrl } = parsed.value
+      const { name, avatarUrl } = parsed.value
+      // Only the fields sent, so a name and a picture saved at the same moment both stay.
       const updated = await db
-        .prepare(`UPDATE users SET name = ?, avatar_url = ? WHERE id = ? RETURNING ${userColumns}`)
-        .bind(name, avatarUrl, user.id)
+        .prepare(
+          `UPDATE users SET name = coalesce(?, name), avatar_url = CASE WHEN ? THEN ? ELSE avatar_url END WHERE id = ? RETURNING ${userColumns}`,
+        )
+        .bind(name === undefined ? null : oneLine(name), avatarUrl !== undefined, avatarUrl ?? null, user.id)
         .first<User>()
       return Response.json(updated)
     },

@@ -153,7 +153,7 @@ describe('uploads', () => {
     const { body } = await upload(png)
     await env.DB.prepare("UPDATE uploads SET last_seen = '2000-01-01'").run()
     expect((await call('POST', '/api/dev/sweep-uploads')).status).toBe(404)
-    const deployed = { ...env, DEV_AUTO_SIGN_IN: 'ada@tack.test' } as Env
+    const deployed = { ...env, DEV_AUTO_SIGN_IN: 'ada@tack.test' } as unknown as Env
     const run = (host: string) =>
       worker.fetch(
         new Request(`https://${host}/api/dev/sweep-uploads`, { method: 'POST' }) as Request<unknown, IncomingRequestCfProperties>,

@@ -2,6 +2,7 @@
 import { parseEmail, parseNewAccount, parsePasswordChange } from '../account-input'
 import { openSignInLink } from '../agent-sign-in'
 import {
+  AGENT_SESSION_DAYS,
   SESSION_COOKIE,
   checkPassword,
   clearedSessionCookie,
@@ -14,6 +15,7 @@ import {
   verifySession,
 } from '../auth'
 import { now } from '../sql'
+import { oneLine } from '../text'
 import { devUser } from './dev'
 import { type OpenRoute, type User, error, readJson, userColumns } from './table'
 
@@ -34,6 +36,10 @@ export async function authenticate(request: Request, env: Env): Promise<Response
   const user =
     session &&
     (await db.prepare(`SELECT ${userColumns} FROM users WHERE id = ? AND session_version = ?`).bind(session.userId, session.version).first<User>())
+  // The person the tab shows (src/data/request.ts). Another tab may have signed in as someone else since, and what this
+  // one sends would be recorded as theirs.
+  const shown = request.headers.get('x-tack-user')
+  if (user && shown && shown !== user.id) return error(401, 'This browser is signed in as someone else now')
   return user || (await devUser(request, env)) || error(401, 'Sign in first')
 }
 
@@ -42,8 +48,12 @@ export const limited = async (env: Env, key: string) =>
   (await env.LOGIN_LIMIT.limit({ key })).success ? null : error(429, 'Too many attempts. Wait a minute and try again.')
 const limitedByIp = (request: Request, env: Env) => limited(env, request.headers.get('cf-connecting-ip') ?? 'local')
 
-export const sessionCookieFor = async (env: Env, userId: string, version: number) =>
-  sessionCookie(await createSession(userId, version, env.SESSION_SECRET))
+// A new session cookie: 30 days for a person, a day for an agent.
+export async function sessionCookieFor(env: Env, userId: string, version: number) {
+  const agent = await env.DB.prepare('SELECT 1 FROM users WHERE id = ? AND is_agent = 1').bind(userId).first()
+  const days = agent ? AGENT_SESSION_DAYS : undefined
+  return sessionCookie(await createSession(userId, version, env.SESSION_SECRET, Date.now(), days), days)
+}
 
 type Account = User & { sessionVersion: number }
 const accountColumns = `${userColumns}, session_version AS sessionVersion`
@@ -56,6 +66,18 @@ const claim = `ON CONFLICT (email) DO UPDATE SET name = excluded.name, password_
     is_admin = max(users.is_admin, excluded.is_admin)
   WHERE users.password_hash IS NULL AND users.is_agent = 0
   RETURNING ${accountColumns}`
+
+// Once an account can sign in, an invite to its email is of no use.
+const dropInvite = (db: D1Database, email: string) => db.prepare('DELETE FROM invites WHERE email = ?').bind(email).run()
+
+// A link's code out of its path; one that isn't valid percent-encoding is no code Tack made.
+const codeOf = (param: string) => {
+  try {
+    return decodeURIComponent(param)
+  } catch {
+    return ''
+  }
+}
 
 const inviteGone = () => error(404, 'This invite has expired or was taken back. Ask for a new one.')
 const resetGone = () => error(404, 'This reset link has expired or was used. Ask an admin for a new one.')
@@ -106,9 +128,11 @@ export const signInRoutes: OpenRoute[] = [
       if (!email.ok) return error(400, email.error)
       const created = await db
         .prepare(`INSERT INTO users (id, email, name, password_hash, is_admin) SELECT ?, ?, ?, ?, 1 WHERE ${nobodyCanSignIn} ${claim}`)
-        .bind(crypto.randomUUID(), email.value.email, account.value.name, await hashPassword(account.value.password))
+        .bind(crypto.randomUUID(), email.value.email, oneLine(account.value.name), await hashPassword(account.value.password))
         .first<Account>()
-      return created ? signedIn(env, created, 201) : error(409, 'Tack is already set up. Sign in instead.')
+      if (!created) return error(409, 'Tack is already set up. Sign in instead.')
+      await dropInvite(db, created.email)
+      return signedIn(env, created, 201)
     },
   ],
 
@@ -118,7 +142,7 @@ export const signInRoutes: OpenRoute[] = [
     async ({ db, params }) => {
       const found = await db
         .prepare(`SELECT email FROM invites WHERE token_hash = ? AND expires_at > ${now}`)
-        .bind(await hashToken(decodeURIComponent(params[0]!)))
+        .bind(await hashToken(codeOf(params[0]!)))
         .first()
       return found ? Response.json(found) : inviteGone()
     },
@@ -140,11 +164,11 @@ export const signInRoutes: OpenRoute[] = [
         .prepare(
           `INSERT INTO users (id, email, name, password_hash) SELECT ?, email, ?, ? FROM invites WHERE token_hash = ? AND expires_at > ${now} ${claim}`,
         )
-        .bind(crypto.randomUUID(), account.value.name, await hashPassword(account.value.password), tokenHash)
+        .bind(crypto.randomUUID(), oneLine(account.value.name), await hashPassword(account.value.password), tokenHash)
         .first<Account>()
       // No row: no such invite, or its email got an account that can sign in since.
       if (!created) return inviteGone()
-      await db.prepare('DELETE FROM invites WHERE token_hash = ?').bind(tokenHash).run()
+      await dropInvite(db, created.email)
       return signedIn(env, created, 201)
     },
   ],
@@ -154,7 +178,7 @@ export const signInRoutes: OpenRoute[] = [
     'GET',
     /^\/api\/reset\/([^/]+)$/,
     async ({ env, db, params }) => {
-      const signed = await verifyResetCode(decodeURIComponent(params[0]!), env.SESSION_SECRET)
+      const signed = await verifyResetCode(codeOf(params[0]!), env.SESSION_SECRET)
       const found =
         signed &&
         (await db
@@ -186,7 +210,9 @@ export const signInRoutes: OpenRoute[] = [
         )
         .bind(await hashPassword(parsed.value.newPassword), signed.userId, signed.version)
         .first<Account>()
-      return account ? signedIn(env, account) : resetGone()
+      if (!account) return resetGone()
+      await dropInvite(db, account.email)
+      return signedIn(env, account)
     },
   ],
 ]

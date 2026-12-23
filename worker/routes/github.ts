@@ -1,6 +1,6 @@
 // Settings → GitHub and Preferences → Connections: creating Tack's GitHub App, installing it, bringing in a
 // repository's past pull requests and linking a person's GitHub account. The webhook itself is in github-webhook.ts.
-import { createState, verifyState } from '../auth'
+import { STATE_COOKIE, createState, readCookie, stateCookie, verifyState } from '../auth'
 import { parsePullRequestEvent } from '../github'
 import {
   type GitHubApp,
@@ -14,16 +14,22 @@ import {
   syncInstallations,
 } from '../github-app'
 import { projectKeys, storePullRequest } from '../github-webhook'
-import { publicOrigin } from '../links'
+import { problemCookie, publicOrigin } from '../links'
 import { type OpenRoute, type Route, error, readJson } from './table'
 
 const settings = '/settings/github'
 
-// Back to a page of the app, saying what went wrong in `error` when something did.
+// Back to a page of the app, saying what went wrong in `error` when something did. The cookie holds the same text, for
+// the app to show only what came from here (src/data/session.ts): anyone can write a link with an `error` in it.
 const back = (to: string, problem?: string) => {
   const url = new URL(to, 'https://tack.invalid')
-  if (problem) url.searchParams.set('error', problem)
-  return new Response(null, { status: 302, headers: { location: url.pathname + url.search } })
+  const headers = new Headers()
+  if (problem) {
+    url.searchParams.set('error', problem)
+    headers.set('set-cookie', `${problemCookie}=${encodeURIComponent(problem)}; Path=/; Secure; SameSite=Strict; Max-Age=60`)
+  }
+  headers.set('location', url.pathname + url.search)
+  return new Response(null, { status: 302, headers })
 }
 
 const problemOf = (cause: unknown) => {
@@ -106,7 +112,8 @@ export const githubCallbacks: OpenRoute[] = [
     async ({ request, env, db }) => {
       const params = new URL(request.url).searchParams
       const page = '/issues?preferences=connections'
-      const userId = await verifyState(params.get('state'), 'user', env.SESSION_SECRET)
+      const state = params.get('state')
+      const userId = readCookie(request, STATE_COOKIE) === state && (await verifyState(state, 'user', env.SESSION_SECRET))
       const app = await getApp(db)
       if (!userId || !app) return back(page, 'That link expired. Start again.')
       try {
@@ -215,8 +222,9 @@ export const githubRoutes: Route[] = [
       const url = new URL('https://github.com/login/oauth/authorize')
       url.searchParams.set('client_id', app.clientId)
       url.searchParams.set('redirect_uri', `${publicOrigin(request)}/api/github/user/callback`)
-      url.searchParams.set('state', await createState('user', user.id, env.SESSION_SECRET))
-      return Response.json({ url: url.href })
+      const state = await createState('user', user.id, env.SESSION_SECRET)
+      url.searchParams.set('state', state)
+      return Response.json({ url: url.href }, { headers: { 'set-cookie': stateCookie(state) } })
     },
   ],
 
