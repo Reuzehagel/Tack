@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import PageHeader from '@/components/issues/page-header'
 import { archiveProject } from '@/components/shell/archive-project'
 import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from '@/components/shell/project-actions'
+import ProjectMeter from '@/components/shell/project-meter'
 import { useIssues, useIssuesStatus, useProjectByKey } from '@/data/issues'
 import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
@@ -58,6 +59,9 @@ function ProjectIssues() {
       }
     >
       <ProjectDialogs project={project} dialog={dialog} onClose={() => setDialog(null)} />
+      <div className="shrink-0 border-b border-edge px-4 py-2 empty:hidden">
+        <ProjectMeter project={project} issues={issues} showDetail className="max-w-80" />
+      </div>
       {project.archived && (
         <div className="flex shrink-0 items-center gap-2 border-b border-edge px-4 py-2 text-fg-muted">
           <ArchiveBoxIcon aria-hidden="true" className="size-4 shrink-0" />
