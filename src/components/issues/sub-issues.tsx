@@ -20,7 +20,7 @@ export default function SubIssues({ issue }: { issue: Issue }) {
             <h2 id={heading} className="text-sm text-fg-muted">
               Sub-issues
             </h2>
-            <span aria-hidden="true" className="text-sm text-fg-subtle tabular-nums">
+            <span aria-hidden="true" className="text-sm text-fg-muted tabular-nums">
               {finished}/{subIssues.length}
             </span>
             <span className="sr-only">

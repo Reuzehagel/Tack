@@ -11,6 +11,14 @@ export const fromToday = (days: number, now = new Date()) => {
 
 export const today = (now = new Date()) => fromToday(0, now)
 
+// The day someone means by one typed in a date field, which reads "26" for the year as the year 26: 2026. Any other year
+// before 1000 is still being typed, so null.
+export function typedDay(day: string) {
+  const year = Number(day.slice(0, 4))
+  if (year >= 1000) return day
+  return year >= 10 && year < 100 ? `20${day.slice(2)}` : null
+}
+
 const thisYear = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 const otherYear = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' })
 

@@ -14,7 +14,9 @@
   --gray-4: light-dark(#e8e8e8, #2a2a2a);
   --gray-5: light-dark(#e0e0e0, #313131);
   --gray-9: light-dark(#8d8d8d, #6e6e6e);
-  --gray-11: light-dark(#646464, #b4b4b4);
+  /* Radix's gray-11, blue-11 and orange-11 fall under 4.5:1 in light on a badge or label in a selected row, so these are
+     darker. The orange also turns toward amber, to stay apart from the red. */
+  --gray-11: light-dark(#5f5f5f, #b4b4b4);
   --gray-12: light-dark(#202020, #eeeeee);
   --gray-a3: light-dark(#0000000f, #ffffff12);
   --gray-a4: light-dark(#00000017, #ffffff1b);
@@ -22,7 +24,7 @@
   --gray-a6: light-dark(#00000026, #ffffff2c);
 
   --blue-9: #0090ff;
-  --blue-11: light-dark(#0d74ce, #70b8ff);
+  --blue-11: light-dark(#0061b8, #70b8ff);
   --blue-a3: light-dark(#008ff519, #0077ff3a);
   /* Radix blue-9 is 3.3:1 against white text, so solid fills that carry text use a deeper blue (4.8:1 and 5.9:1). */
   --blue-solid: #0d74ce;
@@ -34,7 +36,7 @@
   --red-solid-hover: #b8252a;
 
   --orange-a3: light-dark(#ff9c0029, #fb6a0025);
-  --orange-11: light-dark(#cc4e00, #ffa057);
+  --orange-11: light-dark(#a64300, #ffa057);
 
   --grass-a3: light-dark(#00970016, #70fe8c1b);
   --grass-11: light-dark(#2a7e3b, #71d083);
@@ -47,18 +49,19 @@
   --orange-9: #f76b15;
   --purple-9: #8e4ec6;
 
-  /* Syntax colors from Pierre's themes (pierre-light and pierre-dark in @pierre/theme 2.1.0, Apache 2.0), as on diffs.com. */
-  --syntax-pink: light-dark(#d32a61, #ff678d);
-  --syntax-green: light-dark(#199f43, #5ecc71);
-  --syntax-cyan: light-dark(#1ca1c7, #68cdf2);
-  --syntax-violet: light-dark(#693acf, #9d6afb);
-  --syntax-magenta: light-dark(#a631be, #d568ea);
-  --syntax-coral: light-dark(#d5512f, #ff855e);
-  --syntax-mint: light-dark(#18a46c, #60d199);
-  --syntax-orange: light-dark(#d47628, #ffa359);
-  --syntax-teal: light-dark(#17a5af, #64d1db);
-  --syntax-blue: light-dark(#1a85d4, #69b1ff);
-  --syntax-amber: light-dark(#d5901c, #ffab16);
+  /* Syntax colors from Pierre's themes (pierre-light and pierre-dark in @pierre/theme 2.1.0, Apache 2.0), as on diffs.com,
+     darkened in light and lightened in dark where a color was under 4.5:1 on a code block. */
+  --syntax-pink: light-dark(#cd235c, #ff678d);
+  --syntax-green: light-dark(#007d29, #5ecc71);
+  --syntax-cyan: light-dark(#007595, #68cdf2);
+  --syntax-violet: light-dark(#693acf, #ac85ff);
+  --syntax-magenta: light-dark(#a631be, #db6ef0);
+  --syntax-coral: light-dark(#c13e1b, #ff855e);
+  --syntax-mint: light-dark(#007c4d, #60d199);
+  --syntax-orange: light-dark(#ac5200, #ffa359);
+  --syntax-teal: light-dark(#007880, #64d1db);
+  --syntax-blue: light-dark(#006fbc, #69b1ff);
+  --syntax-amber: light-dark(#9e5c00, #ffab16);
 
   --hairline: light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.08));
   --drop: light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.3));

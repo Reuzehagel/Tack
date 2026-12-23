@@ -5,14 +5,18 @@ import { cn } from './cn'
 
 // What stands above the page: popups, dialogs, the command palette and ImageDialog's dock. In dark a popup over a raised
 // card is the card's own color, and the shadow is black on black, so each takes ring-edge-control. text-start: a popup
-// inherits text-align from where it sits in the DOM, even in the top layer (a row menu in a text-right cell).
-export const raisedSurface = 'bg-raised text-start text-fg shadow-lg ring-1 ring-edge-control'
+// inherits text-align from where it sits in the DOM, even in the top layer (a row menu in a text-right cell), and
+// whitespace-normal: white-space too (that row's delete dialog in a table that doesn't wrap).
+export const raisedSurface = 'bg-raised text-start whitespace-normal text-fg shadow-lg ring-1 ring-edge-control'
 
 // Menus and pickers open many times a day, so they appear instantly and animate only as they close.
 export const popup = cn(
   raisedSurface,
   'origin-(--transform-origin) rounded-xl text-base outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 motion-safe:data-ending-style:scale-96',
 )
+
+// For a popup that can be taller than the room beside its trigger: it scrolls instead of running off the window.
+export const popupScroll = 'max-h-(--available-height) overflow-y-auto overscroll-contain'
 
 // Popups opened now and then also grow in from their trigger.
 export const popupWithEnter = cn(

@@ -15,7 +15,7 @@ import {
 import type { ReactNode } from 'react'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
-import { popup, popupItem } from '../styles'
+import { popup, popupItem, popupScroll } from '../styles'
 
 type Row<Props> = Omit<Props, 'children'> & { children?: ReactNode }
 
@@ -28,18 +28,13 @@ export function Menu({ modal = false, ...props }: MenuProps) {
 }
 
 export function MenuContent({ className, sideOffset = 4, ...props }: Placed<typeof MenuContentBase>) {
-  return <MenuContentBase {...props} sideOffset={sideOffset} className={cn('min-w-48 p-1', popup, className)} />
+  return <MenuContentBase {...props} sideOffset={sideOffset} className={cn('min-w-48 p-1', popup, popupScroll, className)} />
 }
 
 // Lines its first item up with the item that opened it.
 export function MenuSubContent({ className, sideOffset = 4, alignOffset = -4, ...props }: Placed<typeof MenuSubContentBase>) {
   return (
-    <MenuSubContentBase
-      {...props}
-      sideOffset={sideOffset}
-      alignOffset={alignOffset}
-      className={cn('max-h-(--available-height) min-w-44 overflow-y-auto overscroll-contain p-1', popup, className)}
-    />
+    <MenuSubContentBase {...props} sideOffset={sideOffset} alignOffset={alignOffset} className={cn('min-w-44 p-1', popup, popupScroll, className)} />
   )
 }
 

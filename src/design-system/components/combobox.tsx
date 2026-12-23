@@ -97,9 +97,10 @@ function SearchList({ label, items, placeholder = `${label}…`, emptyText, onSh
         event.stopPropagation()
         onShortcut(picked.value)
       }}
-      className={cn(popup, 'w-64')}
+      // Only the list scrolls, so the search stays in view.
+      className={cn(popup, 'flex max-h-(--available-height) w-64 flex-col overflow-hidden')}
     >
-      <div className="flex h-9 items-center gap-2 border-b border-edge px-3">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-edge px-3">
         <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
         <ComboboxInput
           autoFocus
@@ -109,7 +110,7 @@ function SearchList({ label, items, placeholder = `${label}…`, emptyText, onSh
         />
       </div>
       {emptyText && <ComboboxEmpty className="px-3 py-2 text-fg-muted not-data-empty:hidden">{emptyText}</ComboboxEmpty>}
-      <ComboboxList className="max-h-64 overflow-y-auto overscroll-contain p-1">
+      <ComboboxList className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1">
         {exactFirst(items, query).map((item) => {
           const check = (
             <ComboboxItemIndicator className="ml-auto flex">
@@ -243,11 +244,13 @@ export default function Combobox({
   const { button, setButton, query, setOpen, state } = usePicker()
   const labelOf = (v: unknown) => items.find((item) => item.value === v)?.label ?? String(v ?? '')
   const iconOf = (v: unknown) => items.find((item) => item.value === v)?.icon
+  // Said as well as shown: the name replaces the button's text for a screen reader.
+  const chosenLabel = (value && labelOf(value)) || placeholder
   const trigger = { field: fieldTrigger, ghost: ghostTrigger, icon: iconTrigger }[variant]
 
   return (
     <ComboboxBase value={value} onValueChange={(next) => onValueChange?.(next as string)} itemToLabel={labelOf} {...state} disabled={disabled}>
-      <ComboboxTrigger ref={setButton} aria-label={variant === 'icon' ? `${label}: ${labelOf(value)}` : label} className={cn(trigger, className)}>
+      <ComboboxTrigger ref={setButton} aria-label={`${label}: ${chosenLabel}`} className={cn(trigger, className)}>
         {variant === 'icon' ? (
           iconOf(value)
         ) : (
