@@ -1,7 +1,19 @@
 import { registerShortcut } from '@ui-sdk/core/shortcuts'
+import { useShortcut as useShortcutBase } from '@ui-sdk/react/shortcuts'
 import { useEffect, useRef } from 'react'
 
-export { useShortcut, useShortcutHint } from '@ui-sdk/react/shortcuts'
+export { useShortcutHint } from '@ui-sdk/react/shortcuts'
+
+// ui-sdk holds the page's shortcuts only under a dialog. An open menu, picker or popover acts on what the page shows, so
+// they wait for it to close too: J under a status picker would move to the next issue, and the pick would change that
+// one. A tooltip, hover card or toast leaves them on.
+const popups = ['menu', 'select', 'combobox', 'popover'].map((name) => `[data-slot=${name}-content][data-open]`).join()
+const pageHasKeys = () => document.querySelector(popups) === null
+
+// Runs `handler` on a key anywhere on the page, but not while typing or while a popup is open. `undefined` binds nothing.
+export const useShortcut: typeof useShortcutBase = (keys, handler, options) => {
+  useShortcutBase(keys, handler, { ...options, when: () => pageHasKeys() && (options?.when?.() ?? true) })
+}
 
 // ui-sdk binds single key combinations; this adds two-key sequences such as "g i".
 // The second key only counts within a second of the first.
@@ -27,7 +39,7 @@ export function useKeySequences(sequences: Record<string, () => void>) {
             clearTimeout(timer)
             timer = window.setTimeout(() => (pending = null), 1000)
           },
-          { when: () => pending === null },
+          { when: () => pending === null && pageHasKeys() },
         ),
       )
     }
@@ -39,7 +51,7 @@ export function useKeySequences(sequences: Record<string, () => void>) {
             pending = null
             latest.current[`${first} ${second}`]?.()
           },
-          { when: () => pending === first },
+          { when: () => pending === first && pageHasKeys() },
         ),
       )
     }
