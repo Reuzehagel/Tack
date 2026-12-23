@@ -3,6 +3,7 @@ import { parseDocumentPatch, parseNewDocument } from '../document-input'
 import { editProblem, editSql } from '../edit'
 import { maxContent } from '../limits'
 import { now } from '../sql'
+import { nulProblem } from '../text'
 import { type Route, error, readJson } from './table'
 
 const documentColumns =
@@ -26,6 +27,8 @@ export const documentRoutes: Route[] = [
     async ({ request, db, user }) => {
       const parsed = parseNewDocument(await readJson(request))
       if (!parsed.ok) return error(400, parsed.error)
+      const badTitle = nulProblem('title', parsed.value.title)
+      if (badTitle) return error(400, badTitle)
       const created = await db
         .prepare(
           `INSERT INTO documents (title, content, icon, color, author_id, last_edited_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${documentColumns}`,
@@ -51,6 +54,8 @@ export const documentRoutes: Route[] = [
     async ({ request, db, user, params }) => {
       const parsed = parseDocumentPatch(await readJson(request))
       if (!parsed.ok) return error(400, parsed.error)
+      const badTitle = nulProblem('title', parsed.value.title)
+      if (badTitle) return error(400, badTitle)
       // Only the parsed fields, whose names are DocumentInput's own, end up in SET. ?1 and ?2 are the edit's.
       const { edit, ...change } = parsed.value
       const fields = Object.entries(change)

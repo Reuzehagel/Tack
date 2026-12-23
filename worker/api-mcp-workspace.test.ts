@@ -100,4 +100,22 @@ describe('MCP', () => {
     expect(await tool('set_my_picture', { data: null })).toEqual({ picture: null })
     expect(await rows('SELECT id FROM users WHERE avatar_url IS NOT NULL')).toEqual([])
   })
+
+  test('a long document is read whole in parts, each valid JSON (TCK-218)', async () => {
+    const tool = await connect()
+    const content = '"😀"\n'.repeat(20_000)
+    const { id } = (await call('POST', '/api/documents', { title: 'Long', content })).body
+    let read = ''
+    let parts = 0
+    for (let offset: number | undefined = 0; offset !== undefined; parts++) {
+      const part: { content: string; nextOffset?: number } = await tool('get_document', { id, offset })
+      expect(part.content).toBe(part.content.toWellFormed())
+      expect(JSON.stringify(part).length).toBeLessThanOrEqual(80_000)
+      read += part.content
+      offset = part.nextOffset
+    }
+    expect(read).toBe(content)
+    expect(parts).toBe(3)
+    expect((await tool('get_document', { id, offset: 1_000_000 })).content).toBe('')
+  })
 })

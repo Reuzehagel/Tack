@@ -2,6 +2,7 @@
 // person asked, or by the asker relaying it.
 import { type QuestionOption, parseAnswer, parseNewQuestion } from '../issue-input'
 import { archiveIssue, listQuestions, mentionsIn } from '../questions'
+import { refuseWhen, retryRefused } from '../refuse'
 import { isOpenQuestion, now } from '../sql'
 import { type Context, type Route, error, readJson } from './table'
 
@@ -22,30 +23,34 @@ const rowOf = (db: D1Database, issue: number, id: number) =>
 // answer moves (the Inbox, Waiting on, the merge gate, the answered webhook) moves the same.
 async function answer({ request, db, user, params }: Context) {
   const [issue, id, relay] = [Number(params[0]), Number(params[1]), params[2] === 'relay']
-  const question = await rowOf(db, issue, id)
-  if (!question) return error(404, 'No such question')
-  if (relay ? question.askedBy !== user.id : question.askedOf !== user.id)
-    return error(403, relay ? 'Only the asker can record an answer given elsewhere' : 'Only the person asked can answer')
-  if (question.withdrawn) return error(409, 'This question was withdrawn')
-  if (relay && question.answered) return error(409, 'This question is answered')
-  const options = JSON.parse(question.options) as QuestionOption[]
-  const parsed = parseAnswer(await readJson(request), options.length)
-  if (!parsed.ok) return error(400, parsed.error)
-  const option = 'option' in parsed.value ? parsed.value.option : null
-  const body = 'body' in parsed.value ? parsed.value.body : options[parsed.value.option]!.label
-  // The answer is a reply to the question; answering again points the question at the new one.
-  await db.batch([
-    db
-      .prepare("INSERT INTO issue_events (issue_number, user_id, kind, body, parent_id, mentions) VALUES (?, ?, 'comment', ?, ?, ?)")
-      .bind(issue, user.id, body, id, await mentionsIn(db, body)),
-    db
-      .prepare(
-        `UPDATE questions SET answer_event_id = last_insert_rowid(), answer_option = ?, answered_at = ${now}, relayed_by = ? WHERE comment_id = ?`,
-      )
-      .bind(option, relay ? user.id : null, id),
-    archiveIssue(db, question.askedOf, issue),
-  ])
-  return Response.json(await getQuestion(db, id))
+  const input = await readJson(request)
+  return retryRefused(async () => {
+    const question = await rowOf(db, issue, id)
+    if (!question) return error(404, 'No such question')
+    if (relay ? question.askedBy !== user.id : question.askedOf !== user.id)
+      return error(403, relay ? 'Only the asker can record an answer given elsewhere' : 'Only the person asked can answer')
+    if (question.withdrawn) return error(409, 'This question was withdrawn')
+    if (relay && question.answered) return error(409, 'This question is answered')
+    const options = JSON.parse(question.options) as QuestionOption[]
+    const parsed = parseAnswer(input, options.length)
+    if (!parsed.ok) return error(400, parsed.error)
+    const option = 'option' in parsed.value ? parsed.value.option : null
+    const body = 'body' in parsed.value ? parsed.value.body : options[parsed.value.option]!.label
+    // The answer is a reply to the question; answering again points the question at the new one.
+    await db.batch([
+      refuseWhen(db, `NOT EXISTS (SELECT 1 FROM questions WHERE comment_id = ? AND ${relay ? isOpenQuestion : 'withdrawn_at IS NULL'})`, id),
+      db
+        .prepare("INSERT INTO issue_events (issue_number, user_id, kind, body, parent_id, mentions) VALUES (?, ?, 'comment', ?, ?, ?)")
+        .bind(issue, user.id, body, id, await mentionsIn(db, body)),
+      db
+        .prepare(
+          `UPDATE questions SET answer_event_id = last_insert_rowid(), answer_option = ?, answered_at = ${now}, relayed_by = ? WHERE comment_id = ?`,
+        )
+        .bind(option, relay ? user.id : null, id),
+      archiveIssue(db, question.askedOf, issue),
+    ])
+    return Response.json(await getQuestion(db, id))
+  })
 }
 
 export const questionRoutes: Route[] = [
@@ -114,9 +119,11 @@ export const questionRoutes: Route[] = [
       if (user.id !== question.askedBy && user.id !== question.askedOf) return error(403, 'Only the asker or the person asked can withdraw it')
       if (question.answered) return error(409, 'This question is answered')
       await db
-        .prepare(`UPDATE questions SET withdrawn_at = ${now}, withdrawn_by = ? WHERE comment_id = ? AND withdrawn_at IS NULL`)
+        .prepare(`UPDATE questions SET withdrawn_at = ${now}, withdrawn_by = ? WHERE comment_id = ? AND ${isOpenQuestion}`)
         .bind(user.id, id)
         .run()
+      // An answer that came in since the check above keeps the question answered.
+      if ((await rowOf(db, Number(params[0]), id))?.answered) return error(409, 'This question is answered')
       return Response.json(await getQuestion(db, id))
     },
   ],

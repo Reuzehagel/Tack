@@ -1,6 +1,6 @@
 // Questions (TCK-28, migration 0032), against a real local D1 (worker/api-harness.ts).
 import { describe, expect, test } from 'vitest'
-import { activity, call, comment, newIssue, notifications, rows } from './api-harness'
+import { activity, call, comment, newIssue, notifications, pauseAt, rows } from './api-harness'
 
 const options = [
   { label: 'Approve', reason: 'The law reads right' },
@@ -156,6 +156,29 @@ describe('withdrawing', () => {
     const third = await ask()
     await answer(third.id, { option: 0 })
     expect((await call('DELETE', `/api/issues/1/questions/${third.id}`)).status).toBe(409)
+  })
+
+  test('of a relayed answer, another and a withdrawal at once, only the first counts (TCK-220)', async () => {
+    await newIssue()
+    for (const winner of ['relay', 'withdraw']) {
+      const { id } = (await call('POST', '/api/issues/1/questions', { body: 'Which?', options, askedOf: 'grace' })).body
+      const relay = () => call('POST', `/api/issues/1/questions/${id}/relay`, { option: 0 })
+      const withdraw = () => call('DELETE', `/api/issues/1/questions/${id}`)
+      const pauses = [pauseAt(/^\s*UPDATE questions SET answer_event_id/), pauseAt(/^UPDATE questions SET withdrawn_at/)]
+      const late = [relay(), withdraw()]
+      await Promise.all(pauses.map((pause) => pause.reached))
+      expect((await (winner === 'relay' ? relay() : withdraw())).status).toBe(200)
+      const comments = (await activity(1)).length
+      for (const pause of pauses) pause.release()
+      // A second withdrawal answers like the first, as it did.
+      expect((await Promise.all(late)).map((answer) => answer.status)).toEqual([409, winner === 'relay' ? 409 : 200])
+      expect((await activity(1)).length).toBe(comments)
+      const [question] = await rows(
+        'SELECT answer_event_id IS NOT NULL AS answered, withdrawn_at IS NOT NULL AS withdrawn FROM questions WHERE comment_id = ?',
+        id,
+      )
+      expect(question).toEqual(winner === 'relay' ? { answered: 1, withdrawn: 0 } : { answered: 0, withdrawn: 1 })
+    }
   })
 
   test('deleting an account withdraws the open questions asked of it, and leaves answered ones', async () => {

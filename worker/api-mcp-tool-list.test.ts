@@ -60,6 +60,8 @@ const modes: [string, boolean, string[]][] = [
   ['', true, everything.filter((name) => !admin.includes(name))],
   ['', false, everything.filter((name) => !admin.includes(name) && name !== 'list_pull_requests')],
   ['?read_only=true', true, reads],
+  ['?read_only=1', true, reads],
+  ['?read_only=false&toolsets=all', true, everything],
   ['?toolsets=all', true, everything],
   ['?toolsets=admin', true, admin],
   ['?toolsets=documents&read_only=true', true, ['list_documents', 'get_document']],
@@ -210,6 +212,12 @@ describe('tool list', () => {
     expect((await tool('update_document', { id: 1, edit: { new: 'x', bogus: 1 } })).error).toMatch(
       /Input validation error: .*Unrecognized key: "bogus"/,
     )
+  })
+
+  test('a read_only that is neither true nor false is refused rather than read as false (TCK-228)', async () => {
+    const response = await fetchAs(token)('https://tack.test/api/mcp?read_only=yes', { method: 'POST', body: '{}' })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'read_only must be true or false' })
   })
 
   test('an unknown toolset is refused', async () => {

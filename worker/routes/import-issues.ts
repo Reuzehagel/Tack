@@ -3,6 +3,10 @@
 // importIssues adds them: fresh keys in the project, labels merged by name, people matched to accounts where they can be.
 import { getApp, github, GitHubError, installationToken } from '../github-app'
 import { type IssueInput, isDay, priorities } from '../issue-input'
+import { maxDescription, maxLabel, maxTitle } from '../limits'
+import { refuseWhen, retryRefused } from '../refuse'
+import { fold, length, visible } from '../text'
+import { isPathDots, labelNames } from './labels'
 import { type Context, error, readJson, type Route, type User } from './table'
 
 // Someone from the source: matched to an account by GitHub login, email or name; otherwise `label` names them in the text.
@@ -86,6 +90,10 @@ function fromLinear(csv: string, now: string): Incoming[] | string {
   const [header, ...lines] = parseCsv(csv)
   const columns = (header ?? []).map((name) => name.trim().toLowerCase())
   if (!columns.includes('id') || !columns.includes('title')) return "That isn't a Linear CSV export: it needs ID and Title columns"
+  const ids = lines.map((cells) => cells[columns.indexOf('id')]?.trim() ?? '')
+  if (ids.includes('')) return 'An issue in the file has no ID'
+  const twice = ids.find((id, index) => ids.indexOf(id) < index)
+  if (twice) return `The file has ${twice} twice: each issue needs its own ID`
   return lines.map((cells) => {
     const get = (name: string) => cells[columns.indexOf(name)]?.trim() ?? ''
     const person = (text: string): Person | null => (text ? { label: text, email: text, name: text } : null)
@@ -166,6 +174,65 @@ function fromGitHub(repo: string, issues: GitHubIssue[], comments: GitHubComment
 // What the triggers fill for every imported event; old history tells nobody anything new, so an import empties them again.
 export const outboxes = ['webhook_deliveries', 'email_deliveries', 'notifications']
 
+// What the app's own forms allow (worker/issue-input.ts): anything past it couldn't be saved again after an edit.
+const maxComment = 10_000
+const maxLabels = 20
+const cut = (text: string, max: number) => (length(text) > max ? `${[...text].slice(0, max - 1).join('')}…` : text)
+
+// A text in parts of at most max characters, each ending where a paragraph, a line or a word does when one ends in its
+// second half.
+export function split(text: string, max: number): string[] {
+  const parts: string[] = []
+  let rest = [...text]
+  while (rest.length > max) {
+    const head = rest.slice(0, max).join('')
+    const end = ['\n\n', '\n', ' '].map((mark) => head.lastIndexOf(mark)).find((at) => at > head.length / 2) ?? head.length
+    parts.push(head.slice(0, end).trimEnd())
+    rest = [...(head.slice(end) + rest.slice(max).join('')).replace(/^(\s*\n| )/, '')]
+  }
+  return [...parts, rest.join('')].filter(Boolean)
+}
+
+// The issue made to fit: nothing is dropped, so what a field can't hold goes on in the description, and what that can't
+// hold in comments after it.
+function fitted(issue: Incoming, footer: string) {
+  const clean = (text: string) => text.replaceAll('\0', '').trim()
+  const title = clean(issue.title)
+  const names = new Map<string, string>()
+  const extra: string[] = []
+  for (const label of issue.labels.map(clean).filter(visible)) {
+    const name = cut(label, maxLabel)
+    if (names.has(fold(name))) continue
+    if (names.size < maxLabels && !isPathDots(name)) names.set(fold(name), name)
+    else extra.push(label)
+  }
+  const text = [length(title) > maxTitle && title, clean(issue.description), extra.length > 0 && `Also labeled: ${extra.join(', ')}`]
+    .filter(Boolean)
+    .join('\n\n')
+  const end = cut(footer, 500)
+  const [first, ...more] = split(text, maxDescription - length(end) - 2)
+  return {
+    title: visible(title) ? cut(title, maxTitle) : 'Untitled',
+    description: first ? `${first}\n\n${end}` : end,
+    continued: more.flatMap((part) => split(`*The description, continued:*\n\n${part}`, maxComment)),
+    labels: names,
+  }
+}
+
+// Each issue's parent in the source, by ref: none when it isn't in the source, or when its parents lead back to it.
+function parentsOf(incoming: Incoming[]) {
+  const parents = new Map(incoming.map((issue) => [issue.ref, issue.parent]))
+  const loops = (ref: string) => {
+    const seen = new Set<string>()
+    for (let at = parents.get(ref); at && !seen.has(at); at = parents.get(at)) {
+      if (at === ref) return true
+      seen.add(at)
+    }
+    return false
+  }
+  return new Map(incoming.map(({ ref, parent }) => [ref, parent && parents.has(parent) && !loops(ref) ? parent : null]))
+}
+
 // Adds the issues to the project in one batch, oldest first so the newest lands on top. Each keeps its dates, and
 // comments by someone with no account here are signed with their name in the text, posted as you. Answers how many.
 async function importIssues(db: D1Database, you: User, projectId: number, incoming: Incoming[], now: string) {
@@ -182,22 +249,24 @@ async function importIssues(db: D1Database, you: User, projectId: number, incomi
     )?.id
   const sign = (person: Person | null, text: string) => (person && !match(person) ? `*${person.label} wrote:*\n\n${text}` : text)
 
-  // Numbers are given here, not by AUTOINCREMENT, so parents and comments can point at them in the same batch. A Tack
-  // that gets an issue between this read and the batch fails it, and the import can just run again.
-  const { last } = (await db
-    .prepare(
-      "SELECT max(coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'issues'), 0), coalesce((SELECT max(number) FROM issues), 0)) AS last",
-    )
-    .first<{ last: number }>())!
+  // Numbers are given here, not by AUTOINCREMENT, so parents and comments can point at them in the same batch, which
+  // refuses when an issue or a label was added since these reads.
+  const lastNumber = "max(coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'issues'), 0), coalesce((SELECT max(number) FROM issues), 0))"
+  const { last } = (await db.prepare(`SELECT ${lastNumber} AS last`).first<{ last: number }>())!
+  const { all, unchanged } = await labelNames(db)
+  const labels = new Map(all.map((name) => [fold(name), name]))
+  const parents = parentsOf(incoming)
   const sorted = incoming.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
   const numbers = new Map(sorted.map((issue, index) => [issue.ref, last + 1 + index]))
 
-  const statements: D1PreparedStatement[] = []
+  const statements: D1PreparedStatement[] = [refuseWhen(db, `${lastNumber} IS NOT ?`, last), unchanged]
   let comments = 0
   for (const issue of sorted) {
     const number = numbers.get(issue.ref)!
     const createdAt = isoOr(issue.createdAt, now)
     const footer = `*Imported from ${issue.source}${issue.author && !match(issue.author) ? `, opened by ${issue.author.label}` : ''}*`
+    const { title, description, continued, labels: named } = fitted(issue, footer)
+    const parent = parents.get(issue.ref)
     statements.push(
       db
         .prepare(
@@ -206,12 +275,12 @@ async function importIssues(db: D1Database, you: User, projectId: number, incomi
         )
         .bind(
           number,
-          issue.title.trim() || 'Untitled',
-          issue.description.trim() ? `${issue.description.trim()}\n\n${footer}` : footer,
+          title,
+          description,
           issue.status,
           issue.priority,
           match(issue.assignee) ?? null,
-          (issue.parent && numbers.get(issue.parent)) ?? null,
+          (parent && numbers.get(parent)) ?? null,
           issue.dueDate,
           projectId,
           createdAt,
@@ -221,21 +290,25 @@ async function importIssues(db: D1Database, you: User, projectId: number, incomi
         .prepare("INSERT INTO issue_events (issue_number, user_id, kind, created_at) VALUES (?, ?, 'created', ?)")
         .bind(number, match(issue.author) ?? you.id, createdAt),
     )
-    for (const name of new Set(issue.labels.map((label) => label.trim()).filter(Boolean))) {
-      statements.push(
-        db.prepare('INSERT INTO labels (name) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM labels WHERE name = ?1 COLLATE NOCASE)').bind(name),
-        db
-          .prepare('INSERT OR IGNORE INTO issue_labels (issue_number, label_name) SELECT ?, name FROM labels WHERE name = ? COLLATE NOCASE')
-          .bind(number, name),
-      )
+    for (const [folded, name] of named) {
+      if (!labels.has(folded)) {
+        labels.set(folded, name)
+        statements.push(db.prepare('INSERT INTO labels (name) VALUES (?)').bind(name))
+      }
+      statements.push(db.prepare('INSERT INTO issue_labels (issue_number, label_name) VALUES (?, ?)').bind(number, labels.get(folded)))
     }
-    for (const comment of issue.comments) {
-      comments++
+    const addComment = (author: Person | null, body: string, at: string) =>
       statements.push(
         db
           .prepare("INSERT INTO issue_events (issue_number, user_id, kind, body, created_at) VALUES (?, ?, 'comment', ?, ?)")
-          .bind(number, match(comment.author) ?? you.id, sign(comment.author, comment.body), isoOr(comment.createdAt, createdAt)),
+          .bind(number, match(author) ?? you.id, body, at),
       )
+    for (const part of continued) addComment(issue.author, part, createdAt)
+    for (const comment of issue.comments) {
+      const body = comment.body.replaceAll('\0', '').trim()
+      if (!visible(body)) continue
+      comments++
+      for (const part of split(sign(comment.author, body), maxComment)) addComment(comment.author, part, isoOr(comment.createdAt, createdAt))
     }
     // A trigger stamps a done issue as completed now; the source knows when.
     if (issue.completedAt)
@@ -311,11 +384,8 @@ async function importFrom({ request, db, env, user, params }: Context) {
   }
   if (typeof incoming === 'string') return error(400, incoming)
   if (!incoming.length) return error(400, 'There are no issues to import')
-  try {
-    return Response.json({ imported: await importIssues(db, user, project.id, incoming, now) })
-  } catch (cause) {
-    return error(400, `Couldn't import: ${(cause as Error).message}`)
-  }
+  const issues = incoming
+  return Response.json({ imported: await retryRefused(() => importIssues(db, user, project.id, issues, now)) })
 }
 
 export const importRoute: Route = ['POST', /^\/api\/import\/(linear|github)$/, importFrom]

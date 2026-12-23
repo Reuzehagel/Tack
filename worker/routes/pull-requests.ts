@@ -49,7 +49,7 @@ export const pullRequestRoutes: Route[] = [
     },
   ],
 
-  // The commits pushed to a branch whose message mentions the issue, newest first.
+  // The commits pushed to a branch whose message mentions the issue, newest first; one push's are stored oldest first.
   [
     'GET',
     /^\/api\/issues\/(\d+)\/commits$/,
@@ -58,7 +58,7 @@ export const pullRequestRoutes: Route[] = [
         .prepare(
           `SELECT commits.repo, commits.sha, message, url, author, ${authorOf('commits')} AS authorId,
              pushed_at AS pushedAt FROM commits JOIN issue_commits AS link ON link.repo = commits.repo AND link.sha = commits.sha
-           WHERE link.issue_number = ? ORDER BY pushed_at DESC LIMIT 50`,
+           WHERE link.issue_number = ? ORDER BY pushed_at DESC, commits.rowid DESC LIMIT 50`,
         )
         .bind(Number(params[0]))
         .all()

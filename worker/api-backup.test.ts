@@ -85,4 +85,31 @@ describe('export and import', () => {
     expect(await call('POST', '/api/import', traversal)).toMatchObject({ status: 400, body: { error: 'An image in the file is damaged' } })
     expect(await rows('SELECT key FROM projects')).toEqual([{ key: 'TCK' }])
   })
+
+  test('import never makes an agent a person or a person an agent, and needs an open project (TCK-250, TCK-265)', async () => {
+    await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")
+    const file = (user: object, project: object = {}) => ({
+      tack: 1,
+      tables: { users: [user], projects: [{ id: 5, name: 'New', key: 'NEW', ...project }] },
+    })
+    const claude = { id: 'claude', email: 'claude@agents.invalid', name: 'Claude', is_agent: 0 }
+    expect((await call('POST', '/api/import', file(claude), { as: 'claude' })).status).toBe(200)
+    expect((await call('POST', '/api/import', file({ id: 'ada', email: 'ada@tack.test', name: 'Ada', is_agent: 1 }))).status).toBe(200)
+    expect(await rows("SELECT id, is_agent AS agent FROM users WHERE id IN ('ada', 'claude') ORDER BY id")).toEqual([
+      { id: 'ada', agent: 0 },
+      { id: 'claude', agent: 1 },
+    ])
+    const closed = { status: 400, body: { error: 'The file has no open project' } }
+    expect(await call('POST', '/api/import', { tack: 1, tables: {} })).toMatchObject(closed)
+    expect(await call('POST', '/api/import', file({ id: 'x', email: 'x@y', name: 'X' }, { archived: 1 }))).toMatchObject(closed)
+    expect(await rows('SELECT key FROM projects')).toEqual([{ key: 'NEW' }])
+  })
+
+  test('a damaged file is refused in plain words, not the database’s (TCK-267)', async () => {
+    const project = { id: 5, name: 'New', key: 'NEW' }
+    const answer = await call('POST', '/api/import', { tack: 1, tables: { projects: [project, project] } })
+    expect(answer).toMatchObject({ status: 400, body: { error: expect.stringMatching(/damaged/) } })
+    expect(answer.body.error).not.toMatch(/D1|SQL|constraint/i)
+    expect(await rows('SELECT key FROM projects')).toEqual([{ key: 'TCK' }])
+  })
 })

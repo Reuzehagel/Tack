@@ -68,6 +68,10 @@ describe('setting a webhook', () => {
     ]) {
       expect((await call('PUT', '/api/agents/claude/webhook', { url })).status).toBe(400)
     }
+    const refused = async (url: string) => (await call('PUT', '/api/agents/claude/webhook', { url })).body.error
+    expect(await refused(`https://example.com/${'a'.repeat(2000)}`)).toBe('The webhook URL can be up to 2000 characters')
+    for (const url of ['https://user:pw@example.com/hook', 'https://user@example.com/hook', 'https://:pw@example.com/hook'])
+      expect(await refused(url)).toBe("The webhook URL can't hold a user name or password")
     expect((await call('PUT', '/api/agents/ada/webhook', { url: 'https://example.com' })).status).toBe(404)
     expect((await call('PUT', '/api/agents/claude/webhook', { url: 'https://example.com' }, { as: 'claude' })).status).toBe(403)
   })
