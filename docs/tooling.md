@@ -9,6 +9,7 @@ AGENTS.md lists the commands; this is how they work.
 Its typecheck first regenerates the Worker types (`cf workers types`) and the route tree (`scripts/routes.ts`, with the Vite plugin's options), so a new page typechecks without the dev server.
 It takes about 25 s on an idle machine and up to 90 s beside parallel sessions.
 A step that fails prints its output.
+Vitest hides what a passing test logs: `pnpm exec vitest run --silent=false <file>` shows it.
 Before the steps it fails on any tracked file with CRLF endings on disk, naming them: a checkout older than `.gitattributes`, or a worktree the desktop app made, can have CRLF, and then format and snapshot diffs look identical.
 `pnpm worktree:setup` rewrites those files with LF, except the ones with uncommitted changes, which it names.
 A pass stamps the tree (a stamp in the git dir, `scripts/gate-stamp.ts`), so the commit right after it skips the check.
