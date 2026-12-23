@@ -33,12 +33,13 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
 - `pnpm build` / `pnpm run deploy`: build, or pass the gate and ship to Cloudflare (bare `pnpm deploy` is pnpm's own workspace command); each deploy step: `docs/tooling.md`.
   When Nick says to hold the deploy, run `pnpm deploy:hold "<reason>"`: a hold said in one chat doesn't reach the other sessions.
   `pnpm deploy:release` lifts it, on his word only.
-  A deploy that broke the live site: Rolling back a deploy in `docs/data.md`.
+  A deploy that broke the live site: `docs/data/rolling-back.md`.
 - Self-hosted instead of Cloudflare: `pnpm build`, then `pnpm start` (`server/node.ts`: the same Worker on Node, SQLite and uploads in `DATA_DIR`, migrations applied on start), or the `Dockerfile`.
   `pnpm add-user --self-hosted` (also `add-agent`, `db:sql`) works on its database.
   `server/platform.ts` rebuilds the bindings: a binding method the Worker starts using needs adding there.
   Read `docs/self-hosting.md` before changing either.
 - Tack tracks itself: work lives as issues in the TCK project on tack.utilo.dev, through the `tack` MCP server.
+  When that server isn't connected, `pnpm tack mcp <tool> '<json>'` calls the same tools on the same board.
   Before starting something, `list_issues` to see whether it's filed.
   Working on one: assign it to yourself and set it In Progress; put its key in each commit message, like `Fix the redirect (TCK-4)`, which shows the commit on the issue once pushed; hand it over with the `review` skill.
   When Nick says to merge, `pnpm merge <PR number>…`, never GitHub's button (how it checks the batch: Merging in `docs/tooling.md`).
@@ -64,8 +65,8 @@ Setup notes, how you probed something, retries and dead ends belong in the PR bo
 - Composites live in `src/components/<surface>`: `issues`, `documents` and `shell`.
   Routes compose across surfaces; composites don't import another surface.
 - Read `docs/app.md` before changing a page or a composite: what each surface holds and which file does what, plus documents, labels, projects, accounts and sign-in.
-- Before changing a route, a table, a store, the activity feed, the Inbox, image uploads or the GitHub webhook, read the sections of `docs/data.md` the change touches, not the whole file (`grep -n '^## ' docs/data.md` gives their lines): Routes (the route table, sessions, the agent 403, errors), GitHub link (the App, the webhook, pull requests, reviews, checks, commits), Agents and MCP (tokens, the MCP server, `wait`, agent webhooks), Projects (keys and rekeying), Activity (what `issue_events` records), Questions, Inbox (the triggers that fill `notifications`), Uploads, Client stores (`src/data/`), Schema changes, which every migration needs (numbering, `db/schema.sql`, rebuilding a table to change a CHECK, leaving the previous Worker working), and Rolling back a deploy.
-- Read the `design-system` skill before building any UI: its component index, conventions and rules.
+- Before changing a route, a request body, a table (every migration), a store in `src/data/`, the activity feed, questions, the Inbox, image uploads, the GitHub link, or agents and the MCP server, read `docs/data.md`, a short index, and the files in `docs/data/` it names for your change.
+- Read the `design-system` skill before building any UI: its rules, and the topic files it names for your change.
 
 ## Checking your work
 

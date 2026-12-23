@@ -792,7 +792,7 @@ oracleProperty({
   law: {
     statement:
       'For every title, body, branch name and list of project keys, keys is the set of issue keys written in them: a listed project key in any case, a hyphen and a number with no leading zero, with no letter or digit right before or after, but in the title or body not right after / unless the project key is in capitals, in capitals, each once, in any order.',
-    authority: `${DECISION}; ${PATHS_DECISION}; docs/data.md (a key is its project's key and its number in that project)`,
+    authority: `${DECISION}; ${PATHS_DECISION}; docs/data/projects.md (a key is its project's key and its number in that project)`,
     limits: 'Texts are up to six tokens from a fixed set of keys and the characters around them.',
   },
   histories: {

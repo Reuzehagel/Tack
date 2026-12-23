@@ -10,7 +10,7 @@ You are the coordinator. Testers only find, you reproduce and file, fixers only 
 
 ## 1. Split the app into areas
 
-An area is something one tester can use hard in one sitting: a page with its dialogs and pickers, or a surface without a page, like the MCP server, the GitHub webhook, or import and export. Take them from the headings of `docs/app.md` and `docs/data.md` and the routes in `src/routes/`. Add areas that cut across pages: keyboard and screen reader, phone width, and two people editing at once. What Nick named when he started the hunt (an area, a number of testers) goes first; otherwise eight testers is what this computer carries.
+An area is something one tester can use hard in one sitting: a page with its dialogs and pickers, or a surface without a page, like the MCP server, the GitHub webhook, or import and export. Take them from the headings of `docs/app.md`, the files `docs/data.md` lists and the routes in `src/routes/`. Add areas that cut across pages: keyboard and screen reader, phone width, and two people editing at once. What Nick named when he started the hunt (an area, a number of testers) goes first; otherwise eight testers is what this computer carries.
 
 Done when every route and every section of both docs belongs to one area, or is on a list of what this hunt leaves out.
 

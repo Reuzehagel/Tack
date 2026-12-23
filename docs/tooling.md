@@ -84,7 +84,7 @@ The page then loads itself again until the two match (`loadAgain` in `index.html
 
 `pnpm deploy:hold "<reason>"` holds tack.utilo.dev for every session and machine: a tag on GitHub, `deploy-hold`, that step 3 reads before it changes anything (`scripts/deploy-hold.ts`).
 A held deploy refuses with the reason and the commits that wait, and `pnpm deploy:release` lifts it.
-A deploy that broke the live site: Rolling back a deploy in `docs/data.md`.
+A deploy that broke the live site: `docs/data/rolling-back.md`.
 What the live site answered around a deploy, and from which version: `pnpm logs <from> <to>` (`scripts/logs.ts`), which says when it was cut off at the 2,000 events Cloudflare answers at once.
 
 ## Local settings (`.dev.vars`)

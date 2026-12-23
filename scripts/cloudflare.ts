@@ -71,7 +71,7 @@ function existingDatabase() {
 }
 
 // Secrets the Worker doesn't have yet, made up: a session key, and a GitHub webhook secret nothing signs with until the
-// GitHub link is set up (docs/data.md), where Settings → GitHub uses the app's own secret instead.
+// GitHub link is set up (docs/data/github.md), where Settings → GitHub uses the app's own secret instead.
 function missingSecrets(exists: boolean) {
   const have = exists ? (cfJson<{ name: string }[]>(['workers', 'secrets', 'list', '--worker', workerName]) ?? []) : []
   const names = ['SESSION_SECRET', 'GITHUB_WEBHOOK_SECRET'].filter((name) => !have.some((secret) => secret.name === name))
@@ -125,7 +125,7 @@ async function deploy() {
   if (!url || !(await healthy(url))) throw new Error(`Deployed, but ${url ?? 'its address'}/api/health doesn't answer`)
   // Before anything says it's live, the comments on issues too.
   if (spawnSync(process.execPath, ['scripts/live-page.ts', url, '--this-build'], { stdio: 'inherit' }).status !== 0) {
-    throw new Error('Deployed, but its login page did not show (above). Going back a version: Rolling back a deploy in docs/data.md')
+    throw new Error('Deployed, but its login page did not show (above). Going back a version: docs/data/rolling-back.md')
   }
   console.log(`\nTack is live at ${url}${before ? '' : ': the first visit makes your account.'}`)
   // Only the tracker's own deploys comment on its issues.

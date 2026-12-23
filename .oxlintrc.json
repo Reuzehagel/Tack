@@ -15,7 +15,7 @@
     "outtrue/logical-properties": "off",
     "react/only-export-components": ["warn", { "allowConstantExport": true }],
     "outtrue/one-way-imports": ["error", { "layers": ["src/design-system", "src/components", "src/routes"] }],
-    "outtrue/index-in-sync": ["error", { "index": ".claude/skills/design-system/SKILL.md" }],
+    "outtrue/index-in-sync": ["error", { "index": ".claude/skills/design-system/components.md" }],
     "outtrue/wrapped-libraries": ["error", { "libraries": ["@ui-sdk/react", "@ui-sdk/core"] }],
     "outtrue/complete-composition": [
       "error",

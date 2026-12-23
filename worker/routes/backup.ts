@@ -160,7 +160,7 @@ async function importAll({ request, db, env, user }: Context) {
     console.error('Import failed', cause)
     return error(400, "Couldn't import the file: its rows don't fit together. It's damaged, or was changed after the export.")
   }
-  // After the rows, so a file never exists without its row (Uploads in docs/data.md).
+  // After the rows, so a file never exists without its row (docs/data/uploads.md).
   for (const image of images) await env.UPLOADS.put(image.id, image.bytes, { httpMetadata: { contentType: image.type } })
 
   const count = (table: string) => rows.find(([name]) => name === table)?.[1].length ?? 0

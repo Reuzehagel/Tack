@@ -4,7 +4,7 @@ You test one area of Tack by using it hard. Find and report, and leave the fixin
 
 ## Before you start
 
-Set up your worktree and its dev server as `AGENTS.md` says under Checking your work, then read the sections of `docs/app.md` and `docs/data.md` for your area. They are the intended behaviour: what they describe is design, and a difference from them is a finding.
+Set up your worktree and its dev server as `AGENTS.md` says under Checking your work, then read the sections of `docs/app.md` and the files in `docs/data/` (index: `docs/data.md`) for your area. They are the intended behaviour: what they describe is design, and a difference from them is a finding.
 
 `list_issues` for your area's words, once open and once with `includeClosed`. Skip what is already open. A done issue whose bug is back is a finding: name its key.
 
