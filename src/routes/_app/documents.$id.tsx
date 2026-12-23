@@ -100,6 +100,7 @@ function DocumentPage() {
             value={document.content}
             onCommit={(content) => updateDocument(document.id, { content })}
             uploadImage={uploadImage}
+            draftKey={`document-${document.id}`}
             className="w-full"
           />
         </article>

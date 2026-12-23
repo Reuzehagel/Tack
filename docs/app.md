@@ -59,6 +59,9 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
   The `documents` table, `GET`/`POST /api/documents` and `GET`/`PATCH`/`DELETE /api/documents/:id` (the `GET` is the MCP server's `get_document`), validated by `worker/document-input.ts`; the author is the signed-in user.
   `src/data/documents.ts` is their store, built like the issues one.
 - A new document starts as "Untitled".
+- Documents and issue descriptions are edited in `RichTextEditor`, which stores only what a person changed: a passage nobody touched keeps its own Markdown, and what the editor has no block for (HTML tags, footnotes) shows as text.
+  Someone else's change shows at once and merges line by line with what you're typing; when both changed the same lines, a note under the text asks which to keep.
+  Text that couldn't be stored stays on screen with "Try again", and in the tab's sessionStorage through a reload (`src/design-system/text-sync.ts`).
 - Each has an icon and color picked from `document-icons.ts` (the name is stored; an unknown name shows the plain page), and the Worker records who saved it last (`last_edited_by`), shown in the "Updated 2m ago" popover under the title.
 - The document list (`document-list.tsx`): each row shows who saved the document last and when.
   Above it, the page's view (TCK-145, `document-view.ts`, kept in memory until a reload): a search box over titles and text as you type (`searchDocuments`, title matches first, a text match with its words after the title), and in the header a Filter menu (Last edited by; Issues: linked to an issue or not, read from the issues' `documents`) and a Display popover with Ordering (Last updated, Created, which shows the created date, or Title), both built like the issue list's (`document-controls.tsx`).

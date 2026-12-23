@@ -76,22 +76,35 @@ export async function createDocument() {
   return document
 }
 
+// One document's changes go to the server one at a time, in order, so a slow save can't land after a newer one.
+const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
+
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
 // Resolves to whether the server saved it.
-export async function updateDocument(id: number, patch: Partial<DocumentFields>) {
+export function updateDocument(id: number, patch: Partial<DocumentFields>) {
   changes++
   commit({ documents: state.documents.map((document) => (document.id === id ? { ...document, ...patch } : document)) })
-  try {
-    const saved = await api<Document>(`/api/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }).finally(() => changes++)
-    commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
-    return true
-  } catch (error) {
-    toast('Couldn’t save the document', { description: (error as Error).message })
-    // A load already on its way is dropped, since it may predate this answer: joining it would leave the refused edit up.
-    await loading
-    await load()
-    return false
-  }
+  const queue = queues.get(id) ?? { tail: Promise.resolve(), waiting: 0 }
+  queue.waiting++
+  const run = queue.tail.then(async () => {
+    try {
+      const saved = await api<Document>(`/api/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }).finally(() => changes++)
+      // An older answer would undo changes still on their way, so only the last one in line is shown.
+      if (queue.waiting === 1) commit({ documents: newestFirst(state.documents.map((document) => (document.id === id ? saved : document))) })
+      return true
+    } catch (error) {
+      toast('Couldn’t save the document', { description: (error as Error).message })
+      // A load already on its way is dropped, since it may predate this answer: joining it would leave the refused edit up.
+      await loading
+      await load()
+      return false
+    } finally {
+      queue.waiting--
+    }
+  })
+  queue.tail = run
+  queues.set(id, queue)
+  return run
 }
 
 export async function deleteDocument(id: number) {
