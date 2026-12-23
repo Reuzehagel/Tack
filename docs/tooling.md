@@ -62,11 +62,13 @@ Merging closes the issue (through the GitHub link) but ships nothing.
 3. Migrates Cloudflare's database and deploys (`scripts/cloudflare.ts`, which finds the database, bucket and custom domains by name, and creates what a fresh account lacks).
    A bare `cf deploy` would drop the domains: deploy only through this.
 4. Moves the `deployed` tag and pushes it, then checks `/api/health`.
-5. On tack.utilo.dev only, comments on each issue the shipped commits name since the last comments (`scripts/worker-deploy-comments.ts`; none when the same commit deploys again).
-6. Ends with `deploy: live <sha>`.
+5. Opens the login page in headless Edge or Chrome until the version just built shows (`scripts/live-page.ts`), and fails when it hasn't after two minutes: the new version is deployed, but no issue is told and nothing says live.
+   Without a browser it prints `SKIPPED` and carries on.
+6. On tack.utilo.dev only, comments on each issue the shipped commits name since the last comments (`scripts/worker-deploy-comments.ts`; none when the same commit deploys again).
+7. Ends with `deploy: live <sha>`.
 
 For up to about a minute after a deploy, Cloudflare answers from the old and the new version at once, so a page of one can ask the other for a script it doesn't have and gets `index.html` instead (TCK-304).
-The page then loads itself again until the two match (`loadAgain` in `index.html`).
+The page then loads itself again until the two match (`loadAgain` in `index.html`), which step 5 waits for.
 
 `git log deployed..origin/main` lists what's merged and not live.
 
