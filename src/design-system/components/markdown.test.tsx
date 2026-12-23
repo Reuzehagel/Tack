@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
-import { markdownText, parseMarkdown } from '../markdown'
+import { linkAddress, markdownText, parseMarkdown } from '../markdown'
 import Markdown from './markdown'
 
 const html = (markdown: string, highlight?: string[]) => renderToStaticMarkup(<Markdown highlight={highlight}>{markdown}</Markdown>)
@@ -72,4 +72,26 @@ test('highlights the given texts, longest first, in any case', () => {
 
 test('a preview is the words on one line', () => {
   expect(markdownText('# Title\n\n**Bold** move\nnext\n\n- one\n- two')).toBe('Title Bold move next one two')
+})
+
+test('shows tables, tags and footnotes instead of dropping them (TCK-229)', () => {
+  const out = html('| a | b |\n|---|--:|\n| 1 | `x` |')
+  expect(out).toContain('<th><p class="text-pretty">a</p></th>')
+  expect(out).toContain('<td style="text-align:right"><p class="text-pretty"><code>x</code></p></td>')
+  expect(html('<Dialog>')).toContain('&lt;Dialog&gt;')
+  expect(html('A[^1]\n\n[^1]: note')).not.toContain('<a')
+})
+
+test('a typed link address becomes one that leads there, or none (TCK-280)', () => {
+  const leads: [string, string | undefined][] = [
+    ['example.com', 'https://example.com'],
+    ['example.com:8080/x', 'https://example.com:8080/x'],
+    ['/issues/tck-1', '/issues/tck-1'],
+    ['a@b.co', 'mailto:a@b.co'],
+    ['localhost:3000/x', 'http://localhost:3000/x'],
+    ['HTTP://x.y', 'HTTP://x.y'],
+    ['javascript:alert(1)', undefined],
+    ['two words', undefined],
+  ]
+  for (const [typed, address] of leads) expect(linkAddress(typed)).toBe(address)
 })

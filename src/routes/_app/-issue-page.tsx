@@ -128,6 +128,7 @@ export default function IssuePage({
               value={issue.description}
               onCommit={(description) => updateIssue(issue.number, { description })}
               uploadImage={uploadImage}
+              draftKey={`issue-${issue.number}`}
               className="w-full"
             />
             <SubIssues issue={issue} />
