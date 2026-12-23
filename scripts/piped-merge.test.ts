@@ -56,6 +56,8 @@ test('as Claude Code runs it: exit 2 with the reason for a refusal, silence for 
     const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(file)], {
       input: JSON.stringify({ tool_name, tool_input: { command } }),
       encoding: 'utf8',
+      // The oracle gap check's own NODE_OPTIONS makes Node print a deprecation warning on stderr.
+      env: { ...process.env, NODE_OPTIONS: '' },
       windowsHide: true,
     })
     return { status, stderr }
