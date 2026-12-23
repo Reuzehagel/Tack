@@ -5,7 +5,9 @@ import type { EventKind } from '../events'
 import { type IssueInput, type IssuePatch, parseIssuePatch, parseNewIssue } from '../issue-input'
 import { maxDescription } from '../limits'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from '../relations'
+import { refuseWhen, wasRefused } from '../refuse'
 import { keyOf, now } from '../sql'
+import { nulProblem } from '../text'
 import { type EventRow, eventColumns, toEvent } from './activity'
 import { type ProjectRow, selectProjects, toProject } from './projects'
 import { type Context, type Route, error, readJson } from './table'
@@ -98,28 +100,42 @@ async function allExist(db: D1Database, column: 'labels.name' | 'documents.id', 
 
 // Why `parent` can't be the parent of issue `child` (absent for a new issue), or null when it can: it must be an
 // issue, and neither the child nor one of the child's sub-issues, so following parents never loops.
+const ancestors = `WITH RECURSIVE up (number) AS (SELECT number FROM issues WHERE number = ?1
+         UNION SELECT parent_number FROM issues JOIN up USING (number) WHERE parent_number IS NOT NULL)`
 async function parentProblem(db: D1Database, parent: number | null | undefined, child?: number) {
   if (parent === null || parent === undefined) return null
-  const { results } = await db
-    .prepare(
-      `WITH RECURSIVE up (number) AS (SELECT number FROM issues WHERE number = ?
-         UNION SELECT parent_number FROM issues JOIN up USING (number) WHERE parent_number IS NOT NULL)
-       SELECT number FROM up`,
-    )
-    .bind(parent)
-    .all<{ number: number }>()
+  const { results } = await db.prepare(`${ancestors} SELECT number FROM up`).bind(parent).all<{ number: number }>()
   if (results.length === 0) return 'parentNumber is not an issue'
   return results.some((row) => row.number === child) ? "parentNumber can't be the issue itself or one of its sub-issues" : null
 }
 
+// True as SQL when adding labels (?2) and then taking some off (?3) leaves issue ?1 with more than the parser allows a
+// whole set, and more than it had: an issue already over the limit can still lose some.
+const maxLabels = 20
+const tooManyLabels = `(SELECT count(*) FROM (SELECT label_name FROM issue_labels WHERE issue_number = ?1
+    UNION SELECT value FROM json_each(?2) EXCEPT SELECT value FROM json_each(?3)))
+  > max(${maxLabels}, (SELECT count(*) FROM issue_labels WHERE issue_number = ?1))`
+
 // What a new or changed issue points at that isn't there, or null. child: the issue changed, absent for a new one.
-async function referenceProblem(db: D1Database, { assigneeId, projectId, labels, addLabels, documents, parentNumber }: IssuePatch, child?: number) {
+async function referenceProblem(
+  db: D1Database,
+  { assigneeId, projectId, labels, addLabels, removeLabels, documents, parentNumber }: IssuePatch,
+  child?: number,
+) {
   if (assigneeId && !(await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(assigneeId).first())) return 'assigneeId is not a user'
   if (projectId !== undefined && !(await db.prepare('SELECT 1 FROM projects WHERE id = ?').bind(projectId).first())) {
     return 'projectId is not a project'
   }
   if (!(await allExist(db, 'labels.name', labels))) return 'labels must name existing labels'
   if (!(await allExist(db, 'labels.name', addLabels))) return 'addLabels must name existing labels'
+  if (addLabels && child !== undefined) {
+    const binds = [child, JSON.stringify(addLabels), JSON.stringify(removeLabels ?? [])]
+    const over = await db
+      .prepare(`SELECT ${tooManyLabels} AS over`)
+      .bind(...binds)
+      .first<{ over: number }>()
+    if (over?.over) return `An issue can have up to ${maxLabels} labels`
+  }
   if (!(await allExist(db, 'documents.id', documents))) return 'documents must name existing documents'
   return parentProblem(db, parentNumber, child)
 }
@@ -128,6 +144,8 @@ async function patchIssue({ request, db, user, params }: Context) {
   const parsed = parseIssuePatch(await readJson(request))
   if (!parsed.ok) return error(400, parsed.error)
   const { labels, documents, projectId, edit, addLabels, removeLabels, ...patch } = parsed.value
+  const badTitle = nulProblem('title', patch.title)
+  if (badTitle) return error(400, badTitle)
   const number = Number(params[0])
   const missing = await referenceProblem(db, parsed.value, number)
   if (missing) return error(400, missing)
@@ -207,9 +225,17 @@ async function patchIssue({ request, db, user, params }: Context) {
             .prepare('UPDATE issues SET project_id = ?, key_number = NULL WHERE number = ? AND project_id IS NOT ?')
             .bind(projectId, number, projectId),
         ]
+  // The checks above that another request can break before the batch: two issues made each other's parent at once, or
+  // labels added side by side.
+  const guards = [
+    ...(patch.parentNumber ? [refuseWhen(db, `EXISTS (${ancestors} SELECT 1 FROM up WHERE number = ?2)`, patch.parentNumber, number)] : []),
+    ...(addLabels ? [refuseWhen(db, tooManyLabels, number, JSON.stringify(addLabels), JSON.stringify(removeLabels ?? []))] : []),
+  ]
   // One batch runs as one transaction, so the label set never ends up half replaced.
-  const [updated] = (
-    await db.batch([
+  let results: D1Result[]
+  try {
+    results = await db.batch([
+      ...guards,
       ...move,
       ...events,
       db.prepare(`UPDATE issues SET ${set.join(', ')} WHERE number = ? RETURNING number`).bind(...fields.map(([, value]) => value), number),
@@ -240,7 +266,12 @@ async function patchIssue({ request, db, user, params }: Context) {
           ]
         : []),
     ])
-  ).slice(move.length + events.length)
+  } catch (cause) {
+    if (!wasRefused(cause)) throw cause
+    const problem = await referenceProblem(db, parsed.value, number)
+    return problem ? error(400, problem) : error(409, 'The issue changed meanwhile. Try again.')
+  }
+  const updated = results[guards.length + move.length + events.length]
   if (updated!.results.length === 0) return error(404, 'No such issue')
   return Response.json(await getIssue(db, number))
 }
@@ -296,7 +327,7 @@ export const issueRoutes: Route[] = [
     async ({ db }) => {
       const [issues, labels, users, relations, projects] = await db.batch<unknown>([
         db.prepare(`${selectIssues} ORDER BY number`),
-        db.prepare('SELECT name, color FROM labels ORDER BY name'),
+        db.prepare('SELECT name, color FROM labels'),
         db.prepare('SELECT id, name, avatar_url AS avatarUrl, is_agent AS agent FROM users ORDER BY name'),
         db.prepare(selectRelations),
         db.prepare(`${selectProjects} ORDER BY id`),
@@ -304,7 +335,8 @@ export const issueRoutes: Route[] = [
       const rows = relations!.results as RelationRow[]
       return Response.json({
         issues: (issues!.results as IssueRow[]).map((row) => toIssue(row, rows)),
-        labels: labels!.results,
+        // As the app sorts them after an edit; SQLite's order puts Zed before apple.
+        labels: (labels!.results as { name: string }[]).toSorted((a, b) => a.name.localeCompare(b.name)),
         users: (users!.results as { agent: number }[]).map((user) => ({ ...user, agent: user.agent === 1 })),
         projects: (projects!.results as ProjectRow[]).map(toProject),
       })
@@ -330,6 +362,8 @@ export const issueRoutes: Route[] = [
         labels = [],
         documents = [],
       } = parsed.value
+      const badTitle = nulProblem('title', title)
+      if (badTitle) return error(400, badTitle)
       const missing = await referenceProblem(db, parsed.value)
       if (missing) return error(400, missing)
       // One batch is one transaction, so the newest issue is the one it just inserted.

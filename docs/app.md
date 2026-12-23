@@ -118,15 +118,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - **Admins** (`users.is_admin`, migration 0041; `getMe().admin`, from `GET /api/session`).
   The first account is one, and every person who could sign in before 0041 became one; an agent never is.
   Only admins invite, manage members (the role, reset links, deleting) and agents, and change the GitHub link; anyone else sees Members without Invite or row menus, and Agents and GitHub as "Only admins …" (`forAdmins` in `-settings-parts.tsx`).
-  <<<<<<< HEAD
-  A member's row menu has Make admin / Remove admin role; the last admin can't lose it ("Make someone else an admin first").
-  ||||||| 3a9090c
-  A member's row menu has Make admin / Remove admin; the last admin can't lose it ("Make someone else an admin first").
-  \=======
-  A member's row menu has Make admin / Remove admin; the last admin who can sign in can't lose it ("Make someone else who can sign in an admin first").
-
-> > > > > > > fix-editor
-
+  A member's row menu has Make admin / Remove admin role; the last admin who can sign in can't lose it ("Make someone else who can sign in an admin first").
 - **Reset links.** A forgotten password: an admin picks Make reset link on that person's row, and the dialog shows `/reset/<code>` once, good for a day, to send on (`src/routes/reset.$code.tsx`).
   The person picks a new password there and is signed in, and signed out everywhere else; the link then stops working.
   `pnpm add-user` still sets a password from a terminal, and `--admin` makes an admin when none can sign in.

@@ -34,7 +34,9 @@ import { devUrl } from './dev-port.ts'
 import { addDevVar, devVar } from './dev-vars.ts'
 
 const REPO = 'tack-dev/fake'
-const repository = { full_name: REPO, id: 1 }
+// GitHub's times: whole seconds, UTC.
+const time = (at = Date.now()) => `${new Date(at).toISOString().slice(0, 19)}Z`
+const repository = { full_name: REPO, id: 1, updated_at: time() }
 const url = devUrl()
 const { positionals, values: flags } = parseArgs({
   allowPositionals: true,
@@ -140,6 +142,7 @@ const pullRequest = (row: Row, change: Partial<{ state: string; merged: boolean;
   state: change.state ?? (row.state === 'open' ? 'open' : 'closed'),
   merged: change.merged ?? row.state === 'merged',
   draft: change.draft ?? row.draft === 1,
+  updated_at: time(),
   user: { login: row.author, id: row.author_id },
   head: { ref: `fake-${row.number}`, sha: row.head_sha },
 })
@@ -204,10 +207,17 @@ switch (command) {
     const known: Record<string, number> = { 'grace-dev': 5001, 'claude[bot]': 5002 }
     const id = known[login] ?? 6000 + [...login].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 90000, 0)
     const user = flags.mine ? { ...me(), type: 'User' } : { login, id, type: flags.bot || login.endsWith('[bot]') ? 'Bot' : 'User' }
+    // A dismissal names the review it undoes.
+    const standing = one('SELECT review_id FROM pull_request_reviews WHERE repo = ? AND pr_number = ? AND reviewer_id = ?', [
+      REPO,
+      String(row.number),
+      String(user.id),
+    ])
+    const reviewId = (action === 'dismissed' && Number(standing?.review_id)) || Date.now()
     await deliver('pull_request_review', {
       action,
       pull_request: { number: row.number },
-      review: { state, user },
+      review: { id: reviewId, state, user },
       repository,
     })
     console.log(`${user.login} ${action === 'dismissed' ? 'had their review dismissed' : `reviewed #${row.number}: ${state}`}.`)
@@ -222,7 +232,6 @@ switch (command) {
     // A new run each time, as a rerun is: the newest run of a check is the one that counts. It ran 1 to 5 minutes.
     const id = Date.now()
     const now = id
-    const time = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`
     await deliver('check_run', {
       action: running ? 'created' : 'completed',
       check_run: {

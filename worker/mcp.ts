@@ -11,6 +11,7 @@ import { issueUrl, publicOrigin } from './links'
 import { type Brief, type Names, briefsOf, familyOf, issueNumbers, listIssues, readNames } from './mcp-lookup'
 import { relationTypes } from './relations'
 import { keyOf as issueKeySql, now } from './sql'
+import { fold } from './text'
 import { checkUpload } from './uploads'
 
 type Issue = {
@@ -112,7 +113,11 @@ export async function handleMcp(
   hasGitHub: () => Promise<boolean>,
 ) {
   const params = new URL(request.url).searchParams
-  const readOnly = params.get('read_only') === 'true'
+  const readOnlyParam = params.get('read_only')?.trim().toLowerCase()
+  // Anything unclear is refused: taking it for false would hand out the tools that write.
+  if (readOnlyParam !== undefined && !['true', '1', '', 'false', '0'].includes(readOnlyParam))
+    return Response.json({ error: 'read_only must be true or false' }, { status: 400 })
+  const readOnly = readOnlyParam !== undefined && !['false', '0'].includes(readOnlyParam)
   const asked = params
     .get('toolsets')
     ?.split(',')
@@ -186,7 +191,7 @@ export async function handleMcp(
   const labelsIn = (ws: Names, names: string[]) =>
     names.map(
       (name) =>
-        ws.labels.find((label) => label.name.toLowerCase() === name.trim().toLowerCase())?.name ??
+        ws.labels.find((label) => fold(label.name) === fold(name.trim()))?.name ??
         fail(`No label ${name}. Labels: ${ws.labels.map((label) => label.name).join(', ')}`),
     )
 
@@ -213,13 +218,29 @@ export async function handleMcp(
       : null,
     withdrawn: question.withdrawnAt ? { by: nameOf(ws, question.withdrawnBy), at: question.withdrawnAt } : undefined,
   })
-  // An activity event as an agent reads it: names for ids; a comment with its id, reply and reactions.
-  const eventFor = (ws: Names, { id, kind, userId, body, from, to, createdAt, parentId, reactions }: Event) =>
+  // The keys of the issues that parent and relation events name by number.
+  const keysIn = async (events: Event[]) => {
+    const numbers = events.flatMap(({ kind, from, to }) =>
+      kind === 'parent' ? [from, to] : kind === 'relation' ? [from, to].map((value) => (value as { number: number } | null)?.number) : [],
+    )
+    const known = numbers.filter((number) => typeof number === 'number')
+    return new Map(known.length ? (await briefsOf(db, [...new Set(known)])).map(({ number, key }) => [number, key]) : [])
+  }
+  // An activity event's old or new value, with names and keys for ids.
+  const valueFor = (ws: Names, keys: Map<number, string>, kind: string, value: unknown) => {
+    if (value === null || value === undefined) return undefined
+    if (kind === 'assignee') return nameOf(ws, value as string)
+    if (kind === 'parent') return keys.get(value as number)
+    if (kind === 'project') return ws.projects.find((project) => project.id === value)?.key ?? 'a deleted project'
+    if (kind !== 'relation') return value
+    const { type, number } = value as { type: string; number: number }
+    return { type, key: keys.get(number) }
+  }
+  // An activity event as an agent reads it: a comment with its id, reply and reactions, or a change.
+  const eventFor = (ws: Names, keys: Map<number, string>, { id, kind, userId, body, from, to, createdAt, parentId, reactions }: Event) =>
     kind === 'comment'
       ? { id, kind, by: nameOf(ws, userId), at: createdAt, replyTo: parentId ?? undefined, body, reactions: reactionsBy(ws, reactions) }
-      : kind === 'assignee'
-        ? { kind, by: nameOf(ws, userId), at: createdAt, from: nameOf(ws, from as string | null), to: nameOf(ws, to as string | null) }
-        : { kind, by: nameOf(ws, userId), at: createdAt, from: from ?? undefined, to: to ?? undefined }
+      : { kind, by: nameOf(ws, userId), at: createdAt, from: valueFor(ws, keys, kind, from), to: valueFor(ws, keys, kind, to) }
   // An issue in a list or as a write answers it. No priority is left out like any other field that says nothing.
   const summary = (
     ws: Names,
@@ -329,7 +350,7 @@ export async function handleMcp(
         dueBefore,
         status,
         includeClosed,
-        words: query?.toLowerCase().split(/s+/).filter(Boolean) ?? [],
+        words: query?.toLowerCase().split(/\s+/).filter(Boolean) ?? [],
       })
       return { total: found.length, issues: found.slice(0, limit).map((issue) => summary(ws, issue, issue.parent)) }
     },
@@ -362,6 +383,8 @@ export async function handleMcp(
       const brief = ({ key, title, status }: Brief) => ({ key, title, status })
       const relative = (number: number | null) => family.find((other) => other.number === number)
       const wanted = events?.filter((event) => (event.kind === 'comment' ? activity : changes))
+      const shownEvents = wanted?.slice(-MAX_ACTIVITY)
+      const keys = await keysIn(shownEvents ?? [])
       return {
         ...summary(ws, issue, relative(issue.parentNumber)?.key),
         project: ws.projects.find((project) => project.id === issue.projectId)?.key,
@@ -385,7 +408,7 @@ export async function handleMcp(
         commits: some(commits.map(({ sha, message }) => `${sha.slice(0, 7)} ${message.split('\n')[0]}`)),
         questions: some(questions.map((question) => questionFor(ws, question))),
         olderActivity: wanted && wanted.length > MAX_ACTIVITY ? wanted.length - MAX_ACTIVITY : undefined,
-        activity: wanted?.slice(-MAX_ACTIVITY).map((event) => eventFor(ws, event)),
+        activity: shownEvents?.map((event) => eventFor(ws, keys, event)),
       }
     },
   )
@@ -484,7 +507,7 @@ export async function handleMcp(
       const asked = await api<Question>('POST', `/api/issues/${number}/questions`, {
         body: question,
         options,
-        askedOf: personIn(ws, askedOf),
+        askedOf: personIn(ws, askedOf) ?? fail(`askedOf must name a person. People: ${ws.users.map((user) => user.name).join(', ')}`),
         blocking,
       })
       return { id: asked.id, url: issueUrl(publicOrigin(request), asked.key, asked.id) }
@@ -668,10 +691,10 @@ export async function handleMcp(
         if (issue !== undefined) params.set('issue', String(issue))
         const found = await api<New>('GET', `/api/inbox/new?${params}`)
         if (found.items.length || found.closed.length) {
-          const ws = await names()
+          const [ws, keys] = await Promise.all([names(), keysIn(found.items.map((item) => item.event))])
           return {
             happened: [
-              ...found.items.map(({ reason, issue, event }) => ({ key: issue.key, title: issue.title, reason, ...eventFor(ws, event) })),
+              ...found.items.map(({ reason, issue, event }) => ({ key: issue.key, title: issue.title, reason, ...eventFor(ws, keys, event) })),
               ...found.closed.map((question) =>
                 question.withdrawnAt
                   ? {
@@ -700,10 +723,35 @@ export async function handleMcp(
     (await api<Document[]>('GET', '/api/documents')).map(({ id, title, updatedAt }) => ({ id, title, updatedAt })),
   )
 
-  tool('documents', 'read', 'get_document', 'One document with its Markdown content.', { id: z.number().int() }, async ({ id }) => {
-    const { title, content, icon, color, updatedAt } = await api<Document>('GET', `/api/documents/${id}`)
-    return { id, title, content, icon: icon ?? undefined, color: color ?? undefined, updatedAt }
-  })
+  tool(
+    'documents',
+    'read',
+    'get_document',
+    'One document with its Markdown content. A long one comes in parts: call again with offset set to nextOffset, until there is none.',
+    { id: z.number().int(), offset: z.number().int().min(0).default(0).describe('The character to read from') },
+    async ({ id, offset }) => {
+      const { title, content, icon, color, updatedAt } = await api<Document>('GET', `/api/documents/${id}`)
+      const part = (end: number) => ({
+        id,
+        title,
+        content: content.slice(offset, end),
+        nextOffset: end < content.length ? end : undefined,
+        icon: icon ?? undefined,
+        color: color ?? undefined,
+        updatedAt,
+      })
+      const fits = (end: number) => JSON.stringify(part(end)).length <= MAX_RESULT_CHARS
+      if (fits(content.length)) return part(content.length)
+      // The furthest end that fits, since quotes and line breaks take more room as JSON; never inside a character's pair.
+      let [low, high] = [offset, content.length]
+      while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2)
+        if (fits(middle)) low = middle
+        else high = middle
+      }
+      return part(/[\uD800-\uDBFF]/.test(content[low - 1]!) ? low - 1 : low)
+    },
+  )
 
   const looks = {
     icon: z.string().nullable().optional().describe('An icon name, like book, flag, rocket-launch or code-bracket; null for the plain page'),

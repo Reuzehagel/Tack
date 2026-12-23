@@ -48,4 +48,11 @@ describe('documents', () => {
     expect((await call('GET', '/api/issues')).body.issues[0].documents).toEqual([])
     expect((await call('DELETE', '/api/documents/1')).status).toBe(404)
   })
+
+  test('a title that starts with a NUL character is refused (TCK-226)', async () => {
+    const error = "title can't start with a NUL character"
+    expect(await call('POST', '/api/documents', { title: '\0x' })).toMatchObject({ status: 400, body: { error } })
+    await call('POST', '/api/documents', { title: 'Spec' })
+    expect(await call('PATCH', '/api/documents/1', { title: '\0x' })).toMatchObject({ status: 400, body: { error } })
+  })
 })

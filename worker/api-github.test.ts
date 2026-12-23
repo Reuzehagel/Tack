@@ -150,10 +150,13 @@ describe('GitHub webhook', () => {
     })
     expect(await notifications(merged.id)).toEqual([{ who: 'grace', reason: 'activity' }])
 
-    // GitHub redelivers: nothing moves or is recorded twice. Closing without merging moves nothing either.
-    expect((await deliver(payload)).body).toEqual({ linked: 3, done: 0 })
+    // GitHub redelivers: nothing moves or is recorded twice. Closing another without merging moves nothing either.
     await call('PATCH', '/api/issues/1', { status: 'todo' })
-    expect((await deliver(pullRequest('closed', { title: 'TCK-1', state: 'closed', merged: false }))).body).toEqual({ linked: 1, done: 0 })
+    expect((await deliver(payload)).body).toEqual({ linked: 3, done: 0 })
+    expect((await deliver(pullRequest('closed', { number: 43, title: 'TCK-1', state: 'closed', merged: false }))).body).toEqual({
+      linked: 1,
+      done: 0,
+    })
     expect((await activity(1)).filter((event) => event.kind === 'pr-merged')).toHaveLength(1)
   })
 })
@@ -196,7 +199,7 @@ describe('GitHub App', () => {
       head: { ref: 'x', sha: SHA },
       ...pr,
     },
-    repository: { full_name: repo, id: 11 },
+    repository: { full_name: repo, id: repo === 'Reuzehagel/site' ? 12 : 11 },
   })
 
   test('before an app is made, the page says so and never shows a secret after', async () => {
