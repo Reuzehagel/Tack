@@ -10,18 +10,26 @@ export const Route = createFileRoute('/join/$token')({
   component: Join,
 })
 
+const title = 'Join Tack'
+
 function Join() {
   const { token } = Route.useParams()
-  const email = Route.useLoaderData()
+  const found = Route.useLoaderData()
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const form = useSignedOutForm(() => join(token, name, password))
 
-  if (!email) return <DeadLink>This invite has expired or was taken back. Ask whoever sent it for a new one.</DeadLink>
+  if (typeof found === 'string') {
+    return (
+      <DeadLink title={title} link="invite" unknown={found === 'unknown'}>
+        This invite has expired or was taken back. Ask whoever sent it for a new one.
+      </DeadLink>
+    )
+  }
 
   return (
-    <AuthCard {...form} title="Join Tack" submit={{ label: 'Join', pending: 'Joining…' }}>
-      <AuthField label="Email" type="email" autoComplete="username" value={email} readOnly />
+    <AuthCard {...form} title={title} submit={{ label: 'Join', pending: 'Joining…' }}>
+      <AuthField label="Email" type="email" autoComplete="username" value={found.email} readOnly />
       <AuthField label="Name" autoComplete="name" autoFocus maxLength={maxName} value={name} onValueChange={setName} />
       <AuthField
         label="Password"

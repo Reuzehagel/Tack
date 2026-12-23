@@ -10,17 +10,25 @@ export const Route = createFileRoute('/reset/$code')({
   component: Reset,
 })
 
+const title = 'Set a new password'
+
 function Reset() {
   const { code } = Route.useParams()
-  const email = Route.useLoaderData()
+  const found = Route.useLoaderData()
   const [password, setPassword] = useState('')
   const form = useSignedOutForm(() => resetPassword(code, password))
 
-  if (!email) return <DeadLink>This reset link has expired or was used. Ask an admin for a new one.</DeadLink>
+  if (typeof found === 'string') {
+    return (
+      <DeadLink title={title} link="reset link" unknown={found === 'unknown'}>
+        This reset link has expired or was used. Ask an admin for a new one.
+      </DeadLink>
+    )
+  }
 
   return (
-    <AuthCard {...form} title="Set a new password" submit={{ label: 'Save and sign in', pending: 'Saving…' }}>
-      <AuthField label="Email" type="email" autoComplete="username" value={email} readOnly />
+    <AuthCard {...form} title={title} submit={{ label: 'Save and sign in', pending: 'Saving…' }}>
+      <AuthField label="Email" type="email" autoComplete="username" value={found.email} readOnly />
       <AuthField
         label="New password"
         type="password"
