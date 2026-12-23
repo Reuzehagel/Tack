@@ -74,7 +74,7 @@ export default function ChoiceList({
         const text = (
           <span
             className={cn(
-              'font-medium text-fg',
+              'min-w-0 font-medium wrap-anywhere text-fg',
               !!item.marker && 'font-normal text-fg-muted',
               faded && 'text-fg-muted',
               // Centres the first line on the 20px letter.
@@ -130,7 +130,7 @@ export default function ChoiceList({
             {marker}
             <span className="flex min-w-0 flex-col gap-0.5 text-start">
               {text}
-              {detail && <span className="text-sm text-pretty text-fg-muted">{detail}</span>}
+              {detail && <span className="text-sm text-pretty wrap-anywhere text-fg-muted">{detail}</span>}
             </span>
           </>
         )

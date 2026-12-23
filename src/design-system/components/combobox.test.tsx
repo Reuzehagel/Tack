@@ -75,3 +75,10 @@ test.each([
   expect(change.mock.calls).toEqual([[[picked]]])
   expect(create).not.toHaveBeenCalled()
 })
+
+test('the button is named by its value as well as its label', () => {
+  const { rerender } = render(<Combobox label="Priority" items={items} value="low" />)
+  expect(screen.getByRole('button', { name: 'Priority: Low' })).toBeTruthy()
+  rerender(<Combobox label="Priority" items={items} placeholder="None yet" />)
+  expect(screen.getByRole('button', { name: 'Priority: None yet' })).toBeTruthy()
+})

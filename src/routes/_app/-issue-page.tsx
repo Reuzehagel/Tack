@@ -111,7 +111,13 @@ export default function IssuePage({
         {/* Content and properties sit side by side in one centered block, so neither drifts to a screen edge. */}
         <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8 md:flex-row md:gap-12 md:px-10 md:py-12">
           <article className="flex min-w-0 flex-1 flex-col gap-3">
-            <EditableText label="Title" maxLength={maxTitle} value={issue.title} onSave={(title) => updateIssue(issue.number, { title })} />
+            <EditableText
+              key={`title-${issue.number}`}
+              label="Title"
+              maxLength={maxTitle}
+              value={issue.title}
+              onSave={(title) => updateIssue(issue.number, { title })}
+            />
             <WaitingOnLine issue={issue.number} />
             <RichTextEditor
               key={issue.number}
@@ -124,7 +130,7 @@ export default function IssuePage({
             />
             <SubIssues issue={issue} />
             <div className="mt-8">
-              <IssueActivity issue={issue} />
+              <IssueActivity key={issue.number} issue={issue} />
             </div>
           </article>
           <aside aria-label="Issue properties" className="flex shrink-0 flex-col gap-6 md:w-56">

@@ -5,7 +5,7 @@ import Button, { type ButtonProps } from '@/design-system/components/button'
 import Input from '@/design-system/components/input'
 import { MenuItem, MenuSeparator } from '@/design-system/components/menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
-import { dayLabel, fromToday } from '@/design-system/day'
+import { dayLabel, fromToday, typedDay } from '@/design-system/day'
 import { type Issue, updateIssue } from '@/data/issues'
 import { dueState } from './list-view'
 
@@ -71,7 +71,10 @@ export function DueDatePicker({
   }
   const openChange = (next: boolean) => {
     if (next) setDraft(value ?? '')
-    else if (draft && draft !== value) onChange(draft)
+    else {
+      const day = draft && typedDay(draft)
+      if (day && day !== value) onChange(day)
+    }
     setOpen(next)
   }
   return (

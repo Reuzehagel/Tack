@@ -12,9 +12,10 @@ import {
   TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/16/solid'
-import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type IssueEvent, type QuestionState, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
 import { type Issue, issueKey, usePeople, usePersonName } from '@/data/issues'
+import { draftSent, setDraft, useDraft } from '@/data/drafts'
 import { answerQuestion, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
@@ -30,6 +31,8 @@ import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } f
 import Separator from '@/design-system/components/separator'
 import Textarea from '@/design-system/components/textarea'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
+import { timeAgo } from '@/design-system/time-ago'
+import { uploading } from '@/design-system/uploading'
 import { copy } from './copy'
 import { emojiName, reactionEmoji } from './emoji'
 import { useNewIssue } from './new-issue'
@@ -42,6 +45,9 @@ type Comment = Extract<IssueEvent, { kind: 'comment' }>
 type Block = { comment: Comment } | { changes: Change[] }
 
 const useMentionable = () => usePeople().map((person) => ({ value: person.id, label: person.name, avatarUrl: person.avatarUrl, agent: person.agent }))
+
+// Which comment a button is for, after its name, since every comment has the same ones.
+const commentName = (comment: Comment, name: Name) => `${name(comment.userId)}’s comment, ${timeAgo(comment.createdAt)}`
 
 const FOLD_AFTER = 3
 
@@ -141,13 +147,15 @@ function ChangeRun({ changes, name }: { changes: Change[]; name: Name }) {
 }
 
 // Picks an emoji to react with; a search narrows the grid by name.
-function ReactionPicker({ comment, number }: { comment: Comment; number: number }) {
+function ReactionPicker({ comment, number, name }: { comment: Comment; number: number; name: Name }) {
   const [query, setQuery] = useState('')
   const matches = reactionEmoji.filter(([, label]) => label.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <Popover onOpenChange={(open) => open || setQuery('')}>
       <Tooltip>
-        <TooltipTrigger render={<PopoverTrigger render={<Button variant="ghost" size="sm" aria-label="Add reaction" />} />}>
+        <TooltipTrigger
+          render={<PopoverTrigger render={<Button variant="ghost" size="sm" aria-label={`Add reaction to ${commentName(comment, name)}`} />} />}
+        >
           <FaceSmileIcon aria-hidden="true" />
         </TooltipTrigger>
         <TooltipContent>Add reaction</TooltipContent>
@@ -247,11 +255,20 @@ function CommentEntry({
   const newIssue = useNewIssue()
   const [editing, setEditing] = useState(false)
   const mentionable = useMentionable()
-  const [draft, setDraft] = useState(comment.body)
+  const [draft, setText] = useState(comment.body)
   const [confirming, setConfirming] = useState(false)
 
+  const form = useRef<HTMLFormElement>(null)
+  const actions = useRef<HTMLButtonElement>(null)
+  const ready = draft.trim() !== '' && !uploading(draft)
+
+  // Focus goes back to the menu that Edit was picked from, unless it has moved on.
+  const stopEditing = () => {
+    if (form.current?.contains(document.activeElement)) actions.current?.focus()
+    setEditing(false)
+  }
   const save = async () => {
-    if (draft.trim() === comment.body || (draft.trim() && (await editComment(number, comment.id, draft)))) setEditing(false)
+    if (ready && (draft.trim() === comment.body || (await editComment(number, comment.id, draft)))) stopEditing()
   }
 
   return (
@@ -276,16 +293,16 @@ function CommentEntry({
           )}
         </span>
         <span className="ml-auto flex">
-          <ReactionPicker comment={comment} number={number} />
+          <ReactionPicker comment={comment} number={number} name={name} />
           <Menu>
-            <MenuTrigger render={<Button variant="ghost" size="sm" aria-label="Comment actions" />}>
+            <MenuTrigger ref={actions} render={<Button variant="ghost" size="sm" aria-label={`Comment actions for ${commentName(comment, name)}`} />}>
               <EllipsisHorizontalIcon aria-hidden="true" />
             </MenuTrigger>
             <MenuContent>
               {mine && (
                 <MenuItem
                   onSelect={() => {
-                    setDraft(comment.body)
+                    setText(comment.body)
                     setEditing(true)
                   }}
                 >
@@ -330,6 +347,7 @@ function CommentEntry({
       </div>
       {editing ? (
         <form
+          ref={form}
           onSubmit={(event) => {
             event.preventDefault()
             save()
@@ -342,12 +360,12 @@ function CommentEntry({
             uploadImage={uploadImage}
             autoFocus
             value={draft}
-            onValueChange={setDraft}
+            onValueChange={setText}
             onKeyDown={(event) => {
               // Escape with the @ list open only closes the list.
               if (event.key === 'Escape' && event.currentTarget.dataset.open === undefined) {
                 event.preventDefault()
-                setEditing(false)
+                stopEditing()
               } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault()
                 save()
@@ -355,10 +373,10 @@ function CommentEntry({
             }}
           />
           <div className="flex justify-end gap-2">
-            <Button size="sm" onClick={() => setEditing(false)}>
+            <Button size="sm" onClick={stopEditing}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="sm">
+            <Button type="submit" variant="primary" size="sm" disabled={!ready}>
               Save
             </Button>
           </div>
@@ -389,13 +407,13 @@ function CommentEntry({
             onWriteOwn={onWriteOwn}
           />
           {(question.withdrawnAt || question.answer?.option === null) && (
-            <p className="text-sm text-pretty text-fg-muted">
+            <div className="text-sm text-pretty text-fg-muted">
               {question.withdrawnAt ? (
                 <Done what="Withdrawn by" who={question.withdrawnBy} at={question.withdrawnAt} name={name} />
               ) : (
                 <Answered question={question} what="Answered in their own words by" name={name} />
               )}
-            </p>
+            </div>
           )}
         </>
       )}
@@ -443,7 +461,7 @@ function CommentThread({ comment, replies, number, name }: { comment: Comment; r
             answering={() => setAnswering(false)}
           />
         ) : (
-          <Composer number={number} parentId={comment.id} label="Reply" placeholder="Leave a reply…" />
+          <Composer number={number} parentId={comment.id} to={commentName(comment, name)} label="Reply" placeholder="Leave a reply…" />
         )}
       </Card>
     </li>
@@ -452,33 +470,36 @@ function CommentThread({ comment, replies, number, name }: { comment: Comment; r
 
 // A box that posts a comment, or a reply to parentId. Ctrl+Enter (⌘Enter on a Mac) posts it too. With `answering`, it
 // answers the question parentId asks instead, in your own words, then calls answering to leave that mode; Cancel or
-// Escape leaves it too.
+// Escape leaves it too. What's typed stays for when you come back to it, unless you Cancel. to: the comment a reply is to.
 function Composer({
   number,
   parentId = null,
+  to,
   label,
   placeholder,
   answering,
 }: {
   number: number
   parentId?: number | null
+  to?: string
   label: string
   placeholder: string
   answering?: () => void
 }) {
   const mentionable = useMentionable()
-  const [draft, setDraft] = useState('')
+  const key = `${answering ? 'answer' : 'comment'}-${number}-${parentId}`
+  const draft = useDraft(key)
   const [posting, setPosting] = useState(false)
+  const held = posting || uploading(draft)
 
   const post = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (!draft.trim() || posting) return
+    if (!draft.trim() || held) return
     setPosting(true)
     const saved = answering ? await answerQuestion(number, parentId!, { body: draft }) : await addComment(number, draft, parentId)
     setPosting(false)
     if (!saved) return
-    setDraft('')
-    answering?.()
+    if (!draftSent(key, draft)) answering?.()
   }
 
   return (
@@ -490,7 +511,7 @@ function Composer({
         aria-label={label}
         placeholder={placeholder}
         value={draft}
-        onValueChange={setDraft}
+        onValueChange={(text) => setDraft(key, text)}
         autoFocus={!!answering}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -505,17 +526,34 @@ function Composer({
       />
       {answering ? (
         <div className="flex justify-end gap-2 px-1.5 pb-1.5">
-          <Button size="sm" variant="ghost" onClick={answering}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setDraft(key, '')
+              answering()
+            }}
+          >
             Cancel
           </Button>
-          <Button type="submit" size="sm" variant="primary" disabled={posting}>
+          <Button type="submit" size="sm" variant="primary" disabled={held}>
             Answer
           </Button>
         </div>
       ) : (
         <div className="flex justify-end px-1.5 pb-1.5">
           <Tooltip shortcut="Mod+Enter">
-            <TooltipTrigger render={<Button type="submit" variant="ghost" size="sm" aria-label={parentId ? 'Post reply' : 'Post comment'} />}>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={parentId ? `Post reply to ${to}` : 'Post comment'}
+                  disabled={uploading(draft)}
+                />
+              }
+            >
               <ArrowUpIcon aria-hidden="true" />
             </TooltipTrigger>
             <TooltipContent>
