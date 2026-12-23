@@ -1,0 +1,62 @@
+/* An issue set done, on its list row: the status icon pops, a line draws through the title and the row is washed in the
+   success color. All transitions, so an undo halfway turns back from where it is. The row has data-just-done while the
+   moment peaks (just-done.ts); @starting-style plays it for a row that moved to the Done group, which is a new element. */
+.issue-row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--color-success-subtle);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 700ms ease-out;
+}
+
+.issue-row[data-just-done]::after {
+  opacity: 1;
+  transition-duration: 150ms;
+}
+
+/* Only the row's own icon: the picker's list, with a done icon of its own, sits beside the button. */
+.issue-row-status > button > svg {
+  transition:
+    filter 100ms ease-out,
+    scale 250ms var(--ease-spring);
+}
+
+.issue-row-title {
+  background: linear-gradient(var(--color-fg-subtle), var(--color-fg-subtle)) no-repeat 0 58% / 0% 1px;
+  transition: background-size 250ms var(--ease-spring);
+}
+
+.issue-row-title[data-done] {
+  background-size: 100% 1px;
+}
+
+@starting-style {
+  .issue-row[data-just-done]::after {
+    opacity: 0;
+  }
+
+  .issue-row[data-just-done] .issue-row-title {
+    background-size: 0% 1px;
+  }
+}
+
+/* Reduced motion keeps the wash, a fade; the icon stays still and the line is there at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .issue-row[data-just-done] .issue-row-status > button > svg {
+    scale: 1.25;
+    transition-duration: 100ms, 150ms;
+
+    @starting-style {
+      scale: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-row-title {
+    transition: none;
+  }
+}

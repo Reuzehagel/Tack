@@ -29,6 +29,8 @@ Storage, routes and keys are in `docs/data.md`; how UI is built is in the `desig
   The week ends on Sunday (`upcoming.ts`), empty groups are left out, the page's filters don't narrow it, and with nothing due it isn't there.
 - The board (`issue-board.tsx`), the List/Board switch's other layout: a column per status, cards dragged between them or moved from their right-click or long-press menu.
 - A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
+  A done or canceled issue's title is struck through.
+  Setting an issue on screen done, by anyone, pops its status icon, draws the line through its title and washes its row in the success color for a moment (`just-done.ts` says when, `issue-done.css` how); reduced motion keeps only the wash's fade.
 - The stepper to the issue above or below, with `J` and `K`.
 - Status, priority, assignee, label and project names and icons come from `options.tsx`, for the pickers, the filters and the list's groups.
 - Status and priority icons, labels with a colored dot, properties, sub-issues under the description, and in the sidebar relations (the parent issue first, set from Add relation) and the GitHub pull requests and commits that mention the issue, a pull request that only mentions it marked Mentions (`pull-requests.tsx`).
