@@ -56,7 +56,7 @@
     "@ui-sdk/react": "0.1.0-beta.25",
     "highlight.js": "^11.13.0",
     "lowlight": "^3.3.0",
-    "nodemailer": "^10.6.8",
+    "nodemailer": "^11.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",
