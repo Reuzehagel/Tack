@@ -3,6 +3,7 @@
 // day, and sends the browser on to /issues or a ?to= path on this site. The session can do nothing the token can't:
 // revoking or replacing the token, or deleting the agent, bumps or drops its session version and signs it out.
 import { AGENT_SESSION_DAYS, createSession, hashToken, newCode, sessionCookie } from './auth'
+import { localPath } from './local-path'
 import { now } from './sql'
 
 const notAgentToken = () => Response.json({ error: "Only an agent's token can make a sign-in link" }, { status: 403 })
@@ -26,9 +27,8 @@ export async function makeSignInLink(request: Request, db: D1Database, userId: s
 
 export async function openSignInLink(request: Request, db: D1Database, code: string, secret: string) {
   const url = new URL(request.url)
-  // Same site only: a path, never another origin (//evil.example, /\evil.example and javascript: all resolve off it).
-  const to = new URL(url.searchParams.get('to') ?? '/issues', url.origin)
-  if (to.origin !== url.origin) return text(400, '?to= has to be a path on this site, like /issues/tck-3.')
+  const to = localPath(url.searchParams.get('to') ?? '/issues', url.origin)
+  if (to === undefined) return text(400, '?to= has to be a path on this site, like /issues/tck-3.')
   // Deleted as it's read, so two requests with one code can't both get a session.
   const found = await db
     .prepare(`DELETE FROM agent_sign_in_codes WHERE code_hash = ? AND expires_at > ${now} RETURNING user_id AS userId, session_version AS version`)
@@ -44,7 +44,7 @@ export async function openSignInLink(request: Request, db: D1Database, code: str
   const session = await createSession(found.userId, found.version, secret, Date.now(), AGENT_SESSION_DAYS)
   return new Response(null, {
     status: 303,
-    headers: { location: to.pathname + to.search + to.hash, 'set-cookie': sessionCookie(session, AGENT_SESSION_DAYS), 'cache-control': 'no-store' },
+    headers: { location: to, 'set-cookie': sessionCookie(session, AGENT_SESSION_DAYS), 'cache-control': 'no-store' },
   })
 }
 

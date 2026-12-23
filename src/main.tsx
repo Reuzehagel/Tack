@@ -2,6 +2,7 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import DesignSystemProvider from './design-system/provider'
+import { reloadStalePages } from './data/session'
 import { routeTree } from './routeTree.gen'
 import './index.css'
 
@@ -13,6 +14,8 @@ declare module '@tanstack/react-router' {
     router: typeof router
   }
 }
+
+reloadStalePages()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
