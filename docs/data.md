@@ -57,13 +57,13 @@ A new route goes in its area's list:
   `PATCH /api/labels/:name` renames it (another label's name in any case is a 409) or changes its color; `labels.name` is the key `issue_labels` points at with no `ON UPDATE`, so a rename adds the new label, moves the links and drops the old one in one batch.
   Past `labels` events keep the old name.
   `DELETE /api/labels/:name` takes it off every issue.
-  The Labels page (`/labels`) manages them; `updateLabel` and `deleteLabel` in `src/data/issues.ts` follow the change in the issues and the list's label filter.
+  The Labels page (`/settings/labels`) manages them; `updateLabel` and `deleteLabel` in `src/data/issues.ts` follow the change in the issues and the list's label filter.
 - `GET /api/issues/:number/activity`, `POST /api/issues/:number/comments`, and `PATCH` and `DELETE /api/issues/:number/comments/:id` (your own only; deleting one deletes its replies).
   `GET /api/comments?q=` is ⌘K's comment search: the 50 newest comments and replies whose Markdown holds the text (`LIKE`, so case is ignored for ASCII only), as `{ issueNumber, body }`; `src/data/comment-search.ts` asks it 150 ms after typing pauses, and `searchIssues` keeps those whose words hold it.
 - Questions (Questions below): `POST /api/issues/:number/questions` asks one, `POST /api/issues/:number/questions/:id/answer` answers it, `POST /api/issues/:number/questions/:id/relay` records an answer given in a chat, `DELETE /api/issues/:number/questions/:id` withdraws it, and `GET /api/questions` lists them.
 - `POST /api/issues/:number/comments/:id/reactions`: toggles your emoji on any comment (`comment_reactions`).
   The picker's emoji and names are in `src/components/issues/emoji.ts`.
-- `GET /api/inbox` lists your notifications, each with its issue's key; `PATCH /api/inbox` marks issues read or unread; `PUT /api/inbox/archived/:number` archives an issue's notifications (`notifications.archived_at`) and marks them read, `DELETE` brings them back.
+- `GET /api/inbox` lists your notifications, each with its issue's key, for up to 300 issues (Inbox below); `PATCH /api/inbox` marks issues read or unread; `PUT /api/inbox/archived/:number` archives an issue's notifications (`notifications.archived_at`) and marks them read, `DELETE` brings them back.
   With `?today=YYYY-MM-DD` (the app always sends the browser's day), it first records a `due` event on each open issue assigned to you that is due by then, once per due date.
   `GET /api/inbox/new?after=<cursor>` is what the MCP tool `wait` polls (Agents below).
 - `GET /api/changes`: the open tabs' push channel, as a WebSocket (Push in Client stores below); a plain request is a 426.
@@ -375,7 +375,10 @@ Every way an event gets recorded tells the same people.
 A mention in a question's comment, asked of that person, is the question email, with the options listed; the rest are a mention or an assignment, each with the comment or the issue's link.
 Each kind is off until the person turns it on in Preferences → Notifications, which shows only once Tack can send email (`canEmail` in `worker/email.ts`); `users.email_settings` holds what they set, as JSON, NULL for all off (Nick, 2026-12-20).
 With no provider the queue is emptied and nothing sends.
-`src/data/inbox.ts` reloads it on the push for any issue (Client stores below), every minute and on window focus, and opening an issue marks it read.
+`src/data/inbox.ts` reloads it on the push for any issue (Client stores below), every minute and on window focus, and opening an issue marks it read, as does anything new arriving while it's open; marked unread while open, it stays unread.
+A row takes its issue's key, title and status from the issue store, since the push skips the tab that changed them.
+`GET /api/inbox` holds at most 300 issues, not notifications, so a busy issue never pushes another out: the ones with something unread first, then the ones not archived, then the newest.
+Each comes with its newest notification, then the unread ones and the newest fill up to 600.
 Archiving takes an issue out of the Inbox into Archived (`?archived=true`) until anything new happens on it: the new notification arrives unarchived, so the issue shows in the Inbox again.
 Above the notifications, a pinned "Needs your answer" group lists the open questions asked of you (from `GET /api/questions`, every open question, which `src/data/questions.ts` also hands the "Waiting on" markers, the Reviews merge gate and the Questions page), built from the questions rather than the notifications, so archiving or newer activity never hides one; the sidebar's Inbox count adds them to the unread issues.
 
