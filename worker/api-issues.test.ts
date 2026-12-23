@@ -1,6 +1,6 @@
 // Issues: creating, changing, relations and activity, against a real local D1 (worker/api-harness.ts).
 import { describe, expect, test } from 'vitest'
-import { call, rows, notifications, newIssue, comment, activity } from './api-harness'
+import { call, rows, notifications, newIssue, comment, activity, pauseAt } from './api-harness'
 
 describe('issues', () => {
   test('POST /api/issues records its creation and tells the assignee', async () => {
@@ -188,5 +188,48 @@ describe('issues', () => {
     await call('PATCH', '/api/issues/1', { priority: 'high' })
     expect((await activity(1)).map((event) => event.kind)).toEqual(['created', 'comment', 'priority'])
     expect((await activity(2)).map((event) => event.kind)).toEqual(['created'])
+  })
+
+  test('two issues made each other’s parent at once never loop (TCK-220)', async () => {
+    await newIssue()
+    await newIssue()
+    const pause = pauseAt(/^UPDATE issues SET parent_number/)
+    const late = call('PATCH', '/api/issues/1', { parentNumber: 2 })
+    await pause.reached
+    expect((await call('PATCH', '/api/issues/2', { parentNumber: 1 })).status).toBe(200)
+    pause.release()
+    expect(await late).toMatchObject({ status: 400, body: { error: "parentNumber can't be the issue itself or one of its sub-issues" } })
+    expect(await rows('SELECT number, parent_number AS parent FROM issues ORDER BY number')).toEqual([
+      { number: 1, parent: null },
+      { number: 2, parent: 1 },
+    ])
+    expect((await activity(1)).map((event) => event.kind)).toEqual(['created'])
+  })
+
+  test('added labels count with those the issue has, up to 20, and one already over can still lose some (TCK-225)', async () => {
+    const names = Array.from({ length: 25 }, (_, index) => `L${String(index).padStart(2, '0')}`)
+    for (const name of names) await call('POST', '/api/labels', { name })
+    await newIssue({ labels: names.slice(0, 15) })
+    const add = (addLabels: string[], removeLabels?: string[]) => call('PATCH', '/api/issues/1', { addLabels, removeLabels })
+    expect(await add(names.slice(15))).toMatchObject({ status: 400, body: { error: 'An issue can have up to 20 labels' } })
+    const pause = pauseAt(/^INSERT OR IGNORE INTO issue_labels/)
+    const late = add(names.slice(18, 23))
+    await pause.reached
+    expect((await add(names.slice(13, 18))).status).toBe(200)
+    pause.release()
+    expect((await late).status).toBe(400)
+    expect((await add(names.slice(18, 21), ['L00'])).body.labels).toHaveLength(20)
+
+    for (const name of names) await rows('INSERT OR IGNORE INTO issue_labels (issue_number, label_name) VALUES (1, ?)', name)
+    expect((await add(['L01'], ['L00'])).body.labels).toHaveLength(24)
+    expect((await call('PATCH', '/api/issues/1', { title: 'Renamed' })).status).toBe(200)
+  })
+
+  test('a title that starts with a NUL character is refused (TCK-226)', async () => {
+    const error = "title can't start with a NUL character"
+    const fields = { title: '\0x', status: 'todo', priority: 'none' }
+    expect(await call('POST', '/api/issues', fields)).toMatchObject({ status: 400, body: { error } })
+    await newIssue()
+    expect(await call('PATCH', '/api/issues/1', { title: ' \0x' })).toMatchObject({ status: 400, body: { error } })
   })
 })

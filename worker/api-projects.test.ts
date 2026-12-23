@@ -1,6 +1,6 @@
 // Projects and labels, against a real local D1 (worker/api-harness.ts).
 import { describe, expect, test } from 'vitest'
-import { call, rows, notifications, newIssue } from './api-harness'
+import { call, rows, notifications, newIssue, pauseAt } from './api-harness'
 
 describe('projects and labels', () => {
   test('POST /api/projects adds a project, and refuses a key twice', async () => {
@@ -171,5 +171,75 @@ describe('projects and labels', () => {
     expect(await rows('SELECT label_name FROM issue_labels')).toEqual([{ label_name: 'UI' }])
     expect((await call('GET', '/api/issues')).body.labels).toEqual([{ name: 'UI', color: 'orange' }])
     expect((await call('DELETE', '/api/labels/Bug')).status).toBe(404)
+  })
+
+  test('of two labels or projects made at once under one name or key, one is refused (TCK-220)', async () => {
+    const label = pauseAt(/^INSERT INTO labels/)
+    const lateLabel = call('POST', '/api/labels', { name: 'bug' })
+    await label.reached
+    expect((await call('POST', '/api/labels', { name: 'Bug' })).status).toBe(201)
+    label.release()
+    expect(await lateLabel).toMatchObject({ status: 409, body: { error: "There's already a label called bug" } })
+
+    await call('POST', '/api/labels', { name: 'Old' })
+    const rename = pauseAt(/^INSERT INTO labels/)
+    const lateRename = call('PATCH', '/api/labels/Old', { name: 'First' })
+    await rename.reached
+    expect((await call('PATCH', '/api/labels/Old', { name: 'Second' })).status).toBe(200)
+    rename.release()
+    expect((await lateRename).status).toBe(404)
+    expect(await rows('SELECT name FROM labels ORDER BY name')).toEqual([{ name: 'Bug' }, { name: 'Second' }])
+
+    const project = pauseAt(/^INSERT INTO projects/)
+    const lateProject = call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    await project.reached
+    expect((await call('POST', '/api/projects', { name: 'Web', key: 'web' })).status).toBe(201)
+    project.release()
+    expect((await lateProject).status).toBe(409)
+  })
+
+  test('two rekeys at once keep every key the project had finding it', async () => {
+    const pause = pauseAt(/^UPDATE projects SET name/)
+    const late = call('PATCH', '/api/projects/1', { key: 'AAA' })
+    await pause.reached
+    await call('PATCH', '/api/projects/1', { key: 'BBB' })
+    pause.release()
+    expect((await late).body).toMatchObject({ key: 'AAA', formerKeys: ['TCK', 'BBB'] })
+  })
+
+  test('the last two open projects archived or deleted at once: one stays open (TCK-265)', async () => {
+    await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
+    for (const statement of [/^UPDATE projects SET name/, /^DELETE FROM projects/]) {
+      const pause = pauseAt(statement)
+      const late = statement.source.includes('DELETE') ? call('DELETE', '/api/projects/1') : call('PATCH', '/api/projects/1', { archived: true })
+      await pause.reached
+      expect((await call('PATCH', '/api/projects/2', { archived: true })).status).toBe(200)
+      pause.release()
+      expect((await late).status).toBe(409)
+      await call('PATCH', '/api/projects/2', { archived: false })
+    }
+    expect((await call('GET', '/api/issues')).body.projects).toHaveLength(2)
+  })
+
+  test('labels are listed as the app sorts them, and a name in any case counts, accents too (TCK-267)', async () => {
+    for (const name of ['Zed', 'apple', 'Émile']) await call('POST', '/api/labels', { name })
+    expect((await call('GET', '/api/issues')).body.labels.map((label: { name: string }) => label.name)).toEqual(['apple', 'Émile', 'Zed'])
+    for (const name of ['émile', 'E\u0301MILE']) expect((await call('POST', '/api/labels', { name })).status).toBe(409)
+    expect((await call('PATCH', '/api/labels/Zed', { name: 'ÉMILE' })).status).toBe(409)
+    // Its own name in another case is no clash; labels that clashed before the check can still be renamed.
+    expect((await call('PATCH', `/api/labels/${encodeURIComponent('Émile')}`, { name: 'émile' })).status).toBe(200)
+    await rows("INSERT INTO labels (name) VALUES ('ZED')")
+    expect((await call('PATCH', '/api/labels/ZED', { color: 'red' })).status).toBe(200)
+    expect((await call('PATCH', '/api/labels/ZED', { name: 'Zoo' })).status).toBe(200)
+  })
+
+  test('a label can’t be named . or .., which no address could reach (TCK-221)', async () => {
+    await call('POST', '/api/labels', { name: 'Bug' })
+    for (const name of ['.', ' .. ']) {
+      expect((await call('POST', '/api/labels', { name })).status).toBe(400)
+      expect((await call('PATCH', '/api/labels/Bug', { name })).status).toBe(400)
+    }
+    expect((await call('POST', '/api/labels', { name: '...' })).status).toBe(201)
+    expect((await call('DELETE', '/api/labels/...')).status).toBe(204)
   })
 })

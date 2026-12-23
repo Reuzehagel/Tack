@@ -1,6 +1,6 @@
 // Imports from Linear and GitHub (worker/routes/import-issues.ts): into one project beside what's there, people matched.
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { call, newIssue, notifications, rows } from './api-harness'
+import { call, newIssue, notifications, pauseAt, rows } from './api-harness'
 
 const csv = [
   'ID,Team,Title,Description,Status,Priority,Creator,Assignee,Labels,Created,Completed,Canceled,Due Date,Parent issue',
@@ -119,5 +119,61 @@ describe('importing issues', () => {
     expect((await call('POST', '/api/import/linear', { project: 1, csv: 'a,b\n1,2' })).status).toBe(400)
     expect((await call('POST', '/api/import/linear', { project: 99, csv })).status).toBe(400)
     expect((await call('POST', '/api/import/github', { project: 1, repo: '../etc' })).status).toBe(400)
+  })
+
+  const header = 'ID,Title,Description,Status,Labels,Parent issue'
+  const load = (...lines: string[]) => call('POST', '/api/import/linear', { project: 1, csv: [header, ...lines].join('\n') })
+
+  test('an issue over Tack’s limits is made to fit, losing nothing, so it can be edited after (TCK-224)', async () => {
+    const title = `Long ${'t'.repeat(250)}`
+    const paragraphs = Array.from({ length: 30 }, (_, index) => `${index} ${'d'.repeat(800)}`)
+    const labels = ['.', 'l'.repeat(50), ...Array.from({ length: 24 }, (_, index) => `label ${index}`)]
+    expect((await load(`A-1,\0${title},"${paragraphs.join('\n\n')}",Todo,"${labels.join(',')}",`)).body).toEqual({
+      imported: { issues: 1, comments: 0 },
+    })
+    const issue = (await call('GET', '/api/issues/1')).body
+    expect(issue.title).toBe(`${title.slice(0, 199)}…`)
+    expect(issue.labels).toHaveLength(20)
+    expect(issue.labels).toContain(`${'l'.repeat(39)}…`)
+    const comments = (await rows("SELECT body FROM issue_events WHERE kind = 'comment' ORDER BY id")).map((row) => String(row.body))
+    const whole = [issue.description, ...comments].join('\n\n')
+    for (const part of [title, ...paragraphs, 'Also labeled: ., label 19, label 20', '*Imported from Linear A-1*']) expect(whole).toContain(part)
+    for (const body of comments) expect(body.length).toBeLessThanOrEqual(10_000)
+    const { title: saved, description, labels: names } = issue
+    expect((await call('PATCH', '/api/issues/1', { title: saved, description, labels: names })).status).toBe(200)
+  })
+
+  test('parents that lead back to the issue are left out, and labels match in any case, accents too', async () => {
+    await call('POST', '/api/labels', { name: 'Été' })
+    await load('A-1,Self,,Todo,été,A-1', 'A-2,Two,,Todo,,A-3', 'A-3,Three,,Todo,,A-2', 'A-4,Four,,Todo,,A-2')
+    expect(
+      await rows('SELECT title, (SELECT title FROM issues AS p WHERE p.number = i.parent_number) AS parent FROM issues AS i ORDER BY number'),
+    ).toEqual([
+      { title: 'Self', parent: null },
+      { title: 'Two', parent: null },
+      { title: 'Three', parent: null },
+      { title: 'Four', parent: 'Two' },
+    ])
+    expect(await rows('SELECT name FROM labels')).toEqual([{ name: 'Été' }])
+  })
+
+  test('a file with an ID twice or missing is refused by name (TCK-267)', async () => {
+    expect(await load('A-1,One,,Todo,,', 'A-1,Again,,Todo,,')).toMatchObject({
+      status: 400,
+      body: { error: 'The file has A-1 twice: each issue needs its own ID' },
+    })
+    expect(await load(',One,,Todo,,')).toMatchObject({ status: 400, body: { error: 'An issue in the file has no ID' } })
+  })
+
+  test('an issue and a label made while it runs don’t fail the import', async () => {
+    const pause = pauseAt(/^INSERT INTO labels/)
+    const late = load('A-1,Imported,,Todo,bug,')
+    await pause.reached
+    await newIssue()
+    await call('POST', '/api/labels', { name: 'Bug' })
+    pause.release()
+    expect((await late).status).toBe(200)
+    expect(await rows('SELECT title FROM issues ORDER BY number')).toEqual([{ title: 'An issue' }, { title: 'Imported' }])
+    expect(await rows('SELECT label_name AS name FROM issue_labels')).toEqual([{ name: 'Bug' }])
   })
 })
