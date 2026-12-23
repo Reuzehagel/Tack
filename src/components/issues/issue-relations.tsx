@@ -28,6 +28,8 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
 
   const numbers = (type: RelationType) => issue.relations.filter((relation) => relation.type === type).map((relation) => relation.number)
   const shown = order.filter((type) => type === adding || numbers(type).length > 0)
+  // Once the group has something it stands on its own, so it goes when that's removed, here or elsewhere.
+  if (adding && (adding === 'parent' ? issue.parentNumber !== null : numbers(adding).length > 0)) setAdding(null)
   // A pair of issues has one relation, so picking an issue under another type moves it there.
   const change = (type: RelationType, values: string[]) => {
     const before = numbers(type)

@@ -90,7 +90,13 @@ function DocumentPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <article className="mx-auto flex max-w-3xl flex-col items-start gap-3 px-6 py-8 md:px-10 md:py-12">
           <DocumentIconPicker document={document} />
-          <EditableText label="Title" maxLength={maxTitle} value={document.title} onSave={(title) => updateDocument(document.id, { title })} />
+          <EditableText
+            key={`title-${document.id}`}
+            label="Title"
+            maxLength={maxTitle}
+            value={document.title}
+            onSave={(title) => updateDocument(document.id, { title })}
+          />
           <DocumentMeta document={document} />
           <LinkedIssues documentId={document.id} />
           <RichTextEditor
@@ -100,6 +106,7 @@ function DocumentPage() {
             value={document.content}
             onCommit={(content) => updateDocument(document.id, { content })}
             uploadImage={uploadImage}
+            draftKey={`document-${document.id}`}
             className="w-full"
           />
         </article>

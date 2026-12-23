@@ -26,8 +26,8 @@ test('at the start of a later paragraph, a newline stands for the break', () => 
   expect(editor.state.doc.textBetween(before.offset + 1, editor.state.selection.from)).toBe('/')
 })
 
-test('the first paragraph has nothing before it', () => {
+test('the start of the text counts as a line start too', () => {
   editor = new Editor({ extensions: [StarterKit], content: '<p>/</p>' })
   caretAtEnd()
-  expect(tiptapAdapter(editor).textBefore(10)).toEqual({ text: '/', offset: 1 })
+  expect(tiptapAdapter(editor).textBefore(10)).toEqual({ text: '\n/', offset: 0 })
 })

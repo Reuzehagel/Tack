@@ -125,6 +125,28 @@ function renderNode(node: JSONContent, key: number, context: Context): ReactNode
           <code>{highlightedCode(node.content?.map((child) => child.text).join('') ?? '', node.attrs?.language)}</code>
         </pre>
       )
+    case 'table': {
+      const row = (one: JSONContent, index: number) => renderNode(one, index, context)
+      return (
+        <div key={key} className="tableWrapper">
+          <table>
+            <thead>{node.content?.slice(0, 1).map(row)}</thead>
+            <tbody>{node.content?.slice(1).map(row)}</tbody>
+          </table>
+        </div>
+      )
+    }
+    case 'tableRow':
+      return <tr key={key}>{children}</tr>
+    case 'tableHeader':
+    case 'tableCell': {
+      const Cell = node.type === 'tableHeader' ? 'th' : 'td'
+      return (
+        <Cell key={key} style={{ textAlign: node.attrs?.align ?? undefined }}>
+          {children}
+        </Cell>
+      )
+    }
     case 'horizontalRule':
       return <hr key={key} />
     default:
