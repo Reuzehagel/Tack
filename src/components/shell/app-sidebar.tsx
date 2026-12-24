@@ -1,4 +1,12 @@
-import { ArrowRightStartOnRectangleIcon, ChevronDownIcon, Cog6ToothIcon, FolderIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/16/solid'
+import {
+  ArrowRightStartOnRectangleIcon,
+  ChevronDownIcon,
+  Cog6ToothIcon,
+  CommandLineIcon,
+  FolderIcon,
+  PencilSquareIcon,
+  PlusIcon,
+} from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import Avatar from '@/design-system/components/avatar'
@@ -25,8 +33,8 @@ import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from './project-
 import ProjectDialog from './project-dialog'
 import ProjectMeter from './project-meter'
 
-// You, by picture and name: opens the menu for the settings and signing out.
-function WorkspaceMenu() {
+// You, by picture and name: opens the menu for the settings, the shortcuts and signing out.
+function WorkspaceMenu({ onShowShortcuts }: { onShowShortcuts: () => void }) {
   const navigate = useNavigate()
   // Saving the account reloads the issues, which renders the sidebar and this again with the new name and picture.
   const me = getMe()
@@ -47,6 +55,10 @@ function WorkspaceMenu() {
             <Cog6ToothIcon aria-hidden="true" />
             Settings
           </MenuItem>
+          <MenuItem shortcut="?" onSelect={onShowShortcuts}>
+            <CommandLineIcon aria-hidden="true" />
+            Keyboard shortcuts
+          </MenuItem>
         </MenuGroup>
         <MenuSeparator />
         <MenuItem onSelect={signOut}>
@@ -59,8 +71,18 @@ function WorkspaceMenu() {
 }
 
 // className places it: the shell hides it below md and shows it in a dialog instead.
-// `children` is the command palette, which the settings sidebar holds too.
-export default function AppSidebar({ onNewIssue, className, children }: { onNewIssue: () => void; className: string; children: ReactNode }) {
+// `children` is the command palette's button, which the settings sidebar holds too.
+export default function AppSidebar({
+  onNewIssue,
+  onShowShortcuts,
+  className,
+  children,
+}: {
+  onNewIssue: () => void
+  onShowShortcuts: () => void
+  className: string
+  children: ReactNode
+}) {
   const issues = useIssues()
   const open = issues.filter((issue) => !isCompleted(issue))
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
@@ -82,7 +104,7 @@ export default function AppSidebar({ onNewIssue, className, children }: { onNewI
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-3', className)}>
       <div className="flex items-center gap-2">
-        <WorkspaceMenu />
+        <WorkspaceMenu onShowShortcuts={onShowShortcuts} />
         <Tooltip shortcut="c">
           <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New issue" onClick={onNewIssue} />}>
             <PencilSquareIcon aria-hidden="true" />

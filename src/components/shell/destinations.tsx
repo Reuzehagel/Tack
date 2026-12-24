@@ -23,11 +23,11 @@ import PullRequestIcon from '@/design-system/components/pull-request-icon'
 export type Destination = { to: NonNullable<LinkProps['to']>; label: string; name?: string; icon: ReactNode; key?: string; keywords?: string[] }
 
 export const appPages: Destination[] = [
-  { to: '/inbox', label: 'Inbox', icon: <InboxIcon aria-hidden="true" />, key: 'n' },
-  { to: '/issues', label: 'All issues', icon: <QueueListIcon aria-hidden="true" />, key: 'i' },
+  { to: '/inbox', label: 'Inbox', icon: <InboxIcon aria-hidden="true" />, key: 'i' },
+  { to: '/issues', label: 'All issues', icon: <QueueListIcon aria-hidden="true" />, key: 'a' },
   { to: '/my-issues', label: 'My issues', icon: <UserCircleIcon aria-hidden="true" />, key: 'm' },
   { to: '/reviews', label: 'Reviews', icon: <PullRequestIcon />, key: 'r' },
-  { to: '/documents', label: 'Documents', icon: <DocumentTextIcon aria-hidden="true" />, key: 'o' },
+  { to: '/documents', label: 'Documents', icon: <DocumentTextIcon aria-hidden="true" />, key: 'd' },
 ]
 
 export const yourPages: Destination[] = [
@@ -54,9 +54,7 @@ export const workspacePages: Destination[] = [
   { to: '/settings/export', label: 'Export and import', icon: <ArrowsUpDownIcon aria-hidden="true" /> },
 ]
 
-export const developerPages: Destination[] = [
-  { to: '/settings/design-system', label: 'Design system', icon: <SwatchIcon aria-hidden="true" />, key: 'd' },
-]
+export const developerPages: Destination[] = [{ to: '/settings/design-system', label: 'Design system', icon: <SwatchIcon aria-hidden="true" /> }]
 
 export const destinations: Destination[] = [
   ...appPages,

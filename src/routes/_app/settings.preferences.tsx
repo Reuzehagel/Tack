@@ -4,6 +4,7 @@ import PageHeader from '@/components/issues/page-header'
 import { type EmailSettings, getEmailSettings, saveEmailSettings } from '@/data/account'
 import { setShowProgress, useShowProgress } from '@/data/progress-setting'
 import { colorScheme, useColorScheme } from '@/design-system/color-scheme'
+import { setCharacterKeys, useCharacterKeys } from '@/design-system/shortcuts'
 import Select from '@/design-system/components/select'
 import Switch from '@/design-system/components/switch'
 import { toast } from '@/design-system/components/toast'
@@ -22,6 +23,7 @@ function Preferences() {
       <PageHeader title="Preferences" />
       <SettingsBody>
         <Appearance />
+        <Keyboard />
         {email?.enabled && <Emails settings={email} onChange={setEmail} />}
       </SettingsBody>
     </>
@@ -53,6 +55,21 @@ function Appearance() {
         </Row>,
         <Row key="progress" label="Project progress" hint="The bars in the sidebar and on a project’s page." field={`${ids}-progress`} wide={false}>
           <Switch id={`${ids}-progress`} checked={showProgress} onCheckedChange={setShowProgress} />
+        </Row>,
+      ]}
+    />
+  )
+}
+
+function Keyboard() {
+  const ids = useId()
+  const on = useCharacterKeys()
+  return (
+    <Section
+      title="Keyboard"
+      rows={[
+        <Row key="keys" label="Single-key shortcuts" hint="Like S for status. Shortcuts with Ctrl or ⌘ stay on." field={`${ids}-keys`} wide={false}>
+          <Switch id={`${ids}-keys`} checked={on} onCheckedChange={setCharacterKeys} />
         </Row>,
       ]}
     />

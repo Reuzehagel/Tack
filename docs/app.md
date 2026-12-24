@@ -7,7 +7,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 
 - An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues.
   Keys are lowercase in URLs, and an address with capitals opens the same page and turns lowercase (`src/routes/_app/-key-params.ts`).
-- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette (`app-palette.tsx`, which the settings sidebar holds too, so ⌘K is the same on every page) and the Projects section.
+- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette's Search button, which the settings sidebar holds too, and the Projects section.
   Its top row is you, by picture and name, opening a menu of Settings and Sign out, and New issue, the one button for it (a phone has it in the list pages' header).
   Below `md` it hides, and a menu button in each page's header (`PageHeader`, through `OpenNavContext`) opens it in a dialog.
 - The pages the sidebar and the settings sidebar list are one table, `src/components/shell/destinations.tsx`, which ⌘K's "Go to …" and the `G`-then-key shortcuts read too.
@@ -15,7 +15,13 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 - An address no page has shows "Page not found" inside the shell (`src/routes/_app/$.tsx`).
 - After every page change the shell moves keyboard focus to the new page's title, its one `h1`, unless the page kept or placed focus itself, as the Inbox does on its rows; then it announces the page's name instead (`page-focus.ts` in the design system).
   A new document opens with its title selected, and the first Tab on any page is "Skip to content".
-- ⌘K searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
+- ⌘K (`src/routes/_app/-commands.tsx`, over `app-palette.tsx`) lists what it can do to the issue at hand first, then every other action, and searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`).
+  The issue at hand (`issuesAtHand` in `issue-keys.ts`) is the selection, else the row with focus or under the pointer, whichever was used last, else the issue on screen; the palette's top line names it.
+  `issue-commands.tsx` holds what it does to them, each field a step of its own; typing on the first page finds a step's values too ("done", a label's name).
+  Every key for an issue is in `issueKeys` (`issue-keys.ts`), as in Linear: S, P, A, L, Shift+D and Shift+P open the palette on their step, I takes the issue, and Ctrl+. and its kin copy.
+  The palette, the right-click menu and the list of shortcuts (`?`, `shortcuts-dialog.tsx`) read that table; a key bound anywhere else gets its row in `shortcutGroups` in `-commands.tsx`.
+  Settings → Preferences turns the keys without Ctrl or ⌘ off (WCAG 2.1.4; `useCharacterKeys` in `shortcuts.ts`).
+  What Linear and others do, and which keys browsers keep: `docs/research/command-menu-and-hotkeys.md`.
   Comments stay on the server: the palette hands its text to `searchComments` (`src/data/comment-search.ts`), which fetches matches for `searchIssues` to rank after descriptions.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
   It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project, and made on My issues it's assigned to you.
@@ -23,7 +29,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 
 ## Issues (`src/components/issues`)
 
-- The list (`issue-list.tsx`): rows are selected with their checkbox or `X` and a range with Shift, after which the selection bar and the right-click menu change all of them.
+- The list (`issue-list.tsx`): `J`, `K` and the arrows move the focus through the rows, which are selected with their checkbox or `X`, a range with Shift (a click or an arrow) and all with Ctrl+A, after which the selection bar, the right-click menu and ⌘K change all of them.
   A row dragged with a mouse, pen or held finger (a long press opens its menu, and moving on drags) onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`).
   A sub-issue whose parent is in the same group sits under it, indented with a tree line, and a parent row has an outlined chip of its finished and total sub-issues that lists them on hover, as in Linear (`threaded.ts`, `sub-issue-chip.tsx`); the list's ordering, Manual ordering's places and Move up and Move down still treat every row as a row of the group.
   Indentation stops at three levels, one in a narrow list.
@@ -46,7 +52,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   A day shows three issues, then "+N more"; that and the day's number open its whole list, with a date field per issue, the way to any day without dragging (the issue's menu has the near ones).
   The page's filters and ordering apply, grouping and display properties don't, and the header counts the issues left out for having no due date.
   The month last shown is kept until the page reloads.
-- A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
+- A row and its right-click menu; its Move to project… and Parent issue… items open ⌘K on that step, as the selection bar's … opens it for the selection, and its Copy submenu copies the ID, title, link or git branch name (`copy.ts`).
   A done or canceled issue's title is struck through.
   Setting an issue on screen done, by anyone, pops its status icon, draws the line through its title and washes its row in the success color for a moment (`just-done.ts` says when, `issue-done.css` how); reduced motion keeps only the wash's fade.
   A board card does the same, less the icon, which it doesn't show.
@@ -71,7 +77,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 
 ## Documents (`src/components/documents`)
 
-- Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `O`).
+- Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `D`).
   The `documents` table, `GET`/`POST /api/documents` and `GET`/`PATCH`/`DELETE /api/documents/:id` (the `GET` is the MCP server's `get_document`), validated by `worker/document-input.ts`; the author is the signed-in user.
   `src/data/documents.ts` is their store, built like the issues one.
 - A new document starts as "Untitled".
@@ -91,7 +97,7 @@ Your own settings and the workspace's, each a page, as in Linear:
 
 - **You**: Profile (`/settings/profile`, which `/settings` opens: your name and picture, and linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices) and Preferences (theme, whether project progress shows and, only when Tack can send email, a switch for each email: a question asked of you, a mention, an issue assigned to you; Email in `docs/data/inbox.md`).
   GitHub's sign-in returns to `/settings/profile`, and `?preferences=` on any address, which older emails link to, opens Preferences.
-- **Workspace**: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; `docs/data/github.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; `GET /api/export` in `docs/data/routes.md`); Developer: the design system (`/settings/design-system`, `G` then `D`).
+- **Workspace**: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; `docs/data/github.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; `GET /api/export` in `docs/data/routes.md`); Developer: the design system (`/settings/design-system`).
   Each page keeps its own `PageHeader`.
   `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages, and `ShownOnce` for a token, secret or link a dialog shows only once.
   The Worker's messages name the API's fields ("body must be at most 10000 characters"), so `src/data/plain-words.ts` words them for a person: a toast or form error about something someone typed goes through `plainWords`, as every change `src/data/issues.ts` sends and every `useSubmit` form already do.

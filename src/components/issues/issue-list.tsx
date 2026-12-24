@@ -19,6 +19,7 @@ import VirtualItems from './virtual-items'
 import { type Threaded, subIssueCounts, threaded } from './threaded'
 import EmptyState from '@/design-system/components/empty-state'
 import { focusPage } from '@/design-system/page-focus'
+import { rowAtHand, useSelectionAtHand } from './issue-keys'
 import { focusFilterButton } from './keep-focus'
 
 type Group = DropGroup & { icon: ReactNode; tint?: string }
@@ -131,9 +132,34 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
     anchor.current = number
   }
   useShortcut('x', () => {
-    const row = document.activeElement?.closest('[data-issue]') ?? document.querySelector('[data-issue]:hover')
-    if (row instanceof HTMLElement) select(Number(row.dataset.issue), false)
+    const row = rowAtHand()
+    if (row) select(Number(row.dataset.issue), false)
   })
+  useSelectionAtHand(selection.map((issue) => issue.number))
+  // Moves focus to the next row or card, or the first one on screen when none is at hand; returns its issue.
+  const step = (offset: 1 | -1) => {
+    const all = [...document.querySelectorAll<HTMLElement>('main [data-issue]')]
+    const row = rowAtHand()
+    const top = row ? 0 : (document.querySelector('main [data-issue]')?.closest('.overflow-y-auto')?.getBoundingClientRect().top ?? 0)
+    const next = row ? all[all.indexOf(row) + offset] : all.find((one) => one.getBoundingClientRect().top >= top)
+    next?.querySelector('a')?.focus({ preventScroll: true })
+    next?.scrollIntoView({ block: 'nearest' })
+    return next && Number(next.dataset.issue)
+  }
+  const extend = (offset: 1 | -1) => {
+    const from = Number(rowAtHand()?.dataset.issue)
+    if (from && !picked.includes(from)) select(from, false)
+    const to = step(offset)
+    if (to && !picked.includes(to)) select(to, false)
+  }
+  const inList = () => !!document.activeElement?.closest('main [data-issue]')
+  useShortcut('j', () => step(1), { repeat: true })
+  useShortcut('k', () => step(-1), { repeat: true })
+  useShortcut('ArrowDown', () => step(1), { repeat: true, when: inList })
+  useShortcut('ArrowUp', () => step(-1), { repeat: true, when: inList })
+  useShortcut('shift+ArrowDown', () => extend(1), { repeat: true, when: inList })
+  useShortcut('shift+ArrowUp', () => extend(-1), { repeat: true, when: inList })
+  useShortcut(onScreen.length ? 'mod+a' : undefined, () => setPicked(onScreen), { allowInInput: false })
   // Focus in the selection bar goes back to the row picked last, as the bar leaves with the selection.
   const clearSelection = () => {
     if (document.activeElement?.closest('[data-selection-bar]')) {

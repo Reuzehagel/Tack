@@ -1,28 +1,22 @@
-import { Outlet, createFileRoute, redirect, useMatch, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { useIssueByKey, useIssues, useProjectByKey } from '@/data/issues'
+import { Outlet, createFileRoute, redirect, useMatch, useRouter, useRouterState } from '@tanstack/react-router'
+import { useIssueByKey, useProjectByKey } from '@/data/issues'
 import { useLiveIssues } from '@/data/live'
 import { backTo, hasSession, withoutForgedError } from '@/data/session'
 import { useCallback, useEffect, useState } from 'react'
 import Button from '@/design-system/components/button'
+import { CommandPaletteButton } from '@/design-system/components/command-palette'
 import Card from '@/design-system/components/card'
 import { Dialog, DialogContent, DialogTitle } from '@/design-system/components/dialog'
 import { focusNewPage, focusPage } from '@/design-system/page-focus'
-import { useKeySequences, useShortcut } from '@/design-system/shortcuts'
 import { NewIssueContext, type NewIssueDefaults } from '@/components/issues/new-issue'
 import NewIssueDialog from '@/components/issues/new-issue-dialog'
+import { CommandsContext, type IssuePage, focusAfter, issuesAtHand } from '@/components/issues/issue-keys'
 import { OpenNavContext } from '@/components/issues/open-nav'
-import { matchDetail, searchIssues } from '@/components/issues/search-issues'
-import StatusIcon from '@/components/issues/status-icon'
-import AppPalette from '@/components/shell/app-palette'
 import AppSidebar from '@/components/shell/app-sidebar'
-import { destinations } from '@/components/shell/destinations'
 import SettingsNav, { type AppPage } from '@/components/shell/settings-nav'
 import { SessionError } from './-auth-card'
+import Commands from './_app/-commands'
 import { lowercaseKey } from './_app/-key-params'
-import DocumentIcon from '@/components/documents/document-icon'
-import { searchDocuments } from '@/components/documents/search-documents'
-import { useDocuments } from '@/data/documents'
-import { searchComments, useCommentMatches } from '@/data/comment-search'
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ location }) => {
@@ -36,13 +30,14 @@ export const Route = createFileRoute('/_app')({
   component: AppLayout,
 })
 
-function useCurrentProjectId() {
+// The project and the issue of the page shown.
+function useAtHand() {
   const projectKey = useMatch({ from: '/_app/projects/$key', shouldThrow: false })?.params.key
   const issuePage = useMatch({ from: '/_app/issues/$key', shouldThrow: false })
   const inboxIssue = useMatch({ from: '/_app/inbox/$key', shouldThrow: false })
   const project = useProjectByKey(projectKey ?? '')
   const issue = useIssueByKey((issuePage ?? inboxIssue)?.params.key ?? '')
-  return project?.id ?? issue?.projectId
+  return { projectId: project?.id ?? issue?.projectId, openIssue: issue?.number }
 }
 
 // The last app page outside settings, where settings' "Back to app" goes.
@@ -64,7 +59,6 @@ function usePageFocus() {
 }
 
 function AppLayout() {
-  const navigate = useNavigate()
   const { pathname, search: pageSearch } = useRouterState({ select: (state) => state.location })
   const inSettings = pathname.startsWith('/settings')
   useEffect(() => {
@@ -73,7 +67,7 @@ function AppLayout() {
   const announcement = usePageFocus()
   // The key remounts the dialog on each open, so its draft starts from that open's defaults.
   const [dialog, setDialog] = useState({ open: false, key: 0, defaults: {} as NewIssueDefaults })
-  const projectId = useCurrentProjectId()
+  const { projectId, openIssue } = useAtHand()
   // A new issue goes in the project of the page it's made from, unless the caller says otherwise.
   const openNewIssue = (defaults: NewIssueDefaults = {}) =>
     setDialog((current) => ({ open: true, key: current.key + 1, defaults: { projectId, ...defaults } }))
@@ -81,48 +75,25 @@ function AppLayout() {
   const [navOpen, setNavOpen] = useState(false)
   const openNav = useCallback(() => setNavOpen(true), [])
   useLiveIssues()
-  const issues = useIssues()
-  const documents = useDocuments()
-  const comments = useCommentMatches()
-  // Issues by key, title, description or comment, then documents by title or text; an item found in its text says where.
-  const search = (query: string) => {
-    const issueResults = searchIssues(issues, query, comments).map((issue) => ({
-      value: issue.key,
-      prefix: issue.key,
-      label: issue.title,
-      detail: matchDetail(issue, query, comments),
-      icon: <StatusIcon status={issue.status} />,
-      onSelect: () => navigate({ to: '/issues/$key', params: { key: issue.key } }),
-    }))
-    const documentResults = searchDocuments(documents, query).map(({ document, detail }) => ({
-      value: String(document.id),
-      label: document.title,
-      detail,
-      icon: <DocumentIcon document={document} />,
-      onSelect: () => navigate({ to: '/documents/$id', params: { id: String(document.id) } }),
-    }))
-    return [
-      { label: 'Matching issues', items: issueResults },
-      { label: 'Matching documents', items: documentResults },
-    ].filter((group) => group.items.length > 0)
+  const [commands, setCommands] = useState<{ open: string[] | null; numbers: number[]; finalFocus?: () => HTMLElement | null }>({
+    open: null,
+    numbers: [],
+  })
+  const [shortcuts, setShortcuts] = useState(false)
+  const showShortcuts = () => {
+    setNavOpen(false)
+    setShortcuts(true)
   }
-
-  useShortcut('c', () => openNewIssue(), { description: 'New issue' })
-  useKeySequences(Object.fromEntries(destinations.flatMap(({ key, to }) => (key ? [[`g ${key}`, () => navigate({ to })]] : []))))
-
-  // Closing the navigation dialog first, which holds it on a phone; closed already, that does nothing.
-  const palette = (
-    <AppPalette
-      onNewIssue={() => {
-        setNavOpen(false)
-        openNewIssue()
-      }}
-      search={search}
-      onSearchChange={searchComments}
-      projectId={projectId}
-      className="w-full"
-    />
+  // Closing the navigation dialog first, which holds its button on a phone; closed already, that does nothing.
+  const openCommands = useCallback(
+    (page?: IssuePage, numbers?: number[]) => {
+      const at = numbers ?? issuesAtHand(openIssue)
+      setNavOpen(false)
+      setCommands({ open: page ? [page] : [], numbers: at, finalFocus: focusAfter() })
+    },
+    [openIssue],
   )
+  const button = <CommandPaletteButton onClick={() => openCommands()} className="w-full" />
 
   return (
     <NewIssueContext.Provider value={openNewIssue}>
@@ -136,17 +107,19 @@ function AppLayout() {
         </p>
         {inSettings ? (
           <SettingsNav back={lastAppPage} className="hidden md:flex">
-            {palette}
+            {button}
           </SettingsNav>
         ) : (
-          <AppSidebar onNewIssue={() => openNewIssue()} className="hidden md:flex">
-            {palette}
+          <AppSidebar onNewIssue={() => openNewIssue()} onShowShortcuts={showShortcuts} className="hidden md:flex">
+            {button}
           </AppSidebar>
         )}
         <Card variant="panel" padding="none" className="my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col md:ml-0">
           <main className="flex min-h-0 flex-1 flex-col">
             <OpenNavContext value={openNav}>
-              <Outlet />
+              <CommandsContext value={openCommands}>
+                <Outlet />
+              </CommandsContext>
             </OpenNavContext>
           </main>
         </Card>
@@ -157,7 +130,7 @@ function AppLayout() {
             <div onClickCapture={(event) => (event.target as Element).closest('a') && setNavOpen(false)}>
               {inSettings ? (
                 <SettingsNav back={lastAppPage} className="w-full overflow-visible p-0">
-                  {palette}
+                  {button}
                 </SettingsNav>
               ) : (
                 <AppSidebar
@@ -165,14 +138,26 @@ function AppLayout() {
                     setNavOpen(false)
                     openNewIssue()
                   }}
+                  onShowShortcuts={showShortcuts}
                   className="w-full overflow-visible p-0"
                 >
-                  {palette}
+                  {button}
                 </AppSidebar>
               )}
             </div>
           </DialogContent>
         </Dialog>
+        <Commands
+          open={commands.open}
+          numbers={commands.numbers}
+          finalFocus={commands.finalFocus}
+          openIssue={openIssue}
+          projectId={projectId}
+          onOpen={openCommands}
+          onOpenChange={(open) => setCommands((current) => ({ ...current, open }))}
+          shortcutsOpen={shortcuts}
+          onShortcutsOpenChange={setShortcuts}
+        />
         <NewIssueDialog
           key={dialog.key}
           defaults={dialog.defaults}

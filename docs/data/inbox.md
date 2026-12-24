@@ -1,6 +1,6 @@
 # Inbox
 
-The Inbox (`/inbox`, `G` then `N`) is `notifications`, filled by triggers on `issue_events`, not by the Worker: a mention, a reply to your comment, the issue assigned to you, or anything else on an issue assigned to you, never your own events, and never a deleted account (`notify_only_users` drops a notification for an id not in `users`, migration 0035).
+The Inbox (`/inbox`, `G` then `I`) is `notifications`, filled by triggers on `issue_events`, not by the Worker: a mention, a reply to your comment, the issue assigned to you, or anything else on an issue assigned to you, never your own events, and never a deleted account (`notify_only_users` drops a notification for an id not in `users`, migration 0035).
 An edit that mentions you in a comment you were told about another way (as the assignee, or as the author it replies to) makes it a mention, new and unread (migration 0034); one you have as a mention stays as it was.
 An issue reaching its due date has no trigger to fire on, so the Inbox route records it as a `due` event with no user when your Inbox loads on or after that day (the trigger then tells the assignee).
 Not a Cron Trigger: Tack stores no time zone, and only the browser knows which day it is for you; the Inbox already reloads every minute.

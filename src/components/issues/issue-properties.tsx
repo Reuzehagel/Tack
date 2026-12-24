@@ -120,7 +120,6 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
             label="Labels"
             triggerLabel="Change or add labels"
             variant={hasLabels ? 'icon' : 'ghost'}
-            shortcut="l"
             anchor={labelRow}
             items={labelOptions}
             value={issue.labels}

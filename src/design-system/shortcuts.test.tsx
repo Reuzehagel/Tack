@@ -8,7 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from './components/menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from './components/popover'
 import Select from './components/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip'
-import { useKeySequences, useShortcut } from './shortcuts'
+import { keyLabels, setCharacterKeys, useKeySequences, useShortcut } from './shortcuts'
 
 const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
 
@@ -50,6 +50,42 @@ test('sequences sharing a first key each run their own action', () => {
   press('m')
   expect(goToMine).toHaveBeenCalledOnce()
   expect(goToIssues).not.toHaveBeenCalled()
+})
+
+test('the second key of a sequence isn’t its own shortcut too', () => {
+  const status = vi.fn()
+  const settings = vi.fn()
+  renderHook(() => {
+    useKeySequences({ 'g s': settings })
+    useShortcut('s', status)
+  })
+  press('g')
+  press('s')
+  expect([settings.mock.calls.length, status.mock.calls.length]).toEqual([1, 0])
+  press('s')
+  expect(status).toHaveBeenCalledOnce()
+})
+
+test('turned off, keys without Ctrl or ⌘ do nothing and the others still run (WCAG 2.1.4)', () => {
+  const run = vi.fn()
+  renderHook(() => {
+    useShortcut('s', () => run('s'))
+    useShortcut('shift+d', () => run('shift+d'))
+    useShortcut('Escape', () => run('Escape'))
+    useKeySequences({ 'g i': () => run('g i') })
+  })
+  setCharacterKeys(false)
+  for (const key of ['s', 'g', 'i', 'Escape']) press(key)
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', shiftKey: true, bubbles: true }))
+  expect(run.mock.calls).toEqual([['Escape']])
+  setCharacterKeys(true)
+  press('s')
+  expect(run).toHaveBeenLastCalledWith('s')
+})
+
+test('keys are named as on the keyboard', () => {
+  expect(keyLabels('mod+shift+.')).toEqual(['Ctrl', 'Shift', '.'])
+  expect(keyLabels('g i')).toEqual(['G', 'I'])
 })
 
 const menu = (

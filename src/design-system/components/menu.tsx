@@ -15,6 +15,7 @@ import {
 import type { ReactNode } from 'react'
 import type { Placed } from '../placed'
 import { cn } from '../cn'
+import { useShortcutHint } from '../shortcuts'
 import { popup, popupItem, popupScroll } from '../styles'
 
 type Row<Props> = Omit<Props, 'children'> & { children?: ReactNode }
@@ -38,11 +39,18 @@ export function MenuSubContent({ className, sideOffset = 4, alignOffset = -4, ..
   )
 }
 
-export function MenuSubTrigger({ className, children, ...props }: Row<Placed<typeof MenuSubTriggerBase>>) {
+// `shortcut` only shows the key that does the same from the page.
+export function MenuSubTrigger({ className, children, shortcut, ...props }: Row<Placed<typeof MenuSubTriggerBase>> & { shortcut?: string }) {
+  const hint = useShortcutHint(shortcut ?? '')
   return (
     <MenuSubTriggerBase {...props} className={cn(popupItem, 'data-open:bg-hover', className)}>
       {children}
-      <ChevronRightIcon aria-hidden="true" className="ml-auto" />
+      {shortcut && (
+        <span aria-hidden="true" className="ml-auto pl-4 text-sm text-fg-muted pointer-coarse:hidden">
+          {hint.text}
+        </span>
+      )}
+      <ChevronRightIcon aria-hidden="true" className={shortcut ? undefined : 'ml-auto'} />
     </MenuSubTriggerBase>
   )
 }

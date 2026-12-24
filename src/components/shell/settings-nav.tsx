@@ -23,7 +23,7 @@ export type AppPage = { path: string; search: object }
 
 // The settings sidebar, in the app sidebar's place: your own settings, then the workspace's.
 // `back` is the app page settings were opened from, with its search, like /reviews?all=true; `children` is the command
-// palette.
+// palette's button.
 export default function SettingsNav({ back, className, children }: { back: AppPage; className: string; children: ReactNode }) {
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-3', className)}>

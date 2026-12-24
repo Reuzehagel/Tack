@@ -13,7 +13,6 @@ import {
 } from '@ui-sdk/react/combobox'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from '../cn'
-import { useShortcut, useShortcutHint } from '../shortcuts'
 import { fieldTrigger, ghostTrigger, iconTrigger, popup, popupItem } from '../styles'
 
 // `shortcut` is one key that picks the option while the search field is empty. `detail` is muted text after the
@@ -165,8 +164,6 @@ export type MultiComboboxProps = {
   // The icon variant's accessible name, like "Change or add labels"; defaults to `label`. A ghost trigger is named
   // by its visible text.
   triggerLabel?: string
-  // A key that opens the list from anywhere on the page, like "l" for labels.
-  shortcut?: string
   // Opens the list as the picker appears, for one that appears because something asked for it, like a menu item.
   defaultOpen?: boolean
   // An element the list opens beside (to its left, top edges aligned) instead of below the trigger, for a trigger
@@ -188,17 +185,14 @@ export function MultiCombobox({
   emptyText = 'No results',
   variant = 'ghost',
   triggerLabel,
-  shortcut,
   defaultOpen = false,
   anchor,
   children,
   className,
 }: MultiComboboxProps) {
-  const { button, setButton, query, setOpen, state } = usePicker(defaultOpen)
+  const { button, setButton, query, state } = usePicker(defaultOpen)
   const typed = query.trim()
   const canCreate = onCreate && typed && !items.some((item) => item.label.toLowerCase() === typed.toLowerCase())
-  const hint = useShortcutHint(shortcut ?? '')
-  useShortcut(shortcut, () => setOpen(true))
 
   return (
     <ComboboxBase
@@ -211,7 +205,6 @@ export function MultiCombobox({
       <ComboboxTrigger
         ref={setButton}
         aria-label={variant === 'icon' ? (triggerLabel ?? label) : undefined}
-        aria-keyshortcuts={shortcut ? hint.ariaKeyshortcuts : undefined}
         className={cn(variant === 'icon' ? cn(iconTrigger, 'text-fg-muted') : cn(ghostTrigger, 'h-auto min-h-7 flex-wrap py-1'), className)}
       >
         {children}

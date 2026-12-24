@@ -5,6 +5,7 @@ import {
   ArrowUpIcon,
   CalendarIcon,
   ClipboardIcon,
+  FolderIcon,
   TagIcon,
   UserCircleIcon,
 } from '@heroicons/react/16/solid'
@@ -22,16 +23,14 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from '@/design-system/components/menu'
-import { type Issue, type Priority, type Status, updateIssue } from '@/data/issues'
-import { branchName, copy, copyBranchKeys } from './copy'
+import { type Issue, type Priority, type Status, updateIssue, useProjects } from '@/data/issues'
+import { branchName, copy, issueUrl } from './copy'
 import { DueDateItems } from './due-date'
+import { issueKeys, useOpenCommands } from './issue-keys'
 import { useFollowFocus } from './keep-focus'
-import ParentDialog from './parent-dialog'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
 import { priorityOptions, statusOptions, UNASSIGNED, useAssigneeOptions, useLabelOptions } from './options'
-
-const issueUrl = (issue: Issue) => new URL(`/issues/${issue.key.toLowerCase()}`, window.location.origin).href
 
 // One value when every issue shares it; '' (no option) when they differ.
 const shared = <T extends string>(values: T[]) => (values.every((value) => value === values[0]) ? (values[0] ?? '') : '')
@@ -133,7 +132,9 @@ export default function IssueMenu({
   'data-dragging'?: boolean
 }) {
   const hasLabels = useLabelOptions().length > 0
-  const [choosingParent, setChoosingParent] = useState(false)
+  const hasProjects = useProjects().filter((project) => !project.archived).length > 1
+  const openCommands = useOpenCommands()
+  const numbers = issues.map((one) => one.number)
   const [open, setOpen] = useState(false)
   if (dragging && open) setOpen(false)
   const item = useRef<HTMLDivElement>(null)
@@ -155,7 +156,7 @@ export default function IssueMenu({
         {/* Closed by a drag, focus goes nowhere: returned, it lands on the next row's checkbox and rings it. */}
         <MenuContent finalFocus={dragging ? 'none' : 'trigger'}>
           <MenuSub>
-            <MenuSubTrigger>
+            <MenuSubTrigger shortcut={issueKeys.status.keys}>
               <StatusIcon status={issue.status} />
               Status
             </MenuSubTrigger>
@@ -164,7 +165,7 @@ export default function IssueMenu({
             </MenuSubContent>
           </MenuSub>
           <MenuSub>
-            <MenuSubTrigger>
+            <MenuSubTrigger shortcut={issueKeys.priority.keys}>
               <PriorityIcon priority={issue.priority} />
               Priority
             </MenuSubTrigger>
@@ -173,7 +174,7 @@ export default function IssueMenu({
             </MenuSubContent>
           </MenuSub>
           <MenuSub>
-            <MenuSubTrigger>
+            <MenuSubTrigger shortcut={issueKeys.assignee.keys}>
               <UserCircleIcon aria-hidden="true" />
               Assignee
             </MenuSubTrigger>
@@ -181,13 +182,19 @@ export default function IssueMenu({
               <AssigneeItems issues={issues} />
             </MenuSubContent>
           </MenuSub>
-          <MenuItem onSelect={() => setChoosingParent(true)}>
+          {hasProjects && (
+            <MenuItem shortcut={issueKeys.project.keys} onSelect={() => openCommands('project', numbers)}>
+              <FolderIcon aria-hidden="true" />
+              Move to project…
+            </MenuItem>
+          )}
+          <MenuItem onSelect={() => openCommands('parent', numbers)}>
             <ArrowTurnLeftUpIcon aria-hidden="true" />
             Parent issue…
           </MenuItem>
           {hasLabels && (
             <MenuSub>
-              <MenuSubTrigger>
+              <MenuSubTrigger shortcut={issueKeys.labels.keys}>
                 <TagIcon aria-hidden="true" />
                 Labels
               </MenuSubTrigger>
@@ -197,7 +204,7 @@ export default function IssueMenu({
             </MenuSub>
           )}
           <MenuSub>
-            <MenuSubTrigger>
+            <MenuSubTrigger shortcut={issueKeys.due.keys}>
               <CalendarIcon aria-hidden="true" />
               Due date
             </MenuSubTrigger>
@@ -227,10 +234,14 @@ export default function IssueMenu({
                   Copy
                 </MenuSubTrigger>
                 <MenuSubContent>
-                  <MenuItem onSelect={() => copy(issue.key, 'ID')}>Copy ID</MenuItem>
+                  <MenuItem shortcut={issueKeys.id.keys} onSelect={() => copy(issue.key, 'ID')}>
+                    Copy ID
+                  </MenuItem>
                   <MenuItem onSelect={() => copy(issue.title, 'title')}>Copy title</MenuItem>
-                  <MenuItem onSelect={() => copy(issueUrl(issue), 'link')}>Copy link</MenuItem>
-                  <MenuItem shortcut={copyBranchKeys} onSelect={() => copy(branchName(issue), 'branch name')}>
+                  <MenuItem shortcut={issueKeys.link.keys} onSelect={() => copy(issueUrl(issue), 'link')}>
+                    Copy link
+                  </MenuItem>
+                  <MenuItem shortcut={issueKeys.branch.keys} onSelect={() => copy(branchName(issue), 'branch name')}>
                     Copy git branch name
                   </MenuItem>
                 </MenuSubContent>
@@ -243,7 +254,6 @@ export default function IssueMenu({
           )}
         </MenuContent>
       </Menu>
-      {choosingParent && <ParentDialog issues={issues} onClose={() => setChoosingParent(false)} />}
     </>
   )
 }

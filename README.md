@@ -20,7 +20,7 @@ Runs on Cloudflare, or on your own machine with one command.
 - **Issues** with status, priority, labels, an assignee, a due date, sub-issues and relations (blocks, related, duplicate). Edit the title and description in place.
 - **List and board**, grouped and sub-grouped by any field, with sub-issues nested under their parent, filtered by field from one menu, ordered by hand or by any column. Drag rows between groups or cards between columns, with a mouse or a held finger. Other people's and agents' changes show up on their own, without a reload.
 - **Projects** with their own keys (`WEB-3`). Renaming or rekeying keeps old links working.
-- **⌘K** for every action, plus search across issue titles, keys, descriptions, comments and documents.
+- **⌘K** for every action, on the issue you point at, have open or selected, plus search across issue titles, keys, descriptions, comments and documents.
 - **Rich text in Markdown**: a `/` menu, pasted images, and code blocks highlighted as you type.
 - **Comments** with replies, reactions and @mentions.
 - **Inbox** for mentions, replies and changes to your issues. Archive what's handled, and read each issue beside the list. Questions, mentions and assignments can also reach you by email.
@@ -31,7 +31,7 @@ Runs on Cloudflare, or on your own machine with one command.
 - **Waking an agent**: a signed webhook when it is assigned, mentioned or answered, or the MCP tool `wait`, which blocks until something happens.
 - **People**: invites by email or link, admins, and one-time password reset links.
 - **Your data, out and in**: export everything to one file and import it into an empty Tack, on Cloudflare or self-hosted. Bring issues over from a Linear CSV export or a GitHub repository.
-- **Light and dark**, keyboard shortcuts throughout (`C` to create, `G` then a key to go, `J`/`K` to step), and layouts that work on a phone.
+- **Light and dark**, keyboard shortcuts throughout, much like Linear's (`C` to create, `S` for status, `G` then a key to go, `J`/`K` to step, `?` for all of them), and layouts that work on a phone.
 
 <img src="docs/images/inbox.png" alt="The Inbox, with a question waiting for an answer and its issue open beside the list" width="100%">
 
