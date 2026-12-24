@@ -68,12 +68,17 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   For the person asked one click on a row answers, and a last row, "Write your own…", turns the thread's reply box into an answer with an Answer button; everyone else reads the options as text.
   Once answered, the chosen row shows a check and "Answered by <name>", or "<name> answered in chat (relayed by <agent>)" for an answer the asker recorded with `record_answer`, and the others fade; the comment's menu withdraws an open one, for the asker or the person asked.
 - `PageHeader` and `EditableText` live here, but document pages use them too.
-- The Inbox (`src/routes/_app/inbox.tsx`) lists one row per issue; opening one shows the issue beside the list at `/inbox/$key` (below 1024 px wide, in its place), where J and K step through the list, taking focus to the row they open, and the X or Escape closes it.
+- The Inbox (`src/routes/_app/inbox.tsx`) is laid out like a mail app (TCK-325): a list of one row per issue that keeps its width, and beside it the issue a row opened, at `/inbox/$key` (below 1024 px wide, in the list's place).
+  J and K step through the list, taking focus to the row they open, and the X or Escape closes the issue.
+  `-inbox-rows.ts` decides what the list holds, for the list and for J and K.
+  A row (`inbox-row.tsx`) reads like an email: who and when, the issue's title, then two lines of what they said or did; opening it goes to the comment it shows.
+  Tabs, search, snooze and groups by date were left out on purpose: the list is short.
   The issue page itself is `-issue-page.tsx`, shared by `/issues/$key` and `/inbox/$key`; it puts the properties beside the text or under it by its own width, not the window's.
   Each row archives its issue, or in Archived moves it back, with its button or E (on the row with focus, else the one under the pointer, else the open one); archiving the open one opens the next.
-  Archiving from the keyboard moves focus to the next row, as answering a question does.
-  The Inbox's menu archives every row at once, with Undo in its toast, which brings the unread ones back unread.
-  Above the rows, "Needs your answer" (`question-list.tsx`) pins the open questions asked of you, each with its key, title, first line and option buttons; opening one shows the issue at the question.
+  Archiving from the keyboard moves focus to the next row.
+  The header's one menu marks all as read, archives every row at once, with Undo in its toast, which brings the unread ones back unread, and switches to Archived and back.
+  Above the rows, "Needs your answer" pins the open questions asked of you, in the same row; opening one shows the issue at the question, the only place to answer it, and E leaves it alone.
+  Once answered it leaves the list while its issue stays open, and J goes on to the row that followed it.
 
 ## Documents (`src/components/documents`)
 

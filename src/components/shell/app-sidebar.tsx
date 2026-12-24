@@ -24,7 +24,7 @@ import {
 } from '@/design-system/components/menu'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { cn } from '@/design-system/cn'
-import { inboxEntries, useInbox } from '@/data/inbox'
+import { inboxEntries, useInbox, withoutAsked } from '@/data/inbox'
 import { useMyQuestions } from '@/data/questions'
 import { isCompleted, useIssues, useProjects } from '@/data/issues'
 import { getMe, signOut } from '@/data/session'
@@ -93,8 +93,8 @@ export default function AppSidebar({
   const [projectDialog, setProjectDialog] = useState<{ id?: number; dialog: ProjectAction }>({ dialog: null })
   const notifications = useInbox()
   const questions = useMyQuestions()
-  // Unread issues, plus the open questions asked of you, which the Inbox pins until they are answered.
-  const unread = (notifications ? inboxEntries(notifications).filter((entry) => entry.unread).length : 0) + (questions?.length ?? 0)
+  // The open questions asked of you, which the Inbox pins until they are answered, plus the other issues unread.
+  const unread = (questions?.length ?? 0) + withoutAsked(inboxEntries(notifications ?? []), questions).filter((entry) => entry.unread).length
   const counts: Partial<Record<Destination['to'], number>> = {
     '/inbox': unread || undefined,
     '/issues': open.filter((issue) => openProjects.some((project) => project.id === issue.projectId)).length,

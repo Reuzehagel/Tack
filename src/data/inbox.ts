@@ -21,9 +21,14 @@ export type Notification = {
   event: IssueEvent
 }
 
-// One row per issue: its newest notification, unread while any of them is, archived once all of them are.
+// One row per issue: the notification it shows, unread while any of them is, archived once all of them are.
 export type InboxEntry = { latest: Notification; unread: boolean; archived: boolean }
 
+// A comment that was still unread when the issue's fields changed: the row keeps showing what someone said, not the change.
+const buried = (comment: Notification, change: Notification) =>
+  comment.event.kind === 'comment' && change.event.kind !== 'comment' && (!comment.readAt || comment.readAt > change.event.createdAt)
+
+// Newest first by the notification each shows, which is its newest but for a buried comment.
 export function inboxEntries(notifications: Notification[]): InboxEntry[] {
   const entries = new Map<number, InboxEntry>()
   for (const item of notifications) {
@@ -31,10 +36,18 @@ export function inboxEntries(notifications: Notification[]): InboxEntry[] {
     if (entry) {
       entry.unread ||= !item.readAt
       entry.archived &&= !!item.archivedAt
+      if (buried(item, entry.latest)) entry.latest = item
     } else entries.set(item.issue.number, { latest: item, unread: !item.readAt, archived: !!item.archivedAt })
   }
-  return [...entries.values()]
+  return [...entries.values()].sort((a, b) => b.latest.id - a.latest.id)
 }
+
+// The entries whose issue has no open question asked of you, which stands for its issue until you answer it.
+export const withoutAsked = (entries: InboxEntry[], questions: { issueNumber: number }[] | undefined) =>
+  entries.filter((entry) => !questions?.some((question) => question.issueNumber === entry.latest.issue.number))
+
+// Where an entry opens its issue: at the comment it shows.
+export const messageHash = ({ latest: { event } }: InboxEntry) => (event.kind === 'comment' ? `comment-${event.id}` : undefined)
 
 // The issues as the list has them now: a notification's own copy of its issue is as old as the last load, and the push
 // skips the tab that renamed or moved it.

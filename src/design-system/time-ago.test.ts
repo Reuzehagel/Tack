@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { timeAgo } from './time-ago'
+import { shortTimeAgo, timeAgo } from './time-ago'
 
 // Local times: which day is yesterday depends on this device's calendar.
 const now = new Date(2026, 11, 23, 12).getTime()
@@ -27,4 +27,9 @@ test('longer spans are counted, not named: 13 days ago can be two calendar weeks
 
 test('a time slightly ahead of the clock reads as just now', () => {
   expect(timeAgo(ago(-5), now)).toBe('just now')
+})
+
+test('the short form is the count and unit alone', () => {
+  const times = [ago(20), ago(120), ago(3 * 3600), at(12, 22, 11), at(12, 10), at(10, 14)]
+  expect(times.map((time) => shortTimeAgo(time, now))).toEqual(['now', '2m', '3h', '1d', '1w', '2mo'])
 })

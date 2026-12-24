@@ -293,8 +293,7 @@ function DesignSystem() {
                   ]}
                 />
                 <ChoiceList
-                  label="Options as pills"
-                  layout="pills"
+                  label="Options, one chosen"
                   value="now"
                   suggested="month"
                   suggestedNote="Claude’s pick"
