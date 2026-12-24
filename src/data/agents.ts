@@ -26,8 +26,9 @@ export const setAgentWebhook = (id: string, url: string) =>
 
 export const removeAgentWebhook = (id: string) => api<null>(`/api/agents/${id}/webhook`, { method: 'DELETE' })
 
-export const connectCommand = (token: string) =>
-  `claude mcp add --transport http tack ${location.origin}/api/mcp --header "Authorization: Bearer ${token}"`
+// With a project, the agent works in that one unless told otherwise. Quoted: zsh reads a bare ? as a pattern.
+export const connectCommand = (token: string, projectKey?: string) =>
+  `claude mcp add --transport http tack "${location.origin}/api/mcp${projectKey ? `?project=${projectKey}` : ''}" --header "Authorization: Bearer ${token}"`
 
 // Makes an image the agent's picture, shrunk first when it's large, as your own is. The people list reloads, so the
 // picture shows everywhere at once.

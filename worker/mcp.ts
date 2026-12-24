@@ -126,6 +126,8 @@ export async function handleMcp(
   const unknown = asked?.filter((name) => name !== 'all' && !toolsets.includes(name as Toolset))
   if (unknown?.length) return Response.json({ error: `No toolset ${unknown.join(', ')}. Toolsets: ${toolsets.join(', ')}, all` }, { status: 400 })
   const enabled = new Set<Toolset>(!asked ? defaultToolsets : asked.includes('all') ? toolsets : (asked as Toolset[]))
+  // The projects this connection works in (TCK-318), like ?project=WEB,API: a default for calls that name none, not a limit.
+  const projectKeys = (params.get('project') ?? '').split(',').filter((key) => key.trim())
   const messages = [
     await request
       .clone()
@@ -176,6 +178,15 @@ export async function handleMcp(
       ws.projects.find((project) => project.key === wanted || project.formerKeys.includes(wanted)) ??
       fail(`No project ${key}. Projects: ${ws.projects.map((project) => project.key).join(', ')}`)
     )
+  }
+  // Undefined without any; a project given twice, or by a former key too, counts once.
+  const defaultProjects = (ws: Names) => (projectKeys.length ? [...new Set(projectKeys.map((key) => projectIn(ws, key)))] : undefined)
+  // Where an issue goes when nobody says: the one open project it can only be, never a guess.
+  const projectForNew = (ws: Names) => {
+    const open = (defaultProjects(ws) ?? ws.projects).filter((project) => !project.archived)
+    if (open.length === 1) return open[0]!.id
+    const choices = (open.length ? open : ws.projects.filter((project) => !project.archived)).map(({ key, name }) => `${key} (${name})`)
+    return fail(`Which project? Give project, one of: ${choices.join(', ')}`)
   }
   // "me", "nobody", a full name or the start of one (a first name), in any case.
   const personIn = (ws: Names, who: string | null) => {
@@ -330,7 +341,7 @@ export async function handleMcp(
     'list_issues',
     'Issues, most recently updated first. Done and canceled ones only with includeClosed or a status filter.',
     {
-      project: z.string().optional().describe('A project key'),
+      project: z.string().optional().describe('A project key, or "*" for every project; without it, the ones this connection works in'),
       status: z.array(z.enum(statuses)).optional(),
       assignee: z.string().optional().describe('"me", "nobody" or a person\'s name'),
       label: z.string().optional(),
@@ -342,8 +353,14 @@ export async function handleMcp(
     },
     async ({ project, status, assignee, label, query, includeClosed, dueBefore, parent, limit }) => {
       const [ws, parentNumber] = await Promise.all([names(), parent === undefined ? undefined : numberIn(parent)])
+      const inProjects = () => {
+        if (project?.trim() === '*') return undefined
+        if (project !== undefined) return [projectIn(ws, project)]
+        // A parent names its sub-issues itself, whichever project they're in.
+        return parent === undefined ? defaultProjects(ws) : undefined
+      }
       const found = await listIssues(db, {
-        projectId: project === undefined ? undefined : projectIn(ws, project).id,
+        projectIds: inProjects()?.map(({ id }) => id),
         parentNumber,
         assigneeId: assignee === undefined ? undefined : personIn(ws, assignee),
         label: label === undefined ? undefined : labelsIn(ws, [label])[0],
@@ -441,11 +458,12 @@ export async function handleMcp(
     'issues',
     'write',
     'create_issue',
-    'Creates an issue. Without a project it goes in the first open one; status defaults to todo, priority to none.',
+    "Creates an issue. Without a project it goes in this connection's, or the only open one; with several to pick from it fails and names them. Status defaults to todo, priority to none.",
     { ...fields, title: z.string() },
     async (args) => {
       const ws = await names()
-      return saved(ws, await api<Issue>('POST', '/api/issues', { status: 'todo', priority: 'none', ...(await bodyFor(ws, args)) }))
+      const projectId = args.project === undefined ? projectForNew(ws) : undefined
+      return saved(ws, await api<Issue>('POST', '/api/issues', { status: 'todo', priority: 'none', projectId, ...(await bodyFor(ws, args)) }))
     },
   )
 
@@ -905,7 +923,18 @@ export async function handleMcp(
   )
 
   // Instructions only go out on initialize, so only then are the names read for them.
-  const instructions = starts ? instructionsFor(await names(), me.name, new Set(shown.map((tool) => tool.name)), enabled) : undefined
+  let instructions: string | undefined
+  if (starts) {
+    const ws = await names()
+    try {
+      const works = defaultProjects(ws)?.map((project) => project.key)
+      instructions = instructionsFor(ws, me.name, new Set(shown.map((tool) => tool.name)), enabled, works)
+    } catch (cause) {
+      // A project in the address that doesn't exist.
+      if (cause instanceof ToolError) return Response.json({ error: cause.message }, { status: 400 })
+      throw cause
+    }
+  }
   const server = new McpServer({ name: 'tack', version: '1.0.0' }, { instructions })
   for (const { register } of shown) register(server)
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
@@ -914,7 +943,7 @@ export async function handleMcp(
 }
 
 // The server's instructions for these tools only: a line whose tools are hidden is left out, so it never names one.
-function instructionsFor(ws: Names, you: string, names: Set<string>, enabled: Set<Toolset>) {
+function instructionsFor(ws: Names, you: string, names: Set<string>, enabled: Set<Toolset>, works: string[] | undefined) {
   const has = (...tools: string[]) => tools.every((name) => names.has(name))
   const editable = ['update_issue', 'update_document'].filter((name) => names.has(name))
   const steps = [
@@ -928,6 +957,13 @@ function instructionsFor(ws: Names, you: string, names: Set<string>, enabled: Se
   return [
     `Tack is an issue tracker. Issues have keys like TCK-12: a project key and a number. Statuses: ${statuses.join(', ')}.`,
     `You are ${you}. Projects: ${ws.projects.map(({ key, name, archived }) => `${key} (${name}${archived ? ', archived' : ''})`).join(', ')}. Labels: ${ws.labels.map((label) => label.name).join(', ') || 'none'}. People: ${ws.users.map((user) => user.name).join(', ')}.`,
+    works &&
+      [
+        `This connection works in ${works.join(' and ')}. Leave the other projects alone unless the task is about them.`,
+        has('list_issues') && `Without a project, list_issues searches only ${works.join(' and ')}; project "*" searches every one.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
     steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
     has('comment') && "Comments are Markdown. Mention someone with @ and their full name. Your changes show in the issue's activity under your name.",
     editable.length &&
