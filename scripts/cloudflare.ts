@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { readHold, refusal } from './deploy-hold.ts'
+import { catchUp, readHold, refusal } from './deploy-hold.ts'
 import { TRACKER_HOST } from './dev-port.ts'
 import { LOCAL_DB } from './local-db.ts'
 
@@ -96,9 +96,13 @@ async function deploy() {
   const before = cfJson<WorkerInfo>(['workers', 'get', workerName])
   // The domains the Worker already serves stay, set in the dashboard or by an earlier deploy; none means workers.dev.
   const domains = before?.references.domains.map((domain) => domain.hostname) ?? []
-  // Only the tracker's own deploys: anyone else deploying a clone has the same origin, and its hold isn't theirs.
-  const hold = domains.includes(TRACKER_HOST) ? readHold() : null
-  if (hold) throw new Error(refusal(hold))
+  // Only the tracker's own deploys: anyone else deploying a clone has the same origin, and its hold and markers aren't
+  // theirs.
+  if (domains.includes(TRACKER_HOST)) {
+    const hold = readHold()
+    if (hold) throw new Error(refusal(hold))
+    catchUp()
+  }
 
   const databaseId = databaseOrCreate()
   bucketOrCreate()

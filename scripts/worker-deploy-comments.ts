@@ -1,10 +1,12 @@
 // The step of `pnpm run deploy` after the health check: one comment, through `pnpm tack` as whoever deploys, on each
 // issue a shipped commit's message names (the commits from the `commented` ref, where the last run left off, to the
 // `deployed` tag: empty when the same commit is deployed again), with those commits' titles. A failure warns and exits
-// 0: the deploy is live. Until `commented` exists, the range starts at the tag's previous position, deployed@{1}.
+// 0: the deploy is live. Until `commented` exists, the range starts at the tag's previous position, deployed@{1}. Both
+// come from origin as the deploy starts (scripts/deploy-hold.ts), so it doesn't matter which machine deployed last.
 //   node scripts/worker-deploy-comments.ts [--dry-run] [<from>..<to>]   --dry-run prints each comment instead of posting it
 import { execFileSync, spawnSync } from 'node:child_process'
 import { keysIn } from '../worker/github.ts'
+import { markCommented } from './deploy-hold.ts'
 import { TRACKER_HOST } from './dev-port.ts'
 
 export type Commit = { message: string }
@@ -59,7 +61,13 @@ if (import.meta.main) {
         console.warn(`deploy-comments: no comment on ${issue.key}: ${(error as Error).message}`)
       }
     }
-    if (!dryRun && !given) run('git', ['update-ref', 'refs/commented', 'deployed'])
+    if (!dryRun && !given) {
+      try {
+        markCommented()
+      } catch (error) {
+        console.warn(`deploy-comments: posted, but origin doesn't know, so another machine's deploy repeats them: ${(error as Error).message}`)
+      }
+    }
   } catch (error) {
     console.warn(`deploy-comments: no comments on what shipped (${range}): ${(error as Error).message}`)
   }
