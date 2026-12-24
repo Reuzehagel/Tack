@@ -3,11 +3,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import PageHeader from '@/components/issues/page-header'
 import { type Agent, addAgent, connectCommand, listAgents, newAgentToken, removeAgentAvatar, revokeAgentToken, setAgentAvatar } from '@/data/agents'
+import { useProjects } from '@/data/issues'
 import Avatar from '@/design-system/components/avatar'
 import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
+import Select from '@/design-system/components/select'
 import { toast } from '@/design-system/components/toast'
 import { maxName } from '../../../worker/limits'
 import AgentWebhookDialog from './-agent-webhook-dialog'
@@ -15,6 +17,9 @@ import DeleteMemberDialog from './-delete-member'
 import { Row, Section, SettingsBody, ShownOnce, forAdmins, pickImage, useSubmit } from './-settings-parts'
 
 export const Route = createFileRoute('/_app/settings/agents')({ component: forAdmins('Agents', 'manage agents', Agents) })
+
+// No project's key: those are capitals and digits.
+const everyProject = '*'
 
 type Confirming = { agent: Agent; action: 'replace' | 'revoke' } | null
 
@@ -25,9 +30,17 @@ function Agents() {
   const [name, setName] = useState('')
   // The token just made, shown once with the command that uses it.
   const [shown, setShown] = useState<{ agent: string; token: string } | null>(null)
+  // The project the command connects the agent to, by key; everyProject for none.
+  const [projectKey, setProjectKey] = useState(everyProject)
+  const projects = useProjects().filter((project) => !project.archived)
   const [confirming, setConfirming] = useState<Confirming>(null)
   const [deleting, setDeleting] = useState<Agent | null>(null)
   const [webhookFor, setWebhookFor] = useState<Agent | null>(null)
+
+  const show = (agent: string, token: string) => {
+    setProjectKey(everyProject)
+    setShown({ agent, token })
+  }
 
   const load = () => listAgents().then(setAgents, (error: Error) => setLoadError(error.message))
   useEffect(() => {
@@ -37,14 +50,14 @@ function Agents() {
   const { error, pending, submit } = useSubmit(async () => {
     const added = await addAgent(name)
     setName('')
-    setShown({ agent: added.agent.name, token: added.token })
+    show(added.agent.name, added.token)
     await load()
   })
 
   const giveToken = (agent: Agent) => {
     newAgentToken(agent.id).then(
       (token) => {
-        setShown({ agent: agent.name, token })
+        show(agent.name, token)
         load()
       },
       (failure: Error) => toast('Couldn’t make a new token', { description: failure.message }),
@@ -166,10 +179,31 @@ function Agents() {
         <DialogContent size="md" className="flex flex-col gap-4">
           <DialogTitle>Connect {shown?.agent}</DialogTitle>
           <ShownOnce
-            description="Run this in a terminal to add Tack to Claude Code. The token is shown only now."
-            secret={shown ? connectCommand(shown.token) : undefined}
+            description="Run this in the folder where you use Claude Code. The token is shown only now."
+            secret={shown ? connectCommand(shown.token, projectKey === everyProject ? undefined : projectKey) : undefined}
             what="command"
-          />
+          >
+            {projects.length > 1 && (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium text-fg">Which project?</span>
+                  <span className="text-sm text-pretty text-fg-muted">
+                    Where it searches and files issues by default. It can still open the others.
+                  </span>
+                </div>
+                <Select
+                  label="Which project?"
+                  items={[
+                    { value: everyProject, label: 'All projects' },
+                    ...projects.map((project) => ({ value: project.key, label: project.name })),
+                  ]}
+                  value={projectKey}
+                  onValueChange={setProjectKey}
+                  className="sm:w-48 sm:shrink-0"
+                />
+              </div>
+            )}
+          </ShownOnce>
         </DialogContent>
       </Dialog>
     </>

@@ -62,7 +62,7 @@ export const familyOf = async (db: D1Database, number: number) =>
   ).results
 
 export type ListFilter = {
-  projectId?: number
+  projectIds?: number[]
   parentNumber?: number
   // null: nobody's.
   assigneeId?: string | null
@@ -88,7 +88,7 @@ export type Listed = {
 export async function listIssues(db: D1Database, filter: ListFilter): Promise<Listed[]> {
   const { words } = filter
   const where: [string, ...unknown[]][] = []
-  if (filter.projectId !== undefined) where.push(['issues.project_id = ?', filter.projectId])
+  if (filter.projectIds) where.push(['issues.project_id IN (SELECT value FROM json_each(?))', JSON.stringify(filter.projectIds)])
   if (filter.parentNumber !== undefined) where.push(['issues.parent_number = ?', filter.parentNumber])
   if (filter.assigneeId !== undefined) where.push(['issues.assignee_id IS ?', filter.assigneeId])
   if (filter.label !== undefined) where.push(['issues.number IN (SELECT issue_number FROM issue_labels WHERE label_name = ?)', filter.label])

@@ -10,6 +10,10 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
   Deleting the user's `token_hash` takes it back.
 - **The MCP server.** `/api/mcp` (`worker/mcp.ts`, the official SDK's stateless Streamable HTTP transport) serves tools in toolsets: `issues` (`list_issues`, `get_issue` with the issue's questions and its newest 50 comments, and with `changes` its field changes and pull request events, `create_issue`, `update_issue`, `comment`, `ask`, `record_answer`, `questions`, `edit_comment`, `delete_comment`, `react`, `relate`, `inbox`, `mark_inbox`, `wait`), `documents` (`list_documents`, `get_document`, `create_document`, `update_document`, `delete_document`), `github` (`list_pull_requests`, shown once `pull_requests` has a row) and `admin` (`create_label`, `update_label`, `delete_label`, `create_project`, `update_project` and `set_my_picture`: the calling agent's own picture, as base64 up to 1 MB, through `POST /api/account/avatar`, or none through `PATCH /api/account`).
   The URL narrows them: by default every toolset but `admin`, `?toolsets=issues,admin` or `?toolsets=all` picks, and `?read_only=true` (or `1`) keeps only the tools that change nothing, and a value that is neither true nor false is a 400; that only narrows what a client sees, since a token can call every route either way.
+  `?project=WEB` (or `WEB,API`) names the projects the connection works in (TCK-318): `list_issues` searches only those unless the call gives a `project` (`"*"` for every one) or a `parent`, and `create_issue` files in the one it names.
+  It is a default, not an access limit: every issue still opens by its key, the token reaches every project, and the Inbox, `wait` and `questions` keep showing all of them.
+  Without it `list_issues` searches every project; `create_issue` with no project and several open ones to pick from fails and names them, rather than guess.
+  A key that names no project is a 400 on `initialize` that lists the projects, and a tool error on a later call that needs it.
   The server's instructions, sent on `initialize`, are built for the tools shown and carry who you are and the workspace's projects, labels and people.
   Every tool's annotations say whether it reads, writes or destroys (deletes, or overwrites text that keeps no history: `update_issue`, `update_document`, `edit_comment`), its input is a strict object, so an unknown argument fails the SDK's validation before any route runs, and one result is compact JSON cut at 80,000 characters.
   `get_document` never reaches the cut: a long document comes in parts, each with the `nextOffset` to read on from.
@@ -47,6 +51,9 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
   Revoking or replacing the token (Settings → Agents or `pnpm add-agent`) bumps the agent's session version, which signs those sessions out and voids unused codes; deleting the agent does too.
   `pnpm tack signin-link [--to /issues/tck-3]` prints a link, for the Browser pane's `navigate`; with `--local`, set `TACK_TOKEN` to a local agent's token.
 - **Connecting.** `claude mcp add --transport http tack <Tack's address>/api/mcp --header "Authorization: Bearer <token>"`, which `pnpm add-agent` prints; add `?toolsets=all` to the address for an agent that manages labels and projects.
+  Settings → Agents asks which project when there are several, and puts `?project=` in the command.
+  Run in a folder, the command adds Tack for that folder only (Claude Code's local scope), so one token can work in another project in each folder.
+  A team shares the address in a committed `.mcp.json` instead, with `"Authorization": "Bearer ${TACK_TOKEN}"`.
   Claude.ai's connectors need OAuth, which Tack doesn't have yet.
 - `worker/api-mcp-*.test.ts` drive it with the SDK's own client (`worker/api-mcp-client.ts`); the `tool list` tests read `tools/list` in each mode, fail on a tool they have no call for, call every one, and send each an unknown argument.
 

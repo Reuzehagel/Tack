@@ -80,6 +80,48 @@ describe('MCP', () => {
     expect((await tool('list_issues', { assignee: 'nobody' })).total).toBe(0)
   })
 
+  describe('a connection with ?project= (TCK-318)', () => {
+    const titles = (found: { issues: { title: string }[] }) => found.issues.map((issue) => issue.title).sort()
+    const project = async (key: string) => (await call('POST', '/api/projects', { name: `${key} project`, key })).body.id as number
+    test('list_issues keeps to its projects, unless the call names another, every one or a parent', async () => {
+      const [web, api] = [await project('WEB'), await project('API')]
+      await newIssue({ title: 'Tack' })
+      await newIssue({ title: 'Web', projectId: web, parentNumber: 1 })
+      await newIssue({ title: 'Api', projectId: api })
+      const tool = await connect('?project=web')
+      expect(titles(await tool('list_issues'))).toEqual(['Web'])
+      expect(titles(await tool('list_issues', { project: 'TCK' }))).toEqual(['Tack'])
+      expect(titles(await tool('list_issues', { project: '*' }))).toEqual(['Api', 'Tack', 'Web'])
+      expect(titles(await (await connect('?project=API'))('list_issues', { parent: 'TCK-1' }))).toEqual(['Web'])
+      expect(titles(await (await connect('?project=WEB, api,web'))('list_issues'))).toEqual(['Api', 'Web'])
+      for (const none of ['', '?project=']) expect(titles(await (await connect(none))('list_issues'))).toEqual(['Api', 'Tack', 'Web'])
+      // Any other issue still opens by its key.
+      expect((await tool('get_issue', { key: 'TCK-1' })).title).toBe('Tack')
+    })
+
+    test('create_issue files in its project, and asks when that leaves more or fewer than one', async () => {
+      const alone = await connect()
+      expect((await alone('create_issue', { title: 'x' })).key).toBe('TCK-1')
+      const web = await project('WEB')
+      expect((await (await connect('?project=WEB'))('create_issue', { title: 'x' })).key).toBe('WEB-1')
+      expect((await (await connect('?project=WEB,web'))('create_issue', { title: 'x' })).key).toBe('WEB-2')
+      expect((await (await connect('?project=WEB'))('create_issue', { title: 'x', project: 'TCK' })).key).toBe('TCK-2')
+      const which = { error: 'Which project? Give project, one of: TCK (Tack), WEB (WEB project)' }
+      expect(await alone('create_issue', { title: 'x' })).toEqual(which)
+      expect(await (await connect('?project=TCK,WEB'))('create_issue', { title: 'x' })).toEqual(which)
+      await call('PATCH', `/api/projects/${web}`, { archived: true })
+      expect((await alone('create_issue', { title: 'x' })).key).toBe('TCK-3')
+      expect((await (await connect('?project=WEB'))('create_issue', { title: 'x' })).error).toBe('Which project? Give project, one of: TCK (Tack)')
+    })
+
+    test('the instructions name its projects, and a project that does not exist is refused', async () => {
+      await project('WEB')
+      expect((await connect('?project=web')).client.getInstructions()).toMatch(/This connection works in WEB\./)
+      expect((await connect()).client.getInstructions()).not.toMatch(/This connection works in/)
+      await expect(connect('?project=WEB,NOPE')).rejects.toThrow(/No project NOPE\. Projects: TCK, WEB/)
+    })
+  })
+
   test('mistakes come back as tool errors naming what exists', async () => {
     const tool = await connect()
     await newIssue()

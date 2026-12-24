@@ -7,6 +7,7 @@ import { useIssues, useLabels, useProjects } from '@/data/issues'
 import { toast } from '@/design-system/components/toast'
 import AgentWebhookDialog from './-agent-webhook-dialog'
 import { pickFile } from './-settings-parts'
+import { Route as AgentsRoute } from './settings.agents'
 import { Route as ExportRoute } from './settings.export'
 import { Route as MembersRoute } from './settings.members'
 
@@ -26,6 +27,7 @@ vi.mock('@/design-system/components/toast', () => ({ toast: vi.fn() }))
 vi.mock('./-settings-parts', async (original) => ({ ...(await original<object>()), pickFile: vi.fn() }))
 
 const starter = { id: 1, name: 'Tack', key: 'TCK', archived: false, formerKeys: [] }
+const Agents = (AgentsRoute as unknown as { options: { component: FunctionComponent } }).options.component
 const Export = (ExportRoute as unknown as { options: { component: FunctionComponent } }).options.component
 const Members = (MembersRoute as unknown as { options: { component: FunctionComponent } }).options.component
 
@@ -117,4 +119,21 @@ test('inviting an email again says the earlier link stopped working', async () =
   )
   await invite('other@tack.test')
   await waitFor(() => expect(toast).toHaveBeenLastCalledWith('Invite sent to other@tack.test'))
+})
+
+test('a new token’s command connects every project until one is picked, and asks only when there are several (TCK-318)', async () => {
+  const agent = { id: 'claude', name: 'Claude', avatarUrl: null, connected: false, webhookUrl: null, createdAt: '' }
+  vi.mocked(api).mockImplementation(async (path) => (path === '/api/agents' ? [agent] : { token: 'tok' }))
+  const web = { ...starter, id: 2, name: 'Website', key: 'WEB' }
+  vi.mocked(useProjects).mockReturnValue([starter, web, { ...starter, id: 3, name: 'Old', key: 'OLD', archived: true }])
+  const { rerender } = render(<Agents />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New token' }))
+  await screen.findByText(/api.mcp" --header "Authorization: Bearer tok"/)
+  fireEvent.click(screen.getByRole('combobox', { name: 'Which project?', hidden: true }))
+  expect((await screen.findAllByRole('option', { hidden: true })).map((option) => option.textContent)).toEqual(['All projects', 'Tack', 'Website'])
+  fireEvent.click(screen.getByRole('option', { name: 'Website', hidden: true }))
+  await screen.findByText(/api.mcp[?]project=WEB" --header/)
+  vi.mocked(useProjects).mockReturnValue([starter])
+  rerender(<Agents />)
+  expect(screen.queryByRole('combobox', { name: 'Which project?', hidden: true })).toBeNull()
 })

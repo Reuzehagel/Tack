@@ -158,10 +158,12 @@ export function pickFile(accept: string, onPick: (file: File) => void) {
 export const pickImage = (onPick: (file: File) => void) => pickFile('image/png,image/jpeg,image/gif,image/webp', onPick)
 
 // Under a dialog's title: a secret that shows only now, like a token or an invite link. `what` names it on Copy.
-export function ShownOnce({ description, secret, what }: { description: string; secret?: string; what: string }) {
+// `children` are choices that change the secret, above it.
+export function ShownOnce({ description, secret, what, children }: { description: string; secret?: string; what: string; children?: ReactNode }) {
   return (
     <>
       <DialogDescription>{description}</DialogDescription>
+      {children}
       <pre className="overflow-x-auto rounded-lg bg-sunken p-3 font-mono text-sm break-all whitespace-pre-wrap">{secret}</pre>
       <div className="flex justify-end gap-2">
         <Button onClick={() => secret && copy(secret, what)}>
