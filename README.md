@@ -77,6 +77,8 @@ pnpm dev-login                    # local secrets, and a password for the sample
 pnpm dev                          # http://localhost:5173, signed in as Ada
 ```
 
+`pnpm machine` lists what your computer still needs, each with how to get it; the sign-ins it names are only for merging and deploying.
+
 `pnpm check` runs the typecheck, lint, format check and tests at the same time. The pre-commit hook runs it too, and on every pull request GitHub Actions runs it again along with `pnpm oracles`, the gap check on the property-based tests ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). A pull request is ready when both pass.
 
 In a second checkout (a git worktree), `pnpm worktree:setup` does the install, the local database, the sample data and a dev port of its own in one step.

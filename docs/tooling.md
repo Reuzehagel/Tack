@@ -3,6 +3,14 @@
 The commit gate, the hooks, CI, merging and deploying, and local settings.
 AGENTS.md lists the commands; this is how they work.
 
+## A new computer
+
+`pnpm machine` (`scripts/machine.ts`) lists what this computer still needs, each with how to get it: Node, `sh`, a browser, the hooks, `.dev.vars`, and the sign-ins for GitHub, Cloudflare and tack.utilo.dev.
+None of these travel with the repository, so run it first on a computer new to Tack, or when a command fails on only one.
+
+`pnpm merge`, `pnpm run deploy` and `pnpm deploy:hold` work from any shell and whichever GitHub account is active (`prepareMachine`): they find the `sh` that came with Git, and use the signed-in account that owns `origin`.
+A new script that starts `sh` or pushes calls `prepareMachine` first, and one that starts `pnpm` does it through a shell, since on Windows pnpm can be only a `pnpm.cmd`.
+
 ## The commit gate
 
 `pnpm check` runs typecheck, lint (warnings fail it), format (`oxfmt --check`; `pnpm format` fixes it, as set in `.oxfmtrc.json`) and tests (Vitest, `*.test.ts(x)` under `src/`, `worker/`, `server/` and `scripts/`), with the API tests again on Miniflare (`pnpm test:workerd`), all at the same time.
@@ -67,7 +75,7 @@ A pass stamps the tree, so the merge right after a dry run skips it.
 
 ## Deploying
 
-`pnpm run deploy` (bare `pnpm deploy` is pnpm's own workspace command):
+`pnpm run deploy` (`scripts/deploy.ts`; bare `pnpm deploy` is pnpm's own workspace command) refuses while anything is uncommitted, then:
 
 1. Runs `pnpm check`, unless the hook or `pnpm merge` already passed this exact tree (the gate stamp).
 2. When the oracles' code or laws changed since the `deployed` tag, runs the full gap check, about 3 minutes.
