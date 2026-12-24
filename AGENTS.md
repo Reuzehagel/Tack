@@ -33,6 +33,7 @@ Docs keep one sentence per line, so parallel branches conflict only on the sente
 - `pnpm backup export [file]` / `pnpm backup import <file>`: the whole Tack to one JSON file (the same as Settings → Export and import), or that file into an empty Tack; on this checkout's dev server, or `--url <address>` with `TACK_TOKEN` (from `pnpm add-agent`) for a deployed or self-hosted one.
   `pnpm backup linear <file.csv> <project key>` / `pnpm backup github <owner/name> <project key>` (`GITHUB_TOKEN` for a private repository): Linear's CSV export or a repository's issues into one project, beside what's there.
 - `pnpm build` / `pnpm run deploy`: build, or pass the gate and ship to Cloudflare (bare `pnpm deploy` is pnpm's own workspace command); each deploy step: `docs/tooling.md`.
+  Never a bare `cf deploy`: it drops the live site's domains.
   When Nick says to hold the deploy, run `pnpm deploy:hold "<reason>"`: a hold said in one chat doesn't reach the other sessions.
   `pnpm deploy:release` lifts it, on his word only.
   A deploy that broke the live site: `docs/data/rolling-back.md`.

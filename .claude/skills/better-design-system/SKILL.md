@@ -88,7 +88,7 @@ Add rules yourself, without being asked. When you are corrected on something the
 
 A written rule is a suggestion and a lint rule is a gate. Move a rule into lint once it has been broken twice. Every lint message names the replacement so the fix lands in the same run.
 
-The `outtrue` package has twenty Oxlint rules for this. Three are the base: hardcoded values, restyling through `className` and imports that go up a level. The rest cover rebuilt primitives, the index, composition, variant types, raw tokens, deprecations, naming, shorthands, template-literal class names, icon button labels, imports between surfaces, reach-in selectors, unknown tokens, `className` that goes nowhere, `!important`, inline styles and export style. Setup, options and adoption in an existing codebase are in [lint.md](lint.md).
+The `outtrue` package has Oxlint rules for this. Three are the base: hardcoded values, restyling through `className` and imports that go up a level. The rest cover rebuilt primitives, the index, composition, variant types, raw tokens, deprecations, naming, shorthands, template-literal class names, icon button labels, imports between surfaces, reach-in selectors, unknown tokens, `className` that goes nowhere, `!important`, inline styles and export style. Setup, options and adoption in an existing codebase are in [lint.md](lint.md).
 
 ## Change the use, not the definition
 
