@@ -7,8 +7,7 @@ import ChoiceList from '@/design-system/components/choice-list'
 const OWN = 'own'
 
 // A question's options as lettered choices, the asker's pick marked. For the person asked one click on an option
-// answers it, and with onWriteOwn a last row answers in their own words; everyone else reads them as text. In an
-// Inbox row (`row`) they line up as pills with the reason in a tooltip.
+// answers it, and with onWriteOwn a last row answers in their own words; everyone else reads them as text.
 export default function QuestionOptions({
   question,
   issue,
@@ -16,7 +15,6 @@ export default function QuestionOptions({
   asker,
   answered,
   onWriteOwn,
-  row = false,
 }: {
   question: QuestionState
   issue: number
@@ -25,7 +23,6 @@ export default function QuestionOptions({
   // Shown under the chosen option, like who answered and when.
   answered?: ReactNode
   onWriteOwn?: () => void
-  row?: boolean
 }) {
   const [answering, setAnswering] = useState(false)
   const answerable = canAnswer(question)
@@ -40,7 +37,6 @@ export default function QuestionOptions({
   return (
     <ChoiceList
       label="Options"
-      layout={row ? 'pills' : 'rows'}
       items={answerable && onWriteOwn ? [...items, { value: OWN, label: 'Write your own…', marker: <PencilIcon aria-hidden="true" /> }] : items}
       value={question.answer?.option == null ? null : String(question.answer.option)}
       suggested="0"

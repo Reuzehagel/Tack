@@ -1,35 +1,33 @@
-import { ArchiveBoxArrowDownIcon, ArchiveBoxIcon, CheckIcon, EllipsisHorizontalIcon } from '@heroicons/react/16/solid'
-import { Link, Outlet, createFileRoute, useMatch, useNavigate } from '@tanstack/react-router'
+import { ArchiveBoxArrowDownIcon, ArchiveBoxIcon, CheckIcon, EllipsisHorizontalIcon, InboxIcon } from '@heroicons/react/16/solid'
+import { Outlet, createFileRoute, useLocation, useMatch, useNavigate } from '@tanstack/react-router'
 import InboxList from '@/components/issues/inbox-list'
 import PageHeader from '@/components/issues/page-header'
-import QuestionList from '@/components/issues/question-list'
-import { archive, archiveAll, inboxEntries, markRead, useInbox, useInboxFailed } from '@/data/inbox'
-import { useMyQuestions } from '@/data/questions'
+import { archive, archiveAll, markRead, messageHash, useInboxFailed } from '@/data/inbox'
 import { announce } from '@/design-system/announce'
+import { cn } from '@/design-system/cn'
 import Button from '@/design-system/components/button'
 import EmptyState from '@/design-system/components/empty-state'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/design-system/components/menu'
 import { toast } from '@/design-system/components/toast'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/design-system/components/tooltip'
-import { cn } from '@/design-system/cn'
+import { useInboxRows } from './-inbox-rows'
 
 export const Route = createFileRoute('/_app/inbox')({
   validateSearch: (search: Record<string, unknown>): { archived?: true } => (search.archived === true ? { archived: true } : {}),
   component: Inbox,
 })
 
-// The list, and once a row is opened, its issue beside it (/inbox/$key). Below lg, where both don't fit beside the sidebar,
-// the issue takes the list's place.
+// The list, and beside it the issue a row opened (/inbox/$key), as in a mail client. The list keeps its width when
+// nothing is open, so opening a row moves nothing. Below lg, where both don't fit beside the sidebar, the issue takes
+// the list's place.
 function Inbox() {
   const { archived = false } = Route.useSearch()
   const navigate = useNavigate()
   const open = useMatch({ from: '/_app/inbox/$key', shouldThrow: false })?.params.key
-  const notifications = useInbox()
+  const hash = useLocation({ select: (location) => location.hash })
   const failed = useInboxFailed()
-  const questions = useMyQuestions()
-  const entries = notifications && inboxEntries(notifications).filter((entry) => entry.archived === archived)
+  const { questions, entries, everHadAny } = useInboxRows(archived)
   const unread = entries?.filter((entry) => entry.unread).map((entry) => entry.latest.issue.number) ?? []
-  const toggle = archived ? 'Show inbox' : 'Show archived'
+  const empty = entries?.length === 0 && questions.length === 0
 
   // Archiving or restoring the open issue moves on to the next one in the list, as in a mail client.
   const move = (issue: number) => {
@@ -39,7 +37,7 @@ function Inbox() {
     void archive([issue], !archived).then((saved) => saved && announce(archived ? `${key} moved to the inbox` : `${key} archived`))
     if (!opened) return
     const next = entries?.[index + 1] ?? entries?.[index - 1]
-    if (next) navigate({ to: '/inbox/$key', params: { key: next.latest.issue.key }, search: true })
+    if (next) navigate({ to: '/inbox/$key', params: { key: next.latest.issue.key }, search: true, hash: messageHash(next) })
     else navigate({ to: '/inbox', search: true })
   }
 
@@ -54,79 +52,49 @@ function Inbox() {
     <div className="flex min-h-0 flex-1">
       <section
         aria-label={archived ? 'Archived' : 'Inbox'}
-        className={cn('flex min-h-0 min-w-0 flex-col', open ? 'w-1/3 min-w-80 border-r border-edge max-lg:hidden 2xl:w-1/4' : 'flex-1')}
+        className={cn('flex min-h-0 min-w-0 flex-col border-edge max-lg:flex-1 lg:w-88 lg:shrink-0 lg:border-r 2xl:w-96', open && 'max-lg:hidden')}
       >
         <PageHeader title={archived ? 'Archived' : 'Inbox'} pageTitle={open ? null : undefined}>
-          {!!entries?.length && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  // Stays, disabled, once all are read, so it keeps the focus of the key that pressed it.
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label="Mark all as read"
-                    disabled={unread.length === 0}
-                    focusableWhenDisabled
-                    onClick={() => markRead(unread, true)}
-                  />
-                }
-              >
+          <Menu>
+            <MenuTrigger render={<Button size="sm" variant="ghost" aria-label="Inbox actions" />}>
+              <EllipsisHorizontalIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem disabled={unread.length === 0} onSelect={() => markRead(unread, true)}>
                 <CheckIcon aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent>Mark all as read</TooltipContent>
-            </Tooltip>
-          )}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={toggle}
-                  aria-pressed={archived}
-                  render={<Link to="/inbox" search={archived ? {} : { archived: true }} />}
-                />
-              }
-            >
-              <ArchiveBoxIcon aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipContent>{toggle}</TooltipContent>
-          </Tooltip>
-          {!archived && !!entries?.length && (
-            <Menu>
-              <MenuTrigger render={<Button size="sm" variant="ghost" aria-label="Inbox actions" />}>
-                <EllipsisHorizontalIcon aria-hidden="true" />
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem onSelect={archiveEverything}>
+                Mark all as read
+              </MenuItem>
+              {!archived && (
+                <MenuItem disabled={!entries?.length} onSelect={archiveEverything}>
                   <ArchiveBoxArrowDownIcon aria-hidden="true" />
                   Archive all
                 </MenuItem>
-              </MenuContent>
-            </Menu>
-          )}
+              )}
+              <MenuSeparator />
+              <MenuItem onSelect={() => navigate({ to: '/inbox', search: archived ? {} : { archived: true } })}>
+                {archived ? <InboxIcon aria-hidden="true" /> : <ArchiveBoxIcon aria-hidden="true" />}
+                {archived ? 'Show inbox' : 'Show archived'}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
         </PageHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {!archived && !!questions?.length && <QuestionList questions={questions} open={open} />}
           {failed && <EmptyState>Couldn’t load your inbox. Reload to try again.</EmptyState>}
-          {entries?.length === 0 && !(!archived && questions?.length) && (
+          {empty && (
             <EmptyState>
               {archived
                 ? 'Nothing archived.'
-                : notifications?.length
+                : everHadAny
                   ? 'You’re all caught up.'
                   : 'Nothing yet. Mentions, replies to your comments and changes to issues assigned to you show up here.'}
             </EmptyState>
           )}
-          {entries && entries.length > 0 && <InboxList entries={entries} open={open} onArchive={move} />}
+          <InboxList questions={questions} entries={entries ?? []} open={open} hash={hash} onArchive={move} />
         </div>
       </section>
-      {open && (
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Outlet />
-        </div>
-      )}
+      <div className={cn('flex min-w-0 flex-1 flex-col', !open && 'justify-center max-lg:hidden')}>
+        {open ? <Outlet /> : !!entries && !empty && <EmptyState>No issue open</EmptyState>}
+      </div>
     </div>
   )
 }

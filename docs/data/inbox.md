@@ -14,8 +14,10 @@ With no provider the queue is emptied and nothing sends.
 A row takes its issue's key, title and status from the issue store, since the push skips the tab that changed them.
 `GET /api/inbox` holds at most 300 issues, not notifications, so a busy issue never pushes another out: the ones with something unread first, then the ones not archived, then the newest.
 Each comes with its newest notification, then the unread ones and the newest fill up to 600.
+A row shows its issue's newest notification, except that a comment you hadn't read when the issue's fields changed after it stays on the row, so a small change never hides what someone said (`inboxEntries`).
 Archiving takes an issue out of the Inbox into Archived (`?archived=true`) until anything new happens on it: the new notification arrives unarchived, so the issue shows in the Inbox again.
-Above the notifications, a pinned "Needs your answer" group lists the open questions asked of you (from `GET /api/questions`, every open question, which `src/data/questions.ts` also hands the "Waiting on" markers and the Reviews merge gate), built from the questions rather than the notifications, so archiving or newer activity never hides one; the sidebar's Inbox count adds them to the unread issues.
+Above the notifications, a pinned "Needs your answer" group lists the open questions asked of you (from `GET /api/questions`, every open question, which `src/data/questions.ts` also hands the "Waiting on" markers and the Reviews merge gate), built from the questions rather than the notifications, so archiving or newer activity never hides one.
+An issue in that group has no row below it until the question is answered or withdrawn (`withoutAsked`), and the sidebar's Inbox count is those questions plus the other unread issues.
 
 One person's Inbox entry for one issue, which is unread while any of their notifications on it is, and archived once all of them are:
 
