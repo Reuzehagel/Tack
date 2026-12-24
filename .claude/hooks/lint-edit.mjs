@@ -86,11 +86,12 @@ if (!existsSync(oxfmt) || !existsSync(oxlint)) {
 // linter's to report, so its failure is ignored here.
 spawnSync(process.execPath, [oxfmt, ...rels], { cwd: root, encoding: 'utf8' })
 
-// oxlint lints only JS and TS; any other file it answers with "No files found to lint".
+// oxlint lints only JS and TS. When .oxlintrc.json ignores every file it gets (src/routeTree.gen.ts, which a build
+// rewrites), it fails with "No files found to lint" unless told not to.
 const lintable = rels.filter((rel) => /\.(tsx?|jsx?|mjs)$/.test(rel))
 if (lintable.length === 0) process.exit(0)
 
-const result = spawnSync(process.execPath, [oxlint, '--format', 'json', ...lintable], { cwd: root, encoding: 'utf8' })
+const result = spawnSync(process.execPath, [oxlint, '--format', 'json', '--no-error-on-unmatched-pattern', ...lintable], { cwd: root, encoding: 'utf8' })
 const output = `${result.stdout}${result.stderr}`
 if (/Cannot find module|MODULE_NOT_FOUND/.test(output)) {
   console.log('lint-edit: oxlint is not fully installed yet, so this edit was not linted')
