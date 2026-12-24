@@ -156,7 +156,7 @@ function AppLayout() {
             {/* Following a link inside closes the dialog, so the new page isn't left behind it. */}
             <div onClickCapture={(event) => (event.target as Element).closest('a') && setNavOpen(false)}>
               {inSettings ? (
-                <SettingsNav back={lastAppPage} className="w-full p-0">
+                <SettingsNav back={lastAppPage} className="w-full overflow-visible p-0">
                   {palette}
                 </SettingsNav>
               ) : (
@@ -165,7 +165,7 @@ function AppLayout() {
                     setNavOpen(false)
                     openNewIssue()
                   }}
-                  className="w-full p-0"
+                  className="w-full overflow-visible p-0"
                 >
                   {palette}
                 </AppSidebar>
