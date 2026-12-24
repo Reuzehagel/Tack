@@ -9,6 +9,10 @@ const options = [
   { label: 'Change', reason: 'Something is off' },
 ]
 
+// A cursor repeats what closed in its own millisecond, so nothing is ever lost (worker/routes/inbox.ts). Let the clock,
+// which can move in steps of about 16 ms on Windows, pass that before taking a cursor that should come after it (TCK-319).
+const clockMoves = () => new Promise((resolve) => setTimeout(resolve, 40))
+
 describe('wait', () => {
   test('an answer that came after the question, even before the wait began, comes once', async () => {
     const tool = await connect()
@@ -66,6 +70,7 @@ describe('wait', () => {
     const { cursor } = await tool('wait', { key: 'TCK-1', seconds: 0 })
     expect((await call('DELETE', `/api/issues/1/questions/${mine.id}`, undefined, { as: 'claude' })).status).toBe(200)
     await call('DELETE', `/api/issues/1/questions/${theirs.id}`, undefined, { as: 'grace' })
+    await clockMoves()
     const withdrawn = await tool('wait', { key: 'TCK-1', cursor, seconds: 0 })
     expect(withdrawn.happened).toEqual([
       { key: 'TCK-1', title: 'An issue', reason: 'withdrawn', question: theirs.id, by: 'Grace Hopper', at: expect.any(String) },
@@ -86,6 +91,7 @@ describe('wait', () => {
     const recorded = await tool('record_answer', { key: 'TCK-1', question: asked.id, option: ' change ' })
     const answer = { option: 1, label: 'Change', body: 'Change', at: expect.any(String), relayedBy: 'Claude' }
     expect(recorded).toMatchObject({ id: asked.id, answer })
+    await clockMoves()
     const woken = await tool('wait', { key: 'TCK-1', cursor, seconds: 0 })
     expect(woken.happened).toEqual([{ key: 'TCK-1', title: 'An issue', reason: 'answered', question: asked.id, answer }])
     expect((await tool('wait', { key: 'TCK-1', cursor: woken.cursor, seconds: 0 })).timedOut).toBe(true)
