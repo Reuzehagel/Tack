@@ -1,10 +1,16 @@
 // pnpm deploy:hold "<reason>" / pnpm deploy:release: stops every session and machine from deploying tack.utilo.dev, and
 // lets them again. The hold is an annotated tag on origin, `deploy-hold`, with the reason as its message, so it's read
 // there each time and never from a checkout's own tags. scripts/cloudflare.ts asks before it changes anything.
+// Where the last deploy left off lives on origin too, for the machine that deploys next (TCK-320): the `deployed` tag,
+// and refs/deploy/commented, here refs/commented, up to where the issues were told (scripts/worker-deploy-comments.ts).
 import { execFileSync } from 'node:child_process'
 import { argText } from './prompt.ts'
 
 const REF = 'refs/tags/deploy-hold'
+const DEPLOYED = 'refs/tags/deployed'
+const COMMENTED = 'refs/commented'
+// A push takes no ref right under refs/.
+const ORIGIN_COMMENTED = 'refs/deploy/commented'
 
 export type Hold = { reason: string; by: string }
 
@@ -52,6 +58,34 @@ export function refusal(hold: Hold, cwd = process.cwd()) {
     ...(waiting ? [`Waiting to ship:\n${waiting}`] : []),
     'When Nick says to ship: pnpm deploy:release, then deploy again.',
   ].join('\n')
+}
+
+// Takes both markers from origin over this checkout's own, which are old when another machine deployed last, and
+// refuses a checkout without the commit that is live: deploying it would take tack.utilo.dev back.
+export function catchUp(cwd = process.cwd()) {
+  // Patterns, since naming a ref origin doesn't have is an error; no pruning, which would delete ours for the same reason.
+  git(
+    cwd,
+    'fetch',
+    '--quiet',
+    '--no-tags',
+    '--no-prune',
+    '--no-prune-tags',
+    'origin',
+    `+${DEPLOYED}*:${DEPLOYED}*`,
+    `+${ORIGIN_COMMENTED}*:${COMMENTED}*`,
+  )
+  if (!git(cwd, 'for-each-ref', DEPLOYED)) return
+  if (git(cwd, 'rev-list', '--max-count=1', DEPLOYED, '^HEAD')) {
+    const live = git(cwd, 'log', '-1', '--format=%h %s', DEPLOYED)
+    throw new Error(`Deploy refused: this checkout is older than what's live (${live}).\ngit merge --ff-only origin/main, then deploy again.`)
+  }
+}
+
+// The issues are told up to the `deployed` tag, here and for the next machine.
+export function markCommented(cwd = process.cwd()) {
+  git(cwd, 'update-ref', COMMENTED, DEPLOYED)
+  git(cwd, 'push', '--quiet', '--force', 'origin', `${COMMENTED}:${ORIGIN_COMMENTED}`)
 }
 
 if (import.meta.main) {

@@ -51,6 +51,7 @@ Both show on the PR and the issue page.
 When that fails, it merges the ones that pass and names the rest.
 First it waits up to 10 minutes for the checks `main` requires on GitHub, and leaves out a PR whose check failed or still runs.
 `--dry-run` checks only.
+It refuses to start in a checkout whose `scripts/merge.ts` is behind main's.
 GitHub's merge button checks nothing about the tree main gets, so it's never used.
 Merging closes the issue (through the GitHub link) but ships nothing.
 
@@ -85,6 +86,10 @@ The page then loads itself again until the two match (`loadAgain` in `index.html
 
 `pnpm deploy:hold "<reason>"` holds tack.utilo.dev for every session and machine: a tag on GitHub, `deploy-hold`, that step 3 reads before it changes anything (`scripts/deploy-hold.ts`).
 A held deploy refuses with the reason and the commits that wait, and `pnpm deploy:release` lifts it.
+
+Any machine can deploy tack.utilo.dev: step 3 first takes the `deployed` tag and `refs/deploy/commented` (up to where the issues were told) from GitHub, and refuses a checkout without the commit that is live.
+A `git pull` that stops with "would clobber existing tag" has a `deployed` tag from before another machine's deploy: `git fetch --tags --force`, then pull again.
+
 A deploy that broke the live site: `docs/data/rolling-back.md`.
 What the live site answered around a deploy, and from which version: `pnpm logs <from> <to>` (`scripts/logs.ts`), which says when it was cut off at the 2,000 events Cloudflare answers at once.
 

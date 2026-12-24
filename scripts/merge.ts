@@ -177,6 +177,11 @@ async function merge(args: string[]) {
   const mainSha = () => run('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s/)[0] ?? ''
   const list = (prs: Pr[]) => prs.map((pr) => `#${pr.number}`).join(' ')
 
+  // An old checkout would merge by old rules (TCK-320): one from before pnpm smoke skipped it.
+  run('git', ['fetch', '--quiet', 'origin', 'main'])
+  if (run('git', ['log', '--oneline', 'HEAD..origin/main', '--', 'scripts/merge.ts']))
+    refuse('main has a newer scripts/merge.ts than this checkout: git merge --ff-only origin/main, then run this again')
+
   const prs = numbers.map((number): Pr => {
     type View = { state: string; isDraft: boolean; baseRefName: string; headRefOid: string; title: string; url: string }
     const view = JSON.parse(run('gh', ['pr', 'view', number, '--json', 'state,isDraft,baseRefName,headRefOid,title,url'])) as View
