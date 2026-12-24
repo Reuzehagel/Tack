@@ -39,7 +39,7 @@ export const setAutoStatus = (autoStatus: boolean) => api<GitHubStatus>('/api/gi
 
 export const disconnectGitHub = () => api<null>('/api/github', { method: 'DELETE' })
 
-// Sends the browser to GitHub to sign in; it comes back to Preferences → Connections.
+// Sends the browser to GitHub to sign in; it comes back to Settings → Profile.
 export async function linkGitHubAccount() {
   location.href = (await api<{ url: string }>('/api/github/user', { method: 'POST' })).url
 }

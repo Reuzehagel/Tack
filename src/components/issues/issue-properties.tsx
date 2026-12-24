@@ -37,7 +37,7 @@ function LabelPill({ issue, name }: { issue: Issue; name: string }) {
       <MenuContent>
         <MenuItem
           onSelect={() => {
-            setView((current) => ({ ...clearFilters(current), filters: { ...noFilters, labels: [name] } }))
+            setView('issues', (current) => ({ ...clearFilters(current), filters: { ...noFilters, labels: [name] } }))
             navigate({ to: '/issues' })
           }}
         >

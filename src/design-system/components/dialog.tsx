@@ -9,9 +9,6 @@ const sizes = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
   lg: 'max-w-2xl',
-  // A nav beside its pages (Tabs), edge to edge and one height whichever page shows, like the preferences dialog.
-  // Its pages sit on bg-panel, so their raised cards stand out.
-  split: 'flex h-full max-h-160 max-w-4xl flex-col overflow-hidden bg-panel p-0 sm:flex-row',
   // ImageDialog: no panel, a transparent layer over the whole screen holding the picture and its dock. Sideways swipes
   // are ImageDialog's; the page still scrolls up and down.
   image: 'h-full max-h-none max-w-none touch-pan-y rounded-none bg-transparent p-0 shadow-none ring-0',

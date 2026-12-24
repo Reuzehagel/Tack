@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
 import type { priorities, statuses } from '../../worker/issue-input'
 import { createListeners } from './store'
 
@@ -57,33 +57,78 @@ const defaults: ViewOptions = {
 
 const KEY = 'tack-view'
 
+type Filters = Pick<ViewOptions, 'filters' | 'excluded'>
+// A page that lists issues. Each keeps its own filters; the rest of the view is the same on all of them.
+export type ListPage = 'issues' | 'my-issues' | `project-${number}`
+// What's saved: the view with All issues' filters, and the filters of the other pages that have had any.
+type Saved = ViewOptions & { pages: Partial<Record<ListPage, Filters>> }
+
 // Reads a saved view, filling in what older versions of Tack didn't save.
-export function load(json: string | null): ViewOptions {
+export function load(json: string | null): Saved {
   try {
-    const { showCompleted, ...saved } = JSON.parse(json ?? '{}') as Partial<ViewOptions> & { showCompleted?: boolean }
+    const { showCompleted, ...saved } = JSON.parse(json ?? '{}') as Partial<Saved> & { showCompleted?: boolean }
     // A view saved before due dates existed has no due filter: show them, as a new view does.
     if (saved.properties && saved.filters && !('due' in saved.filters)) saved.properties = [...saved.properties, 'due']
     // The "Show completed issues" switch became the completed setting.
     if (showCompleted !== undefined && saved.completed === undefined) saved.completed = showCompleted ? 'all' : 'none'
-    return { ...defaults, ...saved, filters: { ...defaults.filters, ...saved.filters } }
+    return { ...defaults, pages: {}, ...saved, filters: { ...defaults.filters, ...saved.filters } }
   } catch {
-    return defaults
+    return { ...defaults, pages: {} }
   }
 }
 
 // No localStorage outside a browser, as in the node tests that import the issue store (it follows label renames here).
-let view = load(typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY))
+let saved = load(typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY))
 const { notify, subscribe } = createListeners()
 
-// shortcut: one view for every list, saved in this browser; per-view settings come with saved views.
-export const useView = () => useSyncExternalStore(subscribe, () => view)
-
-export function setView(update: (current: ViewOptions) => ViewOptions) {
-  const next = update(view)
-  if (next === view) return
-  view = next
-  localStorage.setItem(KEY, JSON.stringify(view))
+function save(next: Saved) {
+  saved = next
+  views.clear()
+  localStorage.setItem(KEY, JSON.stringify(saved))
   notify()
+}
+
+// Each page's view as last read, so it's the same object until something changes.
+const views = new Map<ListPage, ViewOptions>()
+export function viewOf(page: ListPage): ViewOptions {
+  if (page === 'issues') return saved
+  const view = views.get(page) ?? { ...saved, filters: noFilters, excluded: [], ...saved.pages[page] }
+  views.set(page, view)
+  return view
+}
+
+export function setView(page: ListPage, update: (current: ViewOptions) => ViewOptions) {
+  const current = viewOf(page)
+  const next = update(current)
+  if (next === current) return
+  const { filters, excluded } = next
+  if (page === 'issues') save({ ...saved, ...next })
+  else save({ ...saved, ...next, filters: saved.filters, excluded: saved.excluded, pages: { ...saved.pages, [page]: { filters, excluded } } })
+}
+
+// The page the list and its controls are on; All issues where there is none, as on an issue opened from a link.
+export const ListPageContext = createContext<ListPage>('issues')
+
+export function useView() {
+  const page = useContext(ListPageContext)
+  return useSyncExternalStore(subscribe, () => viewOf(page))
+}
+
+export function useSetView() {
+  const page = useContext(ListPageContext)
+  return useCallback((update: (current: ViewOptions) => ViewOptions) => setView(page, update), [page])
+}
+
+// Keeps every page's label filters up with a label renamed or deleted: `follow` gives a label's names now.
+export function followFilterLabels(follow: (name: string) => string[]) {
+  const pages: ListPage[] = ['issues', ...(Object.keys(saved.pages) as ListPage[])]
+  for (const page of pages) {
+    setView(page, (view) => {
+      const labels = [...new Set(view.filters.labels.flatMap(follow))]
+      const same = labels.length === view.filters.labels.length && labels.every((name, index) => name === view.filters.labels[index])
+      return same ? view : { ...view, filters: { ...view.filters, labels } }
+    })
+  }
 }
 
 export const toggleIn = <T>(list: T[], item: T) => (list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item])

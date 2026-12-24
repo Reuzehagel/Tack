@@ -3,7 +3,7 @@ import type { LinkProps } from '@tanstack/react-router'
 import { type ReactNode, useId } from 'react'
 import { cn } from '@/design-system/cn'
 import NavItem from '@/design-system/components/nav-item'
-import { type Destination, developerPages, workspacePages } from './destinations'
+import { type Destination, developerPages, workspacePages, yourPages } from './destinations'
 
 function Group({ label, pages }: { label: string; pages: Destination[] }) {
   const heading = useId()
@@ -21,7 +21,7 @@ function Group({ label, pages }: { label: string; pages: Destination[] }) {
 
 export type AppPage = { path: string; search: object }
 
-// The workspace's settings sidebar, in the app sidebar's place; your own preferences are a dialog over the app instead.
+// The settings sidebar, in the app sidebar's place: your own settings, then the workspace's.
 // `back` is the app page settings were opened from, with its search, like /reviews?all=true; `children` is the command
 // palette.
 export default function SettingsNav({ back, className, children }: { back: AppPage; className: string; children: ReactNode }) {
@@ -35,6 +35,7 @@ export default function SettingsNav({ back, className, children }: { back: AppPa
         label="Back to app"
       />
       {children}
+      <Group label="You" pages={yourPages} />
       <Group label="Workspace" pages={workspacePages} />
       <Group label="Developer" pages={developerPages} />
     </aside>

@@ -11,7 +11,6 @@ import {
   PlusIcon,
   SunIcon,
   TrashIcon,
-  UserIcon,
 } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -30,14 +29,12 @@ import { useNewDocument } from './use-new-document'
 // `projectId` is the project of the page shown, which it offers to edit, archive or delete.
 export default function AppPalette({
   onNewIssue,
-  onOpenPreferences,
   search,
   onSearchChange,
   projectId,
   className,
 }: {
   onNewIssue: () => void
-  onOpenPreferences: () => void
   search: (query: string) => CommandPaletteGroup[]
   // The search text as it changes, for results the route fetches.
   onSearchChange: (query: string) => void
@@ -122,7 +119,7 @@ export default function AppPalette({
             ],
           },
           {
-            label: 'Preferences',
+            label: 'Theme',
             items: [
               { value: 'light', label: 'Switch to light theme', icon: <SunIcon />, onSelect: () => colorScheme.set('light') },
               { value: 'dark', label: 'Switch to dark theme', icon: <MoonIcon />, onSelect: () => colorScheme.set('dark') },
@@ -130,16 +127,7 @@ export default function AppPalette({
           },
           {
             label: 'Account',
-            items: [
-              {
-                value: 'preferences',
-                label: 'Open preferences',
-                icon: <UserIcon />,
-                keywords: ['account', 'profile', 'password', 'theme'],
-                onSelect: onOpenPreferences,
-              },
-              { value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon />, onSelect: signOut },
-            ],
+            items: [{ value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon />, onSelect: signOut }],
           },
         ]}
       />

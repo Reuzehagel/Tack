@@ -104,9 +104,9 @@ test('signing in goes back to a page of this app only', () => {
 })
 
 test('an error in the address counts only when GitHub’s way back put it there', () => {
-  const href = '/issues?preferences=connections&error=Call+this+number'
-  expect(session.withoutForgedError('/issues?preferences=connections')).toBeUndefined()
-  expect(session.withoutForgedError(href)).toBe('/issues?preferences=connections')
+  const href = '/settings/profile?error=Call+this+number'
+  expect(session.withoutForgedError('/settings/profile')).toBeUndefined()
+  expect(session.withoutForgedError(href)).toBe('/settings/profile')
   vi.spyOn(document, 'cookie', 'get').mockReturnValue('a=b; __Host-tack_github_problem=Call%20this%20number')
   expect(session.withoutForgedError(href)).toBeUndefined()
 })

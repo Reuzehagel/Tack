@@ -24,7 +24,7 @@ Runs on Cloudflare, or on your own machine with one command.
 - **Rich text in Markdown**: a `/` menu, pasted images, and code blocks highlighted as you type.
 - **Comments** with replies, reactions and @mentions.
 - **Inbox** for mentions, replies and changes to your issues. Archive what's handled, and read each issue beside the list. Questions, mentions and assignments can also reach you by email.
-- **Documents** with icons, who last edited them, and links to issues, searched, filtered and ordered from one page.
+- **Documents** with icons, who last edited them, and links to issues, filtered and ordered on one page and found with ⌘K.
 - **GitHub**: a pull request that mentions `TCK-12` shows on the issue with its checks and reviewers, and moves the issue as it goes: In Review when it opens, Done when it merges. Reviews lists every pull request, the ones ready to merge first.
 - **Agents over MCP**: give Claude a token and it can read, create and update issues, comment and work through its own Inbox. An agent is marked as one wherever its avatar shows, can be assigned and mentioned like anyone, and shows on its issues in progress when it was last heard from. Each folder can connect it to its own project, so it searches and files issues there.
 - **Questions**: an agent asks a person to pick one of a few options, its own pick first. You answer with one click from the Inbox or the issue, and a blocking question shows as "Waiting on" until then.

@@ -8,14 +8,14 @@ Every way an event gets recorded tells the same people.
 
 **Email** (TCK-146, migration 0042, `worker/notification-email.ts`) starts from the same notifications: one with reason `mention` or `assigned` for a person (never an agent) queues a row in `email_deliveries` (trigger `queue_email`), and after the request the Worker sends them as it does agent webhooks (`deliverEmails` beside `deliverWebhooks`: deleted as they're read, a refused email logged and never retried).
 A mention in a question's comment, asked of that person, is the question email, with the options listed; the rest are a mention or an assignment, each with the comment or the issue's link.
-Each kind is off until the person turns it on in Preferences → Notifications, which shows only once Tack can send email (`canEmail` in `worker/email.ts`); `users.email_settings` holds what they set, as JSON, NULL for all off (Nick, 2026-12-20).
+Each kind is off until the person turns it on in Settings → Preferences, which shows them only once Tack can send email (`canEmail` in `worker/email.ts`); `users.email_settings` holds what they set, as JSON, NULL for all off (Nick, 2026-12-20).
 With no provider the queue is emptied and nothing sends.
 `src/data/inbox.ts` reloads it on the push for any issue (Push in `docs/data/client-stores.md`), every minute and on window focus, and opening an issue marks it read, as does anything new arriving while it's open; marked unread while open, it stays unread.
 A row takes its issue's key, title and status from the issue store, since the push skips the tab that changed them.
 `GET /api/inbox` holds at most 300 issues, not notifications, so a busy issue never pushes another out: the ones with something unread first, then the ones not archived, then the newest.
 Each comes with its newest notification, then the unread ones and the newest fill up to 600.
 Archiving takes an issue out of the Inbox into Archived (`?archived=true`) until anything new happens on it: the new notification arrives unarchived, so the issue shows in the Inbox again.
-Above the notifications, a pinned "Needs your answer" group lists the open questions asked of you (from `GET /api/questions`, every open question, which `src/data/questions.ts` also hands the "Waiting on" markers, the Reviews merge gate and the Questions page), built from the questions rather than the notifications, so archiving or newer activity never hides one; the sidebar's Inbox count adds them to the unread issues.
+Above the notifications, a pinned "Needs your answer" group lists the open questions asked of you (from `GET /api/questions`, every open question, which `src/data/questions.ts` also hands the "Waiting on" markers and the Reviews merge gate), built from the questions rather than the notifications, so archiving or newer activity never hides one; the sidebar's Inbox count adds them to the unread issues.
 
 One person's Inbox entry for one issue, which is unread while any of their notifications on it is, and archived once all of them are:
 

@@ -7,7 +7,7 @@ import { Route } from './reviews'
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: object) => ({ options, useSearch: () => ({}) }),
   useNavigate: () => () => {},
-  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }))
 vi.mock('@/data/session', () => ({ getMe: () => ({ id: 'ada' }), sessionExpired: () => {} }))
 vi.mock('@/data/issues', () => ({ useIssues: () => [], usePeople: () => [] }))
@@ -39,7 +39,7 @@ test('says so when the pull requests couldn’t load', async () => {
 test('offers to link GitHub only while it isn’t linked', async () => {
   serve(others, null)
   render(<Reviews />)
-  expect((await screen.findByRole('link', { name: 'link your GitHub account' })).getAttribute('href')).toContain('preferences=connections')
+  expect((await screen.findByRole('link', { name: 'link your GitHub account' })).getAttribute('href')).toBe('/settings/profile')
   cleanup()
   serve(others, 'ada-dev')
   render(<Reviews />)

@@ -1,12 +1,4 @@
-import {
-  ArrowRightStartOnRectangleIcon,
-  ChevronDownIcon,
-  Cog6ToothIcon,
-  FolderIcon,
-  PencilSquareIcon,
-  PlusIcon,
-  UserIcon,
-} from '@heroicons/react/16/solid'
+import { ArrowRightStartOnRectangleIcon, ChevronDownIcon, Cog6ToothIcon, FolderIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import Avatar from '@/design-system/components/avatar'
@@ -33,8 +25,8 @@ import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from './project-
 import ProjectDialog from './project-dialog'
 import ProjectMeter from './project-meter'
 
-// You, by picture and name: opens the menu for your own preferences, the workspace's settings and signing out.
-function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void }) {
+// You, by picture and name: opens the menu for the settings and signing out.
+function WorkspaceMenu() {
   const navigate = useNavigate()
   // Saving the account reloads the issues, which renders the sidebar and this again with the new name and picture.
   const me = getMe()
@@ -51,10 +43,6 @@ function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void })
           <MenuGroupLabel>
             <span className="block truncate">{me.email}</span>
           </MenuGroupLabel>
-          <MenuItem onSelect={onOpenPreferences}>
-            <UserIcon aria-hidden="true" />
-            Preferences
-          </MenuItem>
           <MenuItem onSelect={() => navigate({ to: '/settings' })}>
             <Cog6ToothIcon aria-hidden="true" />
             Settings
@@ -72,18 +60,7 @@ function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void })
 
 // className places it: the shell hides it below md and shows it in a dialog instead.
 // `children` is the command palette, which the settings sidebar holds too.
-// The shell owns the preferences dialog, as it does the new-issue one.
-export default function AppSidebar({
-  onNewIssue,
-  onOpenPreferences,
-  className,
-  children,
-}: {
-  onNewIssue: () => void
-  onOpenPreferences: () => void
-  className: string
-  children: ReactNode
-}) {
+export default function AppSidebar({ onNewIssue, className, children }: { onNewIssue: () => void; className: string; children: ReactNode }) {
   const issues = useIssues()
   const open = issues.filter((issue) => !isCompleted(issue))
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
@@ -105,7 +82,7 @@ export default function AppSidebar({
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-3', className)}>
       <div className="flex items-center gap-2">
-        <WorkspaceMenu onOpenPreferences={onOpenPreferences} />
+        <WorkspaceMenu />
         <Tooltip shortcut="c">
           <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New issue" onClick={onNewIssue} />}>
             <PencilSquareIcon aria-hidden="true" />

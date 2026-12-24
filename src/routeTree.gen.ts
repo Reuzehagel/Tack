@@ -15,7 +15,6 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMyIssuesRouteImport } from './routes/_app/my-issues'
-import { Route as AppQuestionsRouteImport } from './routes/_app/questions'
 import { Route as AppReviewsRouteImport } from './routes/_app/reviews'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as ResetCodeRouteImport } from './routes/reset.$code'
@@ -32,6 +31,9 @@ import { Route as AppSettingsExportRouteImport } from './routes/_app/settings.ex
 import { Route as AppSettingsGithubRouteImport } from './routes/_app/settings.github'
 import { Route as AppSettingsLabelsRouteImport } from './routes/_app/settings.labels'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
+import { Route as AppSettingsPreferencesRouteImport } from './routes/_app/settings.preferences'
+import { Route as AppSettingsProfileRouteImport } from './routes/_app/settings.profile'
+import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings.security'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -60,11 +62,6 @@ const AppInboxRoute = AppInboxRouteImport.update({
 const AppMyIssuesRoute = AppMyIssuesRouteImport.update({
   id: '/my-issues',
   path: '/my-issues',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppQuestionsRoute = AppQuestionsRouteImport.update({
-  id: '/questions',
-  path: '/questions',
   getParentRoute: () => AppRoute,
 } as any)
 const AppReviewsRoute = AppReviewsRouteImport.update({
@@ -147,6 +144,21 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   path: '/settings/members',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsPreferencesRoute = AppSettingsPreferencesRouteImport.update({
+  id: '/settings/preferences',
+  path: '/settings/preferences',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsProfileRoute = AppSettingsProfileRouteImport.update({
+  id: '/settings/profile',
+  path: '/settings/profile',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsSecurityRoute = AppSettingsSecurityRouteImport.update({
+  id: '/settings/security',
+  path: '/settings/security',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -154,7 +166,6 @@ export interface FileRoutesByFullPath {
   '/$': typeof AppSplatRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
-  '/questions': typeof AppQuestionsRoute
   '/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
   '/reset/$code': typeof ResetCodeRoute
@@ -168,6 +179,9 @@ export interface FileRoutesByFullPath {
   '/settings/github': typeof AppSettingsGithubRoute
   '/settings/labels': typeof AppSettingsLabelsRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/profile': typeof AppSettingsProfileRoute
+  '/settings/security': typeof AppSettingsSecurityRoute
   '/documents/': typeof AppDocumentsIndexRoute
   '/issues/': typeof AppIssuesIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -178,7 +192,6 @@ export interface FileRoutesByTo {
   '/$': typeof AppSplatRoute
   '/inbox': typeof AppInboxRouteWithChildren
   '/my-issues': typeof AppMyIssuesRoute
-  '/questions': typeof AppQuestionsRoute
   '/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
   '/reset/$code': typeof ResetCodeRoute
@@ -192,6 +205,9 @@ export interface FileRoutesByTo {
   '/settings/github': typeof AppSettingsGithubRoute
   '/settings/labels': typeof AppSettingsLabelsRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/profile': typeof AppSettingsProfileRoute
+  '/settings/security': typeof AppSettingsSecurityRoute
   '/documents': typeof AppDocumentsIndexRoute
   '/issues': typeof AppIssuesIndexRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -204,7 +220,6 @@ export interface FileRoutesById {
   '/_app/$': typeof AppSplatRoute
   '/_app/inbox': typeof AppInboxRouteWithChildren
   '/_app/my-issues': typeof AppMyIssuesRoute
-  '/_app/questions': typeof AppQuestionsRoute
   '/_app/reviews': typeof AppReviewsRoute
   '/join/$token': typeof JoinTokenRoute
   '/reset/$code': typeof ResetCodeRoute
@@ -218,6 +233,9 @@ export interface FileRoutesById {
   '/_app/settings/github': typeof AppSettingsGithubRoute
   '/_app/settings/labels': typeof AppSettingsLabelsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
+  '/_app/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/_app/settings/profile': typeof AppSettingsProfileRoute
+  '/_app/settings/security': typeof AppSettingsSecurityRoute
   '/_app/documents/': typeof AppDocumentsIndexRoute
   '/_app/issues/': typeof AppIssuesIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -230,7 +248,6 @@ export interface FileRouteTypes {
     | '/$'
     | '/inbox'
     | '/my-issues'
-    | '/questions'
     | '/reviews'
     | '/join/$token'
     | '/reset/$code'
@@ -244,6 +261,9 @@ export interface FileRouteTypes {
     | '/settings/github'
     | '/settings/labels'
     | '/settings/members'
+    | '/settings/preferences'
+    | '/settings/profile'
+    | '/settings/security'
     | '/documents/'
     | '/issues/'
     | '/settings/'
@@ -254,7 +274,6 @@ export interface FileRouteTypes {
     | '/$'
     | '/inbox'
     | '/my-issues'
-    | '/questions'
     | '/reviews'
     | '/join/$token'
     | '/reset/$code'
@@ -268,6 +287,9 @@ export interface FileRouteTypes {
     | '/settings/github'
     | '/settings/labels'
     | '/settings/members'
+    | '/settings/preferences'
+    | '/settings/profile'
+    | '/settings/security'
     | '/documents'
     | '/issues'
     | '/settings'
@@ -279,7 +301,6 @@ export interface FileRouteTypes {
     | '/_app/$'
     | '/_app/inbox'
     | '/_app/my-issues'
-    | '/_app/questions'
     | '/_app/reviews'
     | '/join/$token'
     | '/reset/$code'
@@ -293,6 +314,9 @@ export interface FileRouteTypes {
     | '/_app/settings/github'
     | '/_app/settings/labels'
     | '/_app/settings/members'
+    | '/_app/settings/preferences'
+    | '/_app/settings/profile'
+    | '/_app/settings/security'
     | '/_app/documents/'
     | '/_app/issues/'
     | '/_app/settings/'
@@ -348,13 +372,6 @@ declare module '@tanstack/react-router' {
       path: '/my-issues'
       fullPath: '/my-issues'
       preLoaderRoute: typeof AppMyIssuesRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/questions': {
-      id: '/_app/questions'
-      path: '/questions'
-      fullPath: '/questions'
-      preLoaderRoute: typeof AppQuestionsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/reviews': {
@@ -469,6 +486,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsMembersRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/preferences': {
+      id: '/_app/settings/preferences'
+      path: '/settings/preferences'
+      fullPath: '/settings/preferences'
+      preLoaderRoute: typeof AppSettingsPreferencesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings/profile': {
+      id: '/_app/settings/profile'
+      path: '/settings/profile'
+      fullPath: '/settings/profile'
+      preLoaderRoute: typeof AppSettingsProfileRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings/security': {
+      id: '/_app/settings/security'
+      path: '/settings/security'
+      fullPath: '/settings/security'
+      preLoaderRoute: typeof AppSettingsSecurityRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -488,7 +526,6 @@ interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppInboxRoute: typeof AppInboxRouteWithChildren
   AppMyIssuesRoute: typeof AppMyIssuesRoute
-  AppQuestionsRoute: typeof AppQuestionsRoute
   AppReviewsRoute: typeof AppReviewsRoute
   AppDocumentsIdRoute: typeof AppDocumentsIdRoute
   AppIssuesKeyRoute: typeof AppIssuesKeyRoute
@@ -499,6 +536,9 @@ interface AppRouteChildren {
   AppSettingsGithubRoute: typeof AppSettingsGithubRoute
   AppSettingsLabelsRoute: typeof AppSettingsLabelsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
+  AppSettingsPreferencesRoute: typeof AppSettingsPreferencesRoute
+  AppSettingsProfileRoute: typeof AppSettingsProfileRoute
+  AppSettingsSecurityRoute: typeof AppSettingsSecurityRoute
   AppDocumentsIndexRoute: typeof AppDocumentsIndexRoute
   AppIssuesIndexRoute: typeof AppIssuesIndexRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
@@ -508,7 +548,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppInboxRoute: AppInboxRouteWithChildren,
   AppMyIssuesRoute: AppMyIssuesRoute,
-  AppQuestionsRoute: AppQuestionsRoute,
   AppReviewsRoute: AppReviewsRoute,
   AppDocumentsIdRoute: AppDocumentsIdRoute,
   AppIssuesKeyRoute: AppIssuesKeyRoute,
@@ -519,6 +558,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsGithubRoute: AppSettingsGithubRoute,
   AppSettingsLabelsRoute: AppSettingsLabelsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
+  AppSettingsPreferencesRoute: AppSettingsPreferencesRoute,
+  AppSettingsProfileRoute: AppSettingsProfileRoute,
+  AppSettingsSecurityRoute: AppSettingsSecurityRoute,
   AppDocumentsIndexRoute: AppDocumentsIndexRoute,
   AppIssuesIndexRoute: AppIssuesIndexRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,

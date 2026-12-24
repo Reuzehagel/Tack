@@ -6,7 +6,7 @@ import {
   FolderIcon,
   FunnelIcon,
   ListBulletIcon,
-  PlusIcon,
+  PencilSquareIcon,
   TagIcon,
   UserCircleIcon,
   ViewColumnsIcon,
@@ -48,10 +48,10 @@ import {
   clearFilter,
   clearFilters,
   filterCount,
-  setView,
   toggleExcluded,
   toggleFilter,
   toggleIn,
+  useSetView,
   useView,
 } from '@/data/view'
 import { type FilterValue, countBy, priorityOrder } from './list-view'
@@ -64,8 +64,6 @@ import StatusIcon from './status-icon'
 type FieldKey = FilterField
 // plural: what several picked values are called on a chip ("3 labels").
 type Field = { key: FieldKey; label: string; plural: string; icon: ReactNode; values: { value: FilterValue; label: string; icon: ReactNode }[] }
-
-const pick = (key: FieldKey, value: FilterValue) => setView((current) => toggleFilter(current, key, value as never))
 
 function useFields(): Field[] {
   const fields: Field[] = [
@@ -118,6 +116,7 @@ function valueItem(
   field: Field,
   { value, label, icon }: Field['values'][number],
   counts: Map<FilterValue, number>,
+  setView: ReturnType<typeof useSetView>,
   prefix?: string,
 ) {
   return (
@@ -127,7 +126,7 @@ function valueItem(
       label={prefix ? `${prefix} ${label}` : label}
       closeOnSelect={false}
       checked={(view.filters[field.key] as FilterValue[]).includes(value)}
-      onCheckedChange={() => pick(field.key, value)}
+      onCheckedChange={() => setView((current) => toggleFilter(current, field.key, value as never))}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -156,6 +155,7 @@ const MENU_WIDTH = 248
 // One item per field, each opening its values with how many issues each would show. The search finds fields and values.
 function FilterMenu({ issues }: { issues: Issue[] }) {
   const view = useView()
+  const setView = useSetView()
   const fields = useFields()
   const count = filterCount(view)
   const [open, setOpen] = useState(false)
@@ -180,7 +180,7 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
   }, [open, touch])
 
   const checkbox = (field: Field, value: Field['values'][number], counts: Map<FilterValue, number>, prefix?: string) =>
-    valueItem(view, field, value, counts, prefix)
+    valueItem(view, field, value, counts, setView, prefix)
 
   const sub = (field: Field, counts: Map<FilterValue, number>) => {
     const picked = view.filters[field.key].length
@@ -262,6 +262,7 @@ function FilterMenu({ issues }: { issues: Issue[] }) {
 // to change), and a button that removes the filter.
 function FilterChip({ field, issues }: { field: Field; issues: Issue[] }) {
   const view = useView()
+  const setView = useSetView()
   const picked = field.values.filter(({ value }) => (view.filters[field.key] as FilterValue[]).includes(value))
   const excluded = view.excluded.includes(field.key)
   const several = picked.length > 1
@@ -301,7 +302,7 @@ function FilterChip({ field, issues }: { field: Field; issues: Issue[] }) {
           {picked.length === 1 && picked[0]!.icon}
           <span className="max-w-48 truncate text-fg">{count === 1 && picked.length === 1 ? picked[0]!.label : `${count} ${field.plural}`}</span>
         </MenuTrigger>
-        <MenuContent className="w-60">{field.values.map((value) => valueItem(view, field, value, counts))}</MenuContent>
+        <MenuContent className="w-60">{field.values.map((value) => valueItem(view, field, value, counts, setView))}</MenuContent>
       </Menu>
       <Tooltip>
         <TooltipTrigger
@@ -325,6 +326,7 @@ function FilterChip({ field, issues }: { field: Field; issues: Issue[] }) {
 // The filters that are on, under the page header; nothing while none are. issues: the ones the page lists, before filters.
 export function FilterBar({ issues }: { issues: Issue[] }) {
   const view = useView()
+  const setView = useSetView()
   const fields = useFields()
   const active = fields.filter((field) => view.filters[field.key].length > 0)
   if (active.length === 0) return null
@@ -394,6 +396,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function DisplayPopover() {
   const view = useView()
+  const setView = useSetView()
   const board = view.layout === 'board'
   const calendar = view.layout === 'calendar'
   const fixed = board || calendar
@@ -486,6 +489,7 @@ function DisplayPopover() {
 export default function ViewControls({ issues }: { issues: Issue[] }) {
   const newIssue = useNewIssue()
   const view = useView()
+  const setView = useSetView()
   return (
     <>
       <SegmentedControl
@@ -508,9 +512,9 @@ export default function ViewControls({ issues }: { issues: Issue[] }) {
       </SegmentedControl>
       <FilterMenu issues={issues} />
       <DisplayPopover />
-      <Button size="sm" variant="ghost" onClick={() => newIssue()}>
-        <PlusIcon aria-hidden="true" />
-        <span className="@max-2xl:sr-only">New issue</span>
+      {/* The sidebar's button, on a phone, where the sidebar is behind the menu. */}
+      <Button size="sm" variant="ghost" aria-label="New issue" onClick={() => newIssue()} className="md:hidden">
+        <PencilSquareIcon aria-hidden="true" />
       </Button>
     </>
   )

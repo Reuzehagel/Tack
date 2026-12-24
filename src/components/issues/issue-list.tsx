@@ -4,7 +4,7 @@ import { cn } from '@/design-system/cn'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
 import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssues, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
-import { type ViewOptions, rememberListOrder, clearFilters, filterCount, setView, toggleIn, useView } from '@/data/view'
+import { type ViewOptions, rememberListOrder, clearFilters, filterCount, toggleIn, useSetView, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
 import { byDueDate } from './calendar'
 import IssueBoard from './issue-board'
@@ -52,7 +52,6 @@ function groups(issues: Issue[], grouping: ViewOptions['grouping'], people: Pers
   return []
 }
 
-const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
 const inOrder = (issues: Issue[]) => threaded(issues).map((row) => row.issue)
 // The width of the widest key on the list, so every title starts in one column: capitals are wider than digits, and M and
 // W wider still.
@@ -72,6 +71,8 @@ const onChevron = (target: EventTarget | null) => target instanceof Element && t
 
 export default function IssueList({ issues, emptyText }: { issues: Issue[]; emptyText: ReactNode }) {
   const view = useView()
+  const setView = useSetView()
+  const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
   const newIssue = useNewIssue()
   const status = useIssuesStatus()
   const people = usePeople()

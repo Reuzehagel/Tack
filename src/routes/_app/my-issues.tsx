@@ -8,5 +8,7 @@ export const Route = createFileRoute('/_app/my-issues')({ component: MyIssues })
 
 function MyIssues() {
   const issues = useIssues().filter((issue) => issue.assigneeId === getMe().id)
-  return <IssueListPage title="My issues" issues={issues} emptyText="Nothing assigned to you." lead={<UpcomingList issues={issues} />} />
+  return (
+    <IssueListPage page="my-issues" title="My issues" issues={issues} emptyText="Nothing assigned to you." lead={<UpcomingList issues={issues} />} />
+  )
 }

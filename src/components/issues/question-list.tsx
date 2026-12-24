@@ -6,23 +6,12 @@ import { type Question, withoutAddress } from '@/data/questions'
 import Badge from '@/design-system/components/badge'
 import { markdownText } from '@/design-system/markdown'
 import { focusBeside } from '@/design-system/page-focus'
-import PersonAvatar from './person-avatar'
 import QuestionOptions from './question-options'
 
 // One open question: its issue's key and title, the question's first line, and its options, buttons that answer it for
-// the person asked. Opening the row shows the issue at the question, where they can also answer in their own words:
-// beside the Inbox, or on the Questions page (`everyone`) on its own page, with who was asked in place of the icon.
-function QuestionRow({
-  question,
-  open: shown,
-  name,
-  everyone,
-}: {
-  question: Question
-  open?: string
-  name: (id: string) => string
-  everyone: boolean
-}) {
+// the person asked. Opening the row shows the issue beside the Inbox, at the question, where they can also answer in
+// their own words.
+function QuestionRow({ question, open: shown, name }: { question: Question; open?: string; name: (id: string) => string }) {
   // The issue as the list has it now; the question's own copy of its key and title is as old as the last load.
   const { key, title } = useIssues().find((issue) => issue.number === question.issueNumber) ?? question
   const open = key === shown
@@ -36,7 +25,7 @@ function QuestionRow({
       <>
         <span className="shrink-0 text-sm text-fg-muted tabular-nums">{key}</span>
         <span className="truncate font-medium text-fg">{title}</span>
-        {question.blocking && !everyone && <Badge tone="warning">Blocking</Badge>}
+        {question.blocking && <Badge tone="warning">Blocking</Badge>}
       </>
     ),
   }
@@ -48,15 +37,12 @@ function QuestionRow({
     >
       {/* As tall as the two lines beside it, so the icon centers on them as an Inbox row's avatar does. */}
       <span className="flex h-9.5 w-8 shrink-0 items-center justify-center">
-        {everyone ? <PersonAvatar id={question.askedOf} /> : <QuestionMarkCircleIcon aria-hidden="true" className="size-4 text-fg-muted" />}
+        <QuestionMarkCircleIcon aria-hidden="true" className="size-4 text-fg-muted" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-col gap-0.5">
-          {everyone ? <Link to="/issues/$key" {...link} /> : <Link to="/inbox/$key" search={true} {...link} />}
-          <p className="truncate text-sm text-fg-muted">
-            {everyone && <span className="text-fg">For {name(question.askedOf)} · </span>}
-            {withoutAddress(markdownText(question.body), name(question.askedOf))}
-          </p>
+          <Link to="/inbox/$key" search={true} {...link} />
+          <p className="truncate text-sm text-fg-muted">{withoutAddress(markdownText(question.body), name(question.askedOf))}</p>
         </div>
         <div
           className="relative z-10"
@@ -75,30 +61,19 @@ function QuestionRow({
   )
 }
 
-// A group of open questions under a heading. The Inbox pins "Needs your answer": every open question asked of you, from
-// the questions themselves rather than your notifications, so archiving or newer activity never hides one. open is the
-// key of the issue showing. The Questions page lists everyone's (`everyone`).
-export default function QuestionList({
-  questions,
-  open,
-  heading: title = 'Needs your answer',
-  everyone = false,
-}: {
-  questions: Question[]
-  open?: string
-  heading?: string
-  everyone?: boolean
-}) {
+// Pinned over the Inbox: every open question asked of you, from the questions themselves rather than your notifications,
+// so archiving or newer activity never hides one. open is the key of the issue showing.
+export default function QuestionList({ questions, open }: { questions: Question[]; open?: string }) {
   const heading = useId()
   const name = usePersonName()
   return (
     <section aria-labelledby={heading} className="flex flex-col p-2 pb-0">
       <h2 id={heading} className="px-4 py-1 text-sm font-medium text-fg-muted">
-        {title}
+        Needs your answer
       </h2>
       <ul className="flex flex-col gap-0.5">
         {questions.map((question) => (
-          <QuestionRow key={question.id} question={question} open={open} name={name} everyone={everyone} />
+          <QuestionRow key={question.id} question={question} open={open} name={name} />
         ))}
       </ul>
     </section>

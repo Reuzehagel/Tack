@@ -97,7 +97,7 @@
   </CollapsiblePanel>
 </Collapsible>
 
-// A nav beside its pages, as in the preferences dialog (Dialog size="split").
+// A nav beside its pages.
 <Tabs defaultValue="profile" orientation="vertical" className="flex min-h-0 flex-1 flex-col sm:flex-row">
   <TabsList aria-label="Preferences" className="sm:w-56">
     <TabsTab value="profile">

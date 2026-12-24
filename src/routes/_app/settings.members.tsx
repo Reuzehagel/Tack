@@ -61,8 +61,8 @@ function Members() {
   const { admin } = getMe()
   const load = () =>
     Promise.all([listMembers(), getMe().admin ? listInvites() : [], emailEnabled()]).then(
-      ([people, pending, email]) => {
-        setMembers(people)
+      ([everyone, pending, email]) => {
+        setMembers(everyone.filter((member) => !member.agent))
         setInvites(pending)
         setCanEmail(email)
       },
@@ -126,9 +126,8 @@ function Members() {
   const shownInvites = invites.filter((pendingInvite) => matches(pendingInvite.email))
   const assigned = (id: string) => issues.filter((issue) => issue.assigneeId === id && !isCompleted(issue)).length
   const groups = [
-    { label: 'People', rows: shown.filter((member) => !member.agent).map(memberRow) },
+    { label: 'People', rows: shown.map(memberRow) },
     { label: 'Invited', rows: shownInvites.map(inviteRow) },
-    { label: 'Agents', rows: shown.filter((member) => member.agent).map(memberRow) },
   ].filter((group) => group.rows.length > 0)
 
   return (
@@ -230,18 +229,18 @@ function Members() {
 
   function memberRow(member: Member) {
     // A person who can't sign in yet (no password) can be sent a link to take their account.
-    const invitable = !member.agent && !member.canSignIn && member.email !== null
+    const invitable = !member.canSignIn && member.email !== null
     return (
       <tr key={member.id} className={tableRow}>
         <td className={tableCell}>
           <div className="flex min-w-0 items-center gap-2">
-            <Avatar name={member.name} src={member.avatarUrl} agent={member.agent} size="sm" />
+            <Avatar name={member.name} src={member.avatarUrl} size="sm" />
             <div className="flex min-w-0 flex-col">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-medium">{member.name}</span>
                 {member.admin && <Badge>Admin</Badge>}
               </span>
-              {!member.canSignIn && <span className="truncate text-sm text-fg-muted">{member.agent ? 'No token' : 'Can’t sign in'}</span>}
+              {!member.canSignIn && <span className="truncate text-sm text-fg-muted">Can’t sign in</span>}
               {member.canSignIn && member.email && <span className="truncate text-sm text-fg-muted lg:hidden">{member.email}</span>}
             </div>
           </div>
@@ -254,7 +253,6 @@ function Members() {
         <td className={cn(tableCell, 'text-fg-muted')}>{dayLabel(member.createdAt.slice(0, 10))}</td>
         <td className={cn(tableCell, 'text-right')}>
           {admin &&
-            !member.agent &&
             actions(
               member.name,
               <>

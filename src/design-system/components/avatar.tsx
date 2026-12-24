@@ -57,7 +57,7 @@ export default function Avatar({ name, src, size = 'md', agent, className }: Ava
   )
 }
 
-// A picture you can change, like your own in Preferences: it darkens on hover and carries a small + in its corner,
+// A picture you can change, like your own in Settings → Profile: it darkens on hover and carries a small + in its corner,
 // and takes clicks a little beyond its edge. `label` names the action, like "Change profile picture".
 export function AvatarButton({
   label,

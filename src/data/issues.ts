@@ -8,7 +8,7 @@ import { TextChanged, api, startedFrom } from './api'
 import { inPlainWords } from './plain-words'
 import { canSave, saveParts, savedParts } from './saved-issues'
 import { createListeners, polling, whileShown } from './store'
-import { setView } from './view'
+import { followFilterLabels } from './view'
 
 // The Worker's lists are the source; worker/schema.test.ts checks them against the database's CHECKs.
 export type Status = (typeof statuses)[number]
@@ -284,12 +284,12 @@ export async function deleteLabel(name: string) {
 }
 
 function followLabel(name: string, label: Label | null) {
-  const follow = (names: string[]) => names.flatMap((one) => (one !== name ? [one] : label ? [label.name] : []))
+  const follow = (one: string) => (one !== name ? [one] : label ? [label.name] : [])
   commit({
     labels: state.labels.flatMap((one) => (one.name !== name ? [one] : label ? [label] : [])).sort((a, b) => a.name.localeCompare(b.name)),
-    issues: state.issues.map((issue) => (issue.labels.includes(name) ? { ...issue, labels: follow(issue.labels) } : issue)),
+    issues: state.issues.map((issue) => (issue.labels.includes(name) ? { ...issue, labels: issue.labels.flatMap(follow) } : issue)),
   })
-  setView((view) => ({ ...view, filters: { ...view.filters, labels: follow(view.filters.labels) } }))
+  followFilterLabels(follow)
 }
 
 // Someone else's rename or delete arrives only as a new list of labels: a filter on a label that's gone follows it to
@@ -303,11 +303,7 @@ function followLabels(issues: Issue[], labels: Label[]) {
     const carriers = state.issues.filter((issue) => issue.labels.includes(name))
     return added.filter((label) => carriers.some((issue) => now.get(issue.number)?.includes(label))).slice(0, 1)
   }
-  setView((view) =>
-    view.filters.labels.every((name) => known(labels, name))
-      ? view
-      : { ...view, filters: { ...view.filters, labels: [...new Set(view.filters.labels.flatMap(follow))] } },
-  )
+  followFilterLabels(follow)
 }
 
 // Created on the server first, which checks the key is free. Throws the server's message, like a key already taken.

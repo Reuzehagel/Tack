@@ -1,15 +1,17 @@
 import {
+  AdjustmentsHorizontalIcon,
   ArrowsUpDownIcon,
   CodeBracketIcon,
   Cog6ToothIcon,
   CpuChipIcon,
   DocumentTextIcon,
   InboxIcon,
-  QuestionMarkCircleIcon,
+  LockClosedIcon,
   QueueListIcon,
   SwatchIcon,
   TagIcon,
   UserCircleIcon,
+  UserIcon,
   UsersIcon,
 } from '@heroicons/react/16/solid'
 import type { LinkProps } from '@tanstack/react-router'
@@ -25,8 +27,23 @@ export const appPages: Destination[] = [
   { to: '/issues', label: 'All issues', icon: <QueueListIcon aria-hidden="true" />, key: 'i' },
   { to: '/my-issues', label: 'My issues', icon: <UserCircleIcon aria-hidden="true" />, key: 'm' },
   { to: '/reviews', label: 'Reviews', icon: <PullRequestIcon />, key: 'r' },
-  { to: '/questions', label: 'Questions', icon: <QuestionMarkCircleIcon aria-hidden="true" />, key: 'q' },
   { to: '/documents', label: 'Documents', icon: <DocumentTextIcon aria-hidden="true" />, key: 'o' },
+]
+
+export const yourPages: Destination[] = [
+  {
+    to: '/settings/profile',
+    label: 'Profile',
+    icon: <UserIcon aria-hidden="true" />,
+    keywords: ['account', 'name', 'picture', 'connect github'],
+  },
+  { to: '/settings/security', label: 'Security', icon: <LockClosedIcon aria-hidden="true" />, keywords: ['password', 'sign out devices'] },
+  {
+    to: '/settings/preferences',
+    label: 'Preferences',
+    icon: <AdjustmentsHorizontalIcon aria-hidden="true" />,
+    keywords: ['theme', 'appearance', 'progress', 'email', 'notifications'],
+  },
 ]
 
 export const workspacePages: Destination[] = [
@@ -45,6 +62,7 @@ export const destinations: Destination[] = [
   ...appPages,
   // No nav row: the sidebar's top menu opens it.
   { to: '/settings', label: 'Settings', icon: <Cog6ToothIcon aria-hidden="true" />, key: 's' },
+  ...yourPages,
   ...workspacePages,
   ...developerPages,
 ]
