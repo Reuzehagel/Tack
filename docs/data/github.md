@@ -20,7 +20,7 @@ A pull request or commit that mentions an issue's key shows on that issue, with 
 - **Repositories.** A repository belongs to no project: its pull requests reach whichever issues their keys name (migration 0033 dropped `github_repos.project_id`, TCK-3).
   `GET /api/pull-requests` lists the 300 pull requests GitHub changed last, from every repository, with the issues each mentions, for the Reviews page.
   Everything GitHub sent is kept by the repository's name, so when a delivery brings a known repository id under a new name, `settleRepo` moves the rows of the old one (TCK-222); `github_repo_names` keeps each id's name now, and a late delivery with the old name doesn't rename it back.
-- **People.** Preferences → Connections links your GitHub account through the app's sign-in (`POST /api/github/user` answers GitHub's authorize address; GitHub returns to `GET /api/github/user/callback`), storing `users.github_id` and `github_login`; the user token isn't kept.
+- **People.** Settings → Profile links your GitHub account through the app's sign-in (`POST /api/github/user` answers GitHub's authorize address; GitHub returns to `GET /api/github/user/callback`), storing `users.github_id` and `github_login`; the user token isn't kept.
   The answer also sets the state as a `SameSite=Lax` cookie, and the way back needs both to match, so a link sent to someone else can't attach their GitHub account to yours.
   One GitHub account links to one Tack account.
   A pull request's `authorId` is the Tack person whose login wrote it, shown by their picture.

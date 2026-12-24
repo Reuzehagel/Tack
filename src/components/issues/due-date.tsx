@@ -7,6 +7,7 @@ import { MenuItem, MenuSeparator } from '@/design-system/components/menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/design-system/components/popover'
 import { dayLabel, fromToday, typedDay } from '@/design-system/day'
 import { type Issue, updateIssue } from '@/data/issues'
+import { presets } from './due-presets'
 import { dueState } from './list-view'
 
 const dueText = { today: 'text-fg-warning', overdue: 'text-fg-danger' }
@@ -43,12 +44,6 @@ export function DueDay({ day }: { day: string }) {
     </time>
   )
 }
-
-const presets = [
-  { label: 'Today', days: 0 },
-  { label: 'Tomorrow', days: 1 },
-  { label: 'In a week', days: 7 },
-]
 
 // Picks a due date from a calendar field or a few presets, or clears it. The issue page and the new-issue dialog use it.
 export function DueDatePicker({

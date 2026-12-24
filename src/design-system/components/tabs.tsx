@@ -3,7 +3,7 @@ import type { Placed } from '../placed'
 import { cn } from '../cn'
 import { navRow } from '../styles'
 
-// Pages of one surface with a nav beside them, like the preferences dialog's. The tabs read like NavItem rows (navRow).
+// Pages of one surface with a nav beside them. The tabs read like NavItem rows (navRow).
 export { Tabs } from '@ui-sdk/react/tabs'
 
 export function TabsList({ className, ...props }: Placed<typeof TabsListBase>) {

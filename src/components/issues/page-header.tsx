@@ -1,4 +1,7 @@
-import { type ReactNode, useEffect } from 'react'
+import { Bars3Icon } from '@heroicons/react/16/solid'
+import { type ReactNode, useContext, useEffect } from 'react'
+import Button from '@/design-system/components/button'
+import { OpenNavContext } from './open-nav'
 
 // pageTitle names the browser tab and history entry; it defaults to the title when that's plain text. null leaves
 // it to another header on the page, like the issue's beside the Inbox, whose title is then the page's h1.
@@ -14,6 +17,7 @@ export default function PageHeader({
   titled?: boolean
   children?: ReactNode
 }) {
+  const openNav = useContext(OpenNavContext)
   useEffect(() => {
     if (pageTitle !== null) document.title = pageTitle ? `${pageTitle} · Tack` : 'Tack'
   }, [pageTitle])
@@ -22,6 +26,11 @@ export default function PageHeader({
   return (
     // A container, so controls size by the bar's own width: beside the sidebar it gets only part of the window's.
     <header className="@container flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 border-b border-edge px-4">
+      {openNav && (
+        <Button variant="ghost" aria-label="Open navigation" onClick={openNav} className="-ml-2 md:hidden">
+          <Bars3Icon aria-hidden="true" />
+        </Button>
+      )}
       {/* One line in a 48px bar: a long title shortens with an ellipsis instead of wrapping under its controls. Where the
           controls would leave it no room, they take a second line. */}
       <Heading

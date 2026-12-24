@@ -10,8 +10,7 @@ export async function copy(text: string, what: string) {
   }
 }
 
-// Copies the branch name on an issue's page; its row menu shows it.
-export const copyBranchKeys = 'mod+shift+.'
+export const issueUrl = (issue: { key: string }) => new URL(`/issues/${issue.key.toLowerCase()}`, window.location.origin).href
 
 // The git branch for an issue: its key, then the title's words, lowercase and joined by hyphens, cut at a word to stay
 // short ("tck-12-fix-the-login-page"). The key in a branch name links its pull request to the issue.

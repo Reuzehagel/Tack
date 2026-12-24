@@ -2,7 +2,6 @@ import { ChevronRightIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import { Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import LinkedDocuments from '@/components/documents/linked-documents'
-import { branchName, copy, copyBranchKeys } from '@/components/issues/copy'
 import EditableText from '@/components/issues/editable-text'
 import IssueActivity from '@/components/issues/issue-activity'
 import IssueProperties from '@/components/issues/issue-properties'
@@ -39,7 +38,6 @@ export default function IssuePage({
 }) {
   useShortcut(onClose ? 'Escape' : undefined, () => onClose?.())
   const issue = useIssueByKey(key)
-  useShortcut(issue ? copyBranchKeys : undefined, () => issue && copy(branchName(issue), 'branch name'))
   const project = useProjects().find((one) => one.id === issue?.projectId)
   const status = useIssuesStatus()
   useReadWhileOpen(issue?.number)

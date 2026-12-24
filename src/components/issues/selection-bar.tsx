@@ -1,4 +1,4 @@
-import { CalendarIcon, TagIcon, UserCircleIcon, XMarkIcon } from '@heroicons/react/16/solid'
+import { CalendarIcon, EllipsisHorizontalIcon, TagIcon, UserCircleIcon, XMarkIcon } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
 import type { Issue } from '@/data/issues'
 import Button from '@/design-system/components/button'
@@ -6,6 +6,7 @@ import { Menu, MenuContent, MenuTrigger } from '@/design-system/components/menu'
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/design-system/components/tooltip'
 import { DueDateItems } from './due-date'
 import { AssigneeItems, LabelItems, PriorityItems, StatusItems } from './issue-menu'
+import { useOpenCommands } from './issue-keys'
 import { useLabelOptions } from './options'
 import PriorityIcon from './priority-icon'
 import StatusIcon from './status-icon'
@@ -26,6 +27,7 @@ function FieldMenu({ label, icon, children }: { label: string; icon: ReactNode; 
 // Floats under the list while rows are selected, and changes every selected issue at once.
 export default function SelectionBar({ issues, onClear }: { issues: Issue[]; onClear: () => void }) {
   const hasLabels = useLabelOptions().length > 0
+  const openCommands = useOpenCommands()
   return (
     <div role="toolbar" aria-label="Selected issues" className="flex items-center gap-1 rounded-lg bg-raised p-1 shadow-md">
       <span className="px-2 text-sm text-fg tabular-nums">{issues.length} selected</span>
@@ -46,6 +48,29 @@ export default function SelectionBar({ issues, onClear }: { issues: Issue[]; onC
       <FieldMenu label="Due date" icon={<CalendarIcon aria-hidden="true" />}>
         <DueDateItems issues={issues} />
       </FieldMenu>
+      <Tooltip shortcut="mod+k">
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="More actions"
+              onClick={() =>
+                openCommands(
+                  undefined,
+                  issues.map((issue) => issue.number),
+                )
+              }
+            />
+          }
+        >
+          <EllipsisHorizontalIcon aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent>
+          More actions
+          <TooltipShortcut />
+        </TooltipContent>
+      </Tooltip>
       <Tooltip shortcut="Escape">
         <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="Clear selection" onClick={onClear} />}>
           <XMarkIcon aria-hidden="true" />

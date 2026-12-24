@@ -1,6 +1,6 @@
 import { PlusIcon } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
-import DocumentControls, { DocumentSearch } from '@/components/documents/document-controls'
+import DocumentControls from '@/components/documents/document-controls'
 import DocumentList from '@/components/documents/document-list'
 import { shown, useDocumentView } from '@/components/documents/document-view'
 import PageHeader from '@/components/issues/page-header'
@@ -30,7 +30,6 @@ function Documents() {
           <span className="max-sm:sr-only">New document</span>
         </Button>
       </PageHeader>
-      {documents.length > 0 && <DocumentSearch />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {status === 'error' && <EmptyState>Couldn’t load documents. Reload to try again.</EmptyState>}
         {status === 'ready' && documents.length === 0 && (
@@ -43,7 +42,7 @@ function Documents() {
           </div>
         )}
         {documents.length > 0 && rows.length === 0 && <EmptyState>No documents match.</EmptyState>}
-        {rows.length > 0 && <DocumentList rows={rows} date={view.ordering === 'created' ? 'created' : 'updated'} />}
+        {rows.length > 0 && <DocumentList documents={rows} date={view.ordering === 'created' ? 'created' : 'updated'} />}
       </div>
     </>
   )

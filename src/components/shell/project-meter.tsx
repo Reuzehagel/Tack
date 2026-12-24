@@ -4,7 +4,7 @@ import Meter from '@/design-system/components/meter'
 import { projectProgress } from './progress'
 
 // The share of a project's issues that are done; nothing while it has none that count, or with Project
-// progress off in Preferences. `issues` is every project's.
+// progress off in Settings → Preferences. `issues` is every project's.
 export default function ProjectMeter({
   project,
   issues,

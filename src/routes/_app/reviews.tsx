@@ -76,10 +76,9 @@ function NoneOfYours() {
   return (
     <>
       To see the pull requests you opened,{' '}
-      {/* A page load: the shell reads ?preferences= as it starts, as when GitHub's sign-in sends the browser back. */}
-      <a href="/reviews?preferences=connections" className="text-fg-accent hover:underline">
+      <Link to="/settings/profile" className="text-fg-accent hover:underline">
         link your GitHub account
-      </a>
+      </Link>
       .
     </>
   )

@@ -141,5 +141,5 @@ export function withoutForgedError(href: string) {
   return url.pathname + url.search + url.hash
 }
 
-// After Preferences saves a change, so getMe() returns it at once.
+// After a settings page saves a change, so getMe() returns it at once.
 export const setMe = (saved: Omit<SignedInUser, 'admin'>) => setUser({ ...getMe(), ...saved })

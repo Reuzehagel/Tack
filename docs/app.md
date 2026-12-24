@@ -7,15 +7,21 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 
 - An issue's page is `/issues/:key` (`/issues/web-3`), a project's list `/projects/:key`, and `/issues` lists every project's issues.
   Keys are lowercase in URLs, and an address with capitals opens the same page and turns lowercase (`src/routes/_app/-key-params.ts`).
-- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette (`app-palette.tsx`, which the settings sidebar holds too, so ⌘K is the same on every page) and the Projects section.
-  Its top row is you, by picture and name, opening a menu of Preferences, Settings and Sign out.
-  Below `md` it hides and a menu button opens it in a dialog.
+- The sidebar (`src/components/shell/app-sidebar.tsx`) holds the command palette's Search button, which the settings sidebar holds too, and the Projects section.
+  Its top row is you, by picture and name, opening a menu of Settings and Sign out, and New issue, the one button for it (a phone has it in the list pages' header).
+  Below `md` it hides, and a menu button in each page's header (`PageHeader`, through `OpenNavContext`) opens it in a dialog.
 - The pages the sidebar and the settings sidebar list are one table, `src/components/shell/destinations.tsx`, which ⌘K's "Go to …" and the `G`-then-key shortcuts read too.
 - Each page names its browser tab through `PageHeader`'s `pageTitle`.
 - An address no page has shows "Page not found" inside the shell (`src/routes/_app/$.tsx`).
 - After every page change the shell moves keyboard focus to the new page's title, its one `h1`, unless the page kept or placed focus itself, as the Inbox does on its rows; then it announces the page's name instead (`page-focus.ts` in the design system).
   A new document opens with its title selected, and the first Tab on any page is "Skip to content".
-- ⌘K searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`); `_app.tsx` turns both into the palette's results.
+- ⌘K (`src/routes/_app/-commands.tsx`, over `app-palette.tsx`) lists what it can do to the issue at hand first, then every other action, and searches issues by key, title, description and comment (`searchIssues` in `src/components/issues/search-issues.ts`) and documents by title and text (`searchDocuments` in `src/components/documents/search-documents.ts`).
+  The issue at hand (`issuesAtHand` in `issue-keys.ts`) is the selection, else the row with focus or under the pointer, whichever was used last, else the issue on screen; the palette's top line names it.
+  `issue-commands.tsx` holds what it does to them, each field a step of its own; typing on the first page finds a step's values too ("done", a label's name).
+  Every key for an issue is in `issueKeys` (`issue-keys.ts`), as in Linear: S, P, A, L, Shift+D and Shift+P open the palette on their step, I takes the issue, and Ctrl+. and its kin copy.
+  The palette, the right-click menu and the list of shortcuts (`?`, `shortcuts-dialog.tsx`) read that table; a key bound anywhere else gets its row in `shortcutGroups` in `-commands.tsx`.
+  Settings → Preferences turns the keys without Ctrl or ⌘ off (WCAG 2.1.4; `useCharacterKeys` in `shortcuts.ts`).
+  What Linear and others do, and which keys browsers keep: `docs/research/command-menu-and-hotkeys.md`.
   Comments stay on the server: the palette hands its text to `searchComments` (`src/data/comment-search.ts`), which fetches matches for `searchIssues` to rank after descriptions.
 - New issues: call `useNewIssue()(defaults)` from anywhere in the shell to open the dialog prefilled, as the group "+" buttons do.
   It goes in the project of the page it's opened from (a project's list or one of its issues), else the first project, and made on My issues it's assigned to you.
@@ -23,7 +29,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 
 ## Issues (`src/components/issues`)
 
-- The list (`issue-list.tsx`): rows are selected with their checkbox or `X` and a range with Shift, after which the selection bar and the right-click menu change all of them.
+- The list (`issue-list.tsx`): `J`, `K` and the arrows move the focus through the rows, which are selected with their checkbox or `X`, a range with Shift (a click or an arrow) and all with Ctrl+A, after which the selection bar, the right-click menu and ⌘K change all of them.
   A row dragged with a mouse, pen or held finger (a long press opens its menu, and moving on drags) onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`).
   A sub-issue whose parent is in the same group sits under it, indented with a tree line, and a parent row has an outlined chip of its finished and total sub-issues that lists them on hover, as in Linear (`threaded.ts`, `sub-issue-chip.tsx`); the list's ordering, Manual ordering's places and Move up and Move down still treat every row as a row of the group.
   Indentation stops at three levels, one in a narrow list.
@@ -35,6 +41,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   Display → Completed starts at Past week, and a line at the end of the list, board or calendar counts the older finished issues it hides, with Show all.
   In Display → Ordering → Manual a drop also lands in the gap the pointer is nearest, and the row and card menu gets Move up and Move down (the places, `issues.sort_order`, come from `manual-order.ts`).
 - The filters (`view-controls.tsx`): the Filter menu picks values per field, and `FilterBar` shows the ones that are on as chips under the header of All issues, My issues and a project, each switching its field between "is" and "is not" (`excluded` in the view), changing its values or removing itself.
+  Each of those pages keeps its own filters (`ListPageContext` in `src/data/view.ts`); the layout, grouping and the rest of the view are shared.
   `visible` in `list-view.ts` applies them.
   A filter on a label someone else renames follows it to its new name, and goes when the label is deleted (`followLabels` in `src/data/issues.ts`).
 - Upcoming deadlines (`upcoming-list.tsx`), above the list or board on My issues, not its calendar: your open issues due Today, Tomorrow and This week, each group with its count, side by side and stacked on a phone.
@@ -45,7 +52,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   A day shows three issues, then "+N more"; that and the day's number open its whole list, with a date field per issue, the way to any day without dragging (the issue's menu has the near ones).
   The page's filters and ordering apply, grouping and display properties don't, and the header counts the issues left out for having no due date.
   The month last shown is kept until the page reloads.
-- A row and its right-click menu; its Parent issue… item opens `parent-dialog.tsx`, and its Copy submenu copies the ID, title, link or git branch name (`branchName` in `copy.ts`, also ⌘⇧. on the issue page).
+- A row and its right-click menu; its Move to project… and Parent issue… items open ⌘K on that step, as the selection bar's … opens it for the selection, and its Copy submenu copies the ID, title, link or git branch name (`copy.ts`).
   A done or canceled issue's title is struck through.
   Setting an issue on screen done, by anyone, pops its status icon, draws the line through its title and washes its row in the success color for a moment (`just-done.ts` says when, `issue-done.css` how); reduced motion keeps only the wash's fade.
   A board card does the same, less the icon, which it doesn't show.
@@ -70,7 +77,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
 
 ## Documents (`src/components/documents`)
 
-- Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `O`).
+- Markdown pages anyone can write, at `/documents` and `/documents/:id` (`G` then `D`).
   The `documents` table, `GET`/`POST /api/documents` and `GET`/`PATCH`/`DELETE /api/documents/:id` (the `GET` is the MCP server's `get_document`), validated by `worker/document-input.ts`; the author is the signed-in user.
   `src/data/documents.ts` is their store, built like the issues one.
 - A new document starts as "Untitled".
@@ -79,23 +86,23 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   Text that couldn't be stored stays on screen with "Try again", and in the tab's sessionStorage through a reload (`src/design-system/text-sync.ts`).
 - Each has an icon and color picked from `document-icons.ts` (the name is stored; an unknown name shows the plain page), and the Worker records who saved it last (`last_edited_by`), shown in the "Updated 2m ago" popover under the title.
 - The document list (`document-list.tsx`): each row shows who saved the document last and when.
-  Above it, the page's view (TCK-145, `document-view.ts`, kept in memory until a reload): a search box over titles and text as you type (`searchDocuments`, title matches first, a text match with its words after the title), and in the header a Filter menu (Last edited by; Issues: linked to an issue or not, read from the issues' `documents`) and a Display popover with Ordering (Last updated, Created, which shows the created date, or Title), both built like the issue list's (`document-controls.tsx`).
-  Filters are OR within a field and AND across them, and the count beside a value is among what the search and the other field let through.
+  The page's view (TCK-145, `document-view.ts`, kept in memory until a reload) is in the header: a Filter menu (Last edited by; Issues: linked to an issue or not, read from the issues' `documents`) and a Display popover with Ordering (Last updated, Created, which shows the created date, or Title), both built like the issue list's (`document-controls.tsx`); ⌘K searches the documents.
+  Filters are OR within a field and AND across them, and the count beside a value is among what the other field lets through.
 - The linked-documents block on an issue page.
 
 ## Settings
 
-Two kinds, as in Linear:
+Full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings, its view included.
+Your own settings and the workspace's, each a page, as in Linear:
 
-- **Settings** are the workspace's, full screen at `/settings` (`G` then `S`, or the sidebar's top menu): on those pages `_app.tsx` swaps the app sidebar for `SettingsNav` (`src/components/shell/settings-nav.tsx`), whose "Back to app" returns to the last page outside settings, its view included.
-  Workspace: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; `docs/data/github.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; `GET /api/export` in `docs/data/routes.md`); Developer: the design system (`/settings/design-system`, `G` then `D`).
+- **You**: Profile (`/settings/profile`, which `/settings` opens: your name and picture, and linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices) and Preferences (theme, whether project progress shows and, only when Tack can send email, a switch for each email: a question asked of you, a mention, an issue assigned to you; Email in `docs/data/inbox.md`).
+  GitHub's sign-in returns to `/settings/profile`, and `?preferences=` on any address, which older emails link to, opens Preferences.
+- **Workspace**: Members, Labels, Agents, GitHub (the app, where it is installed, the switch that moves issues with their pull requests, and Bring in past pull requests for a repository; `docs/data/github.md`), Export and import (`/settings/export`: the whole Tack to one file, and that file into an empty Tack, plus Linear's CSV export or a GitHub repository's issues into a project picked here; `GET /api/export` in `docs/data/routes.md`); Developer: the design system (`/settings/design-system`).
   Each page keeps its own `PageHeader`.
   `-settings-parts.tsx` holds what they share: `Row`, `Section` and `useSubmit` for forms, `SettingsTable` (a filter, then a table with `tableRow` and `tableCell`) for the list pages, and `ShownOnce` for a token, secret or link a dialog shows only once.
   The Worker's messages name the API's fields ("body must be at most 10000 characters"), so `src/data/plain-words.ts` words them for a person: a toast or form error about something someone typed goes through `plainWords`, as every change `src/data/issues.ts` sends and every `useSubmit` form already do.
-- **Preferences** are yours, in a dialog over whatever page is open (`-preferences-dialog.tsx`, owned by `_app.tsx` and opened from the sidebar's top menu or ⌘K): Profile, Connections (linking your GitHub account, so pull requests you open show as yours), Security (password, signing out other devices), Appearance (theme, and whether project progress shows) and, only when Tack can send email, Notifications (a switch for each email: a question asked of you, a mention, an issue assigned to you; Email in `docs/data/inbox.md`).
-  GitHub's sign-in returns to `/issues?preferences=connections`, which `_app.tsx` opens on that page before dropping the parameters, with their nav beside them in `Tabs`.
 
-Settings → Members (`/settings/members`) lists everyone, people then agents, from `GET /api/members`, with their open assigned issues; each row's menu deletes the account (`-delete-member.tsx`, also on Agents).
+Settings → Members (`/settings/members`) lists the people, from `GET /api/members`, and who is invited, with their open assigned issues; each row's menu deletes the account (`-delete-member.tsx`, also on Agents).
 
 ## Labels
 
@@ -106,13 +113,11 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - The sidebar lists them with their open counts, and its "+" opens the new-project dialog (`project-dialog.tsx`, which also edits one).
 - A project's progress is a thin bar and the percentage of its issues done, under its sidebar row and at the top of its page, which adds "3 of 12 done" (`project-meter.tsx`).
   Canceled issues count in neither number (`leftOut` in `progress.ts`), and a project with no issues that count shows no bar.
-  The Project progress switch in Preferences → Appearance hides every bar; it's saved in this browser, on until turned off (`src/data/progress-setting.ts`).
+  The Project progress switch in Settings → Preferences hides every bar; it's saved in this browser, on until turned off (`src/data/progress-setting.ts`).
 - Moving an issue from its Project picker gives it the next number there.
 - The project page's "…" menu, its sidebar row's right-click menu and ⌘K (on its page or one of its issues) edit its name and key, archive or unarchive it, and delete it while it has no issues (`project-actions.tsx`).
 - Reviews (`/reviews`, `G` then `R`, in the sidebar) lists pull requests from every repository Tack's GitHub App sees, as in Linear: Created (yours, once your GitHub account is linked) or All (`?all`), grouped Ready to merge (approved, checks passing, not a draft, and no issue it names waiting on a blocking question), Open, then Merged and Closed folded (`pull-request-list.tsx` in issues).
   Tack's merge gate is only this: a held pull request sits in Open with a "Waiting on Ada" chip, and nothing is sent to GitHub.
-- Questions (`/questions`, `G` then `Q`, in the sidebar) lists every open question, everyone's: Blocking, then Not blocking, each ordered by its issue's stage (In Review first, where an answer stands between it and a merge), then priority, then oldest.
-  Each row is `question-list.tsx`'s, with the avatar of the person asked; their options answer it in one click.
 - An archived project leaves the sidebar, All issues and the new-issue choices; its page, links and ⌘K search keep its issues.
 
 ## Accounts and sign-in
@@ -122,7 +127,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
   Everyone shares one workspace and sees every issue.
   `issues.assignee_id` holds a user id, and the Worker rejects ids that aren't users.
   `usePeople()` lists every user for assignees.
-- Preferences (the dialog, from the sidebar's top menu or ⌘K) changes your own name, password and theme, uploads or removes your picture (saved at once), and signs out your other devices; `src/data/account.ts` saves them.
+- Your settings pages change your own name, password and theme, upload or remove your picture (saved at once), and sign out your other devices; `src/data/account.ts` saves them.
 - **Onboarding.** While nobody can sign in (a fresh deploy), `/login` shows "Set up Tack" instead and makes the first account (`POST /api/setup`), signed in at once.
   Whoever opens a fresh deploy first gets it, so open it right after deploying.
   After that, Settings → Members' Invite makes a link for one email (`/join/<token>`, good for 7 days, shown once), which the person opens to pick a name and password and is signed in.
@@ -139,7 +144,7 @@ Shared by every project, created from an issue's Labels picker or Settings → L
 - Settings → Members deletes an account (`DELETE /api/members/:id`, admins only, never your own): it's signed out at once, its issues go unassigned and its Inbox and reactions go too.
   Its comments, activity and documents stay and show as by "Someone", which is how the app already names an id that isn't in the people list.
 - `worker/auth.ts` checks the password (PBKDF2) and sets a signed, HttpOnly session cookie holding the user id and their session version (`users.session_version`), valid for 30 days.
-  The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (in Preferences or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets.
+  The Worker looks the user up on every request and refuses a cookie at an old version, so deleting a user signs them out, and changing the password (in Settings → Security or with `pnpm add-user`) or "Sign out other devices" signs out every cookie but the new one that browser gets.
   Changing the `SESSION_SECRET` secret signs everyone out.
 - Opening a page signed out, or a session ending there, goes to `/login?to=<page>`, and signing in goes back to it (`afterSignIn` in `src/data/session.ts`, pages of this app only); `ended` makes the login page say the session ended.
   Only a 401 means signed out: when the server can't be reached the page says that instead (`SessionError` in `src/routes/-auth-card.tsx`).
@@ -148,6 +153,6 @@ Shared by every project, created from an issue's Labels picker or Settings → L
   An agent's menu there sets its webhook (`-agent-webhook-dialog.tsx`; Agent webhooks in `docs/data/agents.md`), whose signing secret also shows once, and changes or removes its picture.
   An agent looks like a person, with its own picture or its name's gradient, and can set its own picture with the MCP tool `set_my_picture` (in the `admin` toolset).
   An agent signs in to the app in a browser with a one-time link made from its token (`pnpm tack signin-link`; In a browser, in `docs/data/agents.md`), for a day.
-  What marks one is `agent` on each of `usePeople()`: the assignee picker and the @ list say "Agent" after the name, `Avatar` adds "(agent)" for screen readers, and Members lists them under Agents.
+  What marks one is `agent` on each of `usePeople()`: the assignee picker and the @ list say "Agent" after the name, `Avatar` adds "(agent)" for screen readers, and Settings → Agents lists them, not Members.
 - Every `/api` route except `/api/health` and `/api/login` needs that cookie, and `/api/login` allows 5 tries a minute per IP.
 - In the app, `src/data/session.ts` holds the signed-in user (`getMe()`), `_app.tsx` sends anyone signed out to `/login`, and any 401 from the API does the same.

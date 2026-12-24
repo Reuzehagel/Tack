@@ -233,7 +233,7 @@ describe('GitHub App', () => {
     expect(forged.status).toBe(302)
     expect(forged.headers.get('location')).toMatch(/^\/settings\/github\?error=/)
     const user = await call('GET', '/api/github/user/callback?code=abc&state=nothing', undefined, { as: null })
-    expect(user.headers.get('location')).toMatch(/^\/issues\?preferences=connections&error=/)
+    expect(user.headers.get('location')).toMatch(/^\/settings\/profile\?error=/)
     expect(await rows('SELECT * FROM github_app')).toEqual([])
   })
 
@@ -252,13 +252,13 @@ describe('GitHub App', () => {
     const theirs = (await call('POST', '/api/github/user', undefined, { as: 'grace' })).headers.get('set-cookie')!.split(';')[0]!
     for (const cookie of ['', theirs]) {
       const refused = await call('GET', path, undefined, { as: null, cookie })
-      expect(refused.headers.get('location')).toMatch(/^\/issues\?preferences=connections&error=/)
+      expect(refused.headers.get('location')).toMatch(/^\/settings\/profile\?error=/)
       expect(refused.headers.get('set-cookie')).toMatch(/^__Host-tack_github_problem=That%20link%20expired/)
     }
     expect(await linked()).toEqual([{ login: null }])
 
     const done = await call('GET', path, undefined, { as: null, cookie: setCookie.split(';')[0]! })
-    expect(done.headers.get('location')).toBe('/issues?preferences=connections')
+    expect(done.headers.get('location')).toBe('/settings/profile')
     expect(await linked()).toEqual([{ login: 'octocat' }])
   })
 

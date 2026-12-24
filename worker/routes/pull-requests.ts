@@ -19,7 +19,7 @@ const checkListOf = (
 ) => `(SELECT json_group_array(json_object('name', name, 'state', state, 'url', url, 'startedAt', started_at, 'completedAt', completed_at))
   FROM (SELECT * FROM (${checkRows(pr)}) ORDER BY CASE state WHEN 'failing' THEN 0 WHEN 'running' THEN 1 ELSE 2 END, name))`
 
-// The Tack person whose linked GitHub account wrote a pull request or commit (Preferences → Connections), or null.
+// The Tack person whose linked GitHub account wrote a pull request or commit (Settings → Profile), or null.
 const authorOf = (row: string) => `(SELECT id FROM users WHERE github_login = ${row}.author COLLATE NOCASE)`
 
 export const pullRequestRoutes: Route[] = [

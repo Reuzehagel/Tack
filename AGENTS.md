@@ -62,7 +62,7 @@ Setup notes, how you probed something, retries and dead ends belong in the PR bo
 
 ## App
 
-- Pages: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, `C` and `G`-then-key shortcuts, and the `<main>` landmark); pages inside it live in `src/routes/_app/`, the workspace settings and the design system preview under `/settings`.
+- Pages: `src/routes/_app.tsx` is the shell (sidebar, new-issue dialog, ⌘K and the shortcuts, and the `<main>` landmark); pages inside it live in `src/routes/_app/`, the workspace settings and the design system preview under `/settings`.
 - Composites live in `src/components/<surface>`: `issues`, `documents` and `shell`.
   Routes compose across surfaces; composites don't import another surface.
 - Read `docs/app.md` before changing a page or a composite: what each surface holds and which file does what, plus documents, labels, projects, accounts and sign-in.

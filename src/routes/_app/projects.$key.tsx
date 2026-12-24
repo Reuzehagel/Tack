@@ -44,6 +44,7 @@ function ProjectIssues() {
 
   return (
     <IssueListPage
+      page={`project-${project.id}`}
       title={project.name}
       issues={issues}
       emptyText={

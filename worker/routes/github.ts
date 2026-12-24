@@ -1,4 +1,4 @@
-// Settings → GitHub and Preferences → Connections: creating Tack's GitHub App, installing it, bringing in a
+// Settings → GitHub and Settings → Profile: creating Tack's GitHub App, installing it, bringing in a
 // repository's past pull requests and linking a person's GitHub account. The webhook itself is in github-webhook.ts.
 import { STATE_COOKIE, createState, readCookie, stateCookie, verifyState } from '../auth'
 import { parsePullRequestEvent } from '../github'
@@ -111,7 +111,7 @@ export const githubCallbacks: OpenRoute[] = [
     '/api/github/user/callback',
     async ({ request, env, db }) => {
       const params = new URL(request.url).searchParams
-      const page = '/issues?preferences=connections'
+      const page = '/settings/profile'
       const state = params.get('state')
       const userId = readCookie(request, STATE_COOKIE) === state && (await verifyState(state, 'user', env.SESSION_SECRET))
       const app = await getApp(db)

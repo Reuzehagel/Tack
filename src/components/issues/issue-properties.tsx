@@ -37,7 +37,7 @@ function LabelPill({ issue, name }: { issue: Issue; name: string }) {
       <MenuContent>
         <MenuItem
           onSelect={() => {
-            setView((current) => ({ ...clearFilters(current), filters: { ...noFilters, labels: [name] } }))
+            setView('issues', (current) => ({ ...clearFilters(current), filters: { ...noFilters, labels: [name] } }))
             navigate({ to: '/issues' })
           }}
         >
@@ -120,7 +120,6 @@ export default function IssueProperties({ issue }: { issue: Issue }) {
             label="Labels"
             triggerLabel="Change or add labels"
             variant={hasLabels ? 'icon' : 'ghost'}
-            shortcut="l"
             anchor={labelRow}
             items={labelOptions}
             value={issue.labels}

@@ -3,6 +3,7 @@ import {
   ArchiveBoxIcon,
   ArchiveBoxXMarkIcon,
   ArrowRightStartOnRectangleIcon,
+  CommandLineIcon,
   DocumentPlusIcon,
   FolderIcon,
   FolderPlusIcon,
@@ -11,11 +12,10 @@ import {
   PlusIcon,
   SunIcon,
   TrashIcon,
-  UserIcon,
 } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import CommandPalette, { type CommandPaletteGroup } from '@/design-system/components/command-palette'
+import CommandPalette, { type CommandPaletteGroup, type CommandPaletteProps } from '@/design-system/components/command-palette'
 import { colorScheme } from '@/design-system/color-scheme'
 import { useProjects } from '@/data/issues'
 import { signOut } from '@/data/session'
@@ -25,24 +25,27 @@ import { type ProjectAction, ProjectDialogs } from './project-actions'
 import ProjectDialog from './project-dialog'
 import { useNewDocument } from './use-new-document'
 
-// ⌘K, with every action in Tack, and its Search button; the app sidebar and the settings one each hold it.
-// `search` lists results under the actions; the route builds them, as the shell holds no issue parts.
+// ⌘K, with every action in Tack. `issue` is what it does to the issue at hand, listed first, and `search` lists results
+// under the actions; the route builds both, as the shell holds no issue parts.
 // `projectId` is the project of the page shown, which it offers to edit, archive or delete.
 export default function AppPalette({
+  open,
+  onOpenChange,
+  finalFocus,
+  issue,
   onNewIssue,
-  onOpenPreferences,
+  onShowShortcuts,
   search,
   onSearchChange,
   projectId,
-  className,
-}: {
+}: Pick<CommandPaletteProps, 'open' | 'onOpenChange' | 'finalFocus'> & {
+  issue: Pick<CommandPaletteProps, 'context' | 'groups' | 'pages'>
   onNewIssue: () => void
-  onOpenPreferences: () => void
+  onShowShortcuts: () => void
   search: (query: string) => CommandPaletteGroup[]
   // The search text as it changes, for results the route fetches.
   onSearchChange: (query: string) => void
   projectId: number | undefined
-  className?: string
 }) {
   const navigate = useNavigate()
   const newDocument = useNewDocument()
@@ -57,8 +60,13 @@ export default function AppPalette({
       <CommandPalette
         search={search}
         onQueryChange={onSearchChange}
-        className={className}
+        open={open}
+        onOpenChange={onOpenChange}
+        finalFocus={finalFocus}
+        context={issue.context}
+        pages={issue.pages}
         groups={[
+          ...issue.groups,
           {
             label: 'Navigation',
             items: destinations.map(({ to, label, name = label.toLowerCase(), icon, key, keywords }) => ({
@@ -122,24 +130,28 @@ export default function AppPalette({
             ],
           },
           {
-            label: 'Preferences',
+            label: 'Theme',
             items: [
               { value: 'light', label: 'Switch to light theme', icon: <SunIcon />, onSelect: () => colorScheme.set('light') },
               { value: 'dark', label: 'Switch to dark theme', icon: <MoonIcon />, onSelect: () => colorScheme.set('dark') },
             ],
           },
           {
-            label: 'Account',
+            label: 'Help',
             items: [
               {
-                value: 'preferences',
-                label: 'Open preferences',
-                icon: <UserIcon />,
-                keywords: ['account', 'profile', 'password', 'theme'],
-                onSelect: onOpenPreferences,
+                value: 'shortcuts',
+                label: 'Show keyboard shortcuts',
+                keywords: ['hotkeys', 'help'],
+                icon: <CommandLineIcon />,
+                keys: ['?'],
+                onSelect: onShowShortcuts,
               },
-              { value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon />, onSelect: signOut },
             ],
+          },
+          {
+            label: 'Account',
+            items: [{ value: 'sign-out', label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon />, onSelect: signOut }],
           },
         ]}
       />

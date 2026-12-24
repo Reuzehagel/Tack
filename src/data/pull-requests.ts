@@ -3,7 +3,7 @@ import { api } from './api'
 import { issueFeed } from './issue-feed'
 
 // A GitHub pull request that mentions an issue's key, as its latest webhook delivery described it. authorId: the Tack
-// person whose linked GitHub account opened it (Preferences → Connections), or null. review: changes requested wins
+// person whose linked GitHub account opened it (Settings → Profile), or null. review: changes requested wins
 // over approved. reviewers: each standing review, oldest first. checks: the checks and statuses on its head commit, null
 // while there are none.
 export type PullRequest = {

@@ -158,6 +158,23 @@ test('selecting says how many, and clearing the selection returns focus to the r
   expect(document.activeElement).toBe(link(2))
 })
 
+test('J, K and the arrows move the focus, Shift with an arrow selects on the way, and Ctrl+A selects all', async () => {
+  await show()
+  const press = (key: string, held = {}) => fireEvent.keyDown(document.activeElement!, { key, ...held })
+  const [first, second] = document.querySelectorAll('main [data-issue] a')
+  press('j')
+  expect(document.activeElement).toBe(first)
+  press('j')
+  expect(document.activeElement).toBe(second)
+  press('k')
+  press('ArrowDown', { shiftKey: true })
+  expect(document.activeElement).toBe(second)
+  expect(screen.getByRole('status').textContent).toBe('2 selected')
+  press('Escape')
+  press('a', { ctrlKey: true })
+  expect(screen.getByRole('status').textContent).toBe('3 selected')
+})
+
 test.each(['list', 'board'])('focus follows an issue to another group of the %s, and goes to its neighbor when it leaves', async (layout) => {
   const { updateIssue } = await show({ layout, filters: filters({ status: ['todo', 'done'] }) })
   link(1)!.focus()

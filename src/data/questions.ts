@@ -14,15 +14,13 @@ export type Question = QuestionState & { id: number; issueNumber: number; key: s
 
 export type Answer = { option: number } | { body: string }
 
-// Every open question, newest first: the "Waiting on" markers, the merge gate and the Questions page. mine is the ones
+// Every open question, newest first: the "Waiting on" markers and the merge gate. mine is the ones
 // asked of you: the Inbox's pinned group and part of the sidebar's count.
 let open: Question[] | undefined
 let mine: Question[] | undefined
-let failed = false
 const listeners = createListeners()
 const set = (next: Question[]) => {
   open = next
-  failed = false
   mine = next.filter((question) => question.askedOf === getMe().id)
   listeners.notify()
 }
@@ -32,8 +30,6 @@ async function load() {
     set(await api<Question[]>('/api/questions'))
   } catch (error) {
     toast('Couldn’t load the questions', { id: 'load-questions', description: (error as Error).message })
-    failed = true
-    listeners.notify()
   }
 }
 
@@ -46,8 +42,6 @@ const subscribe = whileShown(listeners, polling(load, { everyMs: 60_000, onlyVis
 // undefined until the first load finishes.
 export const useOpenQuestions = () => useSyncExternalStore(subscribe, () => open)
 export const useMyQuestions = () => useSyncExternalStore(subscribe, () => mine)
-// Whether loading failed with nothing loaded before to show instead.
-export const useQuestionsFailed = () => useSyncExternalStore(subscribe, () => failed && !open)
 
 // What an issue waits on: its open blocking questions, oldest first.
 export const waitingOn = (questions: Question[] | undefined, issue: number) =>

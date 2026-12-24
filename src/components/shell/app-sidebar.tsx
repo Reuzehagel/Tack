@@ -2,10 +2,10 @@ import {
   ArrowRightStartOnRectangleIcon,
   ChevronDownIcon,
   Cog6ToothIcon,
+  CommandLineIcon,
   FolderIcon,
   PencilSquareIcon,
   PlusIcon,
-  UserIcon,
 } from '@heroicons/react/16/solid'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
@@ -33,8 +33,8 @@ import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from './project-
 import ProjectDialog from './project-dialog'
 import ProjectMeter from './project-meter'
 
-// You, by picture and name: opens the menu for your own preferences, the workspace's settings and signing out.
-function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void }) {
+// You, by picture and name: opens the menu for the settings, the shortcuts and signing out.
+function WorkspaceMenu({ onShowShortcuts }: { onShowShortcuts: () => void }) {
   const navigate = useNavigate()
   // Saving the account reloads the issues, which renders the sidebar and this again with the new name and picture.
   const me = getMe()
@@ -51,13 +51,13 @@ function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void })
           <MenuGroupLabel>
             <span className="block truncate">{me.email}</span>
           </MenuGroupLabel>
-          <MenuItem onSelect={onOpenPreferences}>
-            <UserIcon aria-hidden="true" />
-            Preferences
-          </MenuItem>
           <MenuItem onSelect={() => navigate({ to: '/settings' })}>
             <Cog6ToothIcon aria-hidden="true" />
             Settings
+          </MenuItem>
+          <MenuItem shortcut="?" onSelect={onShowShortcuts}>
+            <CommandLineIcon aria-hidden="true" />
+            Keyboard shortcuts
           </MenuItem>
         </MenuGroup>
         <MenuSeparator />
@@ -71,16 +71,15 @@ function WorkspaceMenu({ onOpenPreferences }: { onOpenPreferences: () => void })
 }
 
 // className places it: the shell hides it below md and shows it in a dialog instead.
-// `children` is the command palette, which the settings sidebar holds too.
-// The shell owns the preferences dialog, as it does the new-issue one.
+// `children` is the command palette's button, which the settings sidebar holds too.
 export default function AppSidebar({
   onNewIssue,
-  onOpenPreferences,
+  onShowShortcuts,
   className,
   children,
 }: {
   onNewIssue: () => void
-  onOpenPreferences: () => void
+  onShowShortcuts: () => void
   className: string
   children: ReactNode
 }) {
@@ -105,7 +104,7 @@ export default function AppSidebar({
   return (
     <aside className={cn('flex w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-3', className)}>
       <div className="flex items-center gap-2">
-        <WorkspaceMenu onOpenPreferences={onOpenPreferences} />
+        <WorkspaceMenu onShowShortcuts={onShowShortcuts} />
         <Tooltip shortcut="c">
           <TooltipTrigger render={<Button variant="ghost" size="sm" aria-label="New issue" onClick={onNewIssue} />}>
             <PencilSquareIcon aria-hidden="true" />

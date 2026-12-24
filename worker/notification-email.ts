@@ -91,7 +91,7 @@ function message(delivery: Delivery, kind: EmailKind, origin: string) {
     '',
     `${action}: ${link}`,
     '',
-    `Switch these emails off: ${origin}/inbox?preferences=notifications`,
+    `Switch these emails off: ${origin}/settings/preferences`,
   ].join('\n')
   // The title is anyone's text: no line break reaches the subject header.
   return { subject: `${subject}: ${delivery.title}`.replace(/\s+/g, ' '), text: `${text}\n` }

@@ -6,7 +6,6 @@ import { toggleIn } from '@/data/view'
 import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
-import Input from '@/design-system/components/input'
 import {
   Menu,
   MenuCheckboxItem,
@@ -29,23 +28,6 @@ const orderingOptions: { value: Ordering; label: string }[] = [
 ]
 
 type Field = { key: FilterField; label: string; icon: ReactNode; values: { value: string; label: string; icon: ReactNode }[] }
-
-// The Documents page's search box, under its header: titles and text, as you type.
-export function DocumentSearch() {
-  const { query } = useDocumentView()
-  return (
-    <div className="shrink-0 border-b border-edge px-4 py-2">
-      <Input
-        type="search"
-        aria-label="Search documents"
-        placeholder="Search documents…"
-        value={query}
-        onChange={(event) => setDocumentView({ query: event.target.value })}
-        className="w-full sm:w-80"
-      />
-    </div>
-  )
-}
 
 // The header's Filter menu and Display popover, built like the issue list's (src/components/issues/view-controls.tsx).
 // documents: every document, before the view; linkedIds: the ones some issue links.

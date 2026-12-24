@@ -11,6 +11,7 @@ function Issues() {
   const issues = useIssues().filter((issue) => !archived.has(issue.projectId))
   return (
     <IssueListPage
+      page="issues"
       title="All issues"
       issues={issues}
       emptyText={

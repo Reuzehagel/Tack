@@ -16,7 +16,7 @@ import {
   PencilIcon,
 } from '@heroicons/react/16/solid'
 import { createFileRoute } from '@tanstack/react-router'
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import PageHeader from '@/components/issues/page-header'
 import Avatar, { AvatarButton } from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
@@ -25,7 +25,7 @@ import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
 import Checkbox from '@/design-system/components/checkbox'
 import Combobox from '@/design-system/components/combobox'
-import CommandPalette from '@/design-system/components/command-palette'
+import CommandPalette, { CommandPaletteButton } from '@/design-system/components/command-palette'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/design-system/components/dialog'
 import Input from '@/design-system/components/input'
 import Kbd from '@/design-system/components/kbd'
@@ -107,7 +107,7 @@ const commands = [
     label: 'Issue',
     items: [
       { value: 'create', label: 'Create issue', icon: <PlusIcon />, keys: ['C'], onSelect: ran('create') },
-      { value: 'assign', label: 'Assign to…', icon: <UsersIcon />, keys: ['A'], onSelect: ran('assign') },
+      { value: 'assign', label: 'Assign to…', icon: <UsersIcon />, keys: ['A'], page: 'assign' },
     ],
   },
   {
@@ -135,6 +135,37 @@ const searchCommands = (query: string) => {
     return text.toLowerCase().includes(typed) ? [{ ...item, detail: text }] : []
   })
   return typed && items.length ? [{ label: 'Search results', items }] : []
+}
+
+// A step of its own: Assign to… opens it, and a digit picks from it.
+const names = ['Ada Lovelace', 'Grace Hopper', 'Alan Turing']
+const palettePages = {
+  assign: {
+    title: 'Assign to',
+    groups: [
+      {
+        label: 'Assign to',
+        items: names.map((name, index) => ({ value: name, label: name, digit: String(index + 1), checked: index === 0, onSelect: ran(name) })),
+      },
+    ],
+  },
+}
+
+function PaletteSample() {
+  const [open, setOpen] = useState<string[] | null>(null)
+  return (
+    <>
+      <CommandPaletteButton onClick={() => setOpen([])} />
+      <CommandPalette
+        open={open}
+        onOpenChange={setOpen}
+        context="TCK-11 Fix login redirect loop"
+        groups={commands}
+        pages={palettePages}
+        search={searchCommands}
+      />
+    </>
+  )
 }
 
 // Markdown with a fenced block, as a description or a comment holds it, with one of most token kinds.
@@ -198,7 +229,7 @@ function DesignSystem() {
             </Tile>
 
             <Tile title="Command palette">
-              <CommandPalette groups={commands} search={searchCommands} />
+              <PaletteSample />
             </Tile>
 
             <Tile title="Switch and Checkbox">

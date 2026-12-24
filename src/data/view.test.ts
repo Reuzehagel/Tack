@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 vi.hoisted(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} }))
-const { load, toggleFilter, toggleExcluded, clearFilter } = await import('./view')
+const { load, toggleFilter, toggleExcluded, clearFilter, clearFilters, followFilterLabels, setView, viewOf } = await import('./view')
 
 test('a view saved with the "show completed" switch keeps its choice', () => {
   expect(load(JSON.stringify({ showCompleted: false })).completed).toBe('none')
@@ -37,4 +37,23 @@ test('a field\'s first pick is "is", even after it was "is not" and emptied', ()
 
 test('a view saved before "is not" filters has none', () => {
   expect(load(JSON.stringify({ filters: { labels: ['Bug'] } })).excluded).toEqual([])
+})
+
+test('each page keeps its own filters and shares the rest of the view (TCK-322)', () => {
+  setView('my-issues', (view) => ({ ...toggleFilter(view, 'priority', 'urgent'), layout: 'board' }))
+  setView('project-1', (view) => toggleExcluded(toggleFilter(view, 'labels', 'Bug'), 'labels'))
+  expect(viewOf('issues')).toMatchObject({ layout: 'board', filters: { priority: [], labels: [] }, excluded: [] })
+  expect(viewOf('my-issues')).toMatchObject({ layout: 'board', filters: { priority: ['urgent'], labels: [] }, excluded: [] })
+  expect(viewOf('project-1')).toMatchObject({ layout: 'board', filters: { priority: [], labels: ['Bug'] }, excluded: ['labels'] })
+  expect(viewOf('project-2').filters.labels).toEqual([])
+  setView('issues', clearFilters)
+  expect(viewOf('my-issues').filters.priority).toEqual(['urgent'])
+})
+
+test('a renamed label is followed in every page’s filters', () => {
+  setView('issues', (view) => toggleFilter(clearFilters(view), 'labels', 'Bug'))
+  setView('project-1', (view) => toggleFilter(clearFilters(view), 'labels', 'Bug'))
+  followFilterLabels((name) => (name === 'Bug' ? ['Defect'] : [name]))
+  expect(viewOf('issues').filters.labels).toEqual(['Defect'])
+  expect(viewOf('project-1').filters.labels).toEqual(['Defect'])
 })
