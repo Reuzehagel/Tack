@@ -4,6 +4,7 @@
 // Where the last deploy left off lives on origin too, for the machine that deploys next (TCK-320): the `deployed` tag,
 // and refs/deploy/commented, here refs/commented, up to where the issues were told (scripts/worker-deploy-comments.ts).
 import { execFileSync } from 'node:child_process'
+import { prepareMachine } from './machine.ts'
 import { argText } from './prompt.ts'
 
 const REF = 'refs/tags/deploy-hold'
@@ -89,6 +90,7 @@ export function markCommented(cwd = process.cwd()) {
 }
 
 if (import.meta.main) {
+  prepareMachine()
   const [command, ...rest] = process.argv.slice(2)
   try {
     if (command === 'hold') {

@@ -19,6 +19,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { prepareMachine } from './machine.ts'
 
 export type Pr = { number: string; headRefOid: string; title: string; url: string }
 // trees: the tree after each PR of the stack is squashed on, the last one the tree the gate passed.
@@ -238,7 +239,8 @@ async function merge(args: string[]) {
     // The gate sees the stack staged on main, as one commit, like the hook on a branch's own commit.
     run('git', ['reset', '--quiet', '--soft', main], dir)
     // A command that never started prints nothing above, so its start error is named instead.
-    const install = spawnSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline', '--silent'], { cwd: dir, stdio: 'inherit' })
+    // Through a shell: on Windows pnpm can be only a pnpm.cmd, which spawn doesn't find.
+    const install = spawnSync('pnpm install --frozen-lockfile --prefer-offline --silent', { cwd: dir, stdio: 'inherit', shell: true })
     if (install.status !== 0) {
       return { ok: false, problem: `pnpm install fails on ${list(stack)} squashed onto main (${install.error?.message ?? 'above'})` }
     }
@@ -303,6 +305,7 @@ async function merge(args: string[]) {
 }
 
 if (import.meta.main) {
+  prepareMachine()
   const { line, code } = await verdict(() => merge(process.argv.slice(2)), console.error)
   console.log(line)
   process.exitCode = code

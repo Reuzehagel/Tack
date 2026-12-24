@@ -26,6 +26,8 @@ const browsers = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ]
 
+export const findBrowser = () => browsers.find((path) => path && existsSync(path))
+
 // A CSS selector, or a control (button, link, menu item…) by its text or, for an icon-only one, its aria-label or
 // title: exact first, else containing it, optionally inside the `within` selector. When several elements match
 // equally it refuses unless `nth` (0 first) says which; the one it uses is printed.
@@ -112,7 +114,7 @@ type Options = { width?: number; height?: number; theme?: 'light' | 'dark'; scal
 type Message = { id?: number; result?: unknown; error?: { message: string } }
 
 export async function open({ width = 1280, height = width < 768 ? 844 : 900, theme = 'light', scale = 2 }: Options = {}) {
-  const executable = browsers.find((path) => path && existsSync(path))
+  const executable = findBrowser()
   if (!executable) throw new Error('No Edge or Chrome found: set SHOTS_BROWSER to one')
   const profile = mkdtempSync(join(tmpdir(), 'shots-'))
   const browser = spawn(

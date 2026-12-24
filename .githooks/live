@@ -1,5 +1,0 @@
-#!/bin/sh
-# The last line of pnpm run deploy, for an agent waiting on it. A script, not an inline echo: pnpm echoes the command,
-# which would print this text before the deploy ran.
-echo
-echo "deploy: live $(git rev-parse --short HEAD)"
