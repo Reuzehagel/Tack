@@ -21,7 +21,8 @@ pnpm shots /issues/tck-1 --click High   # the priority picker, open
 pnpm shots /issues/tck-1 --clip 'main aside'   # only the issue's sidebar, for a close-up
 ```
 
-A state that needs typing, hovering, keys, or a click by selector or inside a region: a script in your scratchpad on `scripts/shots.ts`,
+`--hover <text>` points at a control after the clicks, for a tooltip or hover card.
+A state that needs typing, keys, or a click by selector or inside a region: a script in your scratchpad on `scripts/shots.ts`,
 naming files the same way:
 
 ```ts
@@ -63,12 +64,12 @@ The next batch picks friction by those costs, so one with none stays in Backlog.
 ## 4. The comment on the issue
 
 The comment on TCK-N is the review: Nick reads it and nothing else, and no document is made, for any change. It fits
-on one screen (under 2 000 characters, images aside), in plain words as told to a teammate (Writing for Nick in
+on one screen, images aside, in plain words as told to a teammate (Writing for Nick in
 `AGENTS.md`). No code, diffs, file lists or transcripts: the PR body carries the rest.
 
-1. **What's different**: 3–6 bullets, each something a person or agent notices: what they can do now, what looks or
+1. **What's different**: bullets, each something a person or agent notices: what they can do now, what looks or
    works differently, what got better. Biggest first.
-2. **Screenshots**, for a change in the app: the two to four that show it, at 1280 light, each with a one-line caption
+2. **Screenshots**, for a change in the app: only the ones needed to show it, at 1280 light, each with a one-line caption
    of what to look at. `pnpm tack upload shots/<file>.png…` prints one `![name](/api/uploads/…)` line each; only those
    images show in Tack, and an upload nothing refers to is deleted after two days. The other sizes and themes stay on
    your disk, shot and opened in step 1: upload one only when it shows a problem worth Nick's eye, with a line saying
