@@ -47,6 +47,25 @@ describe('importing issues', () => {
     expect(await notifications()).toEqual(before)
   })
 
+  test('each lands above the last in Manual order, the topmost found by an index instead of reading every issue', async () => {
+    await newIssue()
+    const list = ['ID,Title,Status,Created', 'A-1,Newest,Todo,2026-01-03', 'A-2,Oldest,Todo,2026-01-01', 'A-3,Middle,Todo,2026-01-02'].join('\n')
+    await call('POST', '/api/import/linear', { project: 1, csv: list })
+    expect(await rows('SELECT title, sort_order AS place FROM issues ORDER BY sort_order')).toEqual([
+      { title: 'Newest', place: -3 },
+      { title: 'Middle', place: -2 },
+      { title: 'Oldest', place: -1 },
+      { title: 'An issue', place: 0 },
+    ])
+
+    const [trigger] = (await rows("SELECT sql FROM sqlite_master WHERE name = 'place_new_issue'")) as { sql: string }[]
+    const topmost = 'SELECT min(sort_order) FROM issues WHERE number IS NOT NEW.number'
+    expect(trigger!.sql).toContain(topmost)
+    expect(await rows(`EXPLAIN QUERY PLAN ${topmost.replace('NEW.number', '1')}`)).toMatchObject([
+      { detail: 'SEARCH issues USING COVERING INDEX issues_by_sort_order' },
+    ])
+  })
+
   test("a GitHub repository's issues come with their comments, without its pull requests", async () => {
     await call('POST', '/api/projects', { name: 'Website', key: 'WEB' })
     await rows("UPDATE users SET github_login = 'GraceH' WHERE id = 'grace'")

@@ -222,6 +222,8 @@ CREATE UNIQUE INDEX issues_by_key ON issues (project_id, key_number);
 
 CREATE INDEX issues_by_parent ON issues (parent_number);
 
+CREATE INDEX issues_by_sort_order ON issues (sort_order);
+
 CREATE TRIGGER complete_issue AFTER UPDATE OF status ON issues
   WHEN (NEW.status IN ('done', 'canceled')) IS NOT (OLD.status IN ('done', 'canceled'))
 BEGIN
