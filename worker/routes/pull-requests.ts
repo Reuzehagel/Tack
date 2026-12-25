@@ -67,6 +67,7 @@ export const pullRequestRoutes: Route[] = [
   ],
 
   // The Reviews page: the 300 pull requests GitHub changed last, from every repository, each with the issues it mentions.
+  // Picked first, by rowid alone, so only those 300 have their checks and reviews read.
   [
     'GET',
     '/api/pull-requests',
@@ -75,7 +76,8 @@ export const pullRequestRoutes: Route[] = [
         .prepare(
           `SELECT pr.repo, pr.number, pr.title, pr.url, pr.state, pr.author, ${authorOf('pr')} AS authorId, ${prColumns('pr')}, pr.updated_at AS updatedAt,
              (SELECT json_group_array(link.issue_number) FROM issue_pull_requests AS link WHERE link.repo = pr.repo AND link.pr_number = pr.number) AS issues
-           FROM pull_requests AS pr ORDER BY pr.updated_at DESC, pr.number DESC LIMIT 300`,
+           FROM pull_requests AS pr WHERE pr.rowid IN (SELECT rowid FROM pull_requests ORDER BY updated_at DESC, number DESC LIMIT 300)
+           ORDER BY pr.updated_at DESC, pr.number DESC`,
         )
         .all<{ issues: string; draft: number; reviewers: string }>()
       return Response.json(
