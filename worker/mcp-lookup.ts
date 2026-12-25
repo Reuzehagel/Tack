@@ -23,14 +23,18 @@ export async function readNames(db: D1Database): Promise<Names> {
   }
 }
 
+// The issue whose key now is this SQL value. The project and number are looked up apart, so issues_by_key finds it
+// without reading the others.
+export const numberByKey = (key: string) => `SELECT number FROM projects JOIN issues ON project_id = projects.id
+    AND key_number = CAST(substr(${key}, instr(${key}, '-') + 1) AS INTEGER)
+  WHERE projects.key = substr(${key}, 1, instr(${key}, '-') - 1) AND projects.key || '-' || key_number = ${key}`
+
 // The issue numbers these keys name, by key as given; a key an issue used to have counts, and one that names nothing is
-// left out. The project and number are looked up apart, so issues_by_key finds the issue without reading the others.
+// left out.
 export async function issueNumbers(db: D1Database, keys: string[]): Promise<Map<string, number>> {
   const { results } = await db
     .prepare(
-      `SELECT value AS key, coalesce(
-         (SELECT number FROM projects JOIN issues ON project_id = projects.id AND key_number = CAST(substr(value, instr(value, '-') + 1) AS INTEGER)
-          WHERE projects.key = substr(value, 1, instr(value, '-') - 1) AND projects.key || '-' || key_number = value),
+      `SELECT value AS key, coalesce((${numberByKey('value')}),
          (SELECT issue_number FROM issue_former_keys WHERE issue_former_keys.key = value)) AS number
        FROM json_each(?)`,
     )

@@ -8,9 +8,9 @@ import { fromBase64 } from './bytes'
 import { documentColors } from './document-input'
 import { type QuestionOption, labelColors, priorities, statuses } from './issue-input'
 import { issueUrl, publicOrigin } from './links'
-import { type Brief, type Names, briefsOf, familyOf, issueNumbers, listIssues, readNames } from './mcp-lookup'
+import { type Brief, type Names, briefsOf, familyOf, issueNumbers, listIssues, numberByKey, readNames } from './mcp-lookup'
 import { relationTypes } from './relations'
-import { keyOf as issueKeySql, now } from './sql'
+import { now } from './sql'
 import { fold } from './text'
 import { checkUpload } from './uploads'
 
@@ -159,7 +159,7 @@ export async function handleMcp(
             db
               .prepare(
                 `UPDATE issues SET agent_call_at = ${now} WHERE assignee_id = ?1 AND ${stale('agent_call_at')}
-                 AND (${issueKeySql('issues')} = ?2 OR number IN (SELECT issue_number FROM issue_former_keys WHERE key = ?2))`,
+                 AND number IN (${numberByKey('?2')} UNION ALL SELECT issue_number FROM issue_former_keys WHERE key = ?2)`,
               )
               .bind(me.id, key.trim().toUpperCase()),
           ]

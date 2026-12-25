@@ -1,6 +1,7 @@
 // Queries that must find their rows by an index, however large the Tack: SQLite's plan for each, as the routes send it.
 import { expect, test, vi } from 'vitest'
-import { call, env, rows } from './api-harness'
+import { call, env, newIssue, rows } from './api-harness'
+import { connect } from './api-mcp-client'
 
 const planOf = async (sql: string, ...params: unknown[]) =>
   (await rows(`EXPLAIN QUERY PLAN ${sql}`, ...params)).map((row) => (row as { detail: string }).detail)
@@ -38,4 +39,22 @@ test('Reviews lists the 300 pull requests changed last; those that tie on time a
   // Three tie for the last two places.
   await storePullRequests([...['o/b', 'o/a', 'o/c'].map((repo) => ({ repo, number: 9, at: old })), { repo: 'o/a', number: 8, at: old }, ...newest])
   expect(await reviews()).toEqual([...newest.map(({ number }) => `o/new#${number}`).reverse(), 'o/b#9', 'o/a#9'])
+})
+
+test("a tool call that names an issue finds it by key, not among the caller's issues", async () => {
+  const mine = await newIssue({ assigneeId: 'claude' })
+  const other = await newIssue({ assigneeId: 'claude' })
+  const tool = await connect()
+  const sql = await sent('UPDATE issues SET agent_call_at', () => tool('get_issue', { key: mine.key }))
+  expect((await planOf(sql, 'claude', mine.key))[0]).toBe('SEARCH issues USING INTEGER PRIMARY KEY (rowid=?)')
+
+  // By a former key too, and only the issue it names.
+  await call('PATCH', '/api/projects/1', { key: 'NEW' })
+  await tool('get_issue', { key: ` ${other.key.toLowerCase()} ` })
+  await env.DB.prepare('UPDATE issues SET agent_call_at = NULL WHERE number = ?').bind(mine.number).run()
+  await tool('get_issue', { key: `${other.key}x` })
+  expect(await rows('SELECT number, agent_call_at IS NOT NULL AS stamped FROM issues ORDER BY number')).toEqual([
+    { number: mine.number, stamped: 0 },
+    { number: other.number, stamped: 1 },
+  ])
 })
