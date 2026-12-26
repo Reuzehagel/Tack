@@ -6,6 +6,7 @@ A load downloads only the parts of the list that changed and keeps the other iss
 `src/data/saved-issues.ts` keeps those parts in the browser's IndexedDB between visits, so the first load is as small as the others; they show only once the server has answered which still hold, and go when nobody is signed in.
 `src/data/documents.ts` does the same for documents, and drops a load that a local change started or finished during, so it can't undo that change on screen (TCK-176).
 Both send one issue's or document's changes one at a time, in order (TCK-278).
+When many issues change at once, an answer that adds only what the server sets (times, keys) while other saves are on their way is in the store at once but drawn with the others, at most every quarter of a second, since each time redraws the whole list.
 `api()` marks saves up to 20,000 characters `keepalive`, so one sent as the page closes still arrives (TCK-275).
 `src/data/store.ts` holds what the stores share, their listeners and loading while something shows them (`whileShown` and `polling`: at once, on window focus, on a timer and, for all but the issues, on the push); each store keeps its own `load()` and its own rule for a stale answer.
 `src/data/issue-feed.ts` holds what an open issue's activity and pull requests share: one feed per issue number, showing only its newest load's answer, and loading again when a change made here lands while a load is on its way.

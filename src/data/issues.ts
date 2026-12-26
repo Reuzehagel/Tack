@@ -87,9 +87,20 @@ let pending = 0
 let idle: (() => void) | undefined
 const listeners = createListeners()
 
-const commit = (patch: Partial<State>) => {
-  state = { ...state, ...patch }
+// Draws what the store holds. `soon`: within a quarter of a second, along with whatever else changes until then, since
+// each time redraws the whole list.
+let drawing: ReturnType<typeof setTimeout> | undefined
+function draw(soon = false) {
+  if (soon) return void (drawing ??= setTimeout(draw, 250))
+  clearTimeout(drawing)
+  drawing = undefined
   listeners.notify()
+}
+
+// The store holds a change from here on, however soon it's drawn, so nothing later can be undone by one not drawn yet.
+const commit = (patch: Partial<State>, soon = false) => {
+  state = { ...state, ...patch }
+  draw(soon)
 }
 
 // Every change the store sends goes through here.
@@ -187,6 +198,14 @@ export async function createIssue(input: IssueFields) {
 // One issue's changes go to the server one at a time, in order, so quick toggles can't land out of order.
 const queues = new Map<number, { tail: Promise<unknown>; waiting: number }>()
 
+// What only the server sets: the rest of an answer usually shows already, from the change itself.
+const setByServer = new Set<keyof Issue>(['key', 'formerKeys', 'updatedAt', 'completedAt', 'heardAt'])
+// Whether an answer says nothing else that's new. The server gives labels and documents in its own order.
+const alreadyShown = (shown: Issue | undefined, saved: Issue) => {
+  const said = (value: unknown) => JSON.stringify(Array.isArray(value) ? value.toSorted() : value)
+  return (Object.keys(saved) as (keyof Issue)[]).every((field) => setByServer.has(field) || said(shown?.[field]) === said(saved[field]))
+}
+
 type IssuePatch = Partial<IssueFields & Pick<Issue, 'labels' | 'documents' | 'sortOrder'>>
 
 // Shows the change at once; if the server rejects it, says so and reloads the server's copy.
@@ -212,7 +231,13 @@ function change(number: number, patch: IssuePatch, from?: { field: 'title' | 'de
         headers: from && startedFrom(from.field, from.base),
       })
       // An older answer would undo changes still on their way, so only the last one in line is shown.
-      if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
+      if (queue.waiting === 1) {
+        // Many issues changed at once are answered one by one: the answers that add nothing to see are drawn together,
+        // the last one at once.
+        const shown = state.issues.find((issue) => issue.number === number)
+        const soon = pending > 0 && alreadyShown(shown, saved)
+        commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) }, soon)
+      }
       return true
     } catch (error) {
       if (from && error instanceof TextChanged) {
