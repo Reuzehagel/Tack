@@ -26,7 +26,7 @@ import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/desi
 import { cn } from '@/design-system/cn'
 import { inboxEntries, useInbox, withoutAsked } from '@/data/inbox'
 import { useMyQuestions } from '@/data/questions'
-import { isCompleted, useIssues, useProjects } from '@/data/issues'
+import { isCompleted, useIssues, useIssuesHere, useProjects } from '@/data/issues'
 import { getMe, signOut } from '@/data/session'
 import { type Destination, appPages } from './destinations'
 import { type ProjectAction, ProjectDialogs, ProjectMenuItems } from './project-actions'
@@ -84,12 +84,14 @@ export default function AppSidebar({
   children: ReactNode
 }) {
   const issues = useIssues()
+  const here = useIssuesHere()
   const open = issues.filter((issue) => !isCompleted(issue))
   const mine = open.filter((issue) => issue.assigneeId === getMe().id)
   const projects = useProjects()
   const [newProject, setNewProject] = useState(false)
-  // Archived projects leave the list; ⌘K still goes to them.
-  const openProjects = projects.filter((project) => !project.archived)
+  // Archived projects leave the list; ⌘K still goes to them. They come with the issues, whose count and progress their
+  // rows hold: a row without them would grow under the pointer.
+  const openProjects = here ? projects.filter((project) => !project.archived) : []
   const [projectDialog, setProjectDialog] = useState<{ id?: number; dialog: ProjectAction }>({ dialog: null })
   const notifications = useInbox()
   const questions = useMyQuestions()
@@ -97,8 +99,10 @@ export default function AppSidebar({
   const unread = (questions?.length ?? 0) + withoutAsked(inboxEntries(notifications ?? []), questions).filter((entry) => entry.unread).length
   const counts: Partial<Record<Destination['to'], number>> = {
     '/inbox': unread || undefined,
-    '/issues': open.filter((issue) => openProjects.some((project) => project.id === issue.projectId)).length,
-    '/my-issues': mine.length,
+    ...(here && {
+      '/issues': open.filter((issue) => openProjects.some((project) => project.id === issue.projectId)).length,
+      '/my-issues': mine.length,
+    }),
   }
 
   return (

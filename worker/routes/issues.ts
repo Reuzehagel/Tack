@@ -325,6 +325,13 @@ async function relateIssues({ request, db, user, params }: Context) {
   return Response.json([await getIssue(db, number), await getIssue(db, other)])
 }
 
+// The labels, people and projects, as every answer the app reads them from has them.
+const toLists = (labels: D1Result, users: D1Result, projects: D1Result) => ({
+  labels: (labels.results as { name: string }[]).toSorted((a, b) => a.name.localeCompare(b.name)),
+  users: (users.results as { agent: number }[]).map((user) => ({ ...user, agent: user.agent === 1 })),
+  projects: (projects.results as ProjectRow[]).map(toProject),
+})
+
 const issuePath = /^\/api\/issues\/(\d+)$/
 const relationPath = /^\/api\/issues\/(\d+)\/relations\/(\d+)$/
 
@@ -349,9 +356,7 @@ export const issueRoutes: Route[] = [
       return Response.json({
         ...(held === null ? { issues: all } : { parts: partsToSend(all, held) }),
         // As the app sorts them after an edit; SQLite's order puts Zed before apple.
-        labels: (labels!.results as { name: string }[]).toSorted((a, b) => a.name.localeCompare(b.name)),
-        users: (users!.results as { agent: number }[]).map((user) => ({ ...user, agent: user.agent === 1 })),
-        projects: (projects!.results as ProjectRow[]).map(toProject),
+        ...toLists(labels!, users!, projects!),
       })
     },
   ],
@@ -407,6 +412,39 @@ export const issueRoutes: Route[] = [
     },
   ],
   ['PATCH', issuePath, patchIssue],
+  [
+    'GET',
+    /^\/api\/issues\/by-key\/([a-z0-9]+)-([1-9]\d*)$/i,
+    async ({ db, params }) => {
+      const [project, inProject] = [params[0]!.toUpperCase(), params[1]!]
+      const found = await db
+        .prepare(
+          `SELECT number FROM issues WHERE project_id = (SELECT id FROM projects WHERE key = ?1) AND key_number = ?2
+           UNION ALL SELECT issue_number FROM issue_former_keys WHERE key = ?3`,
+        )
+        .bind(project, Number(inProject), `${project}-${inProject}`)
+        .first<{ number: number }>()
+      const number = found?.number ?? null
+      const [issue, [labels, users, projects, near]] = await Promise.all([
+        number === null ? undefined : getIssue(db, number),
+        db.batch([
+          db.prepare('SELECT name, color FROM labels'),
+          db.prepare('SELECT id, name, avatar_url AS avatarUrl, is_agent AS agent FROM users ORDER BY name'),
+          db.prepare(`${selectProjects} ORDER BY id`),
+          db
+            .prepare(
+              `SELECT number, title, status, parent_number AS parentNumber, ${keyOf('issues')} AS key FROM issues WHERE number IN (
+                 SELECT parent_number FROM issues WHERE number = ?1
+                 UNION SELECT number FROM issues WHERE parent_number = ?1
+                 UNION SELECT related_number FROM issue_relations WHERE issue_number = ?1
+                 UNION SELECT issue_number FROM issue_relations WHERE related_number = ?1) ORDER BY number`,
+            )
+            .bind(number),
+        ]),
+      ])
+      return Response.json({ issue: issue ?? null, near: near!.results, ...toLists(labels!, users!, projects!) })
+    },
+  ],
   ['PUT', relationPath, relateIssues],
   ['DELETE', relationPath, relateIssues],
 

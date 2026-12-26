@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { Issue, Relation } from '@/data/issues'
 import IssueRelations from './issue-relations'
 
-vi.mock('@/data/issues', () => ({ useIssues: () => [], withSubIssues: () => new Set() }))
+vi.mock('@/data/issues', () => ({ useIssues: () => [], useIssuesHere: () => true, useIssuesNear: () => [], withSubIssues: () => new Set() }))
 vi.mock('./options', () => ({ relationLabels: { 'blocked-by': 'Blocked by', blocks: 'Blocks', related: 'Related' }, useIssueOptions: () => [] }))
 vi.mock('./issue-link', () => ({ default: () => null }))
 afterEach(cleanup)

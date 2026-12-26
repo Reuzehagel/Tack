@@ -4,7 +4,7 @@ import Button from '@/design-system/components/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/design-system/components/dialog'
 import { MenuItem, MenuSeparator } from '@/design-system/components/menu'
 import { toast } from '@/design-system/components/toast'
-import { type Project, deleteProject, useIssues } from '@/data/issues'
+import { type Project, deleteProject, useIssues, useIssuesHere } from '@/data/issues'
 import { archiveProject } from './archive-project'
 import ProjectDialog from './project-dialog'
 
@@ -48,6 +48,7 @@ export function ProjectDialogs({ project, dialog, onClose }: { project: Project 
 function DeleteProjectDialog({ project, open, onClose }: { project: Project; open: boolean; onClose: () => void }) {
   const navigate = useNavigate()
   const shown = useMatch({ from: '/_app/projects/$key', shouldThrow: false })?.params.key
+  const here = useIssuesHere()
   const count = useIssues().filter((issue) => issue.projectId === project.id).length
 
   const remove = () =>
@@ -83,7 +84,9 @@ function DeleteProjectDialog({ project, open, onClose }: { project: Project; ope
         ) : (
           <>
             <DialogTitle>Delete {project.name}?</DialogTitle>
-            <DialogDescription>It has no issues. It’s deleted for everyone and can’t be restored.</DialogDescription>
+            <DialogDescription>
+              {here ? 'It has no issues.' : 'Only an empty project can be deleted.'} It’s deleted for everyone and can’t be restored.
+            </DialogDescription>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button />}>Cancel</DialogClose>
               <DialogClose render={<Button variant="danger" />} onClick={remove}>

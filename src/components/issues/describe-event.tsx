@@ -168,8 +168,8 @@ export function ChangeText({ event, name, links = false }: { event: Change; name
       const key = issueKey(relation.number)
       return (
         <>
-          {event.to ? 'marked' : 'unmarked'} this as {relationPhrases[relation.type]}{' '}
-          {links ? (
+          {event.to ? 'marked' : 'unmarked'} this as {relationPhrases[relation.type]} {/* "…" until the issues arrive. */}
+          {links && key !== '…' ? (
             <Link to="/issues/$key" params={{ key: key.toLowerCase() }} className={linkClass}>
               {key}
             </Link>

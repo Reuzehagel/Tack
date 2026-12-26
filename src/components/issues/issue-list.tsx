@@ -3,7 +3,18 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { cn } from '@/design-system/cn'
 import Button from '@/design-system/components/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/design-system/components/collapsible'
-import { type Issue, type Person, type Project, isCompleted, statusOrder, useIssues, useIssuesStatus, usePeople, useProjects } from '@/data/issues'
+import {
+  type Issue,
+  type Person,
+  type Project,
+  isCompleted,
+  statusOrder,
+  useIssues,
+  useIssuesHere,
+  useIssuesStatus,
+  usePeople,
+  useProjects,
+} from '@/data/issues'
 import { type ViewOptions, rememberListOrder, clearFilters, filterCount, toggleIn, useSetView, useView } from '@/data/view'
 import { useShortcut } from '@/design-system/shortcuts'
 import { byDueDate } from './calendar'
@@ -76,6 +87,7 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const toggleGroup = (id: string) => setView((current) => ({ ...current, collapsed: toggleIn(current.collapsed, id) }))
   const newIssue = useNewIssue()
   const status = useIssuesStatus()
+  const here = useIssuesHere()
   const people = usePeople()
   const projects = useProjects()
   const counts = subIssueCounts(useIssues())
@@ -222,8 +234,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   const body = () => {
     // An empty list only means "no issues" once the server has answered.
     if (status === 'loading') return null
-    // Once loaded, the issues stay through a failed refresh, which says so in a toast. People always hold at least you.
-    if (status === 'error' && people.length === 0) return <EmptyState>Couldn’t load issues. Reload to try again.</EmptyState>
+    // Once loaded, the issues stay through a failed refresh, which says so in a toast.
+    if (status === 'error' && !here) return <EmptyState>Couldn’t load issues. Reload to try again.</EmptyState>
 
     // A month with nothing due still shows its days, to add to.
     if (calendar) {

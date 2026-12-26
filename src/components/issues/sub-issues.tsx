@@ -1,13 +1,13 @@
 import { PlusIcon } from '@heroicons/react/16/solid'
 import { useId } from 'react'
 import Button from '@/design-system/components/button'
-import { type Issue, isCompleted, useIssues } from '@/data/issues'
+import { type Issue, isCompleted, useIssuesNear } from '@/data/issues'
 import IssueLink from './issue-link'
 import { useNewIssue } from './new-issue'
 
 // An issue's sub-issues and how many are finished, and a button that opens the new-issue dialog for another.
 export default function SubIssues({ issue }: { issue: Issue }) {
-  const subIssues = useIssues().filter((other) => other.parentNumber === issue.number)
+  const subIssues = useIssuesNear(issue.number).filter((other) => other.parentNumber === issue.number)
   const finished = subIssues.filter(isCompleted).length
   const newIssue = useNewIssue()
   const heading = useId()

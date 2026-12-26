@@ -66,6 +66,26 @@ describe('issues', () => {
     expect((await call('GET', '/api/issues/1', undefined, { as: null })).status).toBe(401)
   })
 
+  test('GET /api/issues/by-key/:key reads the issue a key leads to, those near it and the lists, as the whole list has them', async () => {
+    await rows("INSERT INTO labels (name, color) VALUES ('Zed', 'red'), ('apple', 'blue')")
+    await rows("INSERT INTO projects (name, key) VALUES ('Website', 'WEB')")
+    for (const parentNumber of [null, 1, 2, 2, 3, null, null]) await newIssue({ parentNumber, labels: ['Zed'] })
+    await call('PUT', '/api/issues/2/relations/6', { type: 'blocks' })
+    await call('PATCH', '/api/issues/2', { projectId: 2 })
+    const { issues, ...lists } = (await call('GET', '/api/issues')).body
+    const near = [1, 3, 4, 6].map((number) => {
+      const { key, title, status, parentNumber } = issues[number - 1]
+      return { number, key, title, status, parentNumber }
+    })
+    // Its key now, in either case, and the one it had before it moved.
+    for (const key of ['WEB-1', 'web-1', 'tck-2']) {
+      const { status, body } = await call('GET', `/api/issues/by-key/${key}`)
+      expect({ status, body }).toEqual({ status: 200, body: { issue: issues[1], near, ...lists } })
+    }
+    for (const key of ['web-2', 'no-1']) expect((await call('GET', `/api/issues/by-key/${key}`)).body).toEqual({ issue: null, near: [], ...lists })
+    expect((await call('GET', '/api/issues/by-key/web-1', undefined, { as: null })).status).toBe(401)
+  })
+
   test('PATCH /api/issues/:number records each change once, a label change as both sorted lists', async () => {
     await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red'), ('API', 'blue'), ('UI', 'green')")
     await newIssue({ labels: ['UI'] })

@@ -75,9 +75,15 @@ export function withSubIssues(issues: Issue[], number: number) {
 }
 
 // The store: a copy of the server's issues, loaded on first use and changed optimistically.
-type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: Label[]; people: Person[]; projects: Project[] }
+// opened: what openIssue() got ahead of the list, empty once that's here.
+type State = { status: 'loading' | 'ready' | 'error'; issues: Issue[]; labels: Label[]; people: Person[]; projects: Project[]; opened: Opened[] }
 
-let state: State = { status: 'loading', issues: [], labels: [], people: [], projects: [] }
+// What a list of an issue's relatives shows of each.
+export type NearIssue = Pick<Issue, 'number' | 'key' | 'title' | 'status' | 'parentNumber'>
+// An issue asked for by its key, null when none has it, with its parent, sub-issues and related issues.
+type Opened = { key: string; issue: Issue | null; near: NearIssue[] }
+
+let state: State = { status: 'loading', issues: [], labels: [], people: [], projects: [], opened: [] }
 let loading: Promise<void> | undefined
 // Changes the server has answered so far, so a load can tell whether one landed while it was on its way.
 let saves = 0
@@ -109,28 +115,62 @@ async function send<T>(path: string, init: Parameters<typeof api>[1]) {
 let held: Part<Issue>[] = []
 // Whether the parts this browser kept from the last visit have been read, once a page.
 let restored = !canSave
+let restoring: Promise<void> | undefined
+const restore = () =>
+  (restoring ??= savedParts<Issue>().then((parts) => {
+    held = parts
+    restored = true
+  }))
 type Answer = { parts?: SentPart<Issue>[]; issues?: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }
 
 const sameItems = (a: Issue[], b: Issue[]) => a.length === b.length && a.every((issue, index) => issue === b[index])
 const sameLists = (a: State, b: State) => JSON.stringify([a.labels, a.people, a.projects]) === JSON.stringify([b.labels, b.people, b.projects])
 
+// On a first visit the whole list can take many seconds, so an issue's page asks for its own issue first. With the list
+// from the last visit kept, the load downloads next to nothing and this asks for nothing.
+let opening: Promise<void> | undefined
+const asked = new Set<string>()
+export function openIssue(key: string) {
+  if (state.status === 'ready' || asked.has(key) || findOpened(key)) return
+  asked.add(key)
+  opening = (async () => {
+    if (!restored) await restore()
+    if (held.length > 0) return
+    const { users: people, labels, projects, ...found } = await api<Answer & Omit<Opened, 'key'>>(`/api/issues/by-key/${key.toLowerCase()}`)
+    if (state.status !== 'ready') commit({ labels, people, projects, opened: [...state.opened, { key, ...found }] })
+  })()
+    // The list has it too, and says so when that fails as well.
+    .catch(() => undefined)
+    .finally(() => {
+      asked.delete(key)
+      commit({})
+    })
+}
+
 function load() {
   loading ??= (async () => {
-    if (!restored) {
-      held = await savedParts<Issue>()
-      restored = true
-    }
+    if (!restored) await restore()
+    // The list is the bigger answer by far, so on a slow connection it would hold up the issue on screen.
+    if (opening) await opening
     for (let seen = -1; seen !== saves;) {
       seen = saves
       const { parts, issues: sent, labels, users, projects } = await api<Answer>('/api/issues', { headers: { [partsHeader]: heldParts(held) } })
+      // Kept also when it can't show: the next read then downloads only what changed since.
+      const before = held
+      held = parts ? mergeParts(held, parts) : []
+      saveParts(before, held)
       // A save answered meanwhile moved saves, so the loop reads again.
       if (seen === saves && pending > 0) await new Promise<void>((resolve) => (idle = resolve))
       else if (seen === saves) {
-        const before = held
-        held = parts ? mergeParts(held, parts) : []
-        saveParts(before, held)
         const issues = sent ?? held.flatMap((part) => part.issues)
-        const next = { status: 'ready' as const, issues: sameItems(state.issues, issues) ? state.issues : issues, labels, people: users, projects }
+        const next = {
+          status: 'ready' as const,
+          issues: sameItems(state.issues, issues) ? state.issues : issues,
+          labels,
+          people: users,
+          projects,
+          opened: [],
+        }
         // Most loads find nothing new, and then nothing redraws.
         if (state.status === 'ready' && next.issues === state.issues && sameLists(state, next)) continue
         followLabels(issues, labels)
@@ -160,13 +200,34 @@ const useStore = () => useSyncExternalStore(subscribe, () => state)
 
 export const useIssues = () => useStore().issues
 export const useIssuesStatus = () => useStore().status
+// Whether the list has loaded at all: it stays through a failed refresh. Until then, no count of issues means anything.
+// People always hold at least you.
+export function useIssuesHere() {
+  const { status, people, opened } = useStore()
+  return status === 'ready' || (status === 'error' && people.length > 0 && opened.length === 0)
+}
 export const useLabels = () => useStore().labels
 // Everyone with an account, for assignees. Comes with the issues.
 export const usePeople = () => useStore().people
 export const useProjects = () => useStore().projects
 
 const hasKey = (key: string) => (one: { key: string; formerKeys: string[] }) => one.key === key || one.formerKeys.includes(key)
-export const useIssueByKey = (key: string) => useIssues().find(hasKey(key))
+const findOpened = (key: string, opened = state.opened) => opened.find(({ issue }) => issue && hasKey(key)(issue))
+export function useIssueByKey(key: string) {
+  const { issues, opened } = useStore()
+  return issues.find(hasKey(key)) ?? findOpened(key, opened)?.issue ?? undefined
+}
+// Whether an issue useIssueByKey doesn't find may still turn up.
+export function useIssueComing(key: string) {
+  const { status, opened } = useStore()
+  return (status === 'loading' || asked.has(key)) && !opened.some((one) => one.key === key && !one.issue)
+}
+// Every issue, or while the list is on its way, the ones near an issue openIssue() got.
+export function useIssuesNear(number: number): NearIssue[] {
+  const { issues, opened } = useStore()
+  const near = opened.find(({ issue }) => issue?.number === number)?.near
+  return near ? [...near.filter((one) => !issues.some((issue) => issue.number === one.number)), ...issues] : issues
+}
 export const useProjectByKey = (key: string) => useProjects().find(hasKey(key))
 
 export function usePersonName() {
@@ -174,8 +235,31 @@ export function usePersonName() {
   return (id: string | null) => people.find((person) => person.id === id)?.name ?? 'Someone'
 }
 
-// An issue's key by its number, for a parent or a relation; one the store doesn't hold yet shows its number.
-export const issueKey = (number: number) => state.issues.find((issue) => issue.number === number)?.key ?? `#${number}`
+// An issue's key by its number, for a parent or a relation: "…" until the store holds it, or its number when it never will.
+export const issueKey = (number: number) =>
+  (
+    state.issues.find((issue) => issue.number === number) ??
+    state.opened.flatMap(({ issue, near }) => [...(issue ? [issue] : []), ...near]).find((issue) => issue.number === number)
+  )?.key ?? (state.status === 'ready' ? `#${number}` : '…')
+
+// Changes an issue wherever the store holds it.
+function replace(number: number, to: (issue: Issue) => Issue) {
+  const next = (issue: Issue) => (issue.number === number ? to(issue) : issue)
+  commit({
+    issues: state.issues.map(next),
+    opened: state.opened.map((one) => ({
+      ...one,
+      issue: one.issue && next(one.issue),
+      near: one.near.map((near) => (near.number === number ? { ...near, ...to(near as Issue) } : near)),
+    })),
+  })
+}
+
+// Shows the server's copy of an issue openIssue() got, unless a newer change to it is waiting.
+const reopen = (number: number) =>
+  api<Issue>(`/api/issues/${number}`)
+    .then((issue) => queues.get(number)?.waiting === 1 && replace(number, () => issue))
+    .catch(() => undefined)
 
 // Created on the server first, since the issue number comes from there.
 export async function createIssue(input: IssueFields) {
@@ -199,9 +283,9 @@ export const saveIssueText = (number: number, field: 'title' | 'description', te
   change(number, { [field]: text }, { field, base })
 
 function change(number: number, patch: IssuePatch, from?: { field: 'title' | 'description'; base: string }): Promise<Saved> {
-  commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, ...patch } : issue)) })
-  // Taken now, from an issue the list shows: a key changes only with the server's answer.
-  const { key } = state.issues.find((issue) => issue.number === number)!
+  replace(number, (issue) => ({ ...issue, ...patch }))
+  // Taken now, from an issue the store holds: a key changes only with the server's answer.
+  const key = issueKey(number)
   const queue = queues.get(number) ?? { tail: Promise.resolve(), waiting: 0 }
   queue.waiting++
   const run = queue.tail.then(async (): Promise<Saved> => {
@@ -212,18 +296,19 @@ function change(number: number, patch: IssuePatch, from?: { field: 'title' | 'de
         headers: from && startedFrom(from.field, from.base),
       })
       // An older answer would undo changes still on their way, so only the last one in line is shown.
-      if (queue.waiting === 1) commit({ issues: state.issues.map((issue) => (issue.number === number ? saved : issue)) })
+      if (queue.waiting === 1) replace(number, () => saved)
       return true
     } catch (error) {
       if (from && error instanceof TextChanged) {
         const { current } = error
-        if (queue.waiting === 1)
-          commit({ issues: state.issues.map((issue) => (issue.number === number ? { ...issue, [from.field]: current } : issue)) })
+        if (queue.waiting === 1) replace(number, (issue) => ({ ...issue, [from.field]: current }))
         void load()
         return { current }
       }
       toast(`Couldn’t update ${key}`, { description: (error as Error).message })
-      await load()
+      // The list can be a long way off on a first visit, and this issue's next change waits for this one.
+      if (state.opened.some(({ issue }) => issue?.number === number)) await reopen(number)
+      else await load()
       return false
     } finally {
       queue.waiting--

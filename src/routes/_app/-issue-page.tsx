@@ -12,7 +12,7 @@ import PullRequests from '@/components/issues/pull-requests'
 import SubIssues from '@/components/issues/sub-issues'
 import { WaitingOnLine } from '@/components/issues/waiting-on'
 import { useReadWhileOpen } from '@/data/inbox'
-import { issueKey, saveIssueText, updateIssue, useIssueByKey, useIssuesStatus, useProjects } from '@/data/issues'
+import { issueKey, saveIssueText, updateIssue, useIssueByKey, useIssueComing, useProjects } from '@/data/issues'
 import { uploadImage } from '@/data/uploads'
 import RichTextEditor from '@/design-system/components/rich-text-editor'
 import EmptyState from '@/design-system/components/empty-state'
@@ -39,14 +39,13 @@ export default function IssuePage({
   useShortcut(onClose ? 'Escape' : undefined, () => onClose?.())
   const issue = useIssueByKey(key)
   const project = useProjects().find((one) => one.id === issue?.projectId)
-  const status = useIssuesStatus()
+  const coming = useIssueComing(key)
   useReadWhileOpen(issue?.number)
   useEffect(() => {
     if (issue && issue.key !== key) moved(issue.key)
   }, [issue, key, moved])
 
-  // Until the issues arrive, a missing issue isn't "not found" yet.
-  if (!issue && status === 'loading') return <PageHeader title={key} />
+  if (!issue && coming) return <PageHeader title={key} />
 
   if (!issue) {
     return (

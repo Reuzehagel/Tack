@@ -3,7 +3,7 @@ import { type ReactNode, useId, useState } from 'react'
 import Button from '@/design-system/components/button'
 import { MultiCombobox } from '@/design-system/components/combobox'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/design-system/components/menu'
-import { type Issue, type RelationType, setRelation, updateIssue, useIssues, withSubIssues } from '@/data/issues'
+import { type Issue, type RelationType, setRelation, updateIssue, useIssues, useIssuesHere, useIssuesNear, withSubIssues } from '@/data/issues'
 import IssueLink from './issue-link'
 import { relationLabels, useIssueOptions } from './options'
 
@@ -18,6 +18,8 @@ const PARENT_LABEL = 'Parent issue'
 // so that choice resets.
 export default function IssueRelations({ issue }: { issue: Issue }) {
   const issues = useIssues()
+  const near = useIssuesNear(issue.number)
+  const emptyText = useIssuesHere() ? 'No issues match' : 'Loading issues…'
   const options = useIssueOptions(new Set([issue.number]))
   // An issue can't sit under itself or under anything below it.
   const parentOptions = useIssueOptions(withSubIssues(issues, issue.number))
@@ -52,7 +54,7 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
       </div>
       <ul className="-mx-2 flex flex-col">
         {list.map((number) => {
-          const other = issues.find((candidate) => candidate.number === number)
+          const other = near.find((candidate) => candidate.number === number)
           return (
             other && (
               <li key={number}>
@@ -83,7 +85,7 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
             items={parentOptions}
             value={parent.map(String)}
             onValueChange={changeParent}
-            emptyText="No issues match"
+            emptyText={emptyText}
           >
             <PlusIcon aria-hidden="true" />
           </MultiCombobox>,
@@ -102,7 +104,7 @@ export default function IssueRelations({ issue }: { issue: Issue }) {
             items={options}
             value={numbers(type).map(String)}
             onValueChange={(values) => change(type, values)}
-            emptyText="No issues match"
+            emptyText={emptyText}
           >
             <PlusIcon aria-hidden="true" />
           </MultiCombobox>,
