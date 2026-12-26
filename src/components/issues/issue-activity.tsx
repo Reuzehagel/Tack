@@ -12,14 +12,15 @@ import {
   TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/16/solid'
-import { type FormEvent, Fragment, type ReactNode, memo, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, createContext, memo, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { type IssueEvent, type QuestionState, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
-import { type Issue, issueKey, usePeople } from '@/data/issues'
+import { type Issue, type Person, issueKey, usePeople } from '@/data/issues'
 import { draftSent, setDraft, useDraft } from '@/data/drafts'
 import { answerQuestion, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
 import { uploadImage } from '@/data/uploads'
 import PersonAvatar from './person-avatar'
+import Avatar from '@/design-system/components/avatar'
 import Badge from '@/design-system/components/badge'
 import Button from '@/design-system/components/button'
 import Card from '@/design-system/components/card'
@@ -45,7 +46,21 @@ type Comment = Extract<IssueEvent, { kind: 'comment' }>
 // The feed in blocks: each comment on its own, and each run of changes between comments together.
 type Block = { comment: Comment } | { changes: Change[] }
 
-const useMentionable = () => usePeople().map((person) => ({ value: person.id, label: person.name, avatarUrl: person.avatarUrl, agent: person.agent }))
+// Everyone with an account, for what the feed draws. Each reload of the issues brings the list as a new array, so reading
+// it from the store here would draw every comment again when any issue changed.
+const People = createContext<Person[]>([])
+
+// The people list, the same array until someone in it changes.
+function useSamePeople() {
+  const latest = usePeople()
+  const [people, setPeople] = useState(latest)
+  if (people === latest || JSON.stringify(people) === JSON.stringify(latest)) return people
+  setPeople(latest)
+  return latest
+}
+
+const useMentionable = () =>
+  useContext(People).map((person) => ({ value: person.id, label: person.name, avatarUrl: person.avatarUrl, agent: person.agent }))
 
 // Which comment a button is for, after its name, since every comment has the same ones.
 const commentName = (comment: Comment, name: Name) => `${name(comment.userId)}’s comment, ${timeAgo(comment.createdAt)}`
@@ -225,6 +240,18 @@ function Reactions({ comment, number, name }: { comment: Comment; number: number
   )
 }
 
+// Reads how to open the dialog only while its menu is open: the app shell gives a new function each time an issue changes,
+// which would draw every comment again.
+function NewIssueItem({ description }: { description: string }) {
+  const newIssue = useNewIssue()
+  return (
+    <MenuItem onSelect={() => newIssue({ description })}>
+      <PencilSquareIcon aria-hidden="true" />
+      New issue from comment
+    </MenuItem>
+  )
+}
+
 // Who answered a question, or withdrew it, and when.
 function Done({ what, who, at, name }: { what: string; who: string | null; at: string; name: Name }) {
   return (
@@ -268,10 +295,11 @@ const CommentEntry = memo(function CommentEntry({
   const box = useRef<HTMLDivElement>(null)
   const near = useNear(box)
   const author = name(comment.userId)
+  // Not PersonAvatar, which reads the list from the store.
+  const person = useContext(People).find((one) => one.id === comment.userId)
   const mine = comment.userId === getMe().id
   const question = comment.question
   const withdrawable = question && !question.answer && !question.withdrawnAt && [question.askedBy, question.askedOf].includes(getMe().id)
-  const newIssue = useNewIssue()
   const mentionable = useMentionable()
   // An edit left unsaved, by a reload or a session that ended, opens again with its text but doesn't take the focus.
   const key = `edit-comment-${comment.id}`
@@ -302,7 +330,7 @@ const CommentEntry = memo(function CommentEntry({
       className="flex scroll-mt-4 flex-col gap-1.5 rounded-lg px-3 py-2.5 outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-1000 ease-out data-highlighted:outline-accent data-highlighted:duration-150"
     >
       <div className="flex h-5 items-center gap-2 text-sm whitespace-nowrap">
-        <PersonAvatar id={comment.userId} />
+        <Avatar name={author} src={person?.avatarUrl} agent={person?.agent} size="sm" />
         <span title={author} className="min-w-0 truncate font-medium text-fg">
           {author}
         </span>
@@ -353,10 +381,7 @@ const CommentEntry = memo(function CommentEntry({
                     <LinkIcon aria-hidden="true" />
                     Copy link to comment
                   </MenuItem>
-                  <MenuItem onSelect={() => newIssue({ description: comment.body })}>
-                    <PencilSquareIcon aria-hidden="true" />
-                    New issue from comment
-                  </MenuItem>
+                  <NewIssueItem description={comment.body} />
                   {withdrawable && (
                     <MenuItem onSelect={() => withdrawQuestion(number, comment.id)}>
                       <XMarkIcon aria-hidden="true" />
@@ -632,7 +657,7 @@ function Composer({
 export default function IssueActivity({ issue }: { issue: Issue }) {
   const events = useActivity(issue.number, issue.updatedAt)
   const heading = useId()
-  const people = usePeople()
+  const people = useSamePeople()
   const name = useCallback((id: string | null) => people.find((person) => person.id === id)?.name ?? 'Someone', [people])
   const loaded = events !== undefined
   const replies = repliesOf(events ?? [])
@@ -655,32 +680,34 @@ export default function IssueActivity({ issue }: { issue: Issue }) {
   }, [loaded])
 
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
-      <Separator />
-      <h2 id={heading} className="text-sm font-medium text-fg">
-        Activity
-      </h2>
-      {events && (
-        <ol className="flex flex-col gap-3">
-          {blocks(events).map((block) =>
-            'comment' in block ? (
-              <CommentThread
-                key={block.comment.id}
-                comment={block.comment}
-                replies={replies.get(block.comment.id) ?? []}
-                number={issue.number}
-                name={name}
-                ago={[block.comment, ...(replies.get(block.comment.id) ?? [])].map(agoOf).join()}
-              />
-            ) : (
-              <ChangeRun key={block.changes[0]!.id} changes={block.changes} name={name} />
-            ),
-          )}
-        </ol>
-      )}
-      <Card variant="raised" padding="none" className="-mx-3">
-        <Composer number={issue.number} label="Comment" placeholder="Leave a comment…" />
-      </Card>
-    </section>
+    <People value={people}>
+      <section aria-labelledby={heading} className="flex flex-col gap-3">
+        <Separator />
+        <h2 id={heading} className="text-sm font-medium text-fg">
+          Activity
+        </h2>
+        {events && (
+          <ol className="flex flex-col gap-3">
+            {blocks(events).map((block) =>
+              'comment' in block ? (
+                <CommentThread
+                  key={block.comment.id}
+                  comment={block.comment}
+                  replies={replies.get(block.comment.id) ?? []}
+                  number={issue.number}
+                  name={name}
+                  ago={[block.comment, ...(replies.get(block.comment.id) ?? [])].map(agoOf).join()}
+                />
+              ) : (
+                <ChangeRun key={block.changes[0]!.id} changes={block.changes} name={name} />
+              ),
+            )}
+          </ol>
+        )}
+        <Card variant="raised" padding="none" className="-mx-3">
+          <Composer number={issue.number} label="Comment" placeholder="Leave a comment…" />
+        </Card>
+      </section>
+    </People>
   )
 }

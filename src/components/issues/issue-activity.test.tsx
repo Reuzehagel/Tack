@@ -3,15 +3,17 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Issue } from '@/data/issues'
 import IssueActivity from './issue-activity'
+import { NewIssueContext } from './new-issue'
 
-const { addComment, editComment, drawn, feed } = vi.hoisted(() => ({
+const { addComment, editComment, drawn, feed, store } = vi.hoisted(() => ({
   addComment: vi.fn(),
   editComment: vi.fn(async () => true),
   drawn: new Set<string>(),
   feed: { events: [] as object[] },
+  store: { people: [] as object[] },
 }))
 const ada = { id: 'ada', name: 'Ada Lovelace', avatarUrl: null, agent: false }
-const people = [ada]
+const people = [ada, { ...ada, id: 'bob', name: 'Bob' }, { ...ada, id: 'cy', name: 'Cy' }]
 const comment = {
   id: 1,
   kind: 'comment',
@@ -27,9 +29,12 @@ const comment = {
 vi.mock('@/data/activity', () => ({ useActivity: () => feed.events, addComment, editComment }))
 vi.mock('@/data/questions', () => ({}))
 vi.mock('@/data/session', () => ({ getMe: () => ada }))
-vi.mock('@/data/issues', () => ({ usePeople: () => people, issueKey: () => 'TCK-1' }))
-vi.mock('./person-avatar', () => ({ default: ({ id }: { id: string }) => void drawn.add(id) }))
-beforeEach(() => void (feed.events = [comment]))
+vi.mock('@/data/issues', () => ({ usePeople: () => store.people, issueKey: () => 'TCK-1' }))
+vi.mock('@/design-system/components/avatar', () => ({ default: ({ name }: { name: string }) => void drawn.add(name) }))
+beforeEach(() => {
+  feed.events = [comment]
+  store.people = people
+})
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -180,11 +185,30 @@ test('a new comment draws no other again, and their times still move on', () => 
   }
   const second = { ...comment, id: 2, userId: 'bob' }
   load([comment, second])
-  expect([...drawn]).toEqual(['bob'])
+  expect([...drawn]).toEqual(['Bob'])
   load([comment, second, { ...comment, id: 3, userId: 'cy', parentId: 2 }])
   // The reply, and the comment it answers, whose Delete says how many replies go with it.
-  expect([...drawn]).toEqual(['bob', 'cy'])
+  expect([...drawn]).toEqual(['Bob', 'Cy'])
   vi.setSystemTime(Date.parse(comment.createdAt) + 5 * 60_000)
   load([...feed.events])
   expect(document.getElementById('comment-1')!.textContent).toContain('5m ago')
+})
+
+test('another issue changing draws no comment again, until someone’s name or picture changed', () => {
+  // As the app shell draws the page again then: a new people list, and a new function to open the new-issue dialog.
+  const page = (loaded: object[]) => {
+    drawn.clear()
+    store.people = loaded
+    return (
+      <NewIssueContext value={() => {}}>
+        <IssueActivity issue={{ number: 10, updatedAt: '' } as Issue} />
+      </NewIssueContext>
+    )
+  }
+  const { rerender } = render(page(people))
+  expect([...drawn]).toEqual(['Ada Lovelace'])
+  rerender(page(structuredClone(people)))
+  expect([...drawn]).toEqual([])
+  rerender(page([{ ...ada, name: 'Ada King' }, ...people.slice(1)]))
+  expect([...drawn]).toEqual(['Ada King'])
 })
