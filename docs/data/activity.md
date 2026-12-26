@@ -7,4 +7,7 @@ A new event kind also needs the `issue_events` CHECK (see `docs/data/schema-chan
 Comments are Markdown, typed as is in the comment box and shown with the `Markdown` primitive.
 A comment with a `parentId` is a reply, one level deep, shown inside its parent's card.
 A link to a comment ends in `#comment-<id>`; the feed scrolls to it and flashes its outline.
+A comment far from the screen is drawn whole, at its full height, but for its buttons and its thread's reply box, which come once it's within a screen of view and then stay (`src/components/issues/use-near.ts`), so an issue with hundreds of comments opens fast and links and find in page still reach every one.
+A load keeps the events it finds unchanged the same objects, and a thread is drawn again only when its own events, a person or one of its relative times ("2m ago") changed.
+A new time a comment shows goes in `agoOf` in `issue-activity.tsx`, or it stops moving on.
 A comment mentions someone with "@" and their full name, which the comment box's @ list inserts; the Worker stores who in the event's `mentions` (`worker/inbox.ts`).

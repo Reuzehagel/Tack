@@ -12,9 +12,9 @@ import {
   TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/16/solid'
-import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { type IssueEvent, type QuestionState, addComment, deleteComment, editComment, toggleReaction, useActivity } from '@/data/activity'
-import { type Issue, issueKey, usePeople, usePersonName } from '@/data/issues'
+import { type Issue, issueKey, usePeople } from '@/data/issues'
 import { draftSent, setDraft, useDraft } from '@/data/drafts'
 import { answerQuestion, withdrawQuestion } from '@/data/questions'
 import { getMe } from '@/data/session'
@@ -39,6 +39,7 @@ import { useNewIssue } from './new-issue'
 import { ChangeIcon, ChangeText, Time, Value } from './describe-event'
 import { type Change, type Name, fullDate, labelDiff } from './event-text'
 import QuestionOptions from './question-options'
+import { useNear } from './use-near'
 
 type Comment = Extract<IssueEvent, { kind: 'comment' }>
 // The feed in blocks: each comment on its own, and each run of changes between comments together.
@@ -48,6 +49,11 @@ const useMentionable = () => usePeople().map((person) => ({ value: person.id, la
 
 // Which comment a button is for, after its name, since every comment has the same ones.
 const commentName = (comment: Comment, name: Name) => `${name(comment.userId)}’s comment, ${timeAgo(comment.createdAt)}`
+
+// The relative times a comment shows ("2m ago"). Given to what shows them, which is only drawn again when what it's given
+// changes, so they move on.
+const agoOf = ({ createdAt, question }: Comment) =>
+  [createdAt, question?.answer?.at, question?.withdrawnAt].map((at) => (at ? timeAgo(at) : '')).join()
 
 const FOLD_AFTER = 3
 
@@ -66,6 +72,15 @@ function blocks(events: IssueEvent[]): Block[] {
     }
   }
   return result
+}
+
+// Each comment's replies, by its id.
+function repliesOf(events: IssueEvent[]) {
+  const replies = new Map<number, Comment[]>()
+  for (const event of events) {
+    if (event.kind === 'comment' && event.parentId !== null) replies.set(event.parentId, [...(replies.get(event.parentId) ?? []), event])
+  }
+  return replies
 }
 
 // "Show 7 events: changed status, priority and labels"
@@ -234,8 +249,9 @@ function Answered({ question, what, name }: { question: QuestionState; what: str
 }
 
 // One comment or reply: who and when, its text (or the edit box), its reactions and its actions. A question also
-// shows who it's for, its options and its answer; onWriteOwn opens the reply box to answer it.
-function CommentEntry({
+// shows who it's for, its options and its answer; onWriteOwn opens the reply box to answer it. Its actions, most of what
+// it costs to draw, wait until it's near the screen; the rest is always there, at the same height, to find and link to.
+const CommentEntry = memo(function CommentEntry({
   comment,
   number,
   name,
@@ -245,9 +261,12 @@ function CommentEntry({
   comment: Comment
   number: number
   name: Name
+  ago: string
   replies?: number
   onWriteOwn?: () => void
 }) {
+  const box = useRef<HTMLDivElement>(null)
+  const near = useNear(box)
   const author = name(comment.userId)
   const mine = comment.userId === getMe().id
   const question = comment.question
@@ -278,6 +297,7 @@ function CommentEntry({
   return (
     // A copied link to this comment lands here, and the outline flashes so you can see which one it was.
     <div
+      ref={box}
       id={`comment-${comment.id}`}
       className="flex scroll-mt-4 flex-col gap-1.5 rounded-lg px-3 py-2.5 outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-1000 ease-out data-highlighted:outline-accent data-highlighted:duration-150"
     >
@@ -299,56 +319,63 @@ function CommentEntry({
           )}
         </span>
         <span className="ml-auto flex shrink-0">
-          <ReactionPicker comment={comment} number={number} name={name} />
-          <Menu>
-            <MenuTrigger ref={actions} render={<Button variant="ghost" size="sm" aria-label={`Comment actions for ${commentName(comment, name)}`} />}>
-              <EllipsisHorizontalIcon aria-hidden="true" />
-            </MenuTrigger>
-            <MenuContent>
-              {mine && (
-                <MenuItem
-                  onSelect={() => {
-                    setText(kept || comment.body)
-                    setEditing('picked')
-                  }}
+          {near && (
+            <>
+              <ReactionPicker comment={comment} number={number} name={name} />
+              <Menu>
+                <MenuTrigger
+                  ref={actions}
+                  render={<Button variant="ghost" size="sm" aria-label={`Comment actions for ${commentName(comment, name)}`} />}
                 >
-                  <PencilIcon aria-hidden="true" />
-                  Edit
-                </MenuItem>
-              )}
-              <MenuItem onSelect={() => copy(comment.body, 'comment')}>
-                <ClipboardIcon aria-hidden="true" />
-                Copy text
-              </MenuItem>
-              <MenuItem
-                onSelect={() =>
-                  copy(new URL(`/issues/${issueKey(number).toLowerCase()}#comment-${comment.id}`, window.location.origin).href, 'link to comment')
-                }
-              >
-                <LinkIcon aria-hidden="true" />
-                Copy link to comment
-              </MenuItem>
-              <MenuItem onSelect={() => newIssue({ description: comment.body })}>
-                <PencilSquareIcon aria-hidden="true" />
-                New issue from comment
-              </MenuItem>
-              {withdrawable && (
-                <MenuItem onSelect={() => withdrawQuestion(number, comment.id)}>
-                  <XMarkIcon aria-hidden="true" />
-                  Withdraw question
-                </MenuItem>
-              )}
-              {mine && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem onSelect={() => setConfirming(true)}>
-                    <TrashIcon aria-hidden="true" />
-                    Delete…
+                  <EllipsisHorizontalIcon aria-hidden="true" />
+                </MenuTrigger>
+                <MenuContent>
+                  {mine && (
+                    <MenuItem
+                      onSelect={() => {
+                        setText(kept || comment.body)
+                        setEditing('picked')
+                      }}
+                    >
+                      <PencilIcon aria-hidden="true" />
+                      Edit
+                    </MenuItem>
+                  )}
+                  <MenuItem onSelect={() => copy(comment.body, 'comment')}>
+                    <ClipboardIcon aria-hidden="true" />
+                    Copy text
                   </MenuItem>
-                </>
-              )}
-            </MenuContent>
-          </Menu>
+                  <MenuItem
+                    onSelect={() =>
+                      copy(new URL(`/issues/${issueKey(number).toLowerCase()}#comment-${comment.id}`, window.location.origin).href, 'link to comment')
+                    }
+                  >
+                    <LinkIcon aria-hidden="true" />
+                    Copy link to comment
+                  </MenuItem>
+                  <MenuItem onSelect={() => newIssue({ description: comment.body })}>
+                    <PencilSquareIcon aria-hidden="true" />
+                    New issue from comment
+                  </MenuItem>
+                  {withdrawable && (
+                    <MenuItem onSelect={() => withdrawQuestion(number, comment.id)}>
+                      <XMarkIcon aria-hidden="true" />
+                      Withdraw question
+                    </MenuItem>
+                  )}
+                  {mine && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem onSelect={() => setConfirming(true)}>
+                        <TrashIcon aria-hidden="true" />
+                        Delete…
+                      </MenuItem>
+                    </>
+                  )}
+                </MenuContent>
+              </Menu>
+            </>
+          )}
         </span>
       </div>
       {editing ? (
@@ -429,36 +456,49 @@ function CommentEntry({
         </>
       )}
       <Reactions comment={comment} number={number} name={name} />
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent size="sm" className="flex flex-col gap-4">
-          <DialogTitle>Delete this comment?</DialogTitle>
-          <DialogDescription>
-            {replies > 0
-              ? `It’s deleted for everyone with its ${replies === 1 ? 'reply' : `${replies} replies`}, and can’t be restored.`
-              : 'It’s deleted for everyone and can’t be restored.'}
-          </DialogDescription>
-          <div className="flex justify-end gap-2">
-            <DialogClose render={<Button />}>Cancel</DialogClose>
-            <DialogClose render={<Button variant="danger" onClick={() => deleteComment(number, comment.id)} />}>Delete comment</DialogClose>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {near && (
+        <Dialog open={confirming} onOpenChange={setConfirming}>
+          <DialogContent size="sm" className="flex flex-col gap-4">
+            <DialogTitle>Delete this comment?</DialogTitle>
+            <DialogDescription>
+              {replies > 0
+                ? `It’s deleted for everyone with its ${replies === 1 ? 'reply' : `${replies} replies`}, and can’t be restored.`
+                : 'It’s deleted for everyone and can’t be restored.'}
+            </DialogDescription>
+            <div className="flex justify-end gap-2">
+              <DialogClose render={<Button />}>Cancel</DialogClose>
+              <DialogClose render={<Button variant="danger" onClick={() => deleteComment(number, comment.id)} />}>Delete comment</DialogClose>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
-}
+})
+
+type Thread = { comment: Comment; replies: Comment[]; number: number; name: Name; ago: string }
+
+const sameThread = (a: Thread, b: Thread) =>
+  a.comment === b.comment &&
+  a.replies.length === b.replies.length &&
+  a.replies.every((reply, index) => reply === b.replies[index]) &&
+  a.number === b.number &&
+  a.name === b.name &&
+  a.ago === b.ago
 
 // A comment with its replies, one card, ending in a box to reply.
 // A question's thread can switch its box to answering it in your own words.
-function CommentThread({ comment, replies, number, name }: { comment: Comment; replies: Comment[]; number: number; name: Name }) {
+const CommentThread = memo(function CommentThread({ comment, replies, number, name }: Thread) {
   const [answering, setAnswering] = useState(false)
+  const writeOwn = useCallback(() => setAnswering(true), [])
   return (
     <li>
       <Card variant="raised" padding="none" className="-mx-3">
-        <CommentEntry comment={comment} number={number} name={name} replies={replies.length} onWriteOwn={() => setAnswering(true)} />
+        <CommentEntry comment={comment} number={number} name={name} ago={agoOf(comment)} replies={replies.length} onWriteOwn={writeOwn} />
         {replies.map((reply) => (
           <Fragment key={reply.id}>
             <Separator />
-            <CommentEntry comment={reply} number={number} name={name} />
+            <CommentEntry comment={reply} number={number} name={name} ago={agoOf(reply)} />
           </Fragment>
         ))}
         <Separator />
@@ -472,12 +512,22 @@ function CommentThread({ comment, replies, number, name }: { comment: Comment; r
             answering={() => setAnswering(false)}
           />
         ) : (
-          <Composer number={number} parentId={comment.id} to={commentName(comment, name)} label="Reply" placeholder="Leave a reply…" />
+          <ReplyBox number={number} parentId={comment.id} to={commentName(comment, name)} />
         )}
       </Card>
     </li>
   )
+}, sameThread)
+
+// Where a thread's replies are typed: an empty box's room until it's near the screen, unless a reply was left in it.
+function ReplyBox({ number, parentId, to }: { number: number; parentId: number; to: string }) {
+  const room = useRef<HTMLDivElement>(null)
+  const near = useNear(room, useDraft(draftKey(number, parentId)) !== '')
+  if (!near) return <div ref={room} className="h-10" />
+  return <Composer number={number} parentId={parentId} to={to} label="Reply" placeholder="Leave a reply…" />
 }
+
+const draftKey = (number: number, parentId: number | null, answering = false) => `${answering ? 'answer' : 'comment'}-${number}-${parentId}`
 
 // A box that posts a comment, or a reply to parentId. Ctrl+Enter (⌘Enter on a Mac) posts it too. With `answering`, it
 // answers the question parentId asks instead, in your own words, then calls answering to leave that mode; Cancel or
@@ -498,7 +548,7 @@ function Composer({
   answering?: () => void
 }) {
   const mentionable = useMentionable()
-  const key = `${answering ? 'answer' : 'comment'}-${number}-${parentId}`
+  const key = draftKey(number, parentId, !!answering)
   const draft = useDraft(key)
   const [posting, setPosting] = useState(false)
   const held = posting || uploading(draft)
@@ -582,8 +632,10 @@ function Composer({
 export default function IssueActivity({ issue }: { issue: Issue }) {
   const events = useActivity(issue.number, issue.updatedAt)
   const heading = useId()
-  const name = usePersonName()
+  const people = usePeople()
+  const name = useCallback((id: string | null) => people.find((person) => person.id === id)?.name ?? 'Someone', [people])
   const loaded = events !== undefined
+  const replies = repliesOf(events ?? [])
 
   // A copied comment link ends in #comment-<id>. The feed arrives after the page, so once it's there, scroll to the
   // comment and flash it; again whenever the hash changes, as when the link is pasted on this same page.
@@ -615,9 +667,10 @@ export default function IssueActivity({ issue }: { issue: Issue }) {
               <CommentThread
                 key={block.comment.id}
                 comment={block.comment}
-                replies={events.filter((event): event is Comment => event.kind === 'comment' && event.parentId === block.comment.id)}
+                replies={replies.get(block.comment.id) ?? []}
                 number={issue.number}
                 name={name}
+                ago={[block.comment, ...(replies.get(block.comment.id) ?? [])].map(agoOf).join()}
               />
             ) : (
               <ChangeRun key={block.changes[0]!.id} changes={block.changes} name={name} />

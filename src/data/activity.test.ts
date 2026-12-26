@@ -46,3 +46,17 @@ test('deleting a reply loads the feed again, so the question it answered is open
   await answer(2)
   expect(result.current).toEqual([{ ...comment(1), reopened: true }])
 })
+
+test('a load keeps the events it finds unchanged the same objects, so only the others are drawn again', async () => {
+  const feed = [comment(1), comment(2)]
+  const answer = server(feed)
+  const { result, rerender } = renderHook(({ version }) => useActivity(3, version), { initialProps: { version: 'v1' } })
+  await answer(0)
+  const [first, second] = result.current!
+  feed.splice(1, 1, { ...comment(2), body: 'Edited' }, comment(4))
+  rerender({ version: 'v2' })
+  await answer(1)
+  expect(result.current![0]).toBe(first)
+  expect(result.current![1]).not.toBe(second)
+  expect(result.current!.map((event) => event.id)).toEqual([1, 2, 4])
+})

@@ -72,9 +72,17 @@ type EventFields = EveryKind<{
 // pull request events, and on events from before anyone was recorded.
 export type IssueEvent = { [K in EventKind]: { id: number; userId: string | null; createdAt: string; kind: K } & EventFields[K] }[EventKind]
 
-// Each issue's activity, oldest first.
-const activity = issueFeed((number) => api<IssueEvent[]>(`/api/issues/${number}/activity`), 'Couldn’t load the activity')
-const events = (number: number) => activity.get(number) ?? []
+// Each issue's activity, oldest first. An event a load finds unchanged stays the same object, so what shows it isn't
+// drawn again.
+const activity = issueFeed<IssueEvent[]>(async (number) => {
+  const loaded = await api<IssueEvent[]>(`/api/issues/${number}/activity`)
+  const shown = new Map(events(number).map((event) => [event.id, event]))
+  return loaded.map((event) => {
+    const before = shown.get(event.id)
+    return JSON.stringify(before) === JSON.stringify(event) ? before! : event
+  })
+}, 'Couldn’t load the activity')
+const events = (number: number): IssueEvent[] => activity.get(number) ?? []
 
 export const useActivity = activity.useFeed
 

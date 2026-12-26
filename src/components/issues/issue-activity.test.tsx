@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Issue } from '@/data/issues'
 import IssueActivity from './issue-activity'
 
-const { addComment, editComment } = vi.hoisted(() => ({ addComment: vi.fn(), editComment: vi.fn(async () => true) }))
+const { addComment, editComment, drawn, feed } = vi.hoisted(() => ({
+  addComment: vi.fn(),
+  editComment: vi.fn(async () => true),
+  drawn: new Set<string>(),
+  feed: { events: [] as object[] },
+}))
 const ada = { id: 'ada', name: 'Ada Lovelace', avatarUrl: null, agent: false }
+const people = [ada]
 const comment = {
   id: 1,
   kind: 'comment',
@@ -18,11 +24,18 @@ const comment = {
   mentions: [],
   question: null,
 }
-vi.mock('@/data/activity', () => ({ useActivity: () => [comment], addComment, editComment }))
+vi.mock('@/data/activity', () => ({ useActivity: () => feed.events, addComment, editComment }))
 vi.mock('@/data/questions', () => ({}))
 vi.mock('@/data/session', () => ({ getMe: () => ada }))
-vi.mock('@/data/issues', () => ({ usePeople: () => [ada], usePersonName: () => () => ada.name, issueKey: () => 'TCK-1' }))
-afterEach(cleanup)
+vi.mock('@/data/issues', () => ({ usePeople: () => people, issueKey: () => 'TCK-1' }))
+vi.mock('./person-avatar', () => ({ default: ({ id }: { id: string }) => void drawn.add(id) }))
+beforeEach(() => void (feed.events = [comment]))
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
 const show = (number: number) => render(<IssueActivity issue={{ number, updatedAt: '' } as Issue} />)
 const box = (name = 'Comment') => screen.getByRole<HTMLTextAreaElement>('textbox', { name })
@@ -103,4 +116,75 @@ test('an unsaved edit opens again after a reload, without taking the focus, and 
   third.unmount()
   show(6)
   expect(screen.queryByRole('textbox', { name: 'Edit comment' })).toBeNull()
+})
+
+// A layout where every comment is far below the screen, until scrolled to.
+function farBelow() {
+  const waiting = new Map<Element, () => void>()
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 90_000, bottom: 90_100 } as DOMRect)
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      show: IntersectionObserverCallback
+      constructor(show: IntersectionObserverCallback) {
+        this.show = show
+      }
+      observe(element: Element) {
+        waiting.set(element, () => this.show([{ isIntersecting: true } as IntersectionObserverEntry], this as never))
+      }
+      disconnect() {}
+    },
+  )
+  return () => act(() => waiting.forEach((arrive) => arrive()))
+}
+
+test('a comment far off the screen has its text and its place to link to, and gets its buttons and reply box near it', () => {
+  const scrollThere = farBelow()
+  show(7)
+  expect(document.getElementById('comment-1')!.textContent).toContain('First')
+  expect(screen.queryByRole('button', { name: /^Comment actions for/ })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Reply' })).toBeNull()
+  scrollThere()
+  expect(screen.getByRole('button', { name: /^Comment actions for/ })).toBeTruthy()
+  expect(box('Reply').value).toBe('')
+})
+
+test('an unsent reply and an unsaved edit show in their boxes however far off the screen, and stay as a comment arrives', () => {
+  sessionStorage.setItem('tack-draft:comment-8-1', JSON.stringify('Half a reply'))
+  sessionStorage.setItem('tack-draft:edit-comment-1', JSON.stringify('Half an edit'))
+  const scrollThere = farBelow()
+  const page = show(8)
+  const [reply, edit] = [box('Reply'), box('Edit comment')]
+  expect([reply.value, edit.value]).toEqual(['Half a reply', 'Half an edit'])
+  type('Half an edit, and more', 'Edit comment')
+  feed.events = [
+    { ...comment, body: 'Changed elsewhere' },
+    { ...comment, id: 2, parentId: 1 },
+    { ...comment, id: 3 },
+  ]
+  page.rerender(<IssueActivity issue={{ number: 8, updatedAt: '' } as Issue} />)
+  scrollThere()
+  expect(screen.getAllByRole('textbox', { name: 'Reply' })[0]).toBe(reply)
+  expect(box('Edit comment')).toBe(edit)
+  expect([reply.value, edit.value]).toEqual(['Half a reply', 'Half an edit, and more'])
+  sessionStorage.clear()
+})
+
+test('a new comment draws no other again, and their times still move on', () => {
+  vi.useFakeTimers({ now: new Date(comment.createdAt) })
+  const page = show(9)
+  const load = (events: object[]) => {
+    drawn.clear()
+    feed.events = events
+    page.rerender(<IssueActivity issue={{ number: 9, updatedAt: '' } as Issue} />)
+  }
+  const second = { ...comment, id: 2, userId: 'bob' }
+  load([comment, second])
+  expect([...drawn]).toEqual(['bob'])
+  load([comment, second, { ...comment, id: 3, userId: 'cy', parentId: 2 }])
+  // The reply, and the comment it answers, whose Delete says how many replies go with it.
+  expect([...drawn]).toEqual(['bob', 'cy'])
+  vi.setSystemTime(Date.parse(comment.createdAt) + 5 * 60_000)
+  load([...feed.events])
+  expect(document.getElementById('comment-1')!.textContent).toContain('5m ago')
 })
