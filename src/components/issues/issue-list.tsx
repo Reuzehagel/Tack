@@ -112,7 +112,8 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
   // Selected issue numbers. Ones the list no longer shows stay out of it, without being forgotten.
   const [picked, setPicked] = useState<number[]>([])
   const anchor = useRef<number | null>(null)
-  const selection = shown.filter((issue) => picked.includes(issue.number))
+  const isPicked = new Set(picked)
+  const selection = shown.filter((issue) => isPicked.has(issue.number))
   // A Shift range runs over the rows on screen: collapsed groups are skipped.
   const onScreen = flat
     ? order
@@ -188,11 +189,11 @@ export default function IssueList({ issues, emptyText }: { issues: Issue[]; empt
       narrowRails={narrowRails}
       subIssues={counts.get(issue.number)}
       properties={view.properties}
-      selected={picked.includes(issue.number)}
+      selected={isPicked.has(issue.number)}
       selection={selection}
       selecting={selection.length > 0}
       onSelect={(range) => select(issue.number, range)}
-      drag={drag.row(issue, picked.includes(issue.number) ? selection : [issue], list)}
+      drag={drag.row(issue, isPicked.has(issue.number) ? selection : [issue], list)}
     />
   )
   // Rows size by the list's own width, not the window's.

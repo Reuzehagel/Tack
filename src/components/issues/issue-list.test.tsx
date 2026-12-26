@@ -175,6 +175,17 @@ test('J, K and the arrows move the focus, Shift with an arrow selects on the way
   expect(screen.getByRole('status').textContent).toBe('3 selected')
 })
 
+test('drawing a selection doesn’t search it once per issue, which with everything selected freezes a long list', async () => {
+  await show()
+  const picked = [...document.querySelectorAll<HTMLElement>('main [data-issue]')].map((row) => row.dataset.issue).join()
+  const includes = vi.spyOn(Array.prototype, 'includes')
+  fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true })
+  const searched = includes.mock.contexts.filter((list) => String(list) === picked)
+  includes.mockRestore()
+  expect(screen.getByRole('status').textContent).toBe('3 selected')
+  expect(searched).toEqual([])
+})
+
 test.each(['list', 'board'])('focus follows an issue to another group of the %s, and goes to its neighbor when it leaves', async (layout) => {
   const { updateIssue } = await show({ layout, filters: filters({ status: ['todo', 'done'] }) })
   link(1)!.focus()

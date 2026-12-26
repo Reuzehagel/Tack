@@ -12,7 +12,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/16/solid'
 import type { ReactNode } from 'react'
-import { type Issue, type RelationType, createLabel, setRelation, updateIssue, useIssues, useProjects, withSubIssues } from '@/data/issues'
+import { type Issue, type RelationType, createLabel, setRelation, updateIssue, useIssues, useProjects } from '@/data/issues'
 import { getMe } from '@/data/session'
 import type { CommandPaletteGroup, CommandPaletteItem, CommandPalettePage } from '@/design-system/components/command-palette'
 import { toast } from '@/design-system/components/toast'
@@ -56,10 +56,26 @@ export function runIssueKey(key: 'me' | 'id' | 'link' | 'branch', issues: Issue[
 // A choice of one of a step's values, and the words that find it from the first page ("Change status to Done").
 type Choice = { value: string; label: string; icon?: ReactNode; detail?: string; shortcut?: string; says: string; checked: boolean; pick: () => void }
 
+// These issues and every issue below them: withSubIssues of each, in one pass however many there are.
+function withAllBelow(all: Issue[], issues: Issue[]) {
+  const children = new Map<number, Issue[]>()
+  for (const issue of all) {
+    if (issue.parentNumber === null) continue
+    const beside = children.get(issue.parentNumber)
+    if (beside) beside.push(issue)
+    else children.set(issue.parentNumber, [issue])
+  }
+  const below = new Set(issues.map((issue) => issue.number))
+  // A Set's loop also reaches what is added on the way.
+  for (const number of below) children.get(number)?.forEach((child) => below.add(child.number))
+  return below
+}
+
 // Everything ⌘K does to the issues with these numbers: one, or a selection all at once.
 export function useIssueCommands(numbers: number[]): IssueCommands {
   const all = useIssues()
-  const issues = all.filter((issue) => numbers.includes(issue.number))
+  const wanted = new Set(numbers)
+  const issues = all.filter((issue) => wanted.has(issue.number))
   const projects = useProjects().filter((project) => !project.archived)
   const people = useAssigneeOptions()
   const labels = useLabelOptions()
@@ -219,7 +235,7 @@ export function useIssueCommands(numbers: number[]): IssueCommands {
     // An issue can't sit under itself or anything below it.
     parent: issueStep(
       'Set parent issue',
-      new Set(issues.flatMap((issue) => [...withSubIssues(all, issue.number)])),
+      withAllBelow(all, issues),
       issues.some((issue) => issue.parentNumber !== null)
         ? [{ value: 'no-parent', label: 'No parent issue', icon: <MinusCircleIcon />, onSelect: () => change({ parentNumber: null }) }]
         : [],

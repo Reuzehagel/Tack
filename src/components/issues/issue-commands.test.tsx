@@ -9,13 +9,14 @@ import { focusAfter, issuesAtHand, trackPointing, useSelectionAtHand } from './i
 const { store, updateIssue } = vi.hoisted(() => ({ store: { issues: [] as object[] }, updateIssue: vi.fn() }))
 vi.mock('@/data/session', () => ({ getMe: () => ({ id: 'ada' }) }))
 vi.mock('@/design-system/components/toast', () => ({ toast: vi.fn() }))
-vi.mock('@/data/issues', () => ({
+vi.mock('@/data/issues', async (original) => ({
+  // The real one, so the parent step is held to what counts as below an issue.
+  withSubIssues: (await original<typeof import('@/data/issues')>()).withSubIssues,
   updateIssue,
   useIssues: () => store.issues,
   useProjects: () => [{ id: 1, name: 'Tack', key: 'TCK', archived: false }],
   usePeople: () => [{ id: 'ada', name: 'Ada', avatarUrl: null, agent: false }],
   useLabels: () => [{ name: 'Bug', color: 'red' }],
-  withSubIssues: (_: object[], number: number) => new Set([number]),
   isCompleted: () => false,
 }))
 
@@ -77,6 +78,25 @@ test('the parent step leaves the issue itself out, and finds others by their key
   expect(found('')).toEqual(['TCK-2'])
   expect(found('tck-2')).toEqual(['TCK-2'])
   expect(found('nothing')).toEqual([])
+})
+
+test('the parent step leaves out everything below any selected issue, in one pass over the issues', () => {
+  let reads = 0
+  const under = (number: number, parentNumber: number | null) =>
+    Object.defineProperty(issue(number, { updatedAt: '2026-12-01' }), 'parentNumber', { get: () => (reads++, parentNumber) })
+  // 4 is below 3, below 2, and listed before both; 5 has no parent.
+  store.issues = [under(4, 3), under(3, 2), under(2, null), under(5, null), ...Array.from({ length: 200 }, (_, index) => under(index + 10, 5))]
+  const found = commands(2, 10).pages.parent!.search!('tck-').flatMap((group) => group.items.map((item) => item.prefix))
+  for (const key of ['TCK-2', 'TCK-3', 'TCK-4', 'TCK-10']) expect(found).not.toContain(key)
+  expect(found).toContain('TCK-5')
+  const readsFor = (...numbers: number[]) => {
+    reads = 0
+    commands(...numbers)
+    return reads
+  }
+  const two = readsFor(2, 10)
+  // Each selected issue's own parentNumber is read for "No parent issue"; the walk is not repeated.
+  expect(readsFor(...store.issues.map((one) => (one as Issue).number))).toBeLessThan(two + store.issues.length)
 })
 
 test('Assign to me takes the issue, and gives it back when it’s yours already', () => {
