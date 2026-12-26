@@ -7,8 +7,8 @@ import { type IncomingMessage, createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { type Duplex, Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
+import { send } from './compress.ts'
 import { bucket, changes, d1, limiter, migrate, smtp } from './platform.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -89,13 +89,15 @@ function asset(pathname: string) {
   let file = resolve(assets, `.${name}`)
   if (!file.startsWith(assets + sep) || !existsSync(file) || !statSync(file).isFile()) file = join(assets, 'index.html')
   const hashed = file.startsWith(join(assets, 'assets') + sep)
-  return new Response(readFileSync(file), {
+  const response = new Response(readFileSync(file), {
     headers: {
       ...assetHeaders,
       'content-type': types[extname(file)] ?? 'application/octet-stream',
       'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
     },
   })
+  // Only a hashed file: a new build replaces index.html under a running server.
+  return { response, forever: hashed ? file : undefined }
 }
 
 // Work the Worker hands ctx.waitUntil (agent webhooks) runs on after the answer, as on Workers; Node keeps the process.
@@ -127,12 +129,11 @@ const server = createServer(async (req, res) => {
   try {
     const request = toRequest(req)
     const url = new URL(request.url)
-    const response = url.pathname.startsWith('/api/') ? await worker.fetch!(request as never, env, context) : asset(url.pathname)
-    res.statusCode = response.status
-    for (const [name, value] of response.headers) if (name !== 'set-cookie') res.setHeader(name, value)
-    if (response.headers.getSetCookie().length > 0) res.setHeader('set-cookie', response.headers.getSetCookie())
-    if (response.body && req.method !== 'HEAD') await pipeline(Readable.fromWeb(response.body as never), res)
-    else res.end()
+    if (url.pathname.startsWith('/api/')) await send(req, res, await worker.fetch!(request as never, env, context))
+    else {
+      const { response, forever } = asset(url.pathname)
+      await send(req, res, response, forever)
+    }
   } catch (cause) {
     console.error(`${req.method} ${req.url} failed`, cause)
     if (!res.headersSent) res.writeHead(500).end()

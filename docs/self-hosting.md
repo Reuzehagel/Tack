@@ -60,6 +60,8 @@ Behind a proxy every request comes from the proxy's address, and the sign-in lim
 `public/_headers` holds the security headers sent with the app's files, on Cloudflare and here: a Content-Security-Policy that runs no script but Tack's own, and no framing by other sites.
 A proxy that adds its own script to pages needs that script allowed there.
 
+Text answers go out compressed (brotli or gzip, whichever the client asks for), so the proxy needs no compression of its own, and one that has it leaves these as they are.
+
 ### Updating and backups
 
 Pull, `pnpm build` (or rebuild the image) and restart: the server applies any new migration on start, recorded in the same `d1_migrations` table D1 uses.
@@ -78,6 +80,7 @@ Or back up `DATA_DIR`: copy `tack.db` with `sqlite3 tack.db ".backup tack-backup
 | Rate Limiting (`LOGIN_LIMIT`)         | `limiter()`: a fixed window per key, in memory                                                |
 | Cron Trigger (the daily upload sweep) | The Worker's `scheduled` on start and every 24 hours                                          |
 | Workers Assets, single-page fallback  | Files from the build, `index.html` for any other path; `/api/*` goes to the Worker            |
+| Compression at the edge               | `send()` in `server/compress.ts`: per answer, or once for the build's hashed files            |
 | `cf-connecting-ip`                    | Set from the connecting socket, never taken from the client                                   |
 | `ctx.waitUntil` (agent webhooks)      | The promise runs on after the answer; a failure is logged                                     |
 | Send Email (`EMAIL`)                  | `smtp()`: nodemailer to `SMTP_URL`, only when it is set                                       |
