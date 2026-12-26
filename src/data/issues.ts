@@ -83,6 +83,10 @@ export type NearIssue = Pick<Issue, 'number' | 'key' | 'title' | 'status' | 'par
 // An issue asked for by its key, null when none has it, with its parent, sub-issues and related issues.
 type Opened = { key: string; issue: Issue | null; near: NearIssue[] }
 
+// Whether the list has loaded at all: it stays through a failed refresh. Until then, no count of issues means anything.
+// People always hold at least you.
+const isHere = ({ status, people, opened }: State) => status === 'ready' || (status === 'error' && people.length > 0 && opened.length === 0)
+
 let state: State = { status: 'loading', issues: [], labels: [], people: [], projects: [], opened: [] }
 let loading: Promise<void> | undefined
 // Changes the server has answered so far, so a load can tell whether one landed while it was on its way.
@@ -115,29 +119,21 @@ async function send<T>(path: string, init: Parameters<typeof api>[1]) {
 let held: Part<Issue>[] = []
 // Whether the parts this browser kept from the last visit have been read, once a page.
 let restored = !canSave
-let restoring: Promise<void> | undefined
-const restore = () =>
-  (restoring ??= savedParts<Issue>().then((parts) => {
-    held = parts
-    restored = true
-  }))
 type Answer = { parts?: SentPart<Issue>[]; issues?: Issue[]; labels: Label[]; users: Person[]; projects: Project[] }
 
 const sameItems = (a: Issue[], b: Issue[]) => a.length === b.length && a.every((issue, index) => issue === b[index])
 const sameLists = (a: State, b: State) => JSON.stringify([a.labels, a.people, a.projects]) === JSON.stringify([b.labels, b.people, b.projects])
 
-// On a first visit the whole list can take many seconds, so an issue's page asks for its own issue first. With the list
-// from the last visit kept, the load downloads next to nothing and this asks for nothing.
+// On a first visit the whole list can take many seconds, and even when the last visit's is kept, reading it and asking
+// what changed takes seconds with many issues. So an issue's page asks for its own issue by itself.
 let opening: Promise<void> | undefined
 const asked = new Set<string>()
 export function openIssue(key: string) {
-  if (state.status === 'ready' || asked.has(key) || findOpened(key)) return
+  if (isHere(state) || asked.has(key) || findOpened(key)) return
   asked.add(key)
   opening = (async () => {
-    if (!restored) await restore()
-    if (held.length > 0) return
     const { users: people, labels, projects, ...found } = await api<Answer & Omit<Opened, 'key'>>(`/api/issues/by-key/${key.toLowerCase()}`)
-    if (state.status !== 'ready') commit({ labels, people, projects, opened: [...state.opened, { key, ...found }] })
+    if (!isHere(state)) commit({ labels, people, projects, opened: [...state.opened, { key, ...found }] })
   })()
     // The list has it too, and says so when that fails as well.
     .catch(() => undefined)
@@ -149,9 +145,12 @@ export function openIssue(key: string) {
 
 function load() {
   loading ??= (async () => {
-    if (!restored) await restore()
-    // The list is the bigger answer by far, so on a slow connection it would hold up the issue on screen.
-    if (opening) await opening
+    if (!restored) {
+      held = await savedParts<Issue>()
+      restored = true
+    }
+    // With nothing kept, the list is the bigger answer by far: on a slow connection it would hold up the issue on screen.
+    if (opening && held.length === 0) await opening
     for (let seen = -1; seen !== saves;) {
       seen = saves
       const { parts, issues: sent, labels, users, projects } = await api<Answer>('/api/issues', { headers: { [partsHeader]: heldParts(held) } })
@@ -200,12 +199,7 @@ const useStore = () => useSyncExternalStore(subscribe, () => state)
 
 export const useIssues = () => useStore().issues
 export const useIssuesStatus = () => useStore().status
-// Whether the list has loaded at all: it stays through a failed refresh. Until then, no count of issues means anything.
-// People always hold at least you.
-export function useIssuesHere() {
-  const { status, people, opened } = useStore()
-  return status === 'ready' || (status === 'error' && people.length > 0 && opened.length === 0)
-}
+export const useIssuesHere = () => isHere(useStore())
 export const useLabels = () => useStore().labels
 // Everyone with an account, for assignees. Comes with the issues.
 export const usePeople = () => useStore().people

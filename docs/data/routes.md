@@ -25,7 +25,7 @@ A new route goes in its area's list:
 - `GET /api/issues`: every issue with its labels, documents, relations, `key` and `formerKeys`, plus the labels, the users and the projects.
   With the `x-tack-parts` header (`worker/issue-parts.ts`), which the app sends, it answers `parts` instead of `issues`: 100 issue numbers each, with a version hashed from what the answer says, and no issues in a part whose version the tab already holds.
 - `GET /api/issues/:number`: one issue, shaped like an entry of that list.
-- `GET /api/issues/by-key/:key`: what an issue's page opens with on a first visit, before that list: `issue`, by its key now or a former one in either case (null when none has it), `near`, the number, key, title, status and parent of its parent, sub-issues and related issues, and the list's `labels`, `users` and `projects`.
+- `GET /api/issues/by-key/:key`: what an issue's page opens with, before that list: `issue`, by its key now or a former one in either case (null when none has it), `near`, the number, key, title, status and parent of its parent, sub-issues and related issues, and the list's `labels`, `users` and `projects`.
 - `POST /api/issues`: a new issue; it takes `labels`, `documents`, `parentNumber` and `projectId` too.
   Without `projectId` it goes to the first open (unarchived) project.
 - An issue's `dueDate` is a day written YYYY-MM-DD, with no time or time zone, or null (`issues.due_date`, migration 0015).

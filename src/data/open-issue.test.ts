@@ -205,8 +205,25 @@ test('when the list fails, the issue stays', async () => {
   expect(toasts).toEqual(['Couldn’t load issues'])
 })
 
-test('with the last visit’s list kept, only the list is asked for', async () => {
+test('once the list is here, opening an issue asks for nothing, also after a refresh that failed', async () => {
+  const { store, page } = await open('WEB-2')
+  await (await next('GET /api/issues/by-key/web-2')).answer()
+  await (await next(list)).answer()
+  void store.reloadIssues()
+  await (await next(list)).answer(new TypeError('Failed to fetch'))
+  expect(page().status).toBe('error')
+  store.openIssue('WEB-3')
+  await act(async () => {})
+  expect(waiting).toEqual([])
+})
+
+test.each([0, 1])('with the last visit’s list kept, the list doesn’t wait for the issue, and either may answer first (%i)', async (first) => {
   kept.parts = [part()]
-  await open('WEB-2')
-  expect((await next(list)).sent.get(partsHeader)).toBe(heldParts(kept.parts as Part<object>[]))
+  const { page } = await open('WEB-2')
+  await waitFor(() => expect(waiting.map((one) => one.name)).toEqual(['GET /api/issues/by-key/web-2', list]))
+  expect(waiting[1]!.sent.get(partsHeader)).toBe(heldParts(kept.parts as Part<object>[]))
+  await waiting[first]!.answer()
+  expect(page()).toMatchObject({ issue: server[1], status: first === 0 ? 'loading' : 'ready' })
+  await waiting[1 - first]!.answer()
+  expect(page()).toMatchObject({ issue: server[1], near: [1, 2, 3], all: 3, status: 'ready' })
 })
