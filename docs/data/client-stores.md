@@ -4,7 +4,8 @@
 While anything shows the issues, the store also loads again on window focus and every 15 seconds while the tab is visible (TCK-4), the fallback for when the push below is down.
 A load downloads only the parts of the list that changed and keeps the other issues the same objects, and one that finds nothing new redraws nothing.
 `src/data/saved-issues.ts` keeps those parts in the browser's IndexedDB between visits, so the first load is as small as the others; they show only once the server has answered which still hold, and go when nobody is signed in.
-`src/data/documents.ts` does the same for documents, and drops a load that a local change started or finished during, so it can't undo that change on screen (TCK-176).
+`src/data/documents.ts` does the same for documents (10 to a part, `worker/document-parts.ts`), and drops a load that a local change started or finished during, so it can't undo that change on screen (TCK-176).
+It keeps its parts only in memory, so a page's first load still downloads every document, and so does each load past about 5,000 documents, when their versions no longer fit the header.
 Both send one issue's or document's changes one at a time, in order (TCK-278).
 `api()` marks saves up to 20,000 characters `keepalive`, so one sent as the page closes still arrives (TCK-275).
 `src/data/store.ts` holds what the stores share, their listeners and loading while something shows them (`whileShown` and `polling`: at once, on window focus, on a timer and, for all but the issues, on the push); each store keeps its own `load()` and its own rule for a stale answer.

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from '@/design-system/components/toast'
 import type { documentColors } from '../../worker/document-input'
+import { type Part, type SentPart, heldParts, mergeParts, partsHeader } from '../../worker/issue-parts'
 import type { Saved } from '@/design-system/text-sync'
 import { TextChanged, api, startedFrom } from './api'
 import { onChange } from './live'
@@ -44,10 +45,22 @@ const newestFirst = (documents: Document[]) => [...documents].sort((a, b) => b.u
 // from before and would undo it on screen, so once the documents have shown, it's dropped.
 let changes = 0
 
+// The documents as the server last sent them, in parts (worker/document-parts.ts): a load sends back their versions and
+// downloads only the parts that changed. A document changed here is a new object in the store, so the next load still puts
+// the server's copy back, after a dropped one too.
+let held: Part<Document>[] = []
+
+const sameItems = (a: Document[], b: Document[]) => a.length === b.length && a.every((document, index) => document === b[index])
+
 function load() {
   const seen = changes
-  loading ??= api<Document[]>('/api/documents')
-    .then((documents) => {
+  // A plain list comes from a Worker older than this page.
+  loading ??= api<{ parts: SentPart<Document>[] } | Document[]>('/api/documents', { headers: { [partsHeader]: heldParts(held) } })
+    .then((answer) => {
+      held = Array.isArray(answer) ? [] : mergeParts(held, answer.parts)
+      const documents = Array.isArray(answer) ? answer : newestFirst(held.flatMap((part) => part.issues))
+      // Most loads find nothing new, and then nothing redraws.
+      if (state.status === 'ready' && sameItems(state.documents, documents)) return
       if (seen === changes || state.status !== 'ready') commit({ status: 'ready', documents })
     })
     .catch((error: Error) => {

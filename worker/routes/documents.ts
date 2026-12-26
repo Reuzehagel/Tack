@@ -1,7 +1,9 @@
 // Documents: listing, creating, editing (a passage at a time with edit) and deleting them.
 import { parseDocumentPatch, parseNewDocument } from '../document-input'
 import { checkBase } from '../base-text'
+import { documentParts } from '../document-parts'
 import { editProblem, editSql } from '../edit'
+import { partsHeader } from '../issue-parts'
 import { maxContent } from '../limits'
 import { retryRefused } from '../refuse'
 import { now } from '../sql'
@@ -17,9 +19,10 @@ export const documentRoutes: Route[] = [
   [
     'GET',
     '/api/documents',
-    async ({ db }) => {
-      const { results } = await db.prepare(`${selectDocuments} ORDER BY updated_at DESC`).all()
-      return Response.json(results)
+    async ({ request, db }) => {
+      const { results } = await db.prepare(`${selectDocuments} ORDER BY updated_at DESC`).all<{ id: number }>()
+      const held = request.headers.get(partsHeader)
+      return Response.json(held === null ? results : { parts: documentParts(results, held) })
     },
   ],
 
