@@ -102,7 +102,11 @@ export default function Commands({
   useShortcut('?', () => onShortcutsOpenChange(true))
   useShortcut('mod+/', () => onShortcutsOpenChange(true))
   useKeySequences(Object.fromEntries(destinations.flatMap(({ key, to }) => (key ? [[`g ${key}`, () => navigate({ to })]] : []))))
-  const atHand = () => issues.filter((one) => issuesAtHand(openIssue).includes(one.number))
+  // Asked once, not per issue: it searches the page for the row at hand.
+  const atHand = () => {
+    const numbers = new Set(issuesAtHand(openIssue))
+    return issues.filter((one) => numbers.has(one.number))
+  }
   useShortcuts(
     Object.fromEntries([
       ...steps.map((page) => [issueKeys[page].keys, () => onOpen(page)]),
