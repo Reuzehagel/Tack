@@ -7,6 +7,7 @@
   },
   "include": [
     "worker/schema.test.ts",
+    "worker/issue-part-triggers.test.ts",
     "worker/github-app.test.ts",
     "worker/inbox-triggers.property.test.ts",
     "worker/api-*.ts",

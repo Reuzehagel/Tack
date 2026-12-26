@@ -9,10 +9,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Miniflare } from 'miniflare'
-import { afterAll, beforeAll, beforeEach, expect } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest'
 import { SESSION_COOKIE, createSession, hashPassword } from './auth'
 import worker from './index'
-import { partsHeader } from './issue-parts'
+import { type Part, heldParts, mergeParts, partsHeader } from './issue-parts'
+import { issueRoutes } from './routes/issues'
+import type { Context } from './routes/table'
 import { baseHeader } from './text-version'
 import { bucket, d1, limiter, migrate } from '../server/platform'
 
@@ -21,6 +23,8 @@ export const HOOK_SECRET = 'hook-secret'
 export const PASSWORD = 'correct horse battery staple'
 export const passwordHash = hashPassword(PASSWORD)
 export let env: Env
+// The database without pauseAt's hold, for inStep.
+let plain: D1Database
 // D1's exec, which server/platform.ts leaves out because the Worker never calls it.
 let exec: (sql: string) => Promise<unknown>
 let mf: Miniflare | undefined
@@ -53,8 +57,9 @@ beforeAll(async () => {
     const db = new DatabaseSync(':memory:')
     migrate(db, migrations)
     uploads = mkdtempSync(join(tmpdir(), 'tack-test-uploads-'))
+    plain = d1(db) as unknown as D1Database
     env = {
-      DB: pausable(d1(db) as unknown as D1Database),
+      DB: pausable(plain),
       LOGIN_LIMIT: limiter({ limit: 5, period: 60 }),
       UPLOADS: bucket(uploads),
       ...secrets,
@@ -79,6 +84,7 @@ beforeAll(async () => {
     ],
   })
   const bindings = await mf.getBindings<Pick<Env, 'DB' | 'LOGIN_LIMIT' | 'UPLOADS'>>()
+  plain = bindings.DB
   env = { ...bindings, DB: pausable(bindings.DB), ...secrets } as Env
   exec = (sql) => bindings.DB.exec(sql)
   for (const file of readdirSync(migrations).sort()) {
@@ -183,7 +189,43 @@ export async function call(
   // An incoming request carries Cloudflare's cf properties; the Worker reads none of them.
   const response = await worker.fetch(request as Request<unknown, IncomingRequestCfProperties>, env, context)
   const text = await response.text()
+  // A test that breaks the database to see a 500 mends it before it ends.
+  if (method !== 'GET' && response.status !== 500) await inStep()
   return { status: response.status, body: text ? JSON.parse(text) : null, headers: response.headers }
+}
+
+// A tab that has kept its parts since the file's first call shows what a full load says, after every write and test: a
+// write that misses its part's version (migration 0044) would leave tabs an old issue with nothing to show it.
+type Kept = Part<{ number: number }>[]
+let kept: Kept = []
+let turn = Promise.resolve()
+export const inStep = () => (turn = turn.catch(() => undefined).then(compare))
+afterEach(inStep)
+async function compare() {
+  const list = issueRoutes.find(([method, path]) => method === 'GET' && path === '/api/issues')![2]
+  // Both loads in one batch: no other call writes between them, and Miniflare is asked once.
+  const batches: { statements: D1PreparedStatement[]; answer: (results: D1Result[]) => void }[] = []
+  const batch = (statements: D1PreparedStatement[]) =>
+    new Promise<D1Result[]>((answer, fail) => {
+      batches.push({ statements, answer })
+      if (batches.length < 2) return
+      const [first, second] = batches as [(typeof batches)[0], (typeof batches)[0]]
+      plain.batch([...first.statements, ...second.statements]).then((results) => {
+        first.answer(results.slice(0, first.statements.length))
+        second.answer(results.slice(first.statements.length))
+      }, fail)
+    })
+  const load = async (headers: Record<string, string>) => {
+    const request = new Request('https://tack.test/api/issues', { headers })
+    const db = { prepare: (sql: string) => plain.prepare(sql), batch }
+    return (await list({ request, db } as unknown as Context)).json() as Promise<any>
+  }
+  const [{ parts }, { issues }] = await Promise.all([load({ [partsHeader]: heldParts(kept) }), load({})])
+  kept = mergeParts(kept, parts) as Kept
+  expect(
+    kept.flatMap((part) => part.issues),
+    'the parts a tab kept, against a full load',
+  ).toEqual(issues)
 }
 
 // Runs a burst of calls against LOGIN_LIMIT and returns its answers. Miniflare's limit counts in windows that start on the

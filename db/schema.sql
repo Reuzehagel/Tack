@@ -44,6 +44,23 @@ CREATE TABLE commits (
   PRIMARY KEY (repo, sha)
 );
 
+CREATE TRIGGER part_commits_delete AFTER DELETE ON commits BEGIN
+  INSERT INTO issue_parts (id) SELECT issue_number / 100 FROM issue_commits WHERE repo = OLD.repo AND sha = OLD.sha
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_commits_insert AFTER INSERT ON commits BEGIN
+  INSERT INTO issue_parts (id) SELECT issue_number / 100 FROM issue_commits WHERE repo = NEW.repo AND sha = NEW.sha
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_commits_update AFTER UPDATE OF repo, sha, pushed_at ON commits BEGIN
+  INSERT INTO issue_parts (id) SELECT issue_number / 100 FROM issue_commits WHERE repo = OLD.repo AND sha = OLD.sha
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+  INSERT INTO issue_parts (id) SELECT issue_number / 100 FROM issue_commits WHERE repo = NEW.repo AND sha = NEW.sha
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
 CREATE TABLE documents (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL CHECK (length(trim(title)) > 0),
@@ -115,6 +132,18 @@ CREATE TABLE issue_commits (
 
 CREATE INDEX issue_commits_by_commit ON issue_commits (repo, sha);
 
+CREATE TRIGGER part_issue_commits_delete AFTER DELETE ON issue_commits BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_commits_insert AFTER INSERT ON issue_commits BEGIN
+  INSERT INTO issue_parts (id) VALUES (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_commits_update AFTER UPDATE ON issue_commits BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100), (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
 CREATE TABLE issue_documents (
   issue_number INTEGER NOT NULL,
   document_id INTEGER NOT NULL,
@@ -122,6 +151,18 @@ CREATE TABLE issue_documents (
 );
 
 CREATE INDEX issue_documents_by_document ON issue_documents (document_id);
+
+CREATE TRIGGER part_issue_documents_delete AFTER DELETE ON issue_documents BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_documents_insert AFTER INSERT ON issue_documents BEGIN
+  INSERT INTO issue_parts (id) VALUES (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_documents_update AFTER UPDATE ON issue_documents BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100), (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
 
 CREATE TABLE "issue_events" (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -174,6 +215,27 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM notifications WHERE user_id = value AND event_id = NEW.id AND reason = 'mention');
 END;
 
+CREATE TRIGGER part_issue_events_delete AFTER DELETE ON issue_events BEGIN
+  INSERT INTO issue_parts (id) SELECT number / 100 FROM issues WHERE number = OLD.issue_number AND assignee_id = OLD.user_id AND status = 'in-progress'
+    AND EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id AND is_agent = 1)
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_events_insert AFTER INSERT ON issue_events BEGIN
+  INSERT INTO issue_parts (id) SELECT number / 100 FROM issues WHERE number = NEW.issue_number AND assignee_id = NEW.user_id AND status = 'in-progress'
+    AND EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id AND is_agent = 1)
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_events_update AFTER UPDATE OF issue_number, user_id, created_at ON issue_events BEGIN
+  INSERT INTO issue_parts (id) SELECT number / 100 FROM issues WHERE number = OLD.issue_number AND assignee_id = OLD.user_id AND status = 'in-progress'
+    AND EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id AND is_agent = 1)
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+  INSERT INTO issue_parts (id) SELECT number / 100 FROM issues WHERE number = NEW.issue_number AND assignee_id = NEW.user_id AND status = 'in-progress'
+    AND EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id AND is_agent = 1)
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
 CREATE TABLE issue_former_keys (
   key TEXT PRIMARY KEY,
   issue_number INTEGER NOT NULL
@@ -181,10 +243,44 @@ CREATE TABLE issue_former_keys (
 
 CREATE INDEX issue_former_keys_by_issue ON issue_former_keys (issue_number);
 
+CREATE TRIGGER part_issue_former_keys_delete AFTER DELETE ON issue_former_keys BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_former_keys_insert AFTER INSERT ON issue_former_keys BEGIN
+  INSERT INTO issue_parts (id) VALUES (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_former_keys_replace BEFORE INSERT ON issue_former_keys BEGIN
+  INSERT INTO issue_parts (id) SELECT issue_number / 100 FROM issue_former_keys WHERE key = NEW.key
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_former_keys_update AFTER UPDATE ON issue_former_keys BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100), (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
 CREATE TABLE issue_labels (
   issue_number INTEGER NOT NULL REFERENCES issues (number) ON DELETE CASCADE,
   label_name TEXT NOT NULL REFERENCES labels (name) ON DELETE CASCADE,
   PRIMARY KEY (issue_number, label_name)
+);
+
+CREATE TRIGGER part_issue_labels_delete AFTER DELETE ON issue_labels BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_labels_insert AFTER INSERT ON issue_labels BEGIN
+  INSERT INTO issue_parts (id) VALUES (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_labels_update AFTER UPDATE ON issue_labels BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100), (NEW.issue_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TABLE issue_parts (
+  id INTEGER PRIMARY KEY,
+  version TEXT NOT NULL DEFAULT (lower(hex(randomblob(6))))
 );
 
 CREATE TABLE issue_pull_requests (
@@ -206,6 +302,18 @@ CREATE TABLE issue_relations (
 CREATE INDEX issue_relations_by_related ON issue_relations (related_number);
 
 CREATE UNIQUE INDEX issue_relations_pair ON issue_relations (min(issue_number, related_number), max(issue_number, related_number));
+
+CREATE TRIGGER part_issue_relations_delete AFTER DELETE ON issue_relations BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100), (OLD.related_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_relations_insert AFTER INSERT ON issue_relations BEGIN
+  INSERT INTO issue_parts (id) VALUES (NEW.issue_number / 100), (NEW.related_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issue_relations_update AFTER UPDATE ON issue_relations BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.issue_number / 100), (OLD.related_number / 100), (NEW.issue_number / 100), (NEW.related_number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
 
 CREATE TABLE "issues" (
   number INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -245,6 +353,18 @@ CREATE TRIGGER number_new_issue AFTER INSERT ON issues WHEN NEW.key_number IS NU
 BEGIN
   UPDATE projects SET next_number = next_number + 1 WHERE id = NEW.project_id;
   UPDATE issues SET key_number = (SELECT next_number - 1 FROM projects WHERE id = NEW.project_id) WHERE number = NEW.number;
+END;
+
+CREATE TRIGGER part_issues_delete AFTER DELETE ON issues BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issues_insert AFTER INSERT ON issues BEGIN
+  INSERT INTO issue_parts (id) VALUES (NEW.number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_issues_update AFTER UPDATE ON issues BEGIN
+  INSERT INTO issue_parts (id) VALUES (OLD.number / 100), (NEW.number / 100) ON CONFLICT (id) DO UPDATE SET version = excluded.version;
 END;
 
 CREATE TRIGGER place_new_issue AFTER INSERT ON issues WHEN NEW.sort_order IS NULL
@@ -304,6 +424,23 @@ CREATE TABLE projects (
   next_number INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 , archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)));
+
+CREATE TRIGGER part_projects_delete AFTER DELETE ON projects BEGIN
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE project_id = OLD.id
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_projects_insert AFTER INSERT ON projects BEGIN
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE project_id = NEW.id
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_projects_update AFTER UPDATE OF id, key ON projects WHEN NEW.id IS NOT OLD.id OR NEW.key IS NOT OLD.key BEGIN
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE project_id = OLD.id
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE project_id = NEW.id
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
 
 CREATE TABLE pull_request_reviews (
   repo TEXT NOT NULL,
@@ -374,6 +511,23 @@ CREATE TABLE users (
 CREATE UNIQUE INDEX users_by_github_id ON users (github_id);
 
 CREATE UNIQUE INDEX users_by_token ON users (token_hash) WHERE token_hash IS NOT NULL;
+
+CREATE TRIGGER part_users_delete AFTER DELETE ON users WHEN OLD.is_agent = 1 BEGIN
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE assignee_id = OLD.id AND status = 'in-progress'
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_users_insert AFTER INSERT ON users WHEN NEW.is_agent = 1 BEGIN
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE assignee_id = NEW.id AND status = 'in-progress'
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
+
+CREATE TRIGGER part_users_update AFTER UPDATE OF id, is_agent ON users WHEN NEW.id IS NOT OLD.id OR NEW.is_agent IS NOT OLD.is_agent BEGIN
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE assignee_id = OLD.id AND status = 'in-progress'
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+  INSERT INTO issue_parts (id) SELECT DISTINCT number / 100 FROM issues WHERE assignee_id = NEW.id AND status = 'in-progress'
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version;
+END;
 
 CREATE TABLE "webhook_deliveries" (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

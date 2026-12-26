@@ -14,3 +14,5 @@ A new status also needs its label, option and icon in `src/components/issues`.
 
 SQLite can't change a CHECK, so changing one rebuilds the table.
 Copy `migrations/0003_in_review_status.sql` for `issues` (it keeps the label links and the number counter) or `migrations/0012_sub_issues_and_relations.sql` for `issue_events` (it keeps the ids), and take the table's current columns, indexes and triggers from `db/schema.sql`, since dropping the old table drops its indexes and triggers.
+Rebuilding a table `GET /api/issues` reads (`issues`, `issue_events`, `users` and seven more) drops its `part_` triggers with it: create them again, and end the migration with `UPDATE issue_parts SET version = lower(hex(randomblob(6)));`, so open tabs load what it changed.
+The rename fails while a trigger on another table names the one being rebuilt (`notify_event` names `issues`): drop those before it, and create them again after.

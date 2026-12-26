@@ -34,6 +34,33 @@ describe('issues', () => {
     ])
   })
 
+  test('GET /api/issues sends a part again to a tab that has it from a Worker that says something else of an issue', async () => {
+    await newIssue()
+    const [part] = (await call('GET', '/api/issues', undefined, { parts: 'none' })).body.parts
+    const random = part.version.slice(-12)
+    expect(part.version).toMatch(new RegExp(`^[0-9a-z]{4}${random}$`))
+    // The same row's version under another shape, and a version as Workers before migration 0044 made them, of the content.
+    for (const version of [`zzzz${random}`, '412-1x9k2abcde']) {
+      expect((await call('GET', '/api/issues', undefined, { parts: `0:${version}` })).body.parts).toEqual([part])
+    }
+  })
+
+  test("an issue's relations come in the order they were made, in the list, in a part and on their own", async () => {
+    for (let number = 1; number <= 4; number++) await newIssue()
+    for (const [from, to] of [
+      [4, 2],
+      [2, 3],
+      [1, 2],
+    ])
+      await call('PUT', `/api/issues/${from}/relations/${to}`, { type: 'blocks' })
+    const { issues } = (await call('GET', '/api/issues')).body
+    const [part] = (await call('GET', '/api/issues', undefined, { parts: '0:old' })).body.parts
+    const { body: issue } = await call('GET', '/api/issues/2')
+    for (const { relations } of [issues[1], part.issues[1], issue]) {
+      expect(relations.map((relation: { number: number }) => relation.number)).toEqual([4, 3, 1])
+    }
+  })
+
   test('GET /api/issues lists every issue with the labels and the people, agents marked', async () => {
     await rows("INSERT INTO labels (name, color) VALUES ('Bug', 'red')")
     await rows("INSERT INTO users (id, email, name, is_agent) VALUES ('claude', 'claude@agents.invalid', 'Claude', 1)")

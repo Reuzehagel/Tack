@@ -82,6 +82,7 @@ const holdsNoImages: Record<string, string[]> = {
   issue_commits: ['repo', 'sha'],
   issue_former_keys: ['key'],
   issue_labels: ['label_name'],
+  issue_parts: ['version'],
   issue_pull_requests: ['repo'],
   issue_relations: ['kind'],
   issues: ['agent_call_at', 'assignee_id', 'completed_at', 'created_at', 'due_date', 'priority', 'status', 'title', 'updated_at'],
@@ -132,6 +133,7 @@ const notBackedUp = [
   'github_repo_names',
   'github_repos',
   'invites',
+  'issue_parts',
   'notifications',
   'webhook_deliveries',
 ]

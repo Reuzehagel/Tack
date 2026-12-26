@@ -6,6 +6,7 @@ The `worker/api-*.test.ts` files call every route against a real local D1, one f
 `worker/api-harness.ts` gives each file its own bindings with every migration applied, so the files run in parallel; the Worker's `fetch` runs in Node with them.
 `pnpm check` runs them twice at once: on the self-hosted server's bindings (`server/platform.ts`: node:sqlite, a folder for uploads, an in-memory limit), and with `pnpm test:workerd` on Miniflare, the engine `cf dev` runs, as on Cloudflare.
 A test that passes on one and fails on the other is a difference between D1 and the self-hosted bindings to fix in `server/platform.ts`.
+After every write and every test, the harness checks that a tab that kept its parts of the issue list shows what a full load says (`inStep`).
 A new route gets a test in its area's file.
 A check that another request can undo before the write goes in the batch too, with `refuseWhen` (`worker/refuse.ts`), which fails the batch, and `retryRefused` runs the route's check again to say why.
 To show a route closes a race, `pauseAt(/SQL/)` holds the next statement matching it until `release()`, so another request runs in between (on both engines; the MCP edit test in `worker/api-mcp-issues.test.ts` does it).

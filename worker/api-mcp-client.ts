@@ -2,7 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { beforeEach } from 'vitest'
-import { env } from './api-harness'
+import { env, inStep } from './api-harness'
 import { hashToken, newToken } from './auth'
 import worker from './index'
 
@@ -26,6 +26,7 @@ export async function connect(query = '') {
   await client.connect(new StreamableHTTPClientTransport(new URL(`https://tack.test/api/mcp${query}`), { fetch: fetchAs(token) }))
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
     const result = (await client.callTool({ name, arguments: args })) as { content: { text: string }[]; isError?: boolean }
+    await inStep()
     return result.isError ? { error: result.content[0]!.text } : (JSON.parse(result.content[0]!.text) as any)
   }
   return Object.assign(tool, { client })

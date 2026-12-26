@@ -4,12 +4,13 @@ import { checkBase } from '../base-text'
 import { editProblem, editSql } from '../edit'
 import type { EventKind } from '../events'
 import { type IssueInput, type IssuePatch, parseIssuePatch, parseNewIssue } from '../issue-input'
-import { partsHeader, partsToSend } from '../issue-parts'
+import { PART, type PartVersion, partVersions, partsHeader, partsToSend } from '../issue-parts'
 import { maxDescription } from '../limits'
 import { type RelationRow, type RelationType, inverse, parseRelation, relationRow, relationsOf } from '../relations'
 import { refuseWhen, wasRefused } from '../refuse'
 import { keyOf, now } from '../sql'
 import { nulProblem } from '../text'
+import { textVersion } from '../text-version'
 import { type EventRow, eventColumns, toEvent } from './activity'
 import { type ProjectRow, selectProjects, toProject } from './projects'
 import { type Context, type Route, error, readJson } from './table'
@@ -42,14 +43,13 @@ const heardAt = `CASE WHEN issues.status = 'in-progress' AND (SELECT is_agent FR
     coalesce((SELECT max(created_at) FROM issue_events WHERE issue_number = issues.number AND user_id = issues.assignee_id), ''),
     coalesce((SELECT max(pushed_at) FROM issue_commits JOIN commits USING (repo, sha) WHERE issue_number = issues.number), '')), '') END`
 
-const selectIssues = `
-  SELECT number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
+const issueColumns = `number, title, description, status, priority, assignee_id AS assigneeId, parent_number AS parentNumber, due_date AS dueDate,
     project_id AS projectId, sort_order AS sortOrder, ${keyOf('issues')} AS key, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt,
     (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels,
     (SELECT json_group_array(document_id) FROM issue_documents WHERE issue_number = issues.number) AS documents,
     (SELECT json_group_array(key) FROM issue_former_keys WHERE issue_number = issues.number) AS formerKeys,
-    ${heardAt} AS heardAt
-  FROM issues`
+    ${heardAt} AS heardAt`
+const selectIssues = `SELECT ${issueColumns} FROM issues`
 
 // Only these columns can be written, so building SET from a parsed patch is safe.
 const columns: Record<keyof IssueInput | 'sortOrder', string> = {
@@ -82,10 +82,30 @@ const toIssue = (row: IssueRow, relations: RelationRow[]) => ({
   relations: relationsOf(relations, row.number),
 })
 
+// Starts every part's version (worker/issue-parts.ts), so a deploy that changes what an issue says, in the SQL or in
+// toIssue, sends each tab every part once more instead of leaving it issues of the old shape.
+const sample = { number: 2, labels: '["b","a"]', documents: '[2,1]', formerKeys: '["B-1","A-1"]' } as IssueRow
+const sampleRelations: RelationRow[] = [
+  { issueNumber: 2, relatedNumber: 3, kind: 'related' },
+  { issueNumber: 2, relatedNumber: 1, kind: 'blocks' },
+  { issueNumber: 4, relatedNumber: 2, kind: 'blocks' },
+  { issueNumber: 2, relatedNumber: 5, kind: 'duplicate' },
+  { issueNumber: 6, relatedNumber: 2, kind: 'duplicate' },
+]
+const shape = textVersion(issueColumns + JSON.stringify(toIssue(sample, sampleRelations))).slice(-4)
+
+// The list's two big reads when a tab holds some parts already: only the parts it lacks.
+const stale = `WITH stale AS MATERIALIZED (SELECT id FROM (${partVersions}) WHERE stale)`
+const inStale = (column: string) => `${column} BETWEEN stale.id * ${PART} AND stale.id * ${PART} + ${PART - 1}`
+const staleIssues = `${stale} SELECT ${issueColumns} FROM stale CROSS JOIN issues WHERE ${inStale('number')} ORDER BY number`
+const staleRelations = `${stale} ${selectRelations} WHERE rowid IN (
+    SELECT link.rowid FROM stale CROSS JOIN issue_relations AS link WHERE ${inStale('link.issue_number')}
+    UNION ALL SELECT link.rowid FROM stale CROSS JOIN issue_relations AS link WHERE ${inStale('link.related_number')}) ORDER BY rowid`
+
 async function getIssue(db: D1Database, number: number) {
   const [issue, relations] = await db.batch<unknown>([
     db.prepare(`${selectIssues} WHERE number = ?`).bind(number),
-    db.prepare(`${selectRelations} WHERE ? IN (issue_number, related_number)`).bind(number),
+    db.prepare(`${selectRelations} WHERE issue_number = ?1 OR related_number = ?1 ORDER BY rowid`).bind(number),
   ])
   const row = issue!.results[0] as IssueRow | undefined
   return row && toIssue(row, relations!.results as RelationRow[])
@@ -333,21 +353,25 @@ export const issueRoutes: Route[] = [
     'GET',
     '/api/issues',
     async ({ request, db }) => {
-      const [issues, labels, users, relations, projects] = await db.batch<unknown>([
-        db.prepare(`${selectIssues} ORDER BY number`),
+      const held = request.headers.get(partsHeader)
+      const versions = [JSON.stringify((held ?? '').split(',')), shape]
+      const everything = held === null || held === 'none'
+      // One batch reads one state of the database, so each version is of the issues sent with it.
+      const [issues, labels, users, relations, projects, parts] = await db.batch<unknown>([
+        everything ? db.prepare(`${selectIssues} ORDER BY number`) : db.prepare(staleIssues).bind(...versions),
         db.prepare('SELECT name, color FROM labels'),
         db.prepare('SELECT id, name, avatar_url AS avatarUrl, is_agent AS agent FROM users ORDER BY name'),
-        db.prepare(selectRelations),
+        everything ? db.prepare(`${selectRelations} ORDER BY rowid`) : db.prepare(staleRelations).bind(...versions),
         db.prepare(`${selectProjects} ORDER BY id`),
+        db.prepare(`${partVersions} ORDER BY id`).bind(...versions),
       ])
       const related = new Map<number, RelationRow[]>()
       for (const row of relations!.results as RelationRow[]) {
         for (const number of [row.issueNumber, row.relatedNumber]) related.set(number, [...(related.get(number) ?? []), row])
       }
       const all = (issues!.results as IssueRow[]).map((row) => toIssue(row, related.get(row.number) ?? []))
-      const held = request.headers.get(partsHeader)
       return Response.json({
-        ...(held === null ? { issues: all } : { parts: partsToSend(all, held) }),
+        ...(held === null ? { issues: all } : { parts: partsToSend(parts!.results as PartVersion[], all) }),
         // As the app sorts them after an edit; SQLite's order puts Zed before apple.
         labels: (labels!.results as { name: string }[]).toSorted((a, b) => a.name.localeCompare(b.name)),
         users: (users!.results as { agent: number }[]).map((user) => ({ ...user, agent: user.agent === 1 })),
