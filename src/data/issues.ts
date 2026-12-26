@@ -81,6 +81,9 @@ let state: State = { status: 'loading', issues: [], labels: [], people: [], proj
 let loading: Promise<void> | undefined
 // Changes the server has answered so far, so a load can tell whether one landed while it was on its way.
 let saves = 0
+// Whether someone else changed something since the last read began. Its answer still shows, unlike one a save of ours
+// passed, and then the store reads again: reading until nobody writes would show nothing while people keep writing.
+let changedElsewhere = false
 // Changes sent and not yet answered. A copy read meanwhile may predate them and would undo them on screen, so the load
 // waits for the last one's answer (idle), then reads again.
 let pending = 0
@@ -122,6 +125,7 @@ function load() {
     }
     for (let seen = -1; seen !== saves;) {
       seen = saves
+      changedElsewhere = false
       const { parts, issues: sent, labels, users, projects } = await api<Answer>('/api/issues', { headers: { [partsHeader]: heldParts(held) } })
       // A save answered meanwhile moved saves, so the loop reads again.
       if (seen === saves && pending > 0) await new Promise<void>((resolve) => (idle = resolve))
@@ -143,17 +147,26 @@ function load() {
       // One toast however often it fails: the id updates the one still showing.
       toast('Couldn’t load issues', { id: 'load-issues', description: error.message })
     })
-    .finally(() => (loading = undefined))
+    .finally(() => {
+      loading = undefined
+      if (changedElsewhere) void load()
+    })
   return loading
 }
 
-// After a change made elsewhere, like a person renamed: a load already on its way may predate it, so it reads again.
+// After a change made here that didn't go through send(), like your own name: a load already on its way may predate it,
+// so it reads again before it shows anything.
 function reload() {
   saves++
   return load()
 }
 
-// The server's push reloads the issues through reload() (useLiveIssues in ./live), so the timer is its fallback.
+// After someone else's change, from the server's push (useLiveIssues in ./live), so the timer below is its fallback.
+export function loadChangesElsewhere() {
+  changedElsewhere = true
+  return load()
+}
+
 const subscribe = whileShown(listeners, polling(load, { everyMs: 15_000, onlyVisible: true }))
 
 const useStore = () => useSyncExternalStore(subscribe, () => state)
@@ -327,5 +340,5 @@ export async function deleteProject(id: number) {
   commit({ projects: state.projects.filter((project) => project.id !== id) })
 }
 
-// After someone's name or picture changes: the people come with the issues.
+// After you change someone's name or picture: the people come with the issues.
 export { reload as reloadIssues }

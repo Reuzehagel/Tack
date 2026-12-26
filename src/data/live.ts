@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { Change, Topic } from '../../worker/topics'
 import { tab } from './api'
-import { reloadIssues } from './issues'
+import { loadChangesElsewhere } from './issues'
 
 // Server push (worker/changes.ts): while anything listens, one WebSocket to /api/changes says what other tabs, people,
 // agents and GitHub changed, and each store loads it again. The stores' own polling stays as the fallback.
@@ -56,7 +56,7 @@ export function onChange(handler: Handler) {
 // The issue list (with labels, projects and people) loads again on any change but documents and the Inbox. Mounted by
 // the app shell, so the socket is open while you're signed in.
 export function useLiveIssues() {
-  useEffect(() => onChange((topics) => topics.some((topic) => topic !== 'documents' && topic !== 'inbox') && reloadIssues()), [])
+  useEffect(() => onChange((topics) => topics.some((topic) => topic !== 'documents' && topic !== 'inbox') && loadChangesElsewhere()), [])
 }
 
 // One issue's feed (activity, pull requests) loads again when that issue changes, or everything might have.
