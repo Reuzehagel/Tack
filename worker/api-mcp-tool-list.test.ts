@@ -184,8 +184,7 @@ describe('tool list', () => {
     const { db, take } = metered(DB)
     const over: [string, string, number][] = []
     for (const name of everything) {
-      // A query has to read the descriptions; every other call of list_issues doesn't.
-      const args = name === 'list_issues' ? { includeClosed: true } : await cases[name]!()
+      const args = await cases[name]!()
       take()
       env.DB = db
       const answer = await tool(name, args).finally(() => (env.DB = DB))
@@ -195,6 +194,20 @@ describe('tool list', () => {
       if (said > 25_000) over.push([name, 'answered', said])
     }
     expect(over).toEqual([])
+  })
+
+  test('list_issues hands back only the issues it answers, however many match', async () => {
+    await busyWorkspace()
+    const tool = await connect()
+    const { DB } = env
+    const { db, take } = metered(DB)
+    for (const args of [{ limit: 1 }, { limit: 1, includeClosed: true }, { limit: 1, query: 'issue' }]) {
+      take()
+      env.DB = db
+      const answer = await tool('list_issues', args).finally(() => (env.DB = DB))
+      expect(answer).toMatchObject({ total: 101, issues: [{ status: 'todo' }] })
+      expect(take(), JSON.stringify(args)).toBeLessThan(3000)
+    }
   })
 
   test('an unknown argument fails every tool before anything changes', async () => {

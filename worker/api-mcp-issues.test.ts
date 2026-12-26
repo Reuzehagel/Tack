@@ -298,6 +298,37 @@ describe('MCP', () => {
     expect((await tool('list_issues', { label: 'bug', project: 'tck', status: ['todo'] })).total).toBe(1)
   })
 
+  // What SQL's lower() and JavaScript's toLowerCase() disagree on: the Kelvin sign is a k, and İ an i with a dot after it.
+  test('list_issues finds the same issues whether a word is looked for in SQL or in the Worker', async () => {
+    const tool = await connect()
+    await newIssue({ title: '\u212aelvin ALİ' })
+    await newIssue({ title: 'İi 50%', description: 'O’Neil_x' })
+    const found = async (query: string) => {
+      const { total, issues } = await tool('list_issues', { query })
+      expect(total).toBe(issues.length)
+      return issues.map((issue: { key: string }) => issue.key).sort()
+    }
+    for (const query of ['kelvin', 'KELVIN ali', 'vin al', 'ali\u0307']) expect([query, await found(query)]).toEqual([query, ['TCK-1']])
+    for (const query of ['50%', 'l_x', 'neil o’', `${'i '.repeat(150)} 50%`]) expect([query, await found(query)]).toEqual([query, ['TCK-2']])
+    for (const query of ['i', '\u0307']) expect([query, await found(query)]).toEqual([query, ['TCK-1', 'TCK-2']])
+    for (const query of ['ii', '5_%', 'elvin 50%', 'ali é']) expect([query, await found(query)]).toEqual([query, []])
+  })
+
+  test('list_issues answers the newest up to its limit, the lower number first of two that tie, and counts them all', async () => {
+    const tool = await connect()
+    for (const title of ['One', 'Two é', 'Three', 'Four é', 'Five']) await newIssue({ title, parentNumber: title === 'Three' ? 1 : null })
+    await env.DB.prepare("UPDATE issues SET updated_at = CASE number WHEN 1 THEN '2026-01-01' WHEN 5 THEN '2026-01-03' ELSE '2026-01-02' END").run()
+    const listed = async (args: object) => {
+      const { total, issues } = await tool('list_issues', { ...args })
+      return [total, ...issues.map((issue: { key: string }) => issue.key)]
+    }
+    expect(await listed({})).toEqual([5, 'TCK-5', 'TCK-2', 'TCK-3', 'TCK-4', 'TCK-1'])
+    expect(await listed({ limit: 3 })).toEqual([5, 'TCK-5', 'TCK-2', 'TCK-3'])
+    expect(await listed({ limit: 1, query: 'é' })).toEqual([2, 'TCK-2'])
+    expect(await listed({ limit: 1, query: 'o' })).toEqual([3, 'TCK-2'])
+    expect((await tool('list_issues', { limit: 3 })).issues[2]).toEqual({ key: 'TCK-3', title: 'Three', status: 'todo', parent: 'TCK-1' })
+  })
+
   test('get_issue shows commits and pull requests in short, with the checks that fail', async () => {
     const tool = await connect()
     await newIssue()

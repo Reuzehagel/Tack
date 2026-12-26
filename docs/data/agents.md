@@ -20,6 +20,8 @@ It can be assigned issues, mentioned and told in its Inbox like anyone, and its 
   Members, invites, agents, GitHub settings and the rest of the account stay with people.
   They name issues by key (TCK-12), projects by key and people by name (or "me"), in an issue's changes too, and every write calls the app's own routes through `route()`, so it meets the same parsers and checks and records the same activity.
   `worker/mcp-lookup.ts` looks up only the names and issues a call uses, and `list_issues`.
+  `list_issues` counts and picks in one SQL statement, and reads keys, parents and labels only for the issues it answers.
+  Words in ASCII are matched in SQL; a word with any other character (`é`) is matched in the Worker, which reads the description of every issue that passes the other filters, because SQLite's `lower()` knows only ASCII.
   Answers are short by default, since an agent pays for every character: commits as `git log --oneline` shows them, a pull request's state, review, checks and failing checks, `list_pull_requests` only the open ones, the Inbox by issue with long comments cut, and a field left out when it's empty or the priority is none.
   A test in `worker/api-mcp-tool-list.test.ts` holds each tool to a budget, on a busy tracker, for what it reads from the database and what it answers.
   `edit` on `update_issue` and `update_document` (one passage that occurs once, or a paragraph at the end) and `addLabels`/`removeLabels` go to the routes as they are, which apply them to what's saved.

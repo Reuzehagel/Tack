@@ -359,7 +359,7 @@ export async function handleMcp(
         // A parent names its sub-issues itself, whichever project they're in.
         return parent === undefined ? defaultProjects(ws) : undefined
       }
-      const found = await listIssues(db, {
+      const { total, issues } = await listIssues(db, {
         projectIds: inProjects()?.map(({ id }) => id),
         parentNumber,
         assigneeId: assignee === undefined ? undefined : personIn(ws, assignee),
@@ -368,8 +368,9 @@ export async function handleMcp(
         status,
         includeClosed,
         words: query?.toLowerCase().split(/\s+/).filter(Boolean) ?? [],
+        limit,
       })
-      return { total: found.length, issues: found.slice(0, limit).map((issue) => summary(ws, issue, issue.parent)) }
+      return { total, issues: issues.map((issue) => summary(ws, issue, issue.parent)) }
     },
   )
 

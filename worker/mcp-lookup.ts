@@ -71,6 +71,7 @@ export type ListFilter = {
   status?: string[]
   includeClosed?: boolean
   words: string[]
+  limit: number
 }
 export type Listed = {
   key: string
@@ -83,10 +84,14 @@ export type Listed = {
   labels: string[]
 }
 
-// The issues that pass the filter, most recently updated first. Only words read the descriptions, and match here rather
-// than in SQL, whose lower() knows only ASCII.
-export async function listIssues(db: D1Database, filter: ListFilter): Promise<Listed[]> {
-  const { words } = filter
+// The `limit` most recently updated issues that pass the filter, and how many pass. SQL picks and counts them first, so
+// their keys, parents and labels are read for the ones it answers alone.
+export async function listIssues(db: D1Database, filter: ListFilter): Promise<{ total: number; issues: Listed[] }> {
+  const { words, limit } = filter
+  // SQL's lower() knows only ASCII, so a word with any other character is looked for here, in every issue that passes the
+  // rest. D1 binds 100 values at most, so of the ASCII ones only the first few go in the SQL.
+  const inSql = words.filter((word) => /^[\x20-\x7e]+$/.test(word)).slice(0, 20)
+  const wordsHere = words.filter((word) => !inSql.includes(word))
   const where: [string, ...unknown[]][] = []
   if (filter.projectIds) where.push(['issues.project_id IN (SELECT value FROM json_each(?))', JSON.stringify(filter.projectIds)])
   if (filter.parentNumber !== undefined) where.push(['issues.parent_number = ?', filter.parentNumber])
@@ -95,18 +100,35 @@ export async function listIssues(db: D1Database, filter: ListFilter): Promise<Li
   if (filter.dueBefore !== undefined) where.push(['issues.due_date < ?', filter.dueBefore])
   if (filter.status) where.push(['issues.status IN (SELECT value FROM json_each(?))', JSON.stringify(filter.status)])
   else if (!filter.includeClosed) where.push([`issues.${isOpenIssue}`])
+  for (const word of inSql) where.push([`instr(${lowered(word)}, ?)`, word])
   const { results } = await db
     .prepare(
-      `SELECT ${keyOf('issues')} AS key, issues.title, issues.status, issues.priority, issues.assignee_id AS assigneeId, issues.due_date AS dueDate,
+      `SELECT page.total, ${keyOf('issues')} AS key, issues.title, issues.status, issues.priority, issues.assignee_id AS assigneeId, issues.due_date AS dueDate,
          CASE WHEN parent.number IS NOT NULL THEN ${keyOf('parent')} END AS parent,
          (SELECT json_group_array(label_name) FROM issue_labels WHERE issue_number = issues.number) AS labels
-         ${words.length ? ', issues.description' : ''}
-       FROM issues LEFT JOIN issues AS parent ON parent.number = issues.parent_number
-       ${where.length ? `WHERE ${where.map(([sql]) => sql).join(' AND ')}` : ''} ORDER BY issues.updated_at DESC, issues.number`,
+         ${wordsHere.length ? ', issues.description' : ''}
+       FROM (
+         SELECT number, ${wordsHere.length ? '0' : 'count(*) OVER ()'} AS total FROM issues
+         ${where.length ? `WHERE ${where.map(([sql]) => sql).join(' AND ')}` : ''}
+         ${wordsHere.length ? '' : 'ORDER BY updated_at DESC, number LIMIT ?'}
+       ) AS page
+       JOIN issues ON issues.number = page.number LEFT JOIN issues AS parent ON parent.number = issues.parent_number
+       ORDER BY issues.updated_at DESC, issues.number`,
     )
-    .bind(...where.flatMap(([, ...binds]) => binds))
-    .all<Omit<Listed, 'labels'> & { labels: string; description?: string }>()
-  return results
-    .filter(({ title, description }) => words.every((word) => `${title}\n${description}`.toLowerCase().includes(word)))
-    .map((issue) => ({ ...issue, labels: JSON.parse(issue.labels) as string[] }))
+    .bind(...where.flatMap(([, ...binds]) => binds), ...(wordsHere.length ? [] : [limit]))
+    .all<Omit<Listed, 'labels'> & { total: number; labels: string; description?: string }>()
+  const found = results.filter(({ title, description }) => wordsHere.every((word) => `${title}\n${description}`.toLowerCase().includes(word)))
+  return {
+    total: wordsHere.length ? found.length : (results[0]?.total ?? 0),
+    issues: found.slice(0, limit).map((issue) => ({ ...issue, labels: JSON.parse(issue.labels) as string[] })),
+  }
+}
+
+// An issue's text in lower case, as far as this ASCII word can tell it from JavaScript's: of all other characters, only
+// the Kelvin sign and the dotted capital I become ASCII ones there (k, and i with a combining dot after it).
+function lowered(word: string) {
+  let text = 'issues.title || char(10) || issues.description'
+  if (word.includes('k')) text = `replace(${text}, char(0x212a), 'k')`
+  if (word.endsWith('i')) text = `replace(${text}, char(0x130), 'i' || char(0x307))`
+  return `lower(${text})`
 }
