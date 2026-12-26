@@ -13,7 +13,7 @@ import {
 import { getApp, storeInstallation } from './github-app'
 import { error } from './routes/table'
 import { refuseWhen, retryRefused } from './refuse'
-import { checksOf, isOpenIssue, keyOf, now } from './sql'
+import { checksOf, isOpenIssue, now } from './sql'
 
 const done = () => new Response(null, { status: 204 })
 
@@ -83,21 +83,27 @@ export async function settleRepo(db: D1Database, repo: string, repoId: number, s
   return name
 }
 
-// The issues a JSON list of keys (?1, or the parameter given) names, by their key or one they had before a move.
-const mentioned = (list = '?1') => `SELECT number FROM issues WHERE ${keyOf('issues')} IN (SELECT value FROM json_each(${list}))
+// The issues a JSON list of keys (?1, or the parameter given) names, by their key or one they had before a move. Each key
+// is split into its project and number, which issues_by_key finds; the WHERE keeps only one written exactly as the
+// issue's is, since the CAST reads 007 as 7. CROSS JOIN is SQLite's way to keep the join in the order written.
+const mentioned = (list = '?1') => `SELECT issues.number FROM json_each(${list}) AS named
+  CROSS JOIN projects ON projects.key = substr(named.value, 1, instr(named.value, '-') - 1)
+  CROSS JOIN issues ON issues.project_id = projects.id AND issues.key_number = CAST(substr(named.value, instr(named.value, '-') + 1) AS INTEGER)
+  WHERE projects.key || '-' || issues.key_number = named.value
   UNION SELECT issue_number FROM issue_former_keys WHERE key IN (SELECT value FROM json_each(${list}))`
 
 // Records pr-checks on the issues each open pull request at this head commit mentions, when its combined checks are
 // failing or passing and the last pr-checks for that PR and commit on the issue said otherwise: once per change, so a
 // redelivery, another check finishing or a rerun that ends the same way records nothing. The notify_event trigger tells
-// the assignee, which also wakes an agent's MCP wait.
+// the assignee, which also wakes an agent's MCP wait. CROSS JOIN keeps SQLite from starting at the links, every one of the
+// repository's for each check that reports.
 const recordChecks = (db: D1Database, repo: string, sha: string) =>
   db
     .prepare(
       `INSERT INTO issue_events (issue_number, kind, to_value)
        SELECT link.issue_number, 'pr-checks', json_object('repo', pr.repo, 'number', pr.number, 'title', pr.title, 'url', pr.url, 'checks', pr.checks, 'sha', pr.head_sha)
        FROM (SELECT repo, number, title, url, head_sha, ${checksOf('pull_requests')} AS checks FROM pull_requests WHERE repo = ?1 AND head_sha = ?2 AND state = 'open') pr
-       JOIN issue_pull_requests link ON link.repo = pr.repo AND link.pr_number = pr.number
+       CROSS JOIN issue_pull_requests link ON link.repo = pr.repo AND link.pr_number = pr.number
        WHERE pr.checks IN ('failing', 'passing') AND pr.checks IS NOT (
          SELECT json_extract(to_value, '$.checks') FROM issue_events WHERE issue_number = link.issue_number AND kind = 'pr-checks'
            AND json_extract(to_value, '$.repo') = pr.repo AND json_extract(to_value, '$.number') = pr.number AND json_extract(to_value, '$.sha') = pr.head_sha

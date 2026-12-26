@@ -588,6 +588,95 @@ describe('GitHub events', () => {
     ])
   })
 
+  test('a commit finds the issues its keys name now or named before, each once, and no other', async () => {
+    await connect()
+    await call('POST', '/api/projects', { name: 'Website', key: 'AB1' })
+    await call('POST', '/api/projects', { name: 'Shop', key: 'AB12' })
+    for (let issue = 0; issue < 7; issue++) await newIssue()
+    // AB12-1 is issue 7, once TCK-7. AB1-1 is 2 and AB1-2 is 3, once TCK-2 and TCK-3; then AB1 becomes WEB, so both have
+    // three keys.
+    await call('PATCH', '/api/issues/7', { projectId: 3 })
+    await call('PATCH', '/api/issues/2', { projectId: 2 })
+    await call('PATCH', '/api/issues/3', { projectId: 2 })
+    expect((await call('PATCH', '/api/projects/2', { key: 'WEB' })).status).toBe(200)
+    // Issue 1 is TCK-1 now and, as only an old database could have it, by a former key too.
+    await env.DB.prepare("INSERT INTO issue_former_keys (key, issue_number) VALUES ('TCK-1', 1)").run()
+    const cases: [message: string, issues: number[]][] = [
+      ['TCK-1', [1]],
+      ['tck-1, TCK-1 and Tck-1', [1]],
+      ['TCK-2 and WEB-1 and AB1-1', [2]],
+      ['ab1-2', [3]],
+      ['AB12-1', [7]],
+      ['TCK-7/WEB-2', [3, 7]],
+      ['TCK-007, TCK-04, TCK-0', []],
+      ['TCK-99, AB1-99, WEB-3', []],
+      ['NOPE-1', []],
+      ['xTCK-1, TCK-1x, TCK-12', []],
+      // Past what a number holds exactly, and past SQLite's largest.
+      ['TCK-9007199254740993, TCK-9223372036854775808, TCK-99999999999999999999999', []],
+      ['TCK-4 beside TCK-99999999999999999999999', [4]],
+    ]
+    const sha = (at: number) => at.toString(16).padStart(40, '0')
+    const commits = cases.map(([message], at) => commit(sha(at), message))
+    expect(await deliver('push', { ref: 'refs/heads/main', deleted: false, repository, commits })).toBe(204)
+    const links = await rows('SELECT sha, issue_number AS issue FROM issue_commits ORDER BY issue')
+    expect(cases.map(([message], at) => [message, links.filter((link) => link.sha === sha(at)).map((link) => link.issue)])).toEqual(cases)
+  })
+
+  test('two pull requests on one head commit each record its checks once, and one with no head commit none', async () => {
+    await connect()
+    await newIssue()
+    await newIssue()
+    await newIssue()
+    await deliver('pull_request', pr('opened'))
+    await deliver('pull_request', pr('opened', { number: 6, title: 'Fix TCK-1 and TCK-2' }))
+    // Stored before Tack kept head commits.
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO pull_requests (repo, number, title, url, state, author) VALUES (?, 7, 'x', 'x', 'open', 'x')").bind(
+        repository.full_name,
+      ),
+      env.DB.prepare('INSERT INTO issue_pull_requests (issue_number, repo, pr_number) VALUES (3, ?, 7)').bind(repository.full_name),
+    ])
+    const status = { sha: SHA, context: 'ci', state: 'success', target_url: null, repository }
+    await Promise.all([1, 2, 3].map((id) => deliver('status', { ...status, id })))
+    expect(
+      await rows(
+        "SELECT issue_number AS issue, json_extract(to_value, '$.number') AS pr FROM issue_events WHERE kind = 'pr-checks' ORDER BY issue, pr",
+      ),
+    ).toEqual([
+      { issue: 1, pr: 5 },
+      { issue: 1, pr: 6 },
+      { issue: 2, pr: 6 },
+    ])
+  })
+
+  // Both ran once per commit or check, so with 50,000 issues a push or a CI run held every other request for seconds.
+  test('a push and a check look up the issues and links they need, never reading them all', async () => {
+    await connect()
+    const { DB } = env
+    // How SQLite would run the one statement the delivery prepares that matches.
+    const plan = async (event: string, payload: unknown, match: string, bindings: string[]) => {
+      const prepared: string[] = []
+      env.DB = { prepare: (sql: string) => (prepared.push(sql), DB.prepare(sql)), batch: DB.batch.bind(DB) } as D1Database
+      try {
+        expect(await deliver(event, payload)).toBe(204)
+      } finally {
+        env.DB = DB
+      }
+      const found = prepared.filter((sql) => sql.includes(match))
+      expect(found).toHaveLength(1)
+      return (await rows(`EXPLAIN QUERY PLAN ${found[0]}`, ...bindings)).map((step) => String(step.detail))
+    }
+    const push = { ref: 'refs/heads/main', deleted: false, repository, commits: [commit(SHA, 'TCK-1')] }
+    const steps = await plan('push', push, 'INSERT OR IGNORE INTO issue_commits', ['["TCK-1"]', 'r', SHA])
+    expect(steps).toContain('SEARCH issues USING COVERING INDEX issues_by_key (project_id=? AND key_number=?)')
+    expect(steps.filter((step) => step.startsWith('SCAN issue'))).toEqual([])
+    const status = { sha: SHA, context: 'ci', state: 'success', target_url: null, repository }
+    expect((await plan('status', status, "'pr-checks'", ['r', SHA])).filter((step) => step.includes(' link '))).toEqual([
+      'SEARCH link USING INDEX issue_pull_requests_by_pull_request (repo=? AND pr_number=?)',
+    ])
+  })
+
   test('installation events add and remove repositories, and an uninstall forgets them', async () => {
     await connect()
     const installation = { id: 5, account: { login: 'Reuzehagel', type: 'User' } }

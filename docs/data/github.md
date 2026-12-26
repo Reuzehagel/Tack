@@ -41,6 +41,7 @@ A pull request or commit that mentions an issue's key shows on that issue, with 
     A key that letters or digits touch isn't one, so `TCK-123` never mentions TCK-12.
     In a title, body or commit message, a key right after `/` counts only in capitals (TCK-99): `/issues/tck-1` is a path, `TCK-95/TCK-92` two keys; a branch name's counts in any case (`nick/tck-4-x`).
     A key an issue had before it moved (`issue_former_keys`) finds it too.
+    `mentioned` in `worker/github-webhook.ts` looks each key up by its project and number, so a push costs the same however many issues there are.
     An issue's menu has Copy git branch name (⌘⇧. or Ctrl+Shift+.), `branchName` in `src/components/issues/copy.ts`.
   - **Moving or mentioning**, like Linear's closing words (TCK-26; the parser's `moves`, held by the `moves` oracle law).
     A key in the title or branch name moves its issue, and so does one in the body right after a closing word (close, fix, resolve or complete, with -s or -d, any case, an optional colon, then spaces or tabs: `Fixes TCK-7`, `Closes: TCK-7`) or joined to such a key by a comma or "and" on the same line (`Closes TCK-7, TCK-8 and TCK-9`).
