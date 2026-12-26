@@ -33,7 +33,7 @@ Storage, routes and keys are in `docs/data/` (index: `docs/data.md`); how UI is 
   A row dragged with a mouse, pen or held finger (a long press opens its menu, and moving on drags) onto another group changes the field it groups by, or, with Alt held, onto another issue becomes its sub-issue; a hint by the pointer says what the drop does (`list-drag.tsx`).
   A sub-issue whose parent is in the same group sits under it, indented with a tree line, and a parent row has an outlined chip of its finished and total sub-issues that lists them on hover, as in Linear (`threaded.ts`, `sub-issue-chip.tsx`); the list's ordering, Manual ordering's places and Move up and Move down still treat every row as a row of the group.
   Indentation stops at three levels, one in a narrow list.
-  It draws only the rows near the screen, plus any focused, dragged or with a menu open (`virtual-items.tsx`, on TanStack Virtual), so the browser's own Ctrl+F finds only those: ⌘K searches every issue.
+  It draws only the rows near the screen, the nearest one of each group further off, and any focused, dragged or with a menu open (`virtual-items.tsx`, on TanStack Virtual), so the browser's own Ctrl+F finds only those: ⌘K searches every issue.
   Every row is one line and one height, which `ROW` in `issue-list.tsx` must match.
   A row shows two labels and "+N", and drops its other parts by the list's own width, so the title always keeps some room (`issue-row.tsx`).
   Keyboard focus follows an issue that a change moves to another group or column, or goes to its neighbor when it leaves the list (`keep-focus.ts`).

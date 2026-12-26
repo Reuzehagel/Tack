@@ -1,12 +1,11 @@
 import { type Range, defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { type ReactNode, memo, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Issue } from '@/data/issues'
 import { focusLeaving } from './keep-focus'
 
 // Drawn beyond each edge of the screen, so scrolling and Tab always have a next one.
 const BEYOND = 10
-// Drawn before there's a layout to measure.
-const FIRST = 30
 
 // Items someone is using, which stay drawn wherever the list scrolls: focused, with a menu or picker open, or dragged.
 const inUse = '[data-issue]:is(:focus-within, [data-open], [data-held], [data-dragging], :has([data-open]))'
@@ -40,6 +39,8 @@ export default function VirtualItems<T extends Item>({ items, draw, height, gap,
   const [place, setPlace] = useState<{ scroller: Element; margin: number; rem: number } | 'flat'>()
   // An issue that just moved here with focus in it, which is drawn even off screen so focus can follow (keep-focus.ts).
   const [arrived, setArrived] = useState<number>()
+  // Whether the box is within BEYOND items of the screen. Known a frame after the first paint, so that draws the least.
+  const [near, setNear] = useState(false)
 
   useLayoutEffect(() => {
     const element = box.current!
@@ -54,11 +55,22 @@ export default function VirtualItems<T extends Item>({ items, draw, height, gap,
     }
     measure()
     if (!scroller || scroller.clientHeight === 0) return
-    // What's above growing or folding moves the box without a scroll.
-    const resized = new ResizeObserver(measure)
+    // What's above growing or folding moves the box without a scroll, and may bring it on screen: drawn before that paints.
+    const resized = new ResizeObserver(() => flushSync(measure))
     for (const child of scroller.children) resized.observe(child)
     return () => resized.disconnect()
   }, [])
+
+  const layout = typeof place === 'object' ? place : undefined
+  const rem = layout?.rem ?? 16
+  const scroller = layout?.scroller
+  const reach = BEYOND * (height + gap) * rem
+  useEffect(() => {
+    if (!scroller) return
+    const observer = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), { root: scroller, rootMargin: `${reach}px 0px` })
+    observer.observe(box.current!)
+    return () => observer.disconnect()
+  }, [scroller, reach])
 
   useLayoutEffect(() => {
     const moved = focusLeaving()
@@ -67,15 +79,14 @@ export default function VirtualItems<T extends Item>({ items, draw, height, gap,
     setArrived(moved)
   }, [items])
 
-  const layout = typeof place === 'object' ? place : undefined
-  const rem = layout?.rem ?? 16
   const withKept = (range: Range) => {
     const kept = [...(box.current?.querySelectorAll<HTMLElement>(inUse) ?? [])].map((element) => Number(element.dataset.issue))
     if (arrived !== undefined) kept.push(arrived)
-    const near = defaultRangeExtractor(range)
-    if (kept.length === 0) return near
+    // Off screen, the range is the item nearest the screen, which J, K and Tab go to from the group before or after.
+    const drawn = defaultRangeExtractor(near ? range : { ...range, overscan: 0 })
+    if (kept.length === 0) return drawn
     const at = items.flatMap((item, index) => (kept.includes(item.issue.number) ? [index] : []))
-    return [...new Set([...near, ...at])].sort((a, b) => a - b)
+    return [...new Set([...drawn, ...at])].sort((a, b) => a - b)
   }
   // oxlint-disable-next-line react/incompatible-library -- only the React Compiler trips over it, and Tack doesn't use that
   const virtualizer = useVirtualizer({
@@ -89,10 +100,10 @@ export default function VirtualItems<T extends Item>({ items, draw, height, gap,
     rangeExtractor: withKept,
   })
 
-  if (!layout) {
+  if (place === 'flat') {
     return (
       <div ref={box} className="flex flex-col" style={{ gap: `${gap}rem` }}>
-        {items.slice(0, place === 'flat' ? undefined : FIRST).map((item) => (
+        {items.map((item) => (
           <div key={item.issue.number}>
             <Drawn item={item} draw={draw} />
           </div>
@@ -101,8 +112,9 @@ export default function VirtualItems<T extends Item>({ items, draw, height, gap,
     )
   }
 
-  // Each sits below the one before it by the room of those between them, so they stay in the page's normal flow.
-  let end = layout.margin
+  // Each sits below the one before it by the room of those between them, so they stay in the page's normal flow. Until
+  // the layout is measured, before the first paint, it's only their room, so every group measures where it will be.
+  let end = layout?.margin ?? 0
   return (
     <div ref={box} className="flow-root shrink-0" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map(({ key, index, start, end: below }) => {
